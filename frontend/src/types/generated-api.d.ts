@@ -400,6 +400,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{kpngDocSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 문서 상세
+         * @description 올린 버전을 최근 것부터 함께 돌려줍니다. 휴지통의 문서는 쓰기 대상에게만 보이고 내려받지 못합니다.
+         */
+        get: operations["getDocument"];
+        /**
+         * 문서 수정
+         * @description 제목과 설명을 바꾸고 같은 문서함의 다른 폴더로 옮깁니다. 버전을 만들지 않습니다.
+         */
+        put: operations["updateDocument"];
+        post?: never;
+        /**
+         * 문서를 휴지통으로
+         * @description 휴지통에 30일 두었다가 모든 버전의 파일까지 지웁니다. 그동안 되돌릴 수 있습니다.
+         */
+        delete: operations["discardDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-boxes/{docBoxSn}/folders/{docFldrSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 폴더 이름 바꾸기
+         * @description 맨 위 폴더는 바꾸지 못합니다.
+         */
+        put: operations["renameDocumentFolder"];
+        post?: never;
+        /**
+         * 폴더 지우기
+         * @description 안에 문서와 폴더가 없을 때만 지웁니다. 여기서 휴지통으로 간 문서는 맨 위 폴더로 옮겨 둡니다.
+         */
+        delete: operations["deleteDocumentFolder"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dept-jobs/{deptTaskSn}": {
         parameters: {
             query?: never;
@@ -1466,6 +1518,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/operation/document-boxes/{docBoxSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 문서함 관리 상세
+         * @description 볼 대상과 지금의 이름을 함께 돌려줍니다.
+         */
+        get: operations["getManagedDocumentBox"];
+        /**
+         * 문서함 수정
+         * @description 자기에게 새로 열리도록 대상을 바꾸지 못합니다. 바뀐 대상은 감사 원장에 남습니다.
+         */
+        put: operations["updateDocumentBox"];
+        post?: never;
+        /**
+         * 문서함 삭제
+         * @description 문서와 휴지통이 모두 비었을 때만 지웁니다.
+         */
+        delete: operations["deleteDocumentBox"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/content/community/{cmntySn}": {
         parameters: {
             query?: never;
@@ -2081,6 +2161,66 @@ export interface paths {
          * @description 현재 사용자로 신청합니다. 마감이 지났거나 정원이 찼으면 409(C014), 이미 신청·승인됐거나 반려된 신청이면 409(C008) 입니다. 취소한 신청은 같은 신청을 다시 연다 — 새 자원을 만드는 생성형이 아니라 행위형 POST 라 200 입니다(ADR-0036, 커뮤니티 가입과 같다).
          */
         post: operations["applyForEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{kpngDocSn}/versions/with-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 새 버전 등록(파일 포함)
+         * @description 파일 하나를 다음 버전으로 올리고 그 버전의 번호를 돌려줍니다. 한 문서에 50개까지 올립니다.
+         */
+        post: operations["createDocumentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/with-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 문서 등록(파일 포함)
+         * @description 파일 하나를 첫 버전으로 올립니다. 파일 형식과 크기는 첨부와 같고, 올린 사람이 아니라 문서함의 저장 한도에 셉니다.
+         */
+        post: operations["createDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-boxes/{docBoxSn}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 폴더 만들기
+         * @description 쓰기 대상이 맨 위 폴더 아래로 3단계까지 만듭니다. 한 폴더 안에서 이름은 겹치지 않습니다.
+         */
+        post: operations["createDocumentFolder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3762,6 +3902,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/operation/document-boxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 문서함 관리 목록
+         * @description 이름 순으로 쓰는 양과 문서 수를 함께 돌려줍니다.
+         */
+        get: operations["getManagedDocumentBoxes"];
+        put?: never;
+        /**
+         * 문서함 등록
+         * @description 쓰기 대상이 하나 이상 있어야 합니다.
+         */
+        post: operations["createDocumentBox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/notifications/dispatch": {
         parameters: {
             query?: never;
@@ -4183,6 +4347,26 @@ export interface paths {
          * @description 참석자가 확정한 회의록을 읽었음을 남깁니다.
          */
         patch: operations["acknowledgeMeeting"];
+        trace?: never;
+    };
+    "/api/v1/documents/{kpngDocSn}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 문서 되돌리기
+         * @description 휴지통에서 되돌립니다. 있던 폴더가 지워졌으면 맨 위 폴더로 옵니다.
+         */
+        patch: operations["restoreDocument"];
         trace?: never;
     };
     "/api/v1/dept-jobs/{deptTaskSn}/status": {
@@ -5325,6 +5509,66 @@ export interface paths {
          * @description 신청 마감일이 오늘이거나 그 뒤인 행사와, 내가 신청한 적이 있고 아직 끝나지 않은 행사입니다. 마감일을 정하지 않은 행사는 내 신청이 있을 때만 나옵니다. 정원·자리 수·신청을 받는지·내 신청 상태를 함께 싣습니다.
          */
         get: operations["getOpenEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 문서 목록과 검색
+         * @description 볼 수 있는 문서함의 문서를 제목 순으로 돌려줍니다. 휴지통은 쓰기 대상인 문서함의 것만, 나중에 지운 것부터 돌려줍니다.
+         */
+        get: operations["getDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-boxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 볼 수 있는 문서함
+         * @description 전 직원, 내가 바로 속한 부서, 나를 대상으로 정한 문서함을 이름 순으로 돌려줍니다.
+         */
+        get: operations["getDocumentBoxes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-boxes/{docBoxSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 문서함과 폴더
+         * @description 문서함의 쓰는 양과 폴더 전체를 돌려줍니다.
+         */
+        get: operations["getDocumentBox"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7553,6 +7797,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{kpngDocSn}/permanent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 문서 영구 삭제
+         * @description 휴지통의 문서를 기다리지 않고 모든 버전의 파일까지 지웁니다. 되돌릴 수 없습니다.
+         */
+        delete: operations["purgeDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dept-jobs/{deptTaskSn}/comments/{deptTaskCmntSn}": {
         parameters: {
             query?: never;
@@ -8286,6 +8550,28 @@ export interface components {
              * @description 낙관적 잠금 버전(V2_149). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.
              */
             version?: number;
+        };
+        /** @description 문서의 제목·설명·폴더를 바꾸는 요청 */
+        DocumentUpdateRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+            /**
+             * Format: int64
+             * @description 문서폴더일련번호. 같은 문서함의 폴더여야 한다
+             */
+            docFldrSn: number;
+            /** @description 문서제목 */
+            docTtl: string;
+            /** @description 문서내용. 문서를 설명하는 글 */
+            docCn?: string | null;
+        };
+        /** @description 폴더 이름 바꾸기 요청 */
+        DocumentFolderRenameRequest: {
+            /** @description 폴더명 */
+            fldrNm: string;
         };
         /** @description 부서 업무 저장 요청 */
         DeptJobSaveRequest: {
@@ -9528,6 +9814,42 @@ export interface components {
              */
             version: number;
         };
+        /** @description 문서함 저장 요청 */
+        DocumentBoxSaveRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전. 고칠 때만 보낸다
+             */
+            version?: number | null;
+            /** @description 문서함명. 문서함끼리 겹치지 않는다 */
+            docBoxNm: string;
+            /** @description 문서함설명 */
+            docBoxExpln?: string | null;
+            /**
+             * Format: int64
+             * @description 한도크기(바이트). 1MB 부터 100GB 까지
+             */
+            limSz: number;
+            /**
+             * @description 사용여부
+             * @enum {string}
+             */
+            useYn: "Y" | "N";
+            /** @description 볼 대상. 쓰기 대상이 하나 이상 있어야 한다 */
+            targets: components["schemas"]["DocumentBoxTargetInput"][];
+        };
+        /** @description 문서함을 볼 대상 */
+        DocumentBoxTargetInput: {
+            /**
+             * @description 대상구분코드. ALL 전 직원, DEPT 바로 그 부서, USER 사람
+             * @enum {string}
+             */
+            trgtSeCd: "ALL" | "DEPT" | "USER";
+            /** @description 부서나 사람의 번호. 전 직원이면 비운다 */
+            targetId?: string | null;
+            /** @description 쓰기까지 여는가. 전 직원에게는 읽기만 열 수 있다 */
+            writes: boolean;
+        };
         CommunityDto: {
             /** Format: int64 */
             cmntySn?: number;
@@ -10126,6 +10448,38 @@ export interface components {
              * @description 버전(승인·반려 요청에 돌려보낸다)
              */
             version?: number;
+        };
+        /** @description 새 버전 등록 요청. 파일은 multipart 의 file 로 함께 보낸다 */
+        DocumentVersionRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+            /** @description 변경내용. 바뀐 점 한 줄 */
+            chgCn?: string | null;
+        };
+        /** @description 문서 등록 요청. 파일은 multipart 의 file 로 함께 보낸다 */
+        DocumentCreateRequest: {
+            /**
+             * Format: int64
+             * @description 문서폴더일련번호
+             */
+            docFldrSn: number;
+            /** @description 문서제목 */
+            docTtl: string;
+            /** @description 문서내용. 문서를 설명하는 글 */
+            docCn?: string | null;
+        };
+        /** @description 폴더 등록 요청 */
+        DocumentFolderCreateRequest: {
+            /**
+             * Format: int64
+             * @description 상위문서폴더일련번호
+             */
+            upDocFldrSn: number;
+            /** @description 폴더명 */
+            fldrNm: string;
         };
         DeptJobCommentRequest: {
             cmntCn: string;
@@ -11146,6 +11500,14 @@ export interface components {
         };
         /** @description 회의록 확정 요청 */
         MeetingConfirmRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+        };
+        /** @description 휴지통의 문서를 되돌리는 요청 */
+        DocumentRestoreRequest: {
             /**
              * Format: int32
              * @description 화면이 읽은 버전
@@ -13271,6 +13633,280 @@ export interface components {
              * @description 전체 페이지 수
              */
             totalPage: number;
+        };
+        ApiResponsePageResponseDocumentSummaryDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseDocumentSummaryDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 문서 목록 한 줄과 마지막 버전 */
+        DocumentSummaryDto: {
+            /**
+             * Format: int64
+             * @description 보관문서일련번호
+             */
+            kpngDocSn?: number;
+            /**
+             * Format: int32
+             * @description 버전. 되돌리거나 지울 때 함께 보낸다
+             */
+            version?: number;
+            /** @description 문서제목 */
+            docTtl?: string;
+            /**
+             * Format: int64
+             * @description 문서함일련번호
+             */
+            docBoxSn?: number;
+            /** @description 문서함명 */
+            docBoxNm?: string;
+            /**
+             * Format: int64
+             * @description 문서폴더일련번호
+             */
+            docFldrSn?: number;
+            /** @description 폴더명. 맨 위 폴더면 비어 있다 */
+            fldrNm?: string;
+            /**
+             * Format: int32
+             * @description 버전순서. 마지막 버전
+             */
+            verSeq?: number;
+            /** @description 원본파일명 */
+            orgnlFileNm?: string;
+            /**
+             * Format: int64
+             * @description 파일크기(바이트)
+             */
+            fileSz?: number;
+            /**
+             * Format: int64
+             * @description 첨부파일일련번호. 휴지통에 있으면 비어 있다
+             */
+            atchFileSn?: number;
+            /** @description 마지막 버전을 올린 사람. 계정이 지워졌으면 비어 있다 */
+            uploaderNm?: string;
+            /**
+             * Format: date-time
+             * @description 마지막 버전을 올린 때
+             */
+            uploadedDt?: string;
+            /**
+             * Format: date-time
+             * @description 휴지통으로 옮긴 때
+             */
+            delDt?: string;
+            /**
+             * Format: date-time
+             * @description 저절로 지워지는 때. 휴지통에 있을 때만 싣는다
+             */
+            purgeDt?: string;
+        };
+        PageResponseDocumentSummaryDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["DocumentSummaryDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        ApiResponseDocumentDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["DocumentDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 문서 상세 */
+        DocumentDto: {
+            /**
+             * Format: int64
+             * @description 보관문서일련번호
+             */
+            kpngDocSn?: number;
+            /**
+             * Format: int32
+             * @description 버전. 저장할 때 함께 보낸다
+             */
+            version?: number;
+            /**
+             * Format: int64
+             * @description 문서함일련번호
+             */
+            docBoxSn?: number;
+            /** @description 문서함명 */
+            docBoxNm?: string;
+            /**
+             * Format: int64
+             * @description 문서폴더일련번호
+             */
+            docFldrSn?: number;
+            /** @description 문서제목 */
+            docTtl?: string;
+            /** @description 문서내용. 문서를 설명하는 글 */
+            docCn?: string;
+            /**
+             * Format: int32
+             * @description 버전순서. 마지막 버전
+             */
+            verSeq?: number;
+            /**
+             * Format: date-time
+             * @description 휴지통으로 옮긴 때
+             */
+            delDt?: string;
+            /**
+             * Format: date-time
+             * @description 저절로 지워지는 때. 휴지통에 있을 때만 싣는다
+             */
+            purgeDt?: string;
+            /** @description 내가 쓰기 대상이고 문서함이 사용 중인가 */
+            writable?: boolean;
+            /** @description 올린 버전. 최근 것부터 */
+            versions?: components["schemas"]["DocumentVersionDto"][];
+        };
+        /** @description 문서의 버전 하나 */
+        DocumentVersionDto: {
+            /**
+             * Format: int32
+             * @description 버전순서
+             */
+            verSeq?: number;
+            /** @description 원본파일명 */
+            orgnlFileNm?: string;
+            /**
+             * Format: int64
+             * @description 파일크기(바이트)
+             */
+            fileSz?: number;
+            /**
+             * Format: int64
+             * @description 첨부파일일련번호. 휴지통에 있으면 비어 있다
+             */
+            atchFileSn?: number;
+            /** @description 변경내용. 바뀐 점 한 줄 */
+            chgCn?: string;
+            /** @description 올린 사람. 계정이 지워졌으면 비어 있다 */
+            uploaderNm?: string;
+            /**
+             * Format: date-time
+             * @description 올린 때
+             */
+            uploadedDt?: string;
+        };
+        ApiResponseListDocumentBoxDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["DocumentBoxDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 볼 수 있는 문서함 */
+        DocumentBoxDto: {
+            /**
+             * Format: int64
+             * @description 문서함일련번호
+             */
+            docBoxSn?: number;
+            /** @description 문서함명 */
+            docBoxNm?: string;
+            /** @description 문서함설명 */
+            docBoxExpln?: string;
+            /**
+             * @description 사용여부. N 이면 읽기만 한다
+             * @enum {string}
+             */
+            useYn?: "Y" | "N";
+            /**
+             * Format: int64
+             * @description 한도크기(바이트)
+             */
+            limSz?: number;
+            /**
+             * Format: int64
+             * @description 휴지통을 포함해 쓰는 양(바이트)
+             */
+            usedSz?: number;
+            /**
+             * Format: int64
+             * @description 휴지통을 뺀 문서 수
+             */
+            documents?: number;
+            /** @description 내가 쓰기 대상이고 사용 중인가 */
+            writable?: boolean;
+        };
+        ApiResponseDocumentBoxViewDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["DocumentBoxViewDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 문서함과 그 폴더 */
+        DocumentBoxViewDto: {
+            /** @description 문서함 */
+            box?: components["schemas"]["DocumentBoxDto"];
+            /** @description 폴더. 얕은 폴더부터, 같은 깊이는 이름 순. 첫 줄이 맨 위 폴더다 */
+            folders?: components["schemas"]["DocumentFolderDto"][];
+        };
+        /** @description 문서함의 폴더 */
+        DocumentFolderDto: {
+            /**
+             * Format: int64
+             * @description 문서폴더일련번호
+             */
+            docFldrSn?: number;
+            /**
+             * Format: int64
+             * @description 상위문서폴더일련번호. 맨 위 폴더만 비어 있다
+             */
+            upDocFldrSn?: number;
+            /** @description 폴더명 */
+            fldrNm?: string;
+            /**
+             * Format: int32
+             * @description 폴더깊이. 맨 위가 0, 가장 깊은 폴더가 3
+             */
+            fldrDpth?: number;
+            /**
+             * Format: int64
+             * @description 휴지통을 뺀 문서 수
+             */
+            documents?: number;
         };
         ApiResponsePageResponseDeptJobDto: {
             success?: boolean;
@@ -17410,6 +18046,137 @@ export interface components {
              */
             totalPage: number;
         };
+        ApiResponsePageResponseDocumentBoxAdminDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseDocumentBoxAdminDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 문서함 관리 목록 한 줄. 문서의 제목은 보이지 않는다 */
+        DocumentBoxAdminDto: {
+            /**
+             * Format: int64
+             * @description 문서함일련번호
+             */
+            docBoxSn?: number;
+            /** @description 문서함명 */
+            docBoxNm?: string;
+            /**
+             * @description 사용여부
+             * @enum {string}
+             */
+            useYn?: "Y" | "N";
+            /**
+             * Format: int64
+             * @description 한도크기(바이트)
+             */
+            limSz?: number;
+            /**
+             * Format: int64
+             * @description 휴지통을 포함해 쓰는 양(바이트)
+             */
+            usedSz?: number;
+            /**
+             * Format: int64
+             * @description 휴지통을 포함한 문서 수
+             */
+            documents?: number;
+            /**
+             * Format: int64
+             * @description 볼 대상의 수
+             */
+            targets?: number;
+        };
+        PageResponseDocumentBoxAdminDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["DocumentBoxAdminDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        ApiResponseDocumentBoxAdminDetailDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["DocumentBoxAdminDetailDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 문서함 관리 상세 */
+        DocumentBoxAdminDetailDto: {
+            /**
+             * Format: int64
+             * @description 문서함일련번호
+             */
+            docBoxSn?: number;
+            /**
+             * Format: int32
+             * @description 버전
+             */
+            version?: number;
+            /** @description 문서함명 */
+            docBoxNm?: string;
+            /** @description 문서함설명 */
+            docBoxExpln?: string;
+            /**
+             * Format: int64
+             * @description 한도크기(바이트)
+             */
+            limSz?: number;
+            /**
+             * Format: int64
+             * @description 휴지통을 포함해 쓰는 양(바이트)
+             */
+            usedSz?: number;
+            /**
+             * @description 사용여부
+             * @enum {string}
+             */
+            useYn?: "Y" | "N";
+            /** @description 볼 대상 */
+            targets?: components["schemas"]["DocumentBoxTargetDto"][];
+        };
+        /** @description 문서함을 볼 대상과 지금의 이름 */
+        DocumentBoxTargetDto: {
+            /**
+             * @description 대상구분코드
+             * @enum {string}
+             */
+            trgtSeCd?: "ALL" | "DEPT" | "USER";
+            /** @description 부서나 사람의 번호. 전 직원이면 비어 있다 */
+            targetId?: string;
+            /** @description 부서명이나 사람 이름 */
+            name?: string;
+            /** @description 사람이면 그 사람의 부서명 */
+            ognzNm?: string;
+            /** @description 쓰기까지 여는가 */
+            writes?: boolean;
+        };
         ApiResponseAttachmentIntegrityReport: {
             success?: boolean;
             /** Format: int32 */
@@ -20675,6 +21442,390 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpngDocSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDocumentDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    updateDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpngDocSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 휴지통에 있는 문서임, 사용하지 않는 문서함임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    discardDocument: {
+        parameters: {
+            query: {
+                /** @description 화면이 읽은 버전 */
+                version: number;
+            };
+            header?: never;
+            path: {
+                kpngDocSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 휴지통에 있음, 사용하지 않는 문서함임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    renameDocumentFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                docBoxSn: number;
+                docFldrSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentFolderRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 맨 위 폴더이거나 사용하지 않는 문서함임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    deleteDocumentFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                docBoxSn: number;
+                docFldrSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 폴더 안에 문서나 폴더가 있음, 맨 위 폴더임, 사용하지 않는 문서함임 (code: C014) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28297,6 +29448,232 @@ export interface operations {
             };
         };
     };
+    getManagedDocumentBox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                docBoxSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDocumentBoxAdminDetailDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    updateDocumentBox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                docBoxSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentBoxSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 같은 이름의 문서함이 있음 (code: C008) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    deleteDocumentBox: {
+        parameters: {
+            query: {
+                /** @description 화면이 읽은 버전 */
+                version: number;
+            };
+            header?: never;
+            path: {
+                docBoxSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 문서나 휴지통의 문서가 남아 있음 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getCommunity: {
         parameters: {
             query?: never;
@@ -31514,6 +32891,243 @@ export interface operations {
                 };
             };
             /** @description 마감이 지났거나 정원이 참 (code: C014), 이미 신청·승인됐거나 반려된 신청임 (code: C008) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpngDocSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    version: components["schemas"]["DocumentVersionRequest"];
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseInteger"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 휴지통에 있는 문서임, 버전이 50개임, 사용하지 않는 문서함임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    document: components["schemas"]["DocumentCreateRequest"];
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 사용하지 않는 문서함임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createDocumentFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                docBoxSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentFolderCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 사용하지 않는 문서함이거나 폴더가 200개를 넘음 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38960,6 +40574,136 @@ export interface operations {
             };
         };
     };
+    getManagedDocumentBoxes: {
+        parameters: {
+            query?: {
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseDocumentBoxAdminDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createDocumentBox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentBoxSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 같은 이름의 문서함이 있음 (code: C008) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     dispatchNotifications: {
         parameters: {
             query?: never;
@@ -40677,6 +42421,86 @@ export interface operations {
                 };
             };
             /** @description 그사이 회의록이 다시 열림 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    restoreDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kpngDocSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentRestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 휴지통에 없음, 사용하지 않는 문서함임 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44768,6 +46592,198 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getDocuments: {
+        parameters: {
+            query?: {
+                /** @description 문서함일련번호. 비우면 볼 수 있는 모든 문서함 */
+                docBoxSn?: number;
+                /** @description 문서폴더일련번호. 비우면 모든 폴더 */
+                docFldrSn?: number;
+                /** @description 휴지통을 볼지 */
+                trash?: boolean;
+                /** @description 제목에서 찾을 말 */
+                keyword?: string;
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseDocumentSummaryDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getDocumentBoxes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListDocumentBoxDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getDocumentBox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                docBoxSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseDocumentBoxViewDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -52720,6 +54736,85 @@ export interface operations {
                 };
             };
             /** @description 행사 시작일이 지남 (code: C014), 이미 취소·반려된 신청임 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    purgeDocument: {
+        parameters: {
+            query: {
+                /** @description 화면이 읽은 버전 */
+                version: number;
+            };
+            header?: never;
+            path: {
+                kpngDocSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 휴지통에 없음, 사용하지 않는 문서함임 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;

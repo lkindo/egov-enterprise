@@ -13,11 +13,13 @@ import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.department.dto.DeptManageDto;
 import nuri.business.service.department.dto.DeptManageMapper;
+import nuri.business.service.department.event.DepartmentDeletionEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.IdGenerationUtil;
 import org.jspecify.annotations.NonNull;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,8 @@ public class DeptManageService {
     private final UserRepository userRepository;
     /** 부서 삭제 시 그 부서를 담당으로 둔 업무함 잔존 여부 확인용(tb_dept_job_bx.dept_id 에 DB FK 가 없다). */
     private final DeptJobBoxRepository deptJobBoxRepository;
+
+    private final ApplicationEventPublisher eventPublisher;
 
     public Page<DeptManageDto> getDeptManageList(String keyword, @NonNull Pageable pageable) {
         return deptManageRepository.searchDeptManages(keyword, pageable).map(deptManageMapper::toDto);
@@ -193,6 +197,7 @@ public class DeptManageService {
                     "이 부서를 담당으로 둔 업무함이 " + boxCount + "개 있어 삭제할 수 없습니다. 업무함의 담당 부서를 먼저 바꾸세요.");
         }
 
+        eventPublisher.publishEvent(new DepartmentDeletionEvent(ognzId));
         deptManageRepository.deleteById(ognzId);
     }
 

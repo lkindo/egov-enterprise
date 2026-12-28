@@ -183,6 +183,11 @@ nuri:
     reminder:
       enabled: ${SCHEDULE_REMINDER_ENABLED:true}
       cron: "0 * * * * *"   # 1분마다 (Asia/Seoul)
+  # 문서함의 휴지통에 30일 둔 문서를 모든 버전의 파일까지 지운다(DocumentTrashScheduler). 끄면 휴지통이 저장 한도를 계속 차지하고, 쓰기 대상이 하나씩 영구 삭제해야 한다.
+  document-box:
+    trash:
+      enabled: ${DOCUMENT_BOX_TRASH_ENABLED:true}
+      cron: "0 30 3 * * *"      # 매일 03:30 (Asia/Seoul)
 
   log:
     # 로그 보존정책(LogRetentionScheduler, docs/04-operations/log-retention-policy.md).

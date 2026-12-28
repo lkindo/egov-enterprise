@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 2,
+  "id": "docbox",
+  "label": "문서함",
+  "presentation": {
+    "area": "work",
+    "order": 9,
+    "summary": "부서 문서를 폴더와 버전으로 보관"
+  },
+  "backend": {
+    "frontendOnly": false,
+    "supportFiles": []
+  },
+  "owns": {
+    "tables": [
+      "tb_doc_box_info",
+      "tb_doc_box_trgt",
+      "tb_doc_fldr",
+      "tb_kpng_doc_info",
+      "tb_kpng_doc_ver"
+    ],
+    "sequences": [],
+    "sharedTables": [],
+    "frontend": [
+      "src/app/documents",
+      "src/app/admin/operation/document-boxes",
+      "src/components/business/docbox",
+      "src/services/business/docbox",
+      "src/extensions/docbox"
+    ],
+    "frontendAny": [],
+    "routes": [
+      "/documents",
+      "/admin/operation/document-boxes"
+    ],
+    "exactRoutes": [],
+    "menuTabs": [],
+    "permissionDomains": [
+      "DOC",
+      "DOC_BOX"
+    ],
+    "gates": [
+      {
+        "file": "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+        "alsoRequires": []
+      }
+    ],
+    "rbacMatrix": null,
+    "markerBlocks": [],
+    "commonCodeGroups": []
+  },
+  "dependsOn": [],
+  "foreignKeys": [],
+  "requires": [],
+  "integrates": [],
+  "registrationOnly": {
+    "events": [],
+    "contributions": [
+      {
+        "path": "frontend/src/extensions/docbox/search-sources.ts",
+        "reason": "문서함 기능이 없으면 통합 검색의 문서함 칸만 사라지고 다른 칸은 그대로입니다."
+      }
+    ],
+    "ports": []
+  },
+  "requirements": [],
+  "unassignedPermissions": []
+}

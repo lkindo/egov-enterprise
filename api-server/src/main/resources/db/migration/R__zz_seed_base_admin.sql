@@ -678,7 +678,27 @@ BEGIN
         ('ROLE_USER', 'MTG_READ'),
         ('ROLE_ADMIN', 'MTG_UPDATE'),
         ('ROLE_SYSTEM', 'MTG_UPDATE'),
-        ('ROLE_USER', 'MTG_UPDATE')
+        ('ROLE_USER', 'MTG_UPDATE'),
+        ('ROLE_ADMIN', 'DOC_CREATE'),
+        ('ROLE_SYSTEM', 'DOC_CREATE'),
+        ('ROLE_USER', 'DOC_CREATE'),
+        ('ROLE_ADMIN', 'DOC_DELETE'),
+        ('ROLE_SYSTEM', 'DOC_DELETE'),
+        ('ROLE_USER', 'DOC_DELETE'),
+        ('ROLE_ADMIN', 'DOC_READ'),
+        ('ROLE_SYSTEM', 'DOC_READ'),
+        ('ROLE_USER', 'DOC_READ'),
+        ('ROLE_ADMIN', 'DOC_UPDATE'),
+        ('ROLE_SYSTEM', 'DOC_UPDATE'),
+        ('ROLE_USER', 'DOC_UPDATE'),
+        ('ROLE_ADMIN', 'DOC_BOX_CREATE'),
+        ('ROLE_SYSTEM', 'DOC_BOX_CREATE'),
+        ('ROLE_ADMIN', 'DOC_BOX_DELETE'),
+        ('ROLE_SYSTEM', 'DOC_BOX_DELETE'),
+        ('ROLE_ADMIN', 'DOC_BOX_READ'),
+        ('ROLE_SYSTEM', 'DOC_BOX_READ'),
+        ('ROLE_ADMIN', 'DOC_BOX_UPDATE'),
+        ('ROLE_SYSTEM', 'DOC_BOX_UPDATE')
 -- END GENERATED BASE OPERATION GRANTS
             ) seed(group_code,permission_code);
             INSERT INTO tb_authrt_chg_hstry

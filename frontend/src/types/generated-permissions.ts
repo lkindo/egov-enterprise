@@ -258,10 +258,18 @@ export const PERMISSION_CODES = [
   "MTG_DELETE",
   "MTG_READ",
   "MTG_READ_ALL",
-  "MTG_UPDATE"
+  "MTG_UPDATE",
+  "DOC_CREATE",
+  "DOC_DELETE",
+  "DOC_READ",
+  "DOC_UPDATE",
+  "DOC_BOX_CREATE",
+  "DOC_BOX_DELETE",
+  "DOC_BOX_READ",
+  "DOC_BOX_UPDATE"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "4fc96827b533b8ab150d455e7232d045e6963f4d64df85f2bcaa8feda333ed10";
+export const PERMISSION_CATALOG_VERSION = "c85550bb4c5bb730c0313a4bd80ce65d5b79541f1a471f2085cceb6a531d2486";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -310,6 +318,9 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
     "OPS_READ",
     "SYS_LOG_READ",
     "LOGIN_LOG_READ"
+  ],
+  "/admin/operation/document-boxes": [
+    "DOC_BOX_READ"
   ],
   "/admin/operation/events": [
     "EVENT_READ"
@@ -523,6 +534,15 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/approvals/draft": [],
   "/cop/cmy/selectCommunityDetail/[id]": [],
   "/cop/cmy/selectCommunityList": [],
+  "/documents": [
+    "DOC_READ"
+  ],
+  "/documents/[id]": [
+    "DOC_READ"
+  ],
+  "/documents/boxes/[id]": [
+    "DOC_READ"
+  ],
   "/events": [
     "EVENT_APPLY"
   ],

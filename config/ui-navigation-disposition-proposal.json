@@ -5,7 +5,7 @@
   "schemaRef": "config/ui-navigation-disposition.schema.json",
   "manifestRef": {
     "path": "config/ui-route-capabilities.json",
-    "sha256": "c197a28c2ae90ae3febe4e9454ed8e228a152eb7718acb39e21e8292636f2aa3"
+    "sha256": "6e7291fb2363aece001716c7cab83ac707e46f6b669fe598da7a1b85189b2b22"
   },
   "provisionalDirection": {
     "status": "accepted-provisional-direction",
@@ -1355,6 +1355,24 @@
             "리다이렉트·투영 처분은 새 UI 를 만들지 않는다 — 정본 화면의 접근성 계약(frontend/src/__tests__/work-screen-grammar-contract.test.ts 등 기존 계약)이 그대로 적용된다"
           ]
         }
+      }
+    },
+    {
+      "route": "/admin/operation/document-boxes",
+      "reviewState": "proposed",
+      "disposition": "retain-canonical",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
       }
     },
     {
@@ -4323,6 +4341,60 @@
             "처분은 화면 구조·제목·키보드 흐름을 바꾸지 않는다 — 화면 접근성 측정은 UI 품질 원장(config/ui-quality-scenarios.json, GAP-UIQ-001)이 따로 추적한다"
           ]
         }
+      }
+    },
+    {
+      "route": "/documents",
+      "reviewState": "proposed",
+      "disposition": "retain-canonical",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
+      }
+    },
+    {
+      "route": "/documents/[id]",
+      "reviewState": "proposed",
+      "disposition": "non-menu-child",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
+      }
+    },
+    {
+      "route": "/documents/boxes/[id]",
+      "reviewState": "proposed",
+      "disposition": "non-menu-child",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
       }
     },
     {

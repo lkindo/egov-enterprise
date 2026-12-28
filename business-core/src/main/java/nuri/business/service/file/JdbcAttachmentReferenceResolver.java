@@ -145,6 +145,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
             case WORK_REPORT -> SecurityUtil.hasPermission("WORK_RPT_READ");
             case WORK_REQUEST -> SecurityUtil.hasPermission("TASK_DMND_READ");
             case MEETING -> SecurityUtil.hasPermission("MTG_READ");
+            case DOCUMENT -> SecurityUtil.hasPermission("DOC_READ");
             case MEMO_REPORT -> SecurityUtil.hasPermission("MEMO_RPT_READ");
             case REWARD -> SecurityUtil.hasPermission("REWARD_READ");
             case APPROVAL, APPROVAL_REVISION -> SecurityUtil.hasPermission("APPROVAL_READ");
@@ -211,7 +212,8 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
                         return true;
                     }
                 } else if ((source == AttachmentSource.APPROVAL || source == AttachmentSource.APPROVAL_REVISION
-                        || source == AttachmentSource.WORK_REQUEST || source == AttachmentSource.MEETING) && query(source, atchFileSn, null, null).referenced()) {
+                        || source == AttachmentSource.WORK_REQUEST || source == AttachmentSource.MEETING || source == AttachmentSource.DOCUMENT)
+                        && query(source, atchFileSn, null, null).referenced()) {
                     return true;
                 }
             } catch (DataAccessException ex) {
@@ -228,7 +230,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
         try {
             // 저마다 다른 선택 기능이라 일부만 있는 구성에서도 저마다 판정한다.
             if (sources.contains(AttachmentSource.WORK_REPORT) && sentWorkReport(atchFileSn)) return true;
-            for (AttachmentSource source : List.of(AttachmentSource.WORK_REQUEST, AttachmentSource.MEETING)) {
+            for (AttachmentSource source : List.of(AttachmentSource.WORK_REQUEST, AttachmentSource.MEETING, AttachmentSource.DOCUMENT)) {
                 if (sources.contains(source) && query(source, atchFileSn, null, null).referenced()) return true;
             }
             return false;

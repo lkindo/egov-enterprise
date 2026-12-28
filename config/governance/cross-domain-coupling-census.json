@@ -825,6 +825,73 @@
       "types": [
         "nuri.business.service.user.event.UserDeletionEvent"
       ]
+    },
+    {
+      "file": "docbox/DocumentBoxAdminService.java",
+      "owner": "docbox",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.entity.User",
+        "nuri.business.domain.user.repository.DeptManageRepository",
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "docbox/DocumentPurgeService.java",
+      "owner": "docbox",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.AttachmentAssignmentPolicy"
+      ]
+    },
+    {
+      "file": "docbox/DocumentUploadService.java",
+      "owner": "docbox",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.FileService"
+      ]
+    },
+    {
+      "file": "docbox/attachment/DocumentAttachmentSourceContributor.java",
+      "owner": "docbox",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.AttachmentSource",
+        "nuri.business.service.file.AttachmentSourceContributor"
+      ]
+    },
+    {
+      "file": "docbox/attachment/DocumentQuotaExemption.java",
+      "owner": "docbox",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.file.PersonalQuotaExemption"
+      ]
+    },
+    {
+      "file": "docbox/listener/DocumentBoxDeletionListener.java",
+      "owner": "docbox",
+      "target": "department",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.department.event.DepartmentDeletionEvent"
+      ]
+    },
+    {
+      "file": "docbox/listener/DocumentBoxDeletionListener.java",
+      "owner": "docbox",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.user.event.UserDeletionEvent"
+      ]
     }
   ]
 }

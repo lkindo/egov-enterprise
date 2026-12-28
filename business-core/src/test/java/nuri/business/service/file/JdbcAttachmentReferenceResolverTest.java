@@ -295,11 +295,12 @@ class JdbcAttachmentReferenceResolverTest {
     }
 
     @Test
-    @DisplayName("열람 전용 당사자 술어는 받는 사람이 있는 두 보고, 창구 담당자가 여는 업무 요청, 참석자가 여는 회의록에만 있다 — 다른 참조원의 SELECT 절은 항상 거짓이고 바인딩을 늘리지 않는다")
+    @DisplayName("열람 전용 당사자 술어는 받는 사람이 있는 두 보고, 창구 담당자가 여는 업무 요청, 참석자가 여는 회의록, 대상이 여는 문서함에만 있다 — 다른 참조원의 SELECT 절은 항상 거짓이고 바인딩을 늘리지 않는다")
     void readerPredicateIsOnlyOnSourcesWithReaders() {
         assertThat(java.util.Arrays.stream(AttachmentSource.values())
                 .filter(source -> source.readerByEsntlIdPredicate() != null))
-                .containsExactly(AttachmentSource.WORK_REPORT, AttachmentSource.WORK_REQUEST, AttachmentSource.MEETING, AttachmentSource.MEMO_REPORT);
+                .containsExactly(AttachmentSource.WORK_REPORT, AttachmentSource.WORK_REQUEST, AttachmentSource.MEETING,
+                        AttachmentSource.DOCUMENT, AttachmentSource.MEMO_REPORT);
         CapturingJdbc jdbc = new CapturingJdbc(0, 0, 0);
         jdbc.resolver().resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID);
         assertThat(jdbc.sqlFor(AttachmentSource.DIARY))
@@ -314,6 +315,9 @@ class JdbcAttachmentReferenceResolverTest {
         // 그 회의의 참석자만 연다.
         assertThat(jdbc.sqlFor(AttachmentSource.MEETING)).contains("a.mtg_sn = tb_mtg_info.mtg_sn AND a.user_insd_idntfr = ?");
         assertThat(jdbc.paramsFor(AttachmentSource.MEETING)).containsExactly(ESNTL_ID, ESNTL_ID, ATCH_FILE_SN);
+        // 문서함의 대상만 열고, 휴지통에 있으면 아무도 열지 못한다. 올린 사람이라는 이유로는 열리지 않는다.
+        assertThat(jdbc.sqlFor(AttachmentSource.DOCUMENT)).contains("d.kpng_doc_sn = tb_kpng_doc_ver.kpng_doc_sn AND d.del_dt IS NULL");
+        assertThat(jdbc.paramsFor(AttachmentSource.DOCUMENT)).containsExactly(ESNTL_ID, ATCH_FILE_SN);
     }
 
     @Test

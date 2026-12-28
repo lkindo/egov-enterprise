@@ -417,6 +417,23 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/admin/operation/document-boxes",
+    "label": "문서함 관리",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["DOC_BOX_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DEPT_READ","action":"READ","source":"display"},
+      {"code":"DOC_BOX_CREATE","action":"CREATE","source":"write"},
+      {"code":"DOC_BOX_DELETE","action":"DELETE","source":"write"},
+      {"code":"DOC_BOX_READ","action":"READ","source":"entry"},
+      {"code":"DOC_BOX_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"USER_READ","action":"READ","source":"display"}
+    ]
+  },
+  {
     "route": "/admin/operation/events",
     "label": "행사 정보 관리",
     "labelSource": "menu",
@@ -1277,6 +1294,54 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": []
   },
   {
+    "route": "/documents",
+    "label": "문서함",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["DOC_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DOC_READ","action":"READ","source":"entry"},
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"}
+    ]
+  },
+  {
+    "route": "/documents/[id]",
+    "label": "문서 상세",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":["DOC_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DOC_CREATE","action":"CREATE","source":"write"},
+      {"code":"DOC_DELETE","action":"DELETE","source":"write"},
+      {"code":"DOC_READ","action":"READ","source":"entry"},
+      {"code":"DOC_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"}
+    ]
+  },
+  {
+    "route": "/documents/boxes/[id]",
+    "label": "문서함의 폴더와 문서",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":["DOC_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DOC_CREATE","action":"CREATE","source":"write"},
+      {"code":"DOC_DELETE","action":"DELETE","source":"write"},
+      {"code":"DOC_READ","action":"READ","source":"entry"},
+      {"code":"DOC_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"}
+    ]
+  },
+  {
     "route": "/events",
     "label": "행사 참가",
     "labelSource": "menu",
@@ -1509,6 +1574,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"APPROVAL_READ","action":"READ","source":"display"},
       {"code":"BOARD_READ","action":"READ","source":"display"},
+      {"code":"DOC_READ","action":"READ","source":"display"},
       {"code":"MTG_READ","action":"READ","source":"display"},
       {"code":"SCHEDULE_READ","action":"READ","source":"display"},
       {"code":"WORK_RPT_READ","action":"READ","source":"display"}
@@ -1770,6 +1836,10 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "DEPT_JOB_DELETE",
       "DEPT_JOB_READ",
       "DEPT_JOB_UPDATE",
+      "DOC_CREATE",
+      "DOC_DELETE",
+      "DOC_READ",
+      "DOC_UPDATE",
       "EVENT_APPLY",
       "FILE_DELETE",
       "FILE_DOWNLOAD",
@@ -1826,6 +1896,9 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
     "screens": [
       "/admin/notifications",
       "/admin/operation/memo-reports",
+      "/documents",
+      "/documents/[id]",
+      "/documents/boxes/[id]",
       "/events",
       "/meetings",
       "/meetings/[id]",
@@ -2382,6 +2455,24 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
     ],
     "screens": [
       "/admin/operation/request-desks"
+    ],
+    "relatedScreens": []
+  },
+  {
+    "id": "document-box-management",
+    "name": "문서함 관리",
+    "description": "자료 담당자에게 문서함의 등록과 수정, 볼 사람과 저장 한도 정하기를 맡깁니다. 문서의 제목과 내용은 볼 수 없고, 자기에게 새로 열리도록 대상을 바꿀 수도 없습니다. 대상 부서를 고를 수 있게 부서 조회를 함께 줍니다. 누구에게 부서 문서를 열지 정하므로 믿을 수 있는 사람에게만 주세요.",
+    "protected": false,
+    "permissions": [
+      "DEPT_READ",
+      "DOC_BOX_CREATE",
+      "DOC_BOX_DELETE",
+      "DOC_BOX_READ",
+      "DOC_BOX_UPDATE"
+    ],
+    "screens": [
+      "/admin/operation/document-boxes",
+      "/admin/user/departments"
     ],
     "relatedScreens": []
   }

@@ -77,6 +77,10 @@
     {
       "controller": "nuri.api.controller.business.meeting.MeetingApiController",
       "method": "getMeeting"
+    },
+    {
+      "controller": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController",
+      "method": "getManagedDocumentBox"
     }
   ],
   "sensitiveGetExemptions": [

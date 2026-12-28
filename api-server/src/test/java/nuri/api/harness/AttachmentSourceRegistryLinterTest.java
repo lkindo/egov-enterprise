@@ -77,6 +77,7 @@ class AttachmentSourceRegistryLinterTest {
             "business-core/src/main/java/nuri/business/service/file/FileService.java#deleteFile",
             "business-core/src/main/java/nuri/business/service/file/FileService.java#checkDeletion",
             "business-core/src/main/java/nuri/business/service/file/FileService.java#prepareBoardFiles",
+            "business-core/src/main/java/nuri/business/service/file/FileService.java#prepareOutsidePersonalQuota",
             "business-core/src/main/java/nuri/business/service/file/FileService.java#commitPreparedBoardUpload");
     private static final Pattern ATTACHMENT_IDENTIFIER = Pattern.compile("\\batchFileSn\\b");
     private static final Pattern ASSIGNMENT_MUTATION = Pattern.compile(
@@ -144,7 +145,13 @@ class AttachmentSourceRegistryLinterTest {
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#uploadBoardFiles",
                     uploadDelegate("return createFileGroup(files, UploadProfile.BOARD)")),
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#prepareBoardFiles",
-                    guarded("validateUploadBatch(", "storageService.storeForCompensation(")),
+                    guarded("validateUploadBatch(", "storeForLaterCommit(")),
+            entry("business-core/src/main/java/nuri/business/service/file/FileService.java#prepareOutsidePersonalQuota",
+                    guarded("validateUploadBatch(", "storeForLaterCommit(")),
+            // 두 준비 메서드가 검사한 파일을 새 묶음이나 재인가한 묶음의 자리에 저장한다. 상세 행은 확정 트랜잭션만 쓴다.
+            entry("business-core/src/main/java/nuri/business/service/file/FileService.java#storeForLaterCommit",
+                    new AttachmentMethodRule("fileMasterRepository.save(FileMaster.create())",
+                            List.of("storageService.storeForCompensation("), List.of("fileMasterRepository.findById(", "storeFileDetails("), false)),
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#commitPreparedBoardUpload",
                     guarded("accessPolicy.assertAppendable(managedMaster)", "persistUploadedEntries(")),
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#createFileGroup",
@@ -266,6 +273,14 @@ class AttachmentSourceRegistryLinterTest {
             entry("business-app/src/main/java/nuri/business/service/report/WorkReportService.java#deleteWorkReport",
                     releaseAfterFlush("workReportRepository.flush();")),
             entry("business-app/src/main/java/nuri/business/service/report/WorkReportService.java#toDto",
+                    readOnly()),
+            entry("business-app/src/main/java/nuri/business/service/docbox/DocumentUploadService.java#store",
+                    guarded("fileService.commitPreparedBoardUpload(prepared)", "commit.apply(")),
+            entry("business-app/src/main/java/nuri/business/service/docbox/DocumentPurgeService.java#purge",
+                    releaseAfterFlush("documents.flush();")),
+            entry("business-app/src/main/java/nuri/business/service/docbox/DocumentService.java#getDocuments",
+                    readOnly()),
+            entry("business-app/src/main/java/nuri/business/service/docbox/DocumentService.java#getDocument",
                     readOnly()),
             entry("business-app/src/main/java/nuri/business/service/meeting/MeetingService.java#createMeeting",
                     guarded("lockFilesAndPeople(null, file,", "meetings.saveAndFlush(")),

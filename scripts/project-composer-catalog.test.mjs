@@ -601,7 +601,7 @@ test('every computed Java port connection is an integration or a registration-on
     'core>board (AttachmentSourceContributor)', 'core>board (CommonCodeUsageContributor)', 'core>board (DashboardItemProvider)',
     'core>board (LoginIdReferenceContributor)',
     'core>board (PostStatisticsContributor)', 'core>cms (AttachmentSourceContributor)', 'core>comment (LoginIdReferenceContributor)',
-    'core>community (CommunityBoardAccessPort)', 'core>event (LoginIdReferenceContributor)',
+    'core>community (CommunityBoardAccessPort)', 'core>docbox (AttachmentSourceContributor)', 'core>event (LoginIdReferenceContributor)',
     'core>informalsanction (AttachmentSourceContributor)',
     'core>informalsanction (CommonCodeUsageContributor)',
     // [2026-11-25] 결재 결과의 문자·메일 요청이 영속 작업이 됐다(SanctionExternalNotificationWorkHandler).

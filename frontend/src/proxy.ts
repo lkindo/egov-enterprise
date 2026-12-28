@@ -523,7 +523,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // 대용량 멀티파트 업로드 6개 경로는 proxyClientMaxBodySize(2MB) 버퍼링을 피하려고 전용 스트리밍 Route Handler 로 보낸다(GAP-FE-002).
-    '/((?!_next/static|_next/image|favicon\\.ico|api/v1/(?:files|admin/(?:system|content|operation)/files|boards/[^/]+/posts(?:/[^/]+)?/with-files)$).*)',
+    // 대용량 멀티파트 업로드 8개 경로는 proxyClientMaxBodySize(2MB) 버퍼링을 피하려고 전용 스트리밍 Route Handler 로 보낸다(GAP-FE-002).
+    '/((?!_next/static|_next/image|favicon\\.ico|api/v1/(?:files|admin/(?:system|content|operation)/files|boards/[^/]+/posts(?:/[^/]+)?/with-files|documents(?:/[^/]+/versions)?/with-file)$).*)',
   ],
 };

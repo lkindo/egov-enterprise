@@ -67,6 +67,8 @@
 | [회의실·차량 예약과 변경·취소](reservation/user-room-vehicle-reservation.md) | 사용자 | 회의실·차량 예약 | 하루 시간표, 겹치지 않는 예약, 내 예약의 변경·취소, 예약 담당자의 취소 사유 |
 | [예약 자원(회의실·차량) 관리와 예약 담당자](reservation/admin-reservation-resources.md) | 관리자 | 회의실·차량 예약 | 회의실·차량 등록·수정, 사용 안 함 전환, 예약 담당자 권한 묶음 |
 | [회의록 쓰기·확정과 맡은 할 일](meeting/user-meeting-minutes.md) | 사용자 | 회의록 | 안건과 할 일 적기, 확정·확인·다시 열기, 할 일을 부서 업무로 만들기 |
+| [문서함에 문서 두기](docbox/user-document-boxes.md) | 사용자 | 문서함 | 폴더와 문서 올리기, 새 버전, 옮기기, 휴지통과 되돌리기 |
+| [문서함과 볼 사람 관리](docbox/admin-document-boxes.md) | 관리자 | 문서함 | 문서함 등록·수정·삭제, 볼 부서와 사람, 저장 한도 |
 | [업무 요청과 접수함](workrequest/user-work-requests.md) | 사용자 | 업무 요청 | 창구에 요청, 접수함에서 맡기·넘기기·반려·완료, 대화와 다시 열기 |
 | [요청 창구와 담당자 관리](workrequest/admin-request-desks.md) | 관리자 | 업무 요청 | 창구 등록·수정, 담당자 지정과 변경 기록, 사용 안 함 전환 |
 | [보고함에서 받은 보고 읽기·의견 남기기](report/user-report-box.md) | 사용자 | 업무 보고 | 업무 보고와 메모 보고를 한곳에서 읽기, 의견, 읽은 사람 확인 |

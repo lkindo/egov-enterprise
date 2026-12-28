@@ -72,6 +72,7 @@ const SINGLE_DELETIONS = {
   report: ['report'],
   reward: ['reward'],
   reservation: ['reservation'],
+  docbox: ['docbox'],
   meeting: ['meeting'],
   workrequest: ['workrequest'],
   schedule: ['schedule'],

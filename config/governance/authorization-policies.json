@@ -2504,6 +2504,114 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#createDocumentFolder",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxApiController#createDocumentFolder')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders/{docFldrSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#renameDocumentFolder",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxApiController#renameDocumentFolder')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders/{docFldrSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#deleteDocumentFolder",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxApiController#deleteDocumentFolder')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/documents/with-file",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#createDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#createDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/documents/{kpngDocSn}/versions/with-file",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#createDocumentVersion",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#createDocumentVersion')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#updateDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#updateDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#discardDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#discardDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/documents/{kpngDocSn}/restore",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#restoreDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#restoreDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/documents/{kpngDocSn}/permanent",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#purgeDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#purgeDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/operation/document-boxes",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#createDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxAdminApiController#createDocumentBox')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentBoxAdminService#createDocumentBox"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#updateDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxAdminApiController#updateDocumentBox')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentBoxAdminService#updateDocumentBox"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#deleteDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxAdminApiController#deleteDocumentBox')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentBoxAdminService#deleteDocumentBox"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/access-reviews/authorization",
       "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startAuthorizationReview",
       "policy": "ADMIN_OR_SYSTEM",
@@ -5639,6 +5747,66 @@
           "permission": "DEPT_JOB_CREATE"
         }
       ]
+    },
+    {
+      "target": "DocumentBoxAdminService#getDocumentBoxes",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_READ"
+        }
+      ]
+    },
+    {
+      "target": "DocumentBoxAdminService#getDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_READ"
+        }
+      ]
+    },
+    {
+      "target": "DocumentBoxAdminService#createDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_CREATE"
+        }
+      ]
+    },
+    {
+      "target": "DocumentBoxAdminService#updateDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "DocumentBoxAdminService#deleteDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_DELETE"
+        }
+      ]
     }
   ],
   "manualGuardPolicies": [
@@ -7299,6 +7467,70 @@
       ],
       "forbiddenTokens": [
         "SecurityUtil.hasRole("
+      ]
+    },
+    {
+      "target": "DocumentAccess#lockWritable",
+      "source": "business-app/src/main/java/nuri/business/service/docbox/DocumentAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "boxes.findByIdForUpdate(Objects.requireNonNull(docBoxSn))",
+        "assertWritable(box);"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "DocumentAccess#assertWritable",
+      "source": "business-app/src/main/java/nuri/business/service/docbox/DocumentAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "if (!standing.reads()) {",
+        "throw missing()",
+        "if (!standing.writes()) {",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED)",
+        "if (!box.inUse()) {"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "DocumentAccess#assertReadable",
+      "source": "business-app/src/main/java/nuri/business/service/docbox/DocumentAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "if (!standing(docBoxSn).reads()) {",
+        "throw missing()"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "DocumentService#getDocument",
+      "source": "business-app/src/main/java/nuri/business/service/docbox/DocumentService.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "if (document.trashed() ? !standing.writes() : !standing.reads()) {",
+        "throw DocumentAccess.missing()",
+        "document.trashed() ? null : line.atchFileSn()"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
       ]
     }
   ],
@@ -11026,6 +11258,132 @@
       "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeetingDeptJob",
       "access": "PERMISSION",
       "permission": "MTG_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/document-boxes",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#getDocumentBoxes",
+      "access": "PERMISSION",
+      "permission": "DOC_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#getDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#createDocumentFolder",
+      "access": "PERMISSION",
+      "permission": "DOC_CREATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders/{docFldrSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#renameDocumentFolder",
+      "access": "PERMISSION",
+      "permission": "DOC_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders/{docFldrSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#deleteDocumentFolder",
+      "access": "PERMISSION",
+      "permission": "DOC_DELETE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/documents",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#getDocuments",
+      "access": "PERMISSION",
+      "permission": "DOC_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#getDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/documents/with-file",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#createDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/documents/{kpngDocSn}/versions/with-file",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#createDocumentVersion",
+      "access": "PERMISSION",
+      "permission": "DOC_UPDATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#updateDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#discardDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_DELETE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/documents/{kpngDocSn}/restore",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#restoreDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/documents/{kpngDocSn}/permanent",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#purgeDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_DELETE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/operation/document-boxes",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#getManagedDocumentBoxes",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#getManagedDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/operation/document-boxes",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#createDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_CREATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#updateDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#deleteDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_DELETE"
     },
     {
       "method": "GET",

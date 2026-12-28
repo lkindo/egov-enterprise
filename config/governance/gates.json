@@ -1375,6 +1375,14 @@
           "source": "api-server/src/test/java/nuri/api/schema/MfaFlowIntegrationTest.java"
         },
         {
+          "id": "DB-DOCUMENT-BOX",
+          "source": "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java"
+        },
+        {
+          "id": "DB-DOCUMENT-BOX-MIGRATION",
+          "source": "api-server/src/test/java/nuri/api/schema/DocumentBoxMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-MEETING",
           "source": "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java"
         },

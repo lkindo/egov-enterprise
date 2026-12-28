@@ -51,6 +51,9 @@ class DeptManageServiceTest {
     @Mock
     private nuri.business.domain.deptjob.DeptJobBoxRepository deptJobBoxRepository;
 
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
     // 실제 MapStruct 생성 구현(DeptManageMapperImpl)을 spy 로 주입 — 수기 from() 과 동일 매핑 거동 보장
     @Spy
     private DeptManageMapper deptManageMapper = new DeptManageMapperImpl();
@@ -189,11 +192,12 @@ class DeptManageServiceTest {
     void deleteDeptManageTest() {
         given(deptManageRepository.findByIdForUpdate("DEPT1")).willReturn(Optional.of(versioned(mock(DeptManage.class))));
         deptManageService.deleteDeptManage("DEPT1", 0);
-        verify(deptManageRepository).deleteById("DEPT1");
-        // [2026-11-17] 부서 행을 먼저 잠근 뒤 담당 업무함을 센다 — 업무함 배정(DeptJobBoxService)이 같은 행을 잠그므로 동시 배정과 직렬화된다.
-        var order = org.mockito.Mockito.inOrder(deptManageRepository, deptJobBoxRepository);
+        // 부서 행을 먼저 잠근 뒤 담당 업무함을 센다 — 업무함 배정(DeptJobBoxService)이 같은 행을 잠그므로 동시 배정과 직렬화된다.
+        //   부서를 가리키는 행을 가진 기능에는 지우기 전에 알린다. 뒤에 알리면 외래 키가 삭제를 막는다.
+        var order = org.mockito.Mockito.inOrder(deptManageRepository, deptJobBoxRepository, eventPublisher);
         order.verify(deptManageRepository).findByIdForUpdate("DEPT1");
         order.verify(deptJobBoxRepository).findByDeptId("DEPT1");
+        order.verify(eventPublisher).publishEvent(new nuri.business.service.department.event.DepartmentDeletionEvent("DEPT1"));
         order.verify(deptManageRepository).deleteById("DEPT1");
     }
 
