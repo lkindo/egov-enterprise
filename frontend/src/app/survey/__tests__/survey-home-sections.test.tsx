@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { visibleEntries } from '@/extensions/slots';
@@ -6,12 +6,11 @@ import surveySections from '@/extensions/survey/home-sections';
 import { HOME_SECTION_PERMISSIONS, expectedVisibleWhen } from '@/__tests__/cross-stack/home-section-permissions';
 
 /**
- * [2026-10-20] 업무 홈의 '미응답 설문' 카드(설문 기여). 설문 디렉터리에 두어 설문과 함께 빠진다.
+ * 업무 홈의 '미응답 설문' 카드(설문 기여). 설문 디렉터리에 두어 설문과 함께 빠진다.
  *
  * - 노출: 카드가 부르는 설문 목록 API 의 권한(SURVEY_READ)이 있는 주체에게만 보인다. 서버 바인딩 대조는
  *   cross-stack/home-section-permission-bindings.test.ts 가 같은 기대값으로 본다.
- * - 내용: 설문 참여 화면과 같은 판정이다 — 진행 중이고(기간), 서버가 실어 준 응답 여부(responded)가 '응답함' 이 아니고,
- *   작성 중(rlsYn 'N')이 아닌 설문을 센다. 설문이 한 번에 읽는 상한보다 많으면 범위를 밝힌다.
+ * - 내용: 설문 참여 화면과 같은 진행 중·미응답 조건을 보내고, 제목 수와 무관하게 전체 건수를 보인다.
  */
 const api = vi.hoisted(() => ({ getSurveys: vi.fn(), permissions: ['SURVEY_READ', 'SURVEY_SUBMIT'] }));
 vi.mock('@/services/foundation/survey/SurveyParticipationService', () => ({
@@ -57,7 +56,7 @@ describe('미응답 설문 카드의 내용', () => {
     vi.clearAllMocks();
     api.permissions = ['SURVEY_READ', 'SURVEY_SUBMIT'];
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 9, 20, 9, 0, 0));
+    vi.setSystemTime(new Date('2026-10-20T09:00:00+09:00'));
   });
   afterEach(() => vi.useRealTimers());
 
@@ -70,32 +69,46 @@ describe('미응답 설문 카드의 내용', () => {
   });
 
   it('진행 중이고 응답하지 않은 공개 설문만 세어 설문 화면으로 잇는다', async () => {
-    api.getSurveys.mockResolvedValue({
-      list: [
-        survey(1, '만족도 조사', { responded: false, rlsYn: 'Y' }),
-        survey(2, '이미 응답한 조사', { responded: true, rlsYn: 'Y' }),
-        survey(3, '응답 여부 미상 조사'),
-        survey(4, '작성 중 조사', { responded: false, rlsYn: 'N' }),
-        survey(5, '종료된 조사', { srvyEndYmd: '20261019', responded: false }),
-        survey(6, '예정 조사', { srvyBgngYmd: '20261021', responded: false }),
-      ],
-      total: 6,
+    const open = [survey(1, '만족도 조사', { responded: false, rlsYn: 'Y' }), survey(3, '응답 여부 미상 조사')];
+    const excluded = [
+      survey(2, '이미 응답한 조사', { responded: true, rlsYn: 'Y' }),
+      survey(4, '작성 중 조사', { responded: false, rlsYn: 'N' }),
+      survey(6, '예정 조사', { srvyBgngYmd: '20261021', responded: false }),
+      ...Array.from({ length: 100 }, (_, i) => survey(i + 7, '종료된 조사', { srvyEndYmd: '20261019' })),
+    ];
+    api.getSurveys.mockImplementation(async ({ status, responded, size }) => {
+      const matches = status === 'ACTIVE' && responded === false ? open : [...excluded, ...open];
+      return { list: matches.slice(0, size), total: matches.length };
     });
     renderCard();
 
     const link = await screen.findByRole('link', { name: /^미응답 설문/ });
     await waitFor(() => expect(link).toHaveTextContent('미응답 설문2건'));
     expect(link).toHaveAttribute('href', '/survey');
-    expect(api.getSurveys).toHaveBeenCalledWith({ page: 1, size: 100 });
+    expect(api.getSurveys).toHaveBeenCalledWith({ page: 1, size: 2, status: 'ACTIVE', responded: false });
     const items = within(screen.getByRole('list', { name: '미응답 설문 최근 항목' })).getAllByRole('listitem');
     expect(items.map(item => item.textContent)).toEqual(['만족도 조사', '응답 여부 미상 조사']);
   });
 
-  it('설문이 한 번에 읽는 상한보다 많으면 센 범위를 밝힌다', async () => {
-    api.getSurveys.mockResolvedValue({ list: [survey(1, '만족도 조사')], total: 140 });
+  it('미응답 설문이 100건을 넘어도 최근 제목 두 건과 전체 건수를 보인다', async () => {
+    api.getSurveys.mockResolvedValue({ list: [survey(2, '두 번째 조사'), survey(1, '첫 조사')], total: 140 });
     renderCard();
 
-    expect(await screen.findByText('설문 1건에서 셌습니다.')).toBeInTheDocument();
+    expect(await screen.findByText('140건')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: '미응답 설문 최근 항목' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText(/건에서 셌습니다/)).not.toBeInTheDocument();
+  });
+
+  it('한국 날짜가 바뀐 뒤 탭으로 돌아오면 진행 중인 미응답 설문을 다시 센다', async () => {
+    api.getSurveys.mockResolvedValueOnce({ list: [survey(1, '어제 마감', { srvyEndYmd: '20261020' })], total: 1 })
+      .mockResolvedValue({ list: [], total: 0 });
+    renderCard();
+    expect(await screen.findByText('어제 마감')).toBeInTheDocument();
+    vi.setSystemTime(new Date('2026-10-21T00:01:00+09:00'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByText('0건')).toBeInTheDocument();
+    expect(api.getSurveys).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('어제 마감')).not.toBeInTheDocument();
   });
 
   it('조회에 실패하면 0건이 아니라 조회 실패라고 말한다', async () => {

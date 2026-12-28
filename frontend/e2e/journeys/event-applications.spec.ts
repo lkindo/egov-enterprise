@@ -72,7 +72,8 @@ test.describe('행사 참가 신청', () => {
       const { page: secondPage } = await actorPage({ storageState: second.storageState });
       await secondPage.goto('/events');
       const secondCard = secondPage.getByRole('listitem', { name, exact: true });
-      await expect(secondCard.getByRole('button', { name: `${name} 신청 마감`, exact: true })).toBeDisabled();
+      await secondPage.getByRole('button', { name: '신청 기간 중', exact: true }).click();
+      await expect(secondCard.getByRole('button', { name: `${name} 정원 마감`, exact: true })).toBeDisabled();
       expect((await request.post(`${API_BASE}/events/${evntSn}/applications`, { headers: second.authorization })).status()).toBe(409);
 
       // 4. 첫 사용자가 확인을 거쳐 취소하면 자리가 돌아온다.

@@ -441,7 +441,6 @@
     "scheduleFallback": "Untitled schedule",
     "surveyToAnswerLabel": "Unanswered surveys",
     "surveyFallback": "Survey #{sn}",
-    "surveyScopeNote": "{count, plural, one {Counted from # survey.} other {Counted from # surveys.}}",
     "bannerRegionLabel": "Promotional banners",
     "bannerAutoStart": "Start auto-advance",
     "bannerAutoStop": "Pause auto-advance",

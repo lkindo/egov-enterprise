@@ -32,14 +32,13 @@ const PAGE_SIZE = 20;
 const EVENTS_DEFAULTS = { keyword: '', scope: 'ALL', page: 1 };
 const SCOPE_OPTIONS: ReadonlyArray<{ value: EventScopeFilter; label: string }> = [
   { value: 'ALL', label: '전체' },
-  { value: 'OPEN', label: '신청 접수 중' },
+  { value: 'OPEN', label: '신청 기간 중' },
   { value: 'MINE', label: '내 신청' },
 ];
 const VALID_SCOPES = new Set<string>(SCOPE_OPTIONS.map((option) => option.value));
 
 /**
- * [V2_152] 사용자 행사 신청. 신청을 받는 행사(담당자가 정한 마감일이 오늘 이후)를 보이고 신청·취소한다. 자리 수·마감·내 신청
- * 상태는 서버가 판정한 값이다 — 버튼을 눌러도 정원이 그 사이 찼으면 서버가 409 로 거부하고 이 화면이 그 문구를 보인다.
+ * 신청 기간 중에도 자리가 없을 수 있다. 단추의 활성 여부는 서버 판정을 따르고 자리 수는 마감 사유를 알릴 때 쓴다.
  */
 export default function EventParticipationClient() {
   const { toast } = useToast();
@@ -176,7 +175,7 @@ export default function EventParticipationClient() {
       </p>
       {isListLoading ? (
         <p role="status" className="rounded-md border border-border bg-card p-6 text-sm text-muted-foreground">
-          신청을 받는 행사를 불러오는 중입니다.
+          행사 목록을 불러오는 중입니다.
         </p>
       ) : events.isError ? (
         <div role="alert" className="space-y-2 rounded-md border border-destructive/30 p-4 text-sm">
@@ -188,7 +187,7 @@ export default function EventParticipationClient() {
           <p className="rounded-md border border-border p-6 text-sm text-muted-foreground">
             {hasActiveFilter
               ? emptyResultMessage(keyword, '선택한 조건에 맞는 행사가 없습니다.')
-              : '지금 신청을 받는 행사가 없습니다.'}
+              : '표시할 행사가 없습니다.'}
           </p>
           {showRecovery && (
             <EmptyRecoveryBar
@@ -199,13 +198,14 @@ export default function EventParticipationClient() {
           )}
         </div>
       ) : (
-        <ul className="grid gap-4 md:grid-cols-2" aria-label="신청을 받는 행사">
+        <ul className="grid gap-4 md:grid-cols-2" aria-label="행사 목록">
           {list.map(event => {
             const status = event.myStatus as EventApplicationStatus | null | undefined;
             const holdsSeat = status === 'APPLIED' || status === 'APPROVED';
             const name = event.evntNm || '행사';
             const expandable = (event.evntCn?.length ?? 0) > 80;
             const expanded = expandedId === event.evntSn;
+            const full = event.pscpNope != null && event.pscpNope > 0 && (event.seatsTaken ?? 0) >= event.pscpNope;
             const seats = event.pscpNope ? `${event.seatsTaken ?? 0}/${event.pscpNope}명` : `${event.seatsTaken ?? 0}명 신청 · 정원 없음`;
             return (
               <li key={event.evntSn} className="space-y-3 rounded-md border border-border bg-card p-4" aria-label={name}>
@@ -244,7 +244,7 @@ export default function EventParticipationClient() {
                   ) : (
                     <Button type="button" disabled={requestFlight.pendingKey !== null || !event.acceptingApplications} aria-busy={requestFlight.pendingKey === event.evntSn || undefined}
                       onClick={() => void run(event, 'apply')}>
-                      <span className="sr-only">{name}</span>{' '}{event.acceptingApplications ? '참가 신청' : '신청 마감'}
+                      <span className="sr-only">{name}</span>{' '}{event.acceptingApplications ? '참가 신청' : full ? '정원 마감' : '신청 마감'}
                     </Button>
                   )}
                 </div>
