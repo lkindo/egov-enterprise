@@ -44,7 +44,7 @@ const validationLabels = { question: '질문' };
 
 interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant';
+  sender: 'user' | 'assistant';
   content: string;
   mode?: string | null;
   provider?: string | null;
@@ -58,7 +58,7 @@ function isSafeInternalRoute(route?: string | null): route is string {
 
 function toHistoryTurns(messages: ChatMessage[]): HelpChatTurn[] {
   return messages.slice(-6).map((msg) => ({
-    role: msg.role,
+    role: msg.sender,
     content: msg.content.slice(0, 1000),
   }));
 }
@@ -142,7 +142,7 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
     const history = toHistoryTurns(messages);
     const userMessage: ChatMessage = {
       id: `m-${nextIdRef.current++}`,
-      role: 'user',
+      sender: 'user',
       content: trimmed,
     };
 
@@ -168,7 +168,7 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
       if (epoch !== sessionEpochRef.current) return;
       const assistantMessage: ChatMessage = {
         id: `m-${nextIdRef.current++}`,
-        role: 'assistant',
+        sender: 'assistant',
         content: response.answer?.trim() || '응답 내용을 표시할 수 없습니다.',
         mode: response.mode,
         provider: response.provider,
@@ -233,11 +233,10 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label="대화 초기화"
               onClick={resetConversation}
               disabled={isPending}
-              className="h-8 w-8"
             >
               <RotateCcw size={16} aria-hidden="true" />
             </Button>
@@ -245,10 +244,9 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             aria-label="매뉴얼 도우미 닫기"
             onClick={onClose}
-            className="h-8 w-8"
           >
             <X size={16} aria-hidden="true" />
           </Button>
@@ -290,26 +288,26 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
           messages.map((msg) => (
             <div
               key={msg.id}
-              className={msg.role === 'user' ? 'flex justify-end' : 'flex flex-col items-start gap-1.5'}
+              className={msg.sender === 'user' ? 'flex justify-end' : 'flex flex-col items-start gap-1.5'}
             >
               <div
                 className={
-                  msg.role === 'user'
+                  msg.sender === 'user'
                     ? 'max-w-[85%] whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-primary-foreground'
                     : 'max-w-[92%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-foreground'
                 }
               >
                 {msg.content}
               </div>
-              {msg.role === 'assistant' && msg.notice && (msg.mode === 'RETRIEVAL_ONLY' || msg.mode === 'OUT_OF_SCOPE') && (
+              {msg.sender === 'assistant' && msg.notice && (msg.mode === 'RETRIEVAL_ONLY' || msg.mode === 'OUT_OF_SCOPE') && (
                 <Badge variant="secondary" className="text-xs font-normal">
                   {msg.notice}
                 </Badge>
               )}
-              {msg.role === 'assistant' && msg.mode === 'LLM' && msg.provider && (
+              {msg.sender === 'assistant' && msg.mode === 'LLM' && msg.provider && (
                 <span className="text-xs text-muted-foreground">응답 모델: {msg.provider}</span>
               )}
-              {msg.role === 'assistant' && msg.citations && msg.citations.length > 0 && (
+              {msg.sender === 'assistant' && msg.citations && msg.citations.length > 0 && (
                 <ul className="w-full space-y-1 pl-0.5 text-xs" aria-label="근거 문서">
                   {msg.citations.map((citation, index) => {
                     const sourceLabel = SOURCE_LABELS[citation.sourceType ?? ''] ?? '안내';
@@ -380,7 +378,7 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
             size="icon"
             disabled={isPending}
             aria-label={isPending ? '질문 전송 중…' : '질문 전송'}
-            className="h-9 w-9 shrink-0"
+            className="shrink-0"
           >
             <Send size={16} aria-hidden="true" />
           </Button>

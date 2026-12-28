@@ -2,6 +2,7 @@
 
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslations } from 'use-intl';
 import { MessageCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LazyChunkAlert, LocalChunkErrorBoundary, useLazyComponent } from '@/components/ui/lazy-chunk';
@@ -10,8 +11,8 @@ import { useAuth } from '@/contexts/AuthContext';
 export const HELP_CHAT_DIALOG_ID = 'help-chat-dialog';
 
 const subscribeNoop = () => () => {};
-const getClientSnapshot = () => true;
-const getServerSnapshot = () => false;
+const getClientPortalRoot = () => document.body;
+const getServerPortalRoot = () => null;
 
 /**
  * 전역 우측 하단 매뉴얼 도우미 플로팅 런처.
@@ -20,9 +21,10 @@ const getServerSnapshot = () => false;
  * 도움말 모듈 제거 시 셸 파일을 수정하지 않고 함께 빠지도록 유지한다.
  */
 export function HelpChatLauncher() {
+  const t = useTranslations('shell');
   const { user } = useAuth();
   const userId = user?.id ?? '';
-  const mounted = useSyncExternalStore(subscribeNoop, getClientSnapshot, getServerSnapshot);
+  const portalRoot = useSyncExternalStore(subscribeNoop, getClientPortalRoot, getServerPortalRoot);
   const [openUserId, setOpenUserId] = useState<string | null>(null);
   const [hasOpened, setHasOpened] = useState(false);
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -34,7 +36,7 @@ export function HelpChatLauncher() {
     () => import('./HelpChatPanel').then((mod) => mod.HelpChatPanel),
   );
 
-  if (!mounted || !userId) return null;
+  if (!portalRoot || !userId) return null;
 
   const ChatPanel = panelChunk.Component;
   const closePanel = (restoreFocus = false) => {
@@ -54,7 +56,7 @@ export function HelpChatLauncher() {
       {isOpen && hasOpened && (
         <LocalChunkErrorBoundary
           resetKey={isOpen}
-          message="매뉴얼 도우미 화면을 불러오지 못했습니다."
+          message={t('helpChatLoadError')}
           onRetry={panelChunk.retry}
           onClose={closeErrorAlert}
           autoFocusRetry
@@ -64,7 +66,7 @@ export function HelpChatLauncher() {
             <ChatPanel key={userId} onClose={() => closePanel(true)} />
           ) : panelChunk.status === 'error' ? (
             <LazyChunkAlert
-              message="매뉴얼 도우미 화면을 불러오지 못했습니다."
+              message={t('helpChatLoadError')}
               onRetry={panelChunk.retry}
               onClose={closeErrorAlert}
               autoFocusRetry
@@ -77,7 +79,7 @@ export function HelpChatLauncher() {
               aria-live="polite"
               className="rounded-lg border bg-background px-4 py-3 text-sm text-muted-foreground shadow-lg"
             >
-              매뉴얼 도우미를 불러오고 있습니다…
+              {t('helpChatLoading')}
             </div>
           )}
         </LocalChunkErrorBoundary>
@@ -86,10 +88,10 @@ export function HelpChatLauncher() {
         ref={launcherRef}
         type="button"
         variant="default"
-        size="icon"
+        size="icon-lg"
         aria-expanded={isOpen}
         aria-controls={HELP_CHAT_DIALOG_ID}
-        aria-label={isOpen ? '매뉴얼 도우미 닫기' : '매뉴얼 도우미 열기'}
+        aria-label={isOpen ? t('helpChatClose') : t('helpChatOpen')}
         onClick={() => {
           if (isOpen) {
             closePanel(false);
@@ -99,11 +101,11 @@ export function HelpChatLauncher() {
           setOpenUserId(userId);
           if (panelChunk.status === 'error') panelChunk.retry();
         }}
-        className="h-12 w-12 rounded-full shadow-lg"
+        className="rounded-full shadow-lg"
       >
         {isOpen ? <X size={20} aria-hidden="true" /> : <MessageCircle size={20} aria-hidden="true" />}
       </Button>
     </div>,
-    document.body,
+    portalRoot,
   );
 }
