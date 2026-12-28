@@ -1,7 +1,23 @@
 package nuri.foundation.security.jwt;
 
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+import com.nimbusds.jose.CompressionAlgorithm;
+import com.nimbusds.jose.EncryptionMethod;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWEAlgorithm;
+import com.nimbusds.jose.JWEHeader;
+import com.nimbusds.jose.JWEObject;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.Payload;
+import com.nimbusds.jose.crypto.ECDHEncrypter;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.crypto.ECDSAVerifier;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.util.Base64URL;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
+import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,12 +31,17 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.util.ReflectionTestUtils;
 import jakarta.servlet.http.Cookie;
 
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.interfaces.ECPrivateKey;
+import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Date;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
@@ -46,10 +67,10 @@ class JwtTokenProviderTest {
     }
 
     /** 저장소에 커밋된 개발용 서명 개인키(이미 공개된 값). 클레임을 직접 짠 토큰을 그 키로 서명한다. */
-    private static java.security.PrivateKey devSigningKey() {
+    private static ECPrivateKey devSigningKey() {
         String b64 = (String) ReflectionTestUtils.getField(JwtTokenProvider.class, "DEV_ES256_PKCS8_B64");
         try {
-            return java.security.KeyFactory.getInstance("EC")
+            return (ECPrivateKey) java.security.KeyFactory.getInstance("EC")
                     .generatePrivate(new java.security.spec.PKCS8EncodedKeySpec(Base64.getDecoder().decode(b64)));
         } catch (Exception e) {
             throw new IllegalStateException(e);
@@ -57,8 +78,26 @@ class JwtTokenProviderTest {
     }
 
     /** 기본 제공자(개발용 키링)가 받는 ES256 서명으로 마무리한다. */
-    private static String devSigned(io.jsonwebtoken.JwtBuilder builder) {
-        return builder.header().keyId("dev-es256-1").and().signWith(devSigningKey(), Jwts.SIG.ES256).compact();
+    private static String devSigned(JWTClaimsSet claims) {
+        return signEs256("dev-es256-1", devSigningKey(), claims);
+    }
+
+    private static String signEs256(String kid, ECPrivateKey key, JWTClaimsSet claims) {
+        JWSHeader.Builder header = new JWSHeader.Builder(JWSAlgorithm.ES256);
+        if (kid != null) {
+            header.keyID(kid);
+        }
+        return signEs256(header.build(), key, claims);
+    }
+
+    private static String signEs256(JWSHeader header, ECPrivateKey key, JWTClaimsSet claims) {
+        try {
+            SignedJWT jwt = new SignedJWT(header, claims);
+            jwt.sign(new ECDSASigner(key));
+            return jwt.serialize();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
@@ -213,17 +252,15 @@ class JwtTokenProviderTest {
 
     @Test
     @DisplayName("설정된 액세스 토큰 수명이 exp 에 그대로 반영된다")
-    void accessTokenValidity_isReflectedInExpiration() {
+    void accessTokenValidity_isReflectedInExpiration() throws Exception {
         ReflectionTestUtils.setField(jwtTokenProvider, "accessTokenValidityInMilliseconds", 120_000L);
 
         String token = jwtTokenProvider.createAccessToken("testuser", "ROLE_USER");
 
-        io.jsonwebtoken.Claims claims = Jwts.parser()
-                .verifyWith(jwtTokenProvider.getActiveVerifyKeyForTest())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
-        long validityMs = claims.getExpiration().getTime() - claims.getIssuedAt().getTime();
+        SignedJWT signed = SignedJWT.parse(token);
+        assertTrue(signed.verify(new ECDSAVerifier(jwtTokenProvider.getActiveVerifyKeyForTest())));
+        JWTClaimsSet claims = signed.getJWTClaimsSet();
+        long validityMs = claims.getExpirationTime().getTime() - claims.getIssueTime().getTime();
         assertThat(validityMs).isEqualTo(120_000L);
     }
 
@@ -262,7 +299,7 @@ class JwtTokenProviderTest {
         // 그래서 7일짜리 리프레시 토큰을 그대로 Authorization: Bearer 로 쓸 수 있었다.
         assertThat(jwtTokenProvider.validateToken(refresh)).isFalse();
         // 예외로 알리는 공개 진입점도 같은 경계를 지킨다 — 도입 프로젝트가 이 메서드로 Bearer 를 인증해도 리프레시 토큰은 통하지 않는다.
-        assertThrows(io.jsonwebtoken.UnsupportedJwtException.class, () -> jwtTokenProvider.getAuthentication(refresh));
+        assertThrows(JwtTokenProvider.UnsupportedJwtTokenException.class, () -> jwtTokenProvider.getAuthentication(refresh));
         assertThat(jwtTokenProvider.authenticateAccessToken(refresh)).isNull();
     }
 
@@ -277,13 +314,14 @@ class JwtTokenProviderTest {
     @Test
     @DisplayName("typ 클레임이 없는 토큰은 액세스와 리프레시 자리 모두에서 거부된다")
     void tokenWithoutTypeClaim_isRejectedEverywhere() {
-        String legacy = devSigned(io.jsonwebtoken.Jwts.builder()
+        String legacy = devSigned(new JWTClaimsSet.Builder()
                 .subject("testuser")
-                .issuedAt(new java.util.Date())
-                .expiration(new java.util.Date(System.currentTimeMillis() + 60_000)));
+                .issueTime(new Date())
+                .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                .build());
 
         assertThat(jwtTokenProvider.validateToken(legacy)).isFalse();
-        assertThrows(io.jsonwebtoken.UnsupportedJwtException.class, () -> jwtTokenProvider.getAuthentication(legacy));
+        assertThrows(JwtTokenProvider.UnsupportedJwtTokenException.class, () -> jwtTokenProvider.getAuthentication(legacy));
         assertThat(jwtTokenProvider.authenticateAccessToken(legacy)).isNull();
         assertThat(jwtTokenProvider.validateRefreshToken(legacy)).isFalse();
     }
@@ -292,15 +330,16 @@ class JwtTokenProviderTest {
     @DisplayName("[W1-06] 모르는 typ 의 토큰은 어느 자리에서도 통하지 않는다")
     void tokenOfUnknownType_isRejectedEverywhere() {
         // 다른 종류만 막으면 같은 키로 서명한 새 종류(예: 다운로드·MFA 확인 토큰)가 생기는 순간 요청 인증에 쓰인다.
-        String other = devSigned(io.jsonwebtoken.Jwts.builder()
+        String other = devSigned(new JWTClaimsSet.Builder()
                 .subject("testuser")
                 .claim("role", "ROLE_USER")
                 .claim("typ", "download")
-                .issuedAt(new java.util.Date())
-                .expiration(new java.util.Date(System.currentTimeMillis() + 60_000)));
+                .issueTime(new Date())
+                .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                .build());
 
         assertThat(jwtTokenProvider.validateToken(other)).isFalse();
-        assertThrows(io.jsonwebtoken.UnsupportedJwtException.class, () -> jwtTokenProvider.getAuthentication(other));
+        assertThrows(JwtTokenProvider.UnsupportedJwtTokenException.class, () -> jwtTokenProvider.getAuthentication(other));
         assertThat(jwtTokenProvider.authenticateAccessToken(other)).isNull();
         assertThat(jwtTokenProvider.validateRefreshToken(other)).isFalse();
     }
@@ -365,10 +404,14 @@ class JwtTokenProviderTest {
         private final java.time.Instant changedAt = java.time.Instant.parse("2026-09-14T01:00:00.700Z");
 
         private String accessTokenIssuedAt(java.time.Instant issuedAt) {
-            var builder = Jwts.builder().subject("subject").claim("typ", "access")
-                    .expiration(new Date(System.currentTimeMillis() + 3_600_000L));
-            if (issuedAt != null) builder.issuedAt(Date.from(issuedAt));
-            return devSigned(builder);
+            JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
+                    .subject("subject")
+                    .claim("typ", "access")
+                    .expirationTime(new Date(System.currentTimeMillis() + 3_600_000L));
+            if (issuedAt != null) {
+                builder.issueTime(Date.from(issuedAt));
+            }
+            return devSigned(builder.build());
         }
 
         private void currentAccount(java.time.Instant credentialsChangedAt) {
@@ -425,10 +468,14 @@ class JwtTokenProviderTest {
         private final java.time.Instant loggedOutAt = java.time.Instant.parse("2026-10-18T01:00:00.700Z");
 
         private String accessTokenIssuedAt(java.time.Instant issuedAt) {
-            var builder = Jwts.builder().subject("subject").claim("typ", "access")
-                    .expiration(new Date(System.currentTimeMillis() + 3_600_000L));
-            if (issuedAt != null) builder.issuedAt(Date.from(issuedAt));
-            return devSigned(builder);
+            JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
+                    .subject("subject")
+                    .claim("typ", "access")
+                    .expirationTime(new Date(System.currentTimeMillis() + 3_600_000L));
+            if (issuedAt != null) {
+                builder.issueTime(Date.from(issuedAt));
+            }
+            return devSigned(builder.build());
         }
 
         private void currentAccount(java.time.Instant lastLogoutAt, java.time.Instant credentialsChangedAt) {
@@ -539,19 +586,24 @@ class JwtTokenProviderTest {
         }
     }
 
-    /** 배포 이미지 검사의 예외(CVE-2026-142242)가 기대는 동작이다. 검증용 공개키를 아는 사람은 누구나 이런 토큰을 만들 수 있다. */
+    /** 암호화된 토큰(JWE)은 파싱·복호화·압축 해제 전에 거절한다. 검증용 공개키를 아는 사람은 누구나 이런 토큰을 만들 수 있다. */
     @Test
     @DisplayName("🚨 암호화된 토큰(JWE)은 검증용 공개키로 만들었어도 압축을 풀기 전에 거부한다")
-    void encryptedTokenIsRefusedBeforeDecompression() {
-        java.util.Map<?, ?> verifyKeys = (java.util.Map<?, ?>) ReflectionTestUtils.getField(jwtTokenProvider, "ecVerifyKeys");
-        String bomb = Jwts.builder().header().keyId("dev-es256-1").and().subject("a".repeat(5_000_000))
-                .encryptWith((java.security.PublicKey) verifyKeys.get("dev-es256-1"), Jwts.KEY.ECDH_ES, Jwts.ENC.A256GCM)
-                .compressWith(Jwts.ZIP.DEF).compact();
+    void encryptedTokenIsRefusedBeforeDecompression() throws Exception {
+        @SuppressWarnings("unchecked")
+        Map<String, ECPublicKey> verifyKeys = (Map<String, ECPublicKey>) ReflectionTestUtils.getField(jwtTokenProvider, "ecVerifyKeys");
+        JWEHeader header = new JWEHeader.Builder(JWEAlgorithm.ECDH_ES, EncryptionMethod.A256GCM)
+                .compressionAlgorithm(CompressionAlgorithm.DEF)
+                .keyID("dev-es256-1")
+                .build();
+        JWEObject jwe = new JWEObject(header, new Payload("{\"sub\":\"" + "a".repeat(5_000_000) + "\"}"));
+        jwe.encrypt(new ECDHEncrypter(verifyKeys.get("dev-es256-1")));
+        String bomb = jwe.serialize();
         assertThat(bomb.length()).as("풀면 5MB 인 작은 토큰").isLessThan(20_000);
 
-        io.jsonwebtoken.JwtParser parser = (io.jsonwebtoken.JwtParser) ReflectionTestUtils.getField(jwtTokenProvider, "jwtParser");
-        assertThat(assertThrows(io.jsonwebtoken.UnsupportedJwtException.class, () -> parser.parse(bomb)))
-                .as("키를 고르는 자리에서 끝나야 복호화와 압축 해제에 닿지 않는다").hasMessage("Signed JWS header is required");
+        assertThat(assertThrows(JwtTokenProvider.UnsupportedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(bomb)))
+                .as("파싱 진입점의 점 개수 검사에서 끝나야 복호화와 압축 해제에 닿지 않는다")
+                .hasMessage("Signed JWS header is required");
         assertFalse(jwtTokenProvider.validateToken(bomb));
     }
 
@@ -560,6 +612,13 @@ class JwtTokenProviderTest {
     void validateToken_Malformed_fail() {
         String invalidToken = "invalidToken.invalid.invalid";
         assertThat(jwtTokenProvider.validateToken(invalidToken)).isFalse();
+        assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.parseClaims("only.two"));
+        assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(""));
+        assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(null));
+        String valid = jwtTokenProvider.createAccessToken("alice", "ROLE_USER");
+        assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(" " + valid));
+        assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(valid + " "));
+        assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(valid + "!"));
     }
 
     @Test
@@ -568,21 +627,24 @@ class JwtTokenProviderTest {
         // 같은 kid 를 달고 다른 P-256 키로 사인된 토큰
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
         kpg.initialize(new ECGenParameterSpec("secp256r1"));
-        String otherKeyToken = Jwts.builder()
-                .header().keyId("dev-es256-1").and()
-                .subject("testuser")
-                .signWith(kpg.generateKeyPair().getPrivate(), Jwts.SIG.ES256)
-                .compact();
+        String otherKeyToken = signEs256("dev-es256-1", (ECPrivateKey) kpg.generateKeyPair().getPrivate(),
+                new JWTClaimsSet.Builder()
+                        .subject("testuser")
+                        .claim("typ", "access")
+                        .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                        .build());
         assertThat(jwtTokenProvider.validateToken(otherKeyToken)).isFalse();
     }
 
     @Test
     @DisplayName("만료된 토큰 검증 실패 (Expired)")
     void validateToken_Expired_fail() {
-        String expiredToken = devSigned(Jwts.builder()
+        String expiredToken = devSigned(new JWTClaimsSet.Builder()
                 .subject("testuser")
-                .issuedAt(new Date(System.currentTimeMillis() - 2000))
-                .expiration(new Date(System.currentTimeMillis() - 1000)));
+                .claim("typ", "access")
+                .issueTime(new Date(System.currentTimeMillis() - 2000))
+                .expirationTime(new Date(System.currentTimeMillis() - 1000))
+                .build());
         assertThat(jwtTokenProvider.validateToken(expiredToken)).isFalse();
     }
 
@@ -872,19 +934,17 @@ class JwtTokenProviderTest {
 
         @Test
         @DisplayName("dev 기본 키링은 ES256·dev-es256-1 kid 로 발급하고 Node 와 동일한 SPKI 지문을 계산한다")
-        void issuesEs256WithKidAndExpectedFingerprint() {
+        void issuesEs256WithKidAndExpectedFingerprint() throws Exception {
             assertEquals("dev-es256-1", jwtTokenProvider.getActiveKidForTest());
             assertEquals("3989a5f1", jwtTokenProvider.getVerifyKeyFingerprints().get("dev-es256-1"));
 
             String access = jwtTokenProvider.createAccessToken("alice", "ROLE_USER");
             String refresh = jwtTokenProvider.createRefreshToken("alice");
 
-            var parsedAccess = Jwts.parser()
-                    .verifyWith(jwtTokenProvider.getActiveVerifyKeyForTest())
-                    .build()
-                    .parseSignedClaims(access);
-            assertEquals("ES256", parsedAccess.getHeader().getAlgorithm());
-            assertEquals("dev-es256-1", parsedAccess.getHeader().getKeyId());
+            SignedJWT parsedAccess = SignedJWT.parse(access);
+            assertTrue(parsedAccess.verify(new ECDSAVerifier(jwtTokenProvider.getActiveVerifyKeyForTest())));
+            assertEquals("ES256", parsedAccess.getHeader().getAlgorithm().getName());
+            assertEquals("dev-es256-1", parsedAccess.getHeader().getKeyID());
 
             assertTrue(jwtTokenProvider.validateToken(access));
             assertTrue(jwtTokenProvider.validateRefreshToken(refresh));
@@ -916,45 +976,35 @@ class JwtTokenProviderTest {
         @Test
         @DisplayName("ES256 kid 누락·미등록 kid·alg=none·RS256 토큰은 모두 거부한다")
         void rejectsUnknownKidMissingKidAndDisallowedAlgorithms() throws Exception {
-            String missingKid = Jwts.builder()
+            JWTClaimsSet baseClaims = new JWTClaimsSet.Builder()
                     .subject("alice")
                     .claim("typ", "access")
-                    .issuedAt(new Date())
-                    .expiration(new Date(System.currentTimeMillis() + 60_000))
-                    .compact();
-            assertFalse(jwtTokenProvider.validateToken(missingKid));
+                    .issueTime(new Date())
+                    .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                    .build();
+
+            String algNone = new PlainJWT(baseClaims).serialize();
+            assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(algNone));
+            assertFalse(jwtTokenProvider.validateToken(algNone));
 
             KeyPair other = generateEcKeyPair("secp256r1");
-            String unknownKidToken = Jwts.builder()
-                    .header().keyId("unknown-kid").and()
-                    .subject("alice")
-                    .claim("typ", "access")
-                    .issuedAt(new Date())
-                    .expiration(new Date(System.currentTimeMillis() + 60_000))
-                    .signWith(other.getPrivate(), Jwts.SIG.ES256)
-                    .compact();
+            String unknownKidToken = signEs256("unknown-kid", (ECPrivateKey) other.getPrivate(), baseClaims);
+            assertThrows(JwtTokenProvider.InvalidKeyJwtTokenException.class, () -> jwtTokenProvider.parseClaims(unknownKidToken));
             assertFalse(jwtTokenProvider.validateToken(unknownKidToken));
 
-            String esNoKid = Jwts.builder()
-                    .subject("alice")
-                    .claim("typ", "access")
-                    .issuedAt(new Date())
-                    .expiration(new Date(System.currentTimeMillis() + 60_000))
-                    .signWith(other.getPrivate(), Jwts.SIG.ES256)
-                    .compact();
+            String esNoKid = signEs256((String) null, (ECPrivateKey) other.getPrivate(), baseClaims);
+            assertThrows(JwtTokenProvider.InvalidKeyJwtTokenException.class, () -> jwtTokenProvider.parseClaims(esNoKid));
             assertFalse(jwtTokenProvider.validateToken(esNoKid));
 
             KeyPairGenerator rsaGen = KeyPairGenerator.getInstance("RSA");
             rsaGen.initialize(2048);
             KeyPair rsa = rsaGen.generateKeyPair();
-            String rs256Token = Jwts.builder()
-                    .header().keyId("dev-es256-1").and()
-                    .subject("alice")
-                    .claim("typ", "access")
-                    .issuedAt(new Date())
-                    .expiration(new Date(System.currentTimeMillis() + 60_000))
-                    .signWith(rsa.getPrivate(), Jwts.SIG.RS256)
-                    .compact();
+            SignedJWT rs256 = new SignedJWT(
+                    new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("dev-es256-1").build(),
+                    baseClaims);
+            rs256.sign(new RSASSASigner(rsa.getPrivate()));
+            String rs256Token = rs256.serialize();
+            assertThrows(JwtTokenProvider.UnsupportedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(rs256Token));
             assertFalse(jwtTokenProvider.validateToken(rs256Token));
         }
 
@@ -963,14 +1013,13 @@ class JwtTokenProviderTest {
         @DisplayName("헤더 kid 에 개행을 넣은 미인증 토큰은 거부하고 가짜 로그 줄을 만들지 못한다")
         void forgedKidCannotInjectLogLines(org.springframework.boot.test.system.CapturedOutput output) throws Exception {
             KeyPair other = generateEcKeyPair("secp256r1");
-            String forged = Jwts.builder()
-                    .header().keyId("x\r\nFORGED-LOG-LINE level=INFO").and()
-                    .subject("alice")
-                    .claim("typ", "access")
-                    .issuedAt(new Date())
-                    .expiration(new Date(System.currentTimeMillis() + 60_000))
-                    .signWith(other.getPrivate(), Jwts.SIG.ES256)
-                    .compact();
+            String forged = signEs256("x\r\nFORGED-LOG-LINE level=INFO", (ECPrivateKey) other.getPrivate(),
+                    new JWTClaimsSet.Builder()
+                            .subject("alice")
+                            .claim("typ", "access")
+                            .issueTime(new Date())
+                            .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                            .build());
 
             assertFalse(jwtTokenProvider.validateToken(forged));
 
@@ -980,20 +1029,24 @@ class JwtTokenProviderTest {
 
         @Test
         @DisplayName("🚨 ADR-0060 2차: HMAC(HS256·HS384·HS512) 토큰은 비밀을 알아도 늘 거부하고 ES256 만 통과한다")
-        void rejectsEveryHmacSignedToken() {
+        void rejectsEveryHmacSignedToken() throws Exception {
             // 2차 배포 전 Next 가 가졌던 것과 같은 꼴(HS512 에 충분한 길이)의 공유 비밀이다 — 이런 비밀로 만든 토큰은 이제 어디서도 받지 않는다.
             byte[] formerSharedSecret = "former-shared-hmac-secret-of-the-first-deployment-padding-to-64-bytes!!"
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            for (var alg : java.util.List.of(Jwts.SIG.HS256, Jwts.SIG.HS384, Jwts.SIG.HS512)) {
-                String hmac = Jwts.builder()
-                        .subject("admin")
-                        .claim("typ", "access")
-                        .issuedAt(new Date())
-                        .expiration(new Date(System.currentTimeMillis() + 60_000))
-                        .signWith(Keys.hmacShaKeyFor(formerSharedSecret), alg)
-                        .compact();
-                assertFalse(jwtTokenProvider.validateToken(hmac), alg.getId() + " 토큰은 거부돼야 한다");
-                assertFalse(jwtTokenProvider.validateRefreshToken(hmac), alg.getId() + " 재발급 토큰도 거부돼야 한다");
+                    .getBytes(StandardCharsets.UTF_8);
+            JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                    .subject("admin")
+                    .claim("typ", "access")
+                    .issueTime(new Date())
+                    .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                    .build();
+            for (JWSAlgorithm alg : java.util.List.of(JWSAlgorithm.HS256, JWSAlgorithm.HS384, JWSAlgorithm.HS512)) {
+                SignedJWT hmac = new SignedJWT(new JWSHeader.Builder(alg).keyID("dev-es256-1").build(), claims);
+                hmac.sign(new MACSigner(formerSharedSecret));
+                String compact = hmac.serialize();
+                assertThrows(JwtTokenProvider.UnsupportedJwtTokenException.class,
+                        () -> jwtTokenProvider.parseClaims(compact), alg.getName() + " 토큰은 알고리즘 검사에서 거부돼야 한다");
+                assertFalse(jwtTokenProvider.validateToken(compact), alg.getName() + " 토큰은 거부돼야 한다");
+                assertFalse(jwtTokenProvider.validateRefreshToken(compact), alg.getName() + " 재발급 토큰도 거부돼야 한다");
             }
             assertTrue(jwtTokenProvider.validateToken(jwtTokenProvider.createAccessToken("es-user", "ROLE_USER")));
         }
@@ -1060,9 +1113,134 @@ class JwtTokenProviderTest {
             assertThat(jwtTokenProvider.authenticateAccessToken("   ")).isNull();
             org.mockito.Mockito.verifyNoMoreInteractions(userDetailsService);
 
-            Object parser1 = ReflectionTestUtils.invokeMethod(jwtTokenProvider, "jwtParser");
-            Object parser2 = ReflectionTestUtils.invokeMethod(jwtTokenProvider, "jwtParser");
-            assertThat(parser1).isNotNull().isSameAs(parser2);
+            ECDSAVerifier verifier1 = jwtTokenProvider.verifierFor("dev-es256-1");
+            ECDSAVerifier verifier2 = jwtTokenProvider.verifierFor("dev-es256-1");
+            assertThat(verifier1).isNotNull().isSameAs(verifier2);
+        }
+
+        @Test
+        @DisplayName("exp 누락·미래 nbf·crit·zip 헤더·비정상 서명 길이·비정상 클레임 타입 토큰을 거부한다")
+        void rejectsMissingExpFutureNbfCritZipBadSigLenAndMalformedClaims() {
+            String missingExp = devSigned(new JWTClaimsSet.Builder()
+                    .subject("alice")
+                    .claim("typ", "access")
+                    .issueTime(new Date())
+                    .build());
+            assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(missingExp));
+            assertFalse(jwtTokenProvider.validateToken(missingExp));
+
+            String futureNbf = devSigned(new JWTClaimsSet.Builder()
+                    .subject("alice")
+                    .claim("typ", "access")
+                    .issueTime(new Date())
+                    .notBeforeTime(new Date(System.currentTimeMillis() + 60_000))
+                    .expirationTime(new Date(System.currentTimeMillis() + 120_000))
+                    .build());
+            assertThrows(JwtTokenProvider.JwtTokenException.class, () -> jwtTokenProvider.parseClaims(futureNbf));
+            assertFalse(jwtTokenProvider.validateToken(futureNbf));
+
+            JWTClaimsSet validClaims = new JWTClaimsSet.Builder()
+                    .subject("alice")
+                    .claim("typ", "access")
+                    .issueTime(new Date())
+                    .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                    .build();
+            JWSHeader critHeader = new JWSHeader.Builder(JWSAlgorithm.ES256)
+                    .keyID("dev-es256-1")
+                    .criticalParams(Set.of("exp"))
+                    .build();
+            String critToken = signEs256(critHeader, devSigningKey(), validClaims);
+            assertThrows(JwtTokenProvider.UnsupportedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(critToken));
+            assertFalse(jwtTokenProvider.validateToken(critToken));
+
+            JWSHeader zipHeader = new JWSHeader.Builder(JWSAlgorithm.ES256)
+                    .keyID("dev-es256-1")
+                    .customParam("zip", "DEF")
+                    .build();
+            String zipToken = signEs256(zipHeader, devSigningKey(), validClaims);
+            assertThrows(JwtTokenProvider.UnsupportedJwtTokenException.class, () -> jwtTokenProvider.parseClaims(zipToken));
+            assertFalse(jwtTokenProvider.validateToken(zipToken));
+
+            String[] parts = jwtTokenProvider.createAccessToken("alice", "ROLE_USER").split("\\.");
+            String shortSigToken = parts[0] + "." + parts[1] + "." + Base64URL.encode(new byte[63]);
+            String longSigToken = parts[0] + "." + parts[1] + "." + Base64URL.encode(new byte[65]);
+            assertThrows(JwtTokenProvider.InvalidSignatureJwtTokenException.class, () -> jwtTokenProvider.parseClaims(shortSigToken));
+            assertThrows(JwtTokenProvider.InvalidSignatureJwtTokenException.class, () -> jwtTokenProvider.parseClaims(longSigToken));
+            assertFalse(jwtTokenProvider.validateToken(shortSigToken));
+
+            String nonStringTyp = devSigned(new JWTClaimsSet.Builder()
+                    .subject("alice")
+                    .claim("typ", 123)
+                    .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                    .build());
+            assertFalse(jwtTokenProvider.validateToken(nonStringTyp));
+            assertFalse(jwtTokenProvider.validateRefreshToken(nonStringTyp));
+
+            String badSessionCycle = devSigned(new JWTClaimsSet.Builder()
+                    .subject("alice")
+                    .claim("typ", "access")
+                    .claim("ssn", "not-a-number")
+                    .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                    .build());
+            assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.getSessionCycle(badSessionCycle));
+
+            String badMfaVersion = devSigned(new JWTClaimsSet.Builder()
+                    .subject("alice")
+                    .claim("typ", "access")
+                    .claim("mfa_v", 123)
+                    .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                    .build());
+            assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.getMfaEvidence(badMfaVersion));
+
+            String badMfaAt = devSigned(new JWTClaimsSet.Builder()
+                    .subject("alice")
+                    .claim("typ", "access")
+                    .claim("mfa_at", "not-a-number")
+                    .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+                    .build());
+            assertThrows(JwtTokenProvider.MalformedJwtTokenException.class, () -> jwtTokenProvider.getMfaEvidence(badMfaAt));
+
+            ECDSAVerifier failingVerifier = mock(ECDSAVerifier.class);
+            try {
+                when(failingVerifier.verify(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                        .thenThrow(new JOSEException("boom"));
+            } catch (JOSEException e) {
+                throw new AssertionError(e);
+            }
+            JwtTokenProvider failingProvider = new JwtTokenProvider();
+            ReflectionTestUtils.invokeMethod(failingProvider, "init");
+            ReflectionTestUtils.setField(failingProvider, "ecVerifiers", Map.of("dev-es256-1", failingVerifier));
+            String validToken = jwtTokenProvider.createAccessToken("alice", "ROLE_USER");
+            JwtTokenProvider.InvalidSignatureJwtTokenException wrapped = assertThrows(
+                    JwtTokenProvider.InvalidSignatureJwtTokenException.class,
+                    () -> failingProvider.parseClaims(validToken));
+            assertThat(wrapped.getCause()).isInstanceOf(JOSEException.class);
+        }
+
+        @Test
+        @DisplayName("발급된 액세스 토큰은 Next proxy.ts 검증 계약(ES256·kid·64B P1363 서명·null 클레임 생략)을 만족한다")
+        void issuedAccessTokenMatchesProxyWireFormatContract() throws Exception {
+            String token = jwtTokenProvider.createAccessToken("alice", "ROLE_USER");
+            String[] parts = token.split("\\.");
+            assertThat(parts).hasSize(3);
+
+            var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+            var header = mapper.readTree(new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8));
+            assertThat(header.get("alg").asString()).isEqualTo("ES256");
+            assertThat(header.get("kid").asString()).isEqualTo("dev-es256-1");
+            assertThat(header.has("typ")).isFalse();
+
+            byte[] rawSig = Base64.getUrlDecoder().decode(parts[2]);
+            assertThat(rawSig).hasSize(64);
+
+            var payload = mapper.readTree(new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8));
+            assertThat(payload.get("exp").isNumber()).isTrue();
+            assertThat(payload.get("typ").asString()).isEqualTo("access");
+            assertThat(payload.get("sub").asString()).isEqualTo("alice");
+            assertThat(payload.get("role").asString()).isEqualTo("ROLE_USER");
+            assertThat(payload.has("mfa_v")).isFalse();
+            assertThat(payload.has("mfa_at")).isFalse();
+            assertThat(payload.has("ssn")).isFalse();
         }
     }
 }

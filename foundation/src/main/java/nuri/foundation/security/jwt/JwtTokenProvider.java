@@ -1,16 +1,13 @@
 package nuri.foundation.security.jwt;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.Header;
-import io.jsonwebtoken.JwsHeader;
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.JwtParser;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.MalformedJwtException;
-import io.jsonwebtoken.UnsupportedJwtException;
-import io.jsonwebtoken.security.InvalidKeyException;
-import io.jsonwebtoken.security.SignatureException;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.crypto.ECDSAVerifier;
+import com.nimbusds.jose.util.Base64URL;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,7 +40,6 @@ import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.security.AlgorithmParameters;
-import java.security.Key;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -57,6 +53,7 @@ import java.security.spec.ECParameterSpec;
 import java.security.spec.ECPoint;
 import java.security.spec.ECPublicKeySpec;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.text.ParseException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
@@ -119,7 +116,8 @@ public class JwtTokenProvider {
     private ECPrivateKey activeSigningKey;
     private Map<String, ECPublicKey> ecVerifyKeys = Map.of();
     private Map<String, String> ecPublicKeyFingerprints = Map.of();
-    private volatile JwtParser jwtParser;
+    private volatile ECDSASigner activeSigner;
+    private volatile Map<String, ECDSAVerifier> ecVerifiers = Map.of();
     /** 저장소에 커밋된 개발용 키쌍으로 서명하는가(키링을 주지 않은 비운영 기동). */
     private boolean usingCommittedDevKey;
 
@@ -304,7 +302,28 @@ public class JwtTokenProvider {
         this.activeSigningKey = Objects.requireNonNull(privMap.get(resolvedKid));
         this.ecVerifyKeys = Map.copyOf(pubMap);
         this.ecPublicKeyFingerprints = Map.copyOf(fpMap);
-        this.jwtParser = Jwts.parser().keyLocator(this::locateVerificationKey).build();
+        this.activeSigner = createSigner(this.activeSigningKey);
+        Map<String, ECDSAVerifier> verifierMap = new LinkedHashMap<>();
+        for (Map.Entry<String, ECPublicKey> entry : pubMap.entrySet()) {
+            verifierMap.put(entry.getKey(), createVerifier(entry.getValue()));
+        }
+        this.ecVerifiers = Map.copyOf(verifierMap);
+    }
+
+    private static ECDSASigner createSigner(ECPrivateKey privateKey) {
+        try {
+            return new ECDSASigner(privateKey);
+        } catch (JOSEException ex) {
+            throw new IllegalStateException("Unable to initialize ES256 signer", ex);
+        }
+    }
+
+    private static ECDSAVerifier createVerifier(ECPublicKey publicKey) {
+        try {
+            return new ECDSAVerifier(publicKey);
+        } catch (JOSEException ex) {
+            throw new IllegalStateException("Unable to initialize ES256 verifier", ex);
+        }
     }
 
     private static Map<String, String> parseSigningKeysJson(String rawJson) {
@@ -442,9 +461,9 @@ public class JwtTokenProvider {
      * 토큰의 {@code typ} 클레임이 기대하는 용도({@code access} 또는 {@code refresh})와 정확히 일치하는지 검사한다.
      * {@code typ} 이 없거나 다른 토큰은 어느 자리에서도 허용하지 않는다.
      */
-    private static boolean isType(Claims claims, String expected) {
-        String type = claims.get(CLAIM_TOKEN_TYPE, String.class);
-        return expected.equals(type);
+    private static boolean isType(JWTClaimsSet claims, String expected) {
+        Object raw = claims.getClaim(CLAIM_TOKEN_TYPE);
+        return raw instanceof String type && expected.equals(type);
     }
 
     public String createAccessToken(String userId, String role) {
@@ -460,18 +479,16 @@ public class JwtTokenProvider {
             Integer sessionCycle) {
         Date now = new Date();
         Date validity = new Date(now.getTime() + accessTokenValidityInMilliseconds);
-        return Jwts.builder()
-                .header().keyId(activeSigningKid).and()
+        JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .subject(userId)
-                .claim("role", role)
                 .claim(CLAIM_TOKEN_TYPE, TYPE_ACCESS)
-                .claim("mfa_v", mfaVersion)
-                .claim("mfa_at", verifiedAt == null ? null : verifiedAt.getEpochSecond())
-                .claim(CLAIM_SESSION_CYCLE, sessionCycle)
-                .issuedAt(now)
-                .expiration(validity)
-                .signWith(activeSigningKey, Jwts.SIG.ES256)
-                .compact();
+                .issueTime(now)
+                .expirationTime(validity);
+        if (role != null) {
+            claims.claim("role", role);
+        }
+        addOptionalSessionClaims(claims, mfaVersion, verifiedAt, sessionCycle);
+        return signEs256(claims.build());
     }
 
     public String createRefreshToken(@NonNull String userId) {
@@ -510,53 +527,135 @@ public class JwtTokenProvider {
     /** 세션차수를 담아 발급한다(V2_153). 재발급은 저장된 refresh token 의 절대 만료를 물려준다. */
     public String createRefreshToken(@NonNull String userId, Date expiresAt,
             String mfaVersion, Instant verifiedAt, Integer sessionCycle) {
-        return Jwts.builder()
-                .header().keyId(activeSigningKid).and()
+        JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .subject(userId)
                 .claim(CLAIM_TOKEN_TYPE, TYPE_REFRESH)
-                .claim("mfa_v", mfaVersion)
-                .claim("mfa_at", verifiedAt == null ? null : verifiedAt.getEpochSecond())
-                .claim(CLAIM_SESSION_CYCLE, sessionCycle)
-                .issuedAt(new Date())
-                .expiration(expiresAt)
-                .signWith(activeSigningKey, Jwts.SIG.ES256)
-                .compact();
+                .issueTime(new Date())
+                .expirationTime(expiresAt);
+        addOptionalSessionClaims(claims, mfaVersion, verifiedAt, sessionCycle);
+        return signEs256(claims.build());
     }
 
-    private JwtParser jwtParser() {
-        JwtParser cached = this.jwtParser;
+    private static void addOptionalSessionClaims(JWTClaimsSet.Builder claims,
+            String mfaVersion, Instant verifiedAt, Integer sessionCycle) {
+        if (mfaVersion != null) {
+            claims.claim("mfa_v", mfaVersion);
+        }
+        if (verifiedAt != null) {
+            claims.claim("mfa_at", verifiedAt.getEpochSecond());
+        }
+        if (sessionCycle != null) {
+            claims.claim(CLAIM_SESSION_CYCLE, sessionCycle);
+        }
+    }
+
+    private String signEs256(JWTClaimsSet claims) {
+        JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.ES256)
+                .keyID(activeSigningKid)
+                .build();
+        SignedJWT signedJwt = new SignedJWT(header, claims);
+        try {
+            signedJwt.sign(activeSigner);
+        } catch (JOSEException ex) {
+            throw new IllegalStateException("Failed to sign ES256 JWT", ex);
+        }
+        return signedJwt.serialize();
+    }
+
+    ECDSAVerifier verifierFor(String kid) {
+        ECDSAVerifier cached = ecVerifiers.get(kid);
         if (cached != null) {
             return cached;
         }
-        JwtParser built = Jwts.parser().keyLocator(this::locateVerificationKey).build();
-        this.jwtParser = built;
-        return built;
+        ECPublicKey fallbackKey = ecVerifyKeys.get(kid);
+        if (fallbackKey == null) {
+            throw new InvalidKeyJwtTokenException("Unknown ES256 kid: " + kid);
+        }
+        return createVerifier(fallbackKey);
     }
 
-    private Claims parseClaims(String token) {
-        return jwtParser()
-                .parseSignedClaims(token)
-                .getPayload();
-    }
-
-    private Key locateVerificationKey(Header header) {
-        if (!(header instanceof JwsHeader jwsHeader)) {
-            throw new UnsupportedJwtException("Signed JWS header is required");
+    JWTClaimsSet parseClaims(String token) {
+        if (token == null || token.isBlank()) {
+            throw new MalformedJwtTokenException("JWT string cannot be null or blank");
         }
-        String alg = jwsHeader.getAlgorithm();
-        if ("ES256".equals(alg)) {
-            String kid = jwsHeader.getKeyId();
-            if (kid == null || kid.isBlank()) {
-                throw new InvalidKeyException("Missing ES256 kid header");
-            }
-            ECPublicKey verifyKey = ecVerifyKeys.get(kid);
-            if (verifyKey == null) {
-                throw new InvalidKeyException("Unknown ES256 kid: " + kid);
-            }
-            return verifyKey;
+        // Compact JWE(점 4개)는 Base64 디코딩·복호화·압축 해제에 닿기 전에 거절한다.
+        // Nimbus의 앞뒤 공백 제거·비Base64URL 문자 건너뜀을 막기 위해 허용 문자([A-Za-z0-9_.-])도 먼저 검사한다.
+        int dotCount = countDotsAndValidateCompactChars(token);
+        if (dotCount == 4) {
+            throw new UnsupportedJwtTokenException("Signed JWS header is required");
         }
+        if (dotCount != 2) {
+            throw new MalformedJwtTokenException("JWT must contain exactly 3 dot-separated parts");
+        }
+        SignedJWT signedJwt;
+        try {
+            signedJwt = SignedJWT.parse(token);
+        } catch (ParseException | RuntimeException ex) {
+            throw new MalformedJwtTokenException("Malformed JWT", ex);
+        }
+        JWSHeader header = signedJwt.getHeader();
+        if (header.getCriticalParams() != null && !header.getCriticalParams().isEmpty()) {
+            throw new UnsupportedJwtTokenException("Critical JWT header parameters are not supported");
+        }
+        if (header.getCustomParam("zip") != null) {
+            throw new UnsupportedJwtTokenException("Compressed JWT headers are not supported");
+        }
+        JWSAlgorithm alg = header.getAlgorithm();
         // HMAC(HS256/384/512) 등 ES256 밖의 알고리즘은 받지 않는다(ADR-0060).
-        throw new UnsupportedJwtException("Unsupported JWT algorithm: " + alg);
+        if (!JWSAlgorithm.ES256.equals(alg)) {
+            throw new UnsupportedJwtTokenException("Unsupported JWT algorithm: " + (alg == null ? "null" : alg.getName()));
+        }
+        String kid = header.getKeyID();
+        if (kid == null || kid.isBlank()) {
+            throw new InvalidKeyJwtTokenException("Missing ES256 kid header");
+        }
+        ECDSAVerifier verifier = verifierFor(kid);
+        Base64URL signature = signedJwt.getSignature();
+        if (signature == null || signature.decode().length != 64) {
+            throw new InvalidSignatureJwtTokenException("Invalid ES256 signature length");
+        }
+        boolean verified;
+        try {
+            verified = signedJwt.verify(verifier);
+        } catch (JOSEException ex) {
+            throw new InvalidSignatureJwtTokenException("JWT signature verification failed", ex);
+        }
+        if (!verified) {
+            throw new InvalidSignatureJwtTokenException("JWT signature does not match locally computed signature");
+        }
+        JWTClaimsSet claims;
+        try {
+            claims = signedJwt.getJWTClaimsSet();
+        } catch (ParseException | RuntimeException ex) {
+            throw new MalformedJwtTokenException("Malformed JWT claims", ex);
+        }
+        Date exp = claims.getExpirationTime();
+        if (exp == null) {
+            throw new MalformedJwtTokenException("JWT exp claim is required");
+        }
+        Date now = new Date();
+        if (!now.before(exp)) {
+            throw new ExpiredJwtTokenException("JWT expired at " + exp.toInstant());
+        }
+        Date nbf = claims.getNotBeforeTime();
+        if (nbf != null && now.before(nbf)) {
+            throw new JwtTokenException("JWT is not valid before " + nbf.toInstant());
+        }
+        return claims;
+    }
+
+    private static int countDotsAndValidateCompactChars(String token) {
+        int dots = 0;
+        for (int i = 0; i < token.length(); i++) {
+            char c = token.charAt(i);
+            if (c == '.') {
+                dots++;
+            } else if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9') || c == '-' || c == '_')) {
+                throw new MalformedJwtTokenException("JWT contains invalid characters");
+            }
+        }
+        return dots;
     }
 
     /**
@@ -564,9 +663,9 @@ public class JwtTokenProvider {
      * {@link #authenticateAccessToken(String)}). 리프레시 토큰은 7일 동안 유효해 요청 인증에 쓰이면 안 되므로 거부한다.
      */
     public Authentication getAuthentication(String token) {
-        Claims claims = parseClaims(token);
+        JWTClaimsSet claims = parseClaims(token);
         if (!isType(claims, TYPE_ACCESS)) {
-            throw new UnsupportedJwtException("Only an access token can authenticate a request");
+            throw new UnsupportedJwtTokenException("Only an access token can authenticate a request");
         }
         return buildAuthentication(claims);
     }
@@ -579,16 +678,16 @@ public class JwtTokenProvider {
      * {@code null} 을 반환하고, 저장소 일시 장애({@code DataAccessException} 등)는 호출자에게 전파해 503 으로 응답한다.
      */
     public Authentication authenticateAccessToken(String token) {
-        Claims claims = parseAccessClaims(token);
+        JWTClaimsSet claims = parseAccessClaims(token);
         return claims == null ? null : buildAuthentication(claims);
     }
 
-    private Authentication buildAuthentication(Claims claims) {
+    private Authentication buildAuthentication(JWTClaimsSet claims) {
         UserDetails userDetails = userDetailsService.loadUserByUsername(
                 Objects.requireNonNull(claims.getSubject(), "Subject in JWT token cannot be null"));
         new AccountStatusUserDetailsChecker().check(userDetails);
-        rejectIfIssuedBeforeCredentialChange(claims.getIssuedAt(), userDetails);
-        rejectIfIssuedBeforeLogout(claims.getIssuedAt(), userDetails);
+        rejectIfIssuedBeforeCredentialChange(claims.getIssueTime(), userDetails);
+        rejectIfIssuedBeforeLogout(claims.getIssueTime(), userDetails);
         assertSessionCycle(userDetails, sessionCycle(claims));
         var evidence = mfaEvidence(claims);
         assertMfaSession(userDetails, evidence);
@@ -602,9 +701,15 @@ public class JwtTokenProvider {
         return sessionCycle(parseClaims(token));
     }
 
-    private static int sessionCycle(Claims claims) {
-        Number cycle = claims.get(CLAIM_SESSION_CYCLE, Number.class);
-        return cycle == null ? 0 : cycle.intValue();
+    private static int sessionCycle(JWTClaimsSet claims) {
+        Object raw = claims.getClaim(CLAIM_SESSION_CYCLE);
+        if (raw == null) {
+            return 0;
+        }
+        if (!(raw instanceof Number cycle)) {
+            throw new MalformedJwtTokenException("Invalid session cycle claim");
+        }
+        return cycle.intValue();
     }
 
     /**
@@ -624,9 +729,17 @@ public class JwtTokenProvider {
         return mfaEvidence(parseClaims(token));
     }
 
-    private static MfaSessionEvidence mfaEvidence(Claims claims) {
-        Number seconds = claims.get("mfa_at", Number.class);
-        return new MfaSessionEvidence(claims.get("mfa_v", String.class),
+    private static MfaSessionEvidence mfaEvidence(JWTClaimsSet claims) {
+        Object rawVersion = claims.getClaim("mfa_v");
+        if (rawVersion != null && !(rawVersion instanceof String)) {
+            throw new MalformedJwtTokenException("Invalid mfa_v claim");
+        }
+        Object rawSeconds = claims.getClaim("mfa_at");
+        if (rawSeconds != null && !(rawSeconds instanceof Number)) {
+            throw new MalformedJwtTokenException("Invalid mfa_at claim");
+        }
+        Number seconds = (Number) rawSeconds;
+        return new MfaSessionEvidence((String) rawVersion,
                 seconds == null ? null : Instant.ofEpochSecond(seconds.longValue()));
     }
 
@@ -712,7 +825,7 @@ public class JwtTokenProvider {
         return parseAccessClaims(token) != null;
     }
 
-    private Claims parseAccessClaims(String token) {
+    private JWTClaimsSet parseAccessClaims(String token) {
         if (token == null || token.isBlank()) {
             return null;
         }
@@ -729,15 +842,15 @@ public class JwtTokenProvider {
         //   아래 JWT 예외는 전부 **공격자가 제어할 수 있는 입력**으로 발생시킬 수 있다. ERROR 로 두면
         //   ① 정상 동작이 오류로 계상돼 알람이 무뎌지고 ② 임의 요청으로 ERROR 로그를 무한 생성하는
         //   로그 볼륨 공격면이 된다. 등급을 사실에 맞춘다.
-        } catch (SignatureException e) {
+        } catch (InvalidSignatureJwtTokenException e) {
             // 서명 불일치 = 변조 또는 키 로테이션 직후. 조사 가치가 있으나 서버 결함은 아니다.
             log.warn(">>> [JWT] Invalid signature: {}", SafeLog.text(e.getMessage()));
-        } catch (ExpiredJwtException e) {
+        } catch (ExpiredJwtTokenException e) {
             // 만료는 **정상적인 수명 종료**다. 모든 사용자가 매 세션마다 최소 한 번 겪는다.
             log.debug(">>> [JWT] Expired token: {}", SafeLog.text(e.getMessage()));
-        } catch (MalformedJwtException e) {
+        } catch (MalformedJwtTokenException e) {
             log.warn(">>> [JWT] Malformed token: {}", SafeLog.text(e.getMessage()));
-        } catch (JwtException e) {
+        } catch (JwtTokenException e) {
             log.warn(">>> [JWT] Rejected token: {}", SafeLog.text(e.getMessage()));
         } catch (Exception e) {
             // 분류되지 않은 실패만 ERROR 로 남긴다 — 여기 쌓이면 실제로 확인할 가치가 있다.
@@ -760,7 +873,7 @@ public class JwtTokenProvider {
                 return false;
             }
             return true;
-        } catch (ExpiredJwtException e) {
+        } catch (ExpiredJwtTokenException e) {
             log.debug(">>> [JWT] Expired refresh token: {}", SafeLog.text(e.getMessage()));
         } catch (Exception e) {
             log.warn(">>> [JWT] Refresh token validation failed: {} - {}",
@@ -771,11 +884,11 @@ public class JwtTokenProvider {
 
     /** 토큰의 만료 시각. 회전 시 절대 만료를 물려주기 위해 쓴다. */
     public Date getExpiration(String token) {
-        return parseClaims(token).getExpiration();
+        return parseClaims(token).getExpirationTime();
     }
 
     public Date getIssuedAt(String token) {
-        return parseClaims(token).getIssuedAt();
+        return parseClaims(token).getIssueTime();
     }
 
     public void addRefreshTokenCookie(HttpServletResponse response, String refreshToken) {
@@ -813,5 +926,53 @@ public class JwtTokenProvider {
 
     public Map<String, String> getVerifyKeyFingerprints() {
         return this.ecPublicKeyFingerprints;
+    }
+
+    public static class JwtTokenException extends RuntimeException {
+        public JwtTokenException(String message) {
+            super(message);
+        }
+
+        public JwtTokenException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    public static final class ExpiredJwtTokenException extends JwtTokenException {
+        public ExpiredJwtTokenException(String message) {
+            super(message);
+        }
+    }
+
+    public static final class InvalidSignatureJwtTokenException extends JwtTokenException {
+        public InvalidSignatureJwtTokenException(String message) {
+            super(message);
+        }
+
+        public InvalidSignatureJwtTokenException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    public static final class MalformedJwtTokenException extends JwtTokenException {
+        public MalformedJwtTokenException(String message) {
+            super(message);
+        }
+
+        public MalformedJwtTokenException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    public static final class UnsupportedJwtTokenException extends JwtTokenException {
+        public UnsupportedJwtTokenException(String message) {
+            super(message);
+        }
+    }
+
+    public static final class InvalidKeyJwtTokenException extends JwtTokenException {
+        public InvalidKeyJwtTokenException(String message) {
+            super(message);
+        }
     }
 }

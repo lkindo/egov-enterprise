@@ -25,9 +25,7 @@ dependencies {
     implementation 'com.warrenstrange:googleauth:1.5.0'
 
     // JWT
-    implementation libs.jjwt.api
-    runtimeOnly libs.jjwt.impl
-    runtimeOnly libs.jjwt.jackson
+    implementation libs.nimbus.jose.jwt
 
     // API Docs / Validation
     api 'io.swagger.core.v3:swagger-annotations-jakarta:2.2.56'
@@ -89,7 +87,7 @@ dependencies {
     implementation libs.commons.io
     implementation libs.guava
     implementation libs.jsoup
-    // [ADR-0024 2단계] 온라인 본체는 Jackson 3(tools.jackson)만 쓴다. Jackson 2 는 jjwt·swagger 가 자체 의존으로 가져온다.
+    // [ADR-0024 2단계] 온라인 본체는 Jackson 3(tools.jackson)만 쓴다. Jackson 2 는 swagger 가 자체 의존으로 가져온다.
     api 'tools.jackson.core:jackson-databind'
 
     // Testing

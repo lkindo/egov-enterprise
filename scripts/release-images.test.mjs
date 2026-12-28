@@ -1043,8 +1043,8 @@ function exceptionRoot(t, exceptions) {
 }
 
 test('the approved scan exception is exactly one package version and blocks again after its last Korean day', t => {
-  const approved = activeScanExceptions(resolve('.'), Date.parse('2026-12-24T12:00:00+09:00'));
-  assert.deepEqual(approved.map(({ id, purl, expiresOn }) => [id, purl, expiresOn]), [[EXCEPTION.id, EXCEPTION.purl, EXCEPTION.expiresOn]]);
+  assert.deepEqual(JSON.parse(readFileSync(resolve(RELEASE_SCAN_EXCEPTIONS), 'utf8')).exceptions, []);
+  assert.deepEqual(activeScanExceptions(resolve('.'), Date.parse('2026-12-28T12:00:00+09:00')), []);
   const root = exceptionRoot(t, [EXCEPTION]);
   assert.equal(activeScanExceptions(root, Date.parse('2027-01-31T23:59:59+09:00')).length, 1);
   assert.deepEqual(activeScanExceptions(root, Date.parse('2027-02-01T00:00:00+09:00')), []);
