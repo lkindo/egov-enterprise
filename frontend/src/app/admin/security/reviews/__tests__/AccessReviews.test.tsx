@@ -28,6 +28,7 @@ vi.mock('@/services/foundation/system/AccessReviewAdminService', async (load) =>
 
 import AccessReviewsClient from '../AccessReviewsClient';
 import AccessReviewClient from '../[id]/AccessReviewClient';
+import { ReviewTextDialog } from '../[id]/ReviewTextDialog';
 import { lastMonth, privacyReviewFormSchema, shiftYmd } from '../StartPrivacyReviewDialog';
 
 const COUNTS = { undecided: 2, keep: 0, revoke: 0, gone: 0, clear: 0, check: 0, withoutAction: 0, self: 0 };
@@ -153,7 +154,10 @@ describe('정기 점검', () => {
     await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThan(1));
   });
 
-  it('창을 연 뒤 다른 사람이 점검을 바꾸면 글은 남기고 옛 선택으로 저장하지 않는다', async () => {
+  it.each([
+    ['새 판을 읽었을 때', () => mocks.get.mockResolvedValue(review({}, { version: 5 }))],
+    ['다시 읽지 못했을 때', () => mocks.get.mockRejectedValue(new Error('offline'))],
+  ])('창을 연 뒤 다른 사람이 점검을 바꾸면 글은 남기고 옛 선택으로 저장하지 않는다 — %s', async (_, reread) => {
     mocks.decide.mockRejectedValue(Object.assign(new Error('conflict'), { response: { status: 409, data: { message: '다른 사람이 먼저 저장했습니다.' } } }));
     await open();
     await select('사용자1');
@@ -161,15 +165,24 @@ describe('정기 점검', () => {
     const dialog = await screen.findByRole('dialog', { name: '권한 회수' });
     expect(within(dialog).getByText('사용자1(user1) · 관리자(ROLE_ADMIN)')).toBeInTheDocument();
     fill('회수하는 사유', '인사 이동');
-    mocks.get.mockResolvedValue(review({}, { version: 5 }));
+    reread();
     fireEvent.click(within(dialog).getByRole('button', { name: '지금 회수' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('창을 연 뒤에 점검이 바뀌어');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('창을 연 뒤에 점검이나 배정이 바뀌어');
     expect(mocks.decide).toHaveBeenCalledWith(7, expect.objectContaining({ version: 3, targetIds: [1] }));
     expect(within(dialog).getByLabelText(/회수하는 사유/)).toHaveValue('인사 이동');
     expect(within(dialog).getByRole('button', { name: '지금 회수' })).toBeDisabled();
     fireEvent.submit(document.getElementById('access-review-text-form')!);
     await waitFor(() => expect(mocks.getTargets.mock.calls.length).toBeGreaterThan(1));
     expect(mocks.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it('회수할 줄이 많아도 모두 확인할 수 있다', async () => {
+    const targets = Array.from({ length: 12 }, (_, index) => target(index + 1));
+    show(<ReviewTextDialog review={review() as never} task={{ kind: 'decide', decision: 'REVOKE', targets: targets as never }} stale={false}
+      onClose={() => {}} onSaved={() => {}} onFailed={() => {}} />);
+    fireEvent.click(await screen.findByText('그 밖에 2줄 보기'));
+    expect(screen.getByText('사용자12(user12) · 관리자(ROLE_ADMIN)')).toBeVisible();
+    expect(screen.getAllByRole('listitem')).toHaveLength(12);
   });
 
   it('서버가 준 칸 오류를 창의 칸에 보인다', async () => {

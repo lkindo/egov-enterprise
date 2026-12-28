@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { StandardModal } from '@/app/components/ui/standard-modal';
@@ -9,6 +9,7 @@ import { Form, FormControl, FormDescription, FormErrorSummary, FormField, FormIt
 import { Textarea } from '@/components/ui/textarea';
 import { useAppForm } from '@/hooks/useAppForm';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import {
   accessReviewService, type AccessReviewDecision, type AccessReviewDetail, type AccessReviewTarget,
 } from '@/services/foundation/system/AccessReviewAdminService';
@@ -25,17 +26,24 @@ export const decidedMessage = (count: number, decision: AccessReviewDecision) =>
 
 const SHOWN_TARGETS = 10;
 
+function TargetList({ targets }: { targets: readonly AccessReviewTarget[] }) {
+  return (
+    <ul className="mt-1 list-disc space-y-0.5 pl-5 font-normal">
+      {targets.map((target) => (
+        <li key={target.id}>{targetName(target)}{target.groupCode && ` · ${groupLabel(target.groupName, target.groupCode)}`}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** 고른 줄. 권한 점검이면 누구의 어느 그룹인지 함께 적는다. */
 function ChosenTargets({ targets }: { targets: readonly AccessReviewTarget[] }) {
+  const more = targets.slice(SHOWN_TARGETS);
   return (
     <>
       <p>{`고른 줄 ${targets.length}개`}</p>
-      <ul className="mt-1 list-disc space-y-0.5 pl-5 font-normal">
-        {targets.slice(0, SHOWN_TARGETS).map((target) => (
-          <li key={target.id}>{targetName(target)}{target.groupCode && ` · ${groupLabel(target.groupName, target.groupCode)}`}</li>
-        ))}
-        {targets.length > SHOWN_TARGETS && <li>{`그 밖에 ${targets.length - SHOWN_TARGETS}줄`}</li>}
-      </ul>
+      <TargetList targets={targets.slice(0, SHOWN_TARGETS)} />
+      {more.length > 0 && <details className="mt-1"><summary className="cursor-pointer">{`그 밖에 ${more.length}줄 보기`}</summary><TargetList targets={more} /></details>}
     </>
   );
 }
@@ -111,12 +119,16 @@ export function ReviewTextDialog({ review, task, stale, onClose, onSaved, onFail
   const schema = useMemo(() => reviewTextSchema(label, maxLength), [label, maxLength]);
   const form = useAppForm(schema, { defaultValues: { text: (task.kind === 'action' && task.target.action) || '' } }, { labels });
   const pending = form.formState.isSubmitting;
+  // 충돌 뒤에 점검을 다시 읽지 못하면 버전이 그대로라 stale 만으로는 옛 요청을 또 보낸다.
+  const [conflicted, setConflicted] = useState(false);
+  const blocked = stale || conflicted;
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
   const handleSubmit = async ({ text }: { text: string }) => {
-    if (stale) return;
+    if (blocked) return;
     try {
       onSaved(await saveTask(review, task, text), done);
     } catch (error) {
+      if (isConflictError(error)) setConflicted(true);
       form.applyServerErrors(onTheOnlyField(error));
       onFailed(error);
     }
@@ -125,7 +137,7 @@ export function ReviewTextDialog({ review, task, stale, onClose, onSaved, onFail
     <StandardModal isOpen onClose={requestClose} closeDisabled={pending} title={title} maxWidth="md" footer={(
       <>
         <Button type="button" variant="ghost" disabled={pending} onClick={requestClose}>돌아가기</Button>
-        <Button type="submit" form="access-review-text-form" variant={destructive ? 'destructive' : 'default'} disabled={pending || stale} aria-busy={pending || undefined}>
+        <Button type="submit" form="access-review-text-form" variant={destructive ? 'destructive' : 'default'} disabled={pending || blocked} aria-busy={pending || undefined}>
           {pending ? '저장 중…' : action}
         </Button>
       </>
@@ -133,9 +145,9 @@ export function ReviewTextDialog({ review, task, stale, onClose, onSaved, onFail
       <Form {...form}>
         <form id="access-review-text-form" noValidate className="space-y-4 text-left text-sm" onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
           <FormErrorSummary labels={labels} onNavigate={form.focusError} />
-          {stale && (
+          {blocked && (
             <p role="alert" className="rounded-md border border-warning/40 bg-warning/15 px-3 py-2">
-              창을 연 뒤에 점검이 바뀌어 이대로는 저장할 수 없습니다. 쓴 글을 복사해 두고 창을 닫은 다음, 새로 불러온 줄을 확인하고 다시 해 주세요.
+              창을 연 뒤에 점검이나 배정이 바뀌어 이대로는 저장할 수 없습니다. 쓴 글을 복사해 두고 창을 닫은 다음, 새로 불러온 줄을 확인하고 다시 해 주세요.
             </p>
           )}
           <div className="font-semibold wrap-anywhere">{subject}</div>

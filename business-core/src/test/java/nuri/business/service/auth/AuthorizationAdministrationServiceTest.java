@@ -425,6 +425,20 @@ class AuthorizationAdministrationServiceTest {
                 assertThat(w.values()).containsExactly("U_1", "G_A"));
     }
 
+    /** 명부를 읽은 뒤 자정을 넘기면 끝난 배정이 명부에는 남고 정리에는 잡힌다. */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ADD", "REMOVE"})
+    void departmentChangeDoesNotReuseAssignmentsThatEndedAfterTheRosterWasRead(String action) {
+        String version = service.departmentMemberships("D_1").version();
+        db.expired.add(new Object[]{"U_1", "G_A", "20260101"});
+        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_A", action, null, "시험 사유", version, true));
+        var writes = db.writesTo("tb_authrt_user_map");
+        assertThat(writes.getFirst().sql()).startsWith("DELETE");
+        assertThat(writes).hasSize("ADD".equals(action) ? 2 : 1);
+        assertThat(db.auditLog).hasSize("ADD".equals(action) ? 2 : 1);
+        assertThat(db.writesTo("tb_user_info")).hasSize(1);
+    }
+
     @Test
     void departmentChangeRejectsPartialDuplicateOutsideAndStaleRostersWithoutWrites() {
         String version = service.departmentMemberships("D_1").version();

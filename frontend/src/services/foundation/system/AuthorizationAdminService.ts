@@ -87,7 +87,7 @@ class AuthorizationAdminService extends ApiService {
     if (value.userId !== userId) throw new Error('조회한 사용자가 요청한 사용자와 일치하지 않습니다.');
     return value;
   }
-  /** 사용자의 배정 전체를 바꾼다. 그룹마다 종료일을 함께 보낸다 — 빠뜨린 그룹은 회수되고, 종료일 null 은 끝나는 날이 없다는 뜻이다. */
+  /** 사용자의 배정 전체를 바꾼다. 그룹마다 종료일을 함께 보낸다 — 빠뜨린 그룹은 회수되고, 종료일이 빈 문자열이면 끝나는 날이 없다. */
   saveUserGroups(userId: string, body: { assignments: { code: string; endYmd: string }[]; reason: string; version: string; complete: true }) {
     if (!body.version || body.complete !== true) throw new Error('사용자의 전체 그룹을 다시 조회해 주세요.');
     return this.executeGenerated(authzReplaceMembershipsOperation, { path: { userId }, body });

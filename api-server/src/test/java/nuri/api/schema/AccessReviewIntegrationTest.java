@@ -134,6 +134,19 @@ class AccessReviewIntegrationTest {
     }
 
     @Test
+    @DisplayName("끝난 배정의 정리와 회수가 한 요청에 겹쳐도 세션은 한 번만 끊는다")
+    void revokingWhileCleaningUpEndsTheSessionOnce() {
+        AccessReviewDetail review = startAuthorization(group);
+        jdbc.update("UPDATE tb_authrt_user_map SET authrt_end_ymd = '20260101' WHERE scrty_dcsn_trgt_id = ? AND authrt_cd = ?", first, other);
+        int cycle = sessionCycle(first);
+
+        service.decide(id(review), new DecideAccessReview(review.version(), idsOf(review, first), AccessReviewDecision.REVOKE, "인사 이동"));
+
+        assertThat(groupsOf(first)).isEmpty();
+        assertThat(sessionCycle(first)).isEqualTo(cycle + 1);
+    }
+
+    @Test
     @DisplayName("시작한 뒤 다시 배정한 사람이 있으면 아무도 거두지 않고, 유지로 판정하면 바뀐 사실이 남는다")
     void reassignedMembersAreNotRevoked() {
         AccessReviewDetail review = startAuthorization(group);
