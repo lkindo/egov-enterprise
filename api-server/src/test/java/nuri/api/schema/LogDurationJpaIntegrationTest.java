@@ -79,9 +79,10 @@ public class LogDurationJpaIntegrationTest {
     @ValueSource(booleans = {true, false})
     void dayIncludesStartAndLastMicrosecondButNotNextMidnight(boolean startOfDay) {
         var midnight = LocalDateTime.of(2028, 3, 1, 0, 0);
-        var included = startOfDay ? midnight.minusDays(1) : midnight.minusNanos(1_000);
-        for (var at : List.of(included, midnight)) {
-            String id = at.equals(included) ? "in-range" : "next-day";
+        var start = midnight.minusDays(1);
+        var included = startOfDay ? start : midnight.minusNanos(1_000);
+        for (var at : List.of(start.minusNanos(1_000), included, midnight)) {
+            String id = "day-" + at.getDayOfYear();
             jdbc.update("INSERT INTO tb_login_log(user_id, crt_dt, cntn_mthd_cd, err_ocrn_yn) VALUES(?, ?, 'LOGIN', 'N')",
                     "day-boundary", at);
             jdbc.update("INSERT INTO tb_privacy_log(dmnd_id, inq_info, inq_dt) VALUES(?, ?, ?)", id, "day-boundary", at);
