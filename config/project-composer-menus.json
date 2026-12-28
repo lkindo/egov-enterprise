@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "504bf45ead1886a5dcfcf33a9ee8c2f4ccd4924266f27affb82696a64477d4cf",
+  "sourceMigrationHash": "b323e5650a5461cc1ea9faf49d12f3cf12cf26d2137a09fab52bc7194442e1e6",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -1169,10 +1169,6 @@
     {
       "authrt_cd": "ROLE_ADMIN",
       "menu_sn": 9040409
-    },
-    {
-      "authrt_cd": "ROLE_ADMIN",
-      "menu_sn": 9040410
     },
     {
       "authrt_cd": "ROLE_ADMIN",
