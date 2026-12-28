@@ -1,0 +1,93 @@
+package nuri.api.controller.business.help;
+
+import java.util.List;
+import nuri.api.support.ApiHttpIntegrationTest;
+import nuri.business.security.annotation.WithMockCustomUser;
+import nuri.business.service.help.chat.HelpChatService;
+import nuri.business.service.help.chat.dto.HelpChatCitation;
+import nuri.business.service.help.chat.dto.HelpChatResponse;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@ApiHttpIntegrationTest
+@DisplayName("HelpChatApiController 통합 테스트")
+class HelpChatApiControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private HelpChatService helpChatService;
+
+    @Test
+    @WithMockCustomUser(role = "USER")
+    @DisplayName("인증된 사용자의 유효한 질문은 200과 답변·출처를 반환한다")
+    void authenticatedValidRequestReturns200() throws Exception {
+        when(helpChatService.ask(any())).thenReturn(new HelpChatResponse(
+                "내 정보 화면에서 변경합니다.",
+                "LLM",
+                "integrate.api.nvidia.com/qwen/qwen4-35b-a3b",
+                null,
+                List.of(new HelpChatCitation("MANUAL", "비밀번호 변경", "내 정보", "/my-info", "발췌"))));
+
+        mockMvc.perform(post("/api/v1/help/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"비밀번호는 어떻게 변경하나요?\",\"currentRoute\":\"/help\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.mode").value("LLM"))
+                .andExpect(jsonPath("$.data.citations[0].route").value("/my-info"));
+    }
+
+    @Test
+    @WithMockCustomUser(role = "USER")
+    @DisplayName("공백 또는 500자 초과 질문은 400(C001)을 반환한다")
+    void blankOrOversizedQuestionReturns400() throws Exception {
+        mockMvc.perform(post("/api/v1/help/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
+
+        String oversized = "가".repeat(501);
+        mockMvc.perform(post("/api/v1/help/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"" + oversized + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
+    }
+
+    @Test
+    @DisplayName("미인증 요청은 401을 반환한다")
+    void unauthenticatedRequestReturns401() throws Exception {
+        mockMvc.perform(post("/api/v1/help/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"비밀번호 변경 방법\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockCustomUser(role = "USER")
+    @DisplayName("시간당 한도 초과 시 429를 반환한다")
+    void rateLimitedReturns429() throws Exception {
+        when(helpChatService.ask(any()))
+                .thenThrow(new BusinessException(CommonErrorCode.TOO_MANY_REQUESTS, "한도 초과"));
+
+        mockMvc.perform(post("/api/v1/help/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"비밀번호 변경 방법\"}"))
+                .andExpect(status().isTooManyRequests());
+    }
+}

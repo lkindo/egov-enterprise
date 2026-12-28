@@ -3,6 +3,7 @@ import { ApiService } from '@/services/core/ApiService';
 import { PageResponse } from '@/types/foundation/system';
 import type { components } from '@/types/generated-api';
 import {
+  askHelpChatOperation,
   createPostOperation,
   getPostsOperation,
   getPublicFaqDetailOperation,
@@ -22,6 +23,10 @@ type BoardFaqListItem = components['schemas']['PublicFaqListItemResponse'];
 type BoardFaqDetail = components['schemas']['PublicFaqDetailResponse'];
 export type PublicSystemPolicy = components['schemas']['PublicPolicy'];
 export type PublicPolicyRevision = components['schemas']['PublicPolicyRevision'];
+export type HelpChatTurn = components['schemas']['HelpChatTurnRequest'];
+export type HelpChatRequestBody = components['schemas']['HelpChatRequest'];
+export type HelpChatCitation = components['schemas']['HelpChatCitation'];
+export type HelpChatResponse = components['schemas']['HelpChatResponse'];
 
 export interface FAQ {
   faqId: string;
@@ -247,6 +252,14 @@ class HelpUserService extends ApiService {
   /** 지금 정책보다 앞서 적용되던 판들. 최근 것이 먼저이고, 지금 판은 들어 있지 않다. */
   async getPublicPolicyRevisions(type: string, config?: AxiosRequestConfig): Promise<PublicPolicyRevision[]> {
     return this.executeGenerated(getPublicPolicyRevisionsOperation, { path: { type }, config });
+  }
+
+  /** 매뉴얼·도움말·공개 FAQ·시스템 정책 근거 경량 RAG 채팅 질의. 서버 폴백(기본 10초)을 기다리도록 브라우저 타임아웃을 25초로 둔다. */
+  async askHelpChat(body: HelpChatRequestBody, config?: AxiosRequestConfig): Promise<HelpChatResponse> {
+    return this.executeGenerated(askHelpChatOperation, {
+      body,
+      config: { timeout: 25_000, ...config },
+    });
   }
 }
 

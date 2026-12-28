@@ -324,7 +324,11 @@
     "notifHookMarkAllDoneNull": "Marked all notifications as read.",
     "notifHookMarkAllDoneCount": "{count, plural, one {Marked # notification as read.} other {Marked # notifications as read.}}",
     "notifHookMarkAllFailed": "Could not mark all notifications as read.",
-    "reopeningForAnotherAccount": "Signed in with a different account. Reopening this page…"
+    "reopeningForAnotherAccount": "Signed in with a different account. Reopening this page…",
+    "helpChatOpen": "Open manual assistant",
+    "helpChatClose": "Close manual assistant",
+    "helpChatLoading": "Loading manual assistant…",
+    "helpChatLoadError": "Could not load the manual assistant."
   },
   "account": {
     "profileNameRequired": "Enter your name.",

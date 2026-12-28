@@ -1,0 +1,228 @@
+package nuri.business.service.help.chat;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
+import nuri.foundation.core.help.HelpChatLlmPort;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * OpenAI 호환 Chat Completions API({@code /chat/completions}) 어댑터.
+ *
+ * <p>NVIDIA NIM 무료 티어({@code integrate.api.nvidia.com})는 개발·시제품 전용이라
+ * {@code allow-dev-endpoint-in-prod=true}를 명시하지 않으면 {@code prod} 프로필에서 자동 비활성화한다.
+ */
+@Slf4j
+@Component
+public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
+
+    static final String DEV_ONLY_NVIDIA_HOST = "integrate.api.nvidia.com";
+    private static final Pattern THINK_BLOCK = Pattern.compile("(?is)<think>.*?</think>");
+    private static final Pattern THINK_OPEN = Pattern.compile("(?is)<think>");
+    private static final Pattern THINK_CLOSE = Pattern.compile("(?is)</think>");
+
+    private final ObjectMapper mapper;
+    private final HttpClient httpClient;
+    private final URI endpoint;
+    private final String apiKey;
+    private final String model;
+    private final Duration timeout;
+    private final int maxTokens;
+    private final double temperature;
+    private final String providerLabel;
+
+    @Autowired
+    public OpenAiCompatibleHelpChatLlmAdapter(
+            ObjectMapper mapper,
+            Environment environment,
+            @Value("${nuri.help.chat.llm.base-url:}") String baseUrl,
+            @Value("${nuri.help.chat.llm.api-key:}") String apiKey,
+            @Value("${nuri.help.chat.llm.model:}") String model,
+            @Value("${nuri.help.chat.llm.timeout-ms:10000}") long timeoutMs,
+            @Value("${nuri.help.chat.llm.max-tokens:1024}") int maxTokens,
+            @Value("${nuri.help.chat.llm.temperature:0.2}") double temperature,
+            @Value("${nuri.help.chat.llm.allow-dev-endpoint-in-prod:false}") boolean allowDevEndpointInProd) {
+        this(mapper,
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofMillis(Math.max(1000L, timeoutMs)))
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build(),
+                isProdProfile(environment),
+                baseUrl,
+                apiKey,
+                model,
+                timeoutMs,
+                maxTokens,
+                temperature,
+                allowDevEndpointInProd);
+    }
+
+    OpenAiCompatibleHelpChatLlmAdapter(
+            ObjectMapper mapper,
+            HttpClient httpClient,
+            boolean prodProfile,
+            String baseUrl,
+            String apiKey,
+            String model,
+            long timeoutMs,
+            int maxTokens,
+            double temperature,
+            boolean allowDevEndpointInProd) {
+        this.mapper = mapper;
+        this.httpClient = httpClient;
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.model = model == null ? "" : model.trim();
+        this.timeout = Duration.ofMillis(Math.max(1000L, timeoutMs));
+        this.maxTokens = Math.max(64, maxTokens);
+        this.temperature = temperature;
+        this.endpoint = resolveEndpoint(baseUrl, this.apiKey, this.model, prodProfile, allowDevEndpointInProd);
+        this.providerLabel = this.endpoint == null
+                ? ""
+                : this.endpoint.getHost().toLowerCase(Locale.ROOT) + "/" + this.model;
+    }
+
+    @Override
+    public boolean isConfigured() {
+        return endpoint != null;
+    }
+
+    @Override
+    public String providerLabel() {
+        return providerLabel;
+    }
+
+    @Override
+    public Optional<String> generateAnswer(String systemPrompt, List<ChatTurn> history, String userPrompt) {
+        if (!isConfigured()) {
+            return Optional.empty();
+        }
+        try {
+            List<Map<String, String>> messages = new ArrayList<>();
+            messages.add(Map.of("role", "system", "content", systemPrompt));
+            if (history != null) {
+                for (ChatTurn turn : history) {
+                    if (turn != null && ("user".equals(turn.role()) || "assistant".equals(turn.role()))
+                            && turn.content() != null && !turn.content().isBlank()) {
+                        messages.add(Map.of("role", turn.role(), "content", turn.content()));
+                    }
+                }
+            }
+            messages.add(Map.of("role", "user", "content", userPrompt));
+
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("model", model);
+            body.put("messages", messages);
+            body.put("max_tokens", maxTokens);
+            body.put("temperature", temperature);
+            byte[] payload = mapper.writeValueAsBytes(body);
+
+            HttpRequest request = HttpRequest.newBuilder(endpoint)
+                    .timeout(timeout)
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + apiKey)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
+                    .build();
+            HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() / 100 != 2) {
+                log.warn("[HelpChatLlm] provider returned non-2xx: status={} provider={}",
+                        response.statusCode(), providerLabel);
+                return Optional.empty();
+            }
+            String content = extractContent(new String(response.body(), StandardCharsets.UTF_8));
+            return content.isBlank() ? Optional.empty() : Optional.of(content);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            log.warn("[HelpChatLlm] call interrupted: provider={}", providerLabel);
+            return Optional.empty();
+        } catch (Exception failure) {
+            log.warn("[HelpChatLlm] call failed: type={} provider={}",
+                    failure.getClass().getSimpleName(), providerLabel);
+            return Optional.empty();
+        }
+    }
+
+    String extractContent(String responseJson) {
+        if (responseJson == null || responseJson.isBlank()) {
+            return "";
+        }
+        JsonNode root = mapper.readTree(responseJson);
+        JsonNode choice = root.path("choices").path(0);
+        JsonNode contentNode = choice.path("message").path("content");
+        if (!contentNode.isString()) {
+            return "";
+        }
+        String text = THINK_BLOCK.matcher(contentNode.asString()).replaceAll("");
+        String[] closeParts = THINK_CLOSE.split(text, -1);
+        if (closeParts.length > 1) {
+            // 여는 태그 없이 닫는 태그만 남은 경우 그 앞은 추론 내용으로 간주해 버린다.
+            text = closeParts[closeParts.length - 1];
+        }
+        if (THINK_OPEN.matcher(text).find()) {
+            // 토큰 한도 등으로 <think>가 닫히지 않으면 추론 원문 노출을 막기 위해 폴백한다.
+            return "";
+        }
+        String finishReason = choice.path("finish_reason").asString("");
+        if ("length".equalsIgnoreCase(finishReason) && text.trim().isEmpty()) {
+            return "";
+        }
+        return text.trim();
+    }
+
+    private static URI resolveEndpoint(
+            String baseUrl,
+            String apiKey,
+            String model,
+            boolean prodProfile,
+            boolean allowDevEndpointInProd) {
+        if (baseUrl == null || baseUrl.isBlank() || apiKey.isBlank() || model.isBlank()) {
+            return null;
+        }
+        URI base;
+        try {
+            String trimmed = baseUrl.trim();
+            if (!trimmed.endsWith("/")) {
+                trimmed = trimmed + "/";
+            }
+            base = URI.create(trimmed + "chat/completions");
+        } catch (IllegalArgumentException invalid) {
+            log.warn("[HelpChatLlm] invalid base-url; disabling LLM mode");
+            return null;
+        }
+        String scheme = base.getScheme() == null ? "" : base.getScheme().toLowerCase(Locale.ROOT);
+        String host = base.getHost() == null ? "" : base.getHost().toLowerCase(Locale.ROOT);
+        boolean https = "https".equals(scheme);
+        boolean loopbackHttp = "http".equals(scheme)
+                && ("127.0.0.1".equals(host) || "localhost".equals(host) || "::1".equals(host) || "[::1]".equals(host));
+        if (host.isEmpty() || (!https && !loopbackHttp)) {
+            log.warn("[HelpChatLlm] endpoint must use https (or loopback http); disabling LLM mode");
+            return null;
+        }
+        if (prodProfile && DEV_ONLY_NVIDIA_HOST.equals(host) && !allowDevEndpointInProd) {
+            log.warn("[HelpChatLlm] {} is restricted to dev/prototype; disabling LLM mode in prod",
+                    DEV_ONLY_NVIDIA_HOST);
+            return null;
+        }
+        return base;
+    }
+
+    private static boolean isProdProfile(Environment environment) {
+        return environment != null && Arrays.asList(environment.getActiveProfiles()).contains("prod");
+    }
+}

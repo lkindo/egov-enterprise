@@ -132,6 +132,30 @@ springBoot { mainClass = 'nuri.ApiServerApplication' }
 bootJar { enabled = true; archiveFileName = 'app.jar' }
 jar { enabled = false }
 tasks.named('bootRun') { workingDir file('api-server'); if (!System.getenv('SERVER_ADDRESS')) { systemProperty 'server.address', '127.0.0.1' } }
+tasks.named('processResources') {
+    from(rootProject.file('docs/01-product/user-manual')) {
+        include '**/*.md'
+        exclude 'README.md'
+        into 'manual-knowledge'
+    }
+    def helpChatController = file('api-server/src/main/java/nuri/api/controller/business/help/HelpChatApiController.java')
+    def manualKnowledgeDir = new File(destinationDir, 'manual-knowledge')
+    doLast {
+        if (helpChatController.exists()) {
+            boolean hasMarkdown = false
+            if (manualKnowledgeDir.isDirectory()) {
+                try (def stream = java.nio.file.Files.walk(manualKnowledgeDir.toPath())) {
+                    hasMarkdown = stream.anyMatch { p ->
+                        java.nio.file.Files.isRegularFile(p) && p.fileName.toString().endsWith('.md')
+                    }
+                }
+            }
+            if (!hasMarkdown) {
+                throw new GradleException('manual-knowledge bundling produced 0 .md files — check .dockerignore and docs/01-product/user-manual')
+            }
+        }
+    }
+}
 
 // Verification compiles preserve the original one-way production boundaries.
 // They are test inputs only: bootJar still contains one merged main compilation.
@@ -391,7 +415,9 @@ export function inspectSingleModuleLayout(outputRoot, { migration = true } = {})
     "tasks.matching { it.name == 'vendorIntegrationTest' }.configureEach { workingDir file('api-server'); classpath = sourceSets.test.runtimeClasspath }",
     "tasks.matching { it.name == 'vendorConformanceTest' }.configureEach { workingDir file('api-server'); classpath = sourceSets.test.runtimeClasspath }",
     "tasks.matching { it.name == 'vendorFlywayMigrate' }.configureEach { classpath = sourceSets.test.runtimeClasspath }",
-    "tasks.named('bootRun') { workingDir file('api-server'); if (!System.getenv('SERVER_ADDRESS')) { systemProperty 'server.address', '127.0.0.1' } }", "tasks.named('assemble') { dependsOn 'bootJar', 'migrationBootJar' }",
+    "tasks.named('bootRun') { workingDir file('api-server'); if (!System.getenv('SERVER_ADDRESS')) { systemProperty 'server.address', '127.0.0.1' } }",
+    "into 'manual-knowledge'",
+    "tasks.named('assemble') { dependsOn 'bootJar', 'migrationBootJar' }",
     "appVerification: ['foundationVerification', 'coreVerification']",
     'sourceSets.fixtures.compileClasspath += sourceSets.foundationVerification.output + sourceSets.coreVerification.output',
     'suite.compileClasspath += logicalOutputs + fixtures', 'suite.runtimeClasspath += logicalOutputs + fixtures',

@@ -78,6 +78,7 @@ class SecretLiteralLinterTest {
      */
     private static final Set<String> SECRET_ENV_NAMES = new TreeSet<>(List.of(
             "ADMIN_INITIAL_PASSWORD",
+            "AI_CHAT_API_KEY",
             "ALGORITHM_KEY",
             "OLD_ALGORITHM_KEY",
             "DB_PASSWORD",
