@@ -1331,7 +1331,8 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"MTG_CREATE","action":"CREATE","source":"write"},
       {"code":"MTG_READ","action":"READ","source":"entry"},
-      {"code":"MTG_READ_ALL","action":"READ_ALL","source":"display"}
+      {"code":"MTG_READ_ALL","action":"READ_ALL","source":"display"},
+      {"code":"MTG_UPDATE","action":"UPDATE","source":"display"}
     ]
   },
   {

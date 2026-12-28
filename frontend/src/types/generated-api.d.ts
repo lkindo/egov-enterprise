@@ -44247,8 +44247,8 @@ export interface operations {
     getMyMeetingTodos: {
         parameters: {
             query?: {
-                /** @description 끝냈다고 적은 것만(true), 적지 않은 것만(false). 비우면 모두 */
-                done?: boolean;
+                /** @description 상태로 거르기. OPEN 은 남은 일, JOB 은 부서 업무로 만든 일, DONE 은 끝냈다고 적은 일 */
+                state?: "ALL" | "OPEN" | "JOB" | "DONE";
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

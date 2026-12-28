@@ -87,6 +87,11 @@ final class MeetingAccess {
         receivers.assertSelectable(chosen, users, READ, "참석자로", "회의록을");
     }
 
+    /** 지금 회의록을 볼 수 있는 사람이 한 명이라도 있는가. 이미 적힌 참석자 가운데 계정이 쉬는 사람도 있을 수 있다. */
+    boolean anyoneReads(Collection<String> people, LockedUsers users) {
+        return !receivers.notifiable(people, users, READ).isEmpty();
+    }
+
     /** 참석한 사람에게 정해 둔 문구만 보낸다. 참석자에서 빠져도 받은 알림은 남으므로 제목이나 내용을 싣지 않는다. */
     void tell(NotificationTopic topic, Collection<String> people, LockedUsers users, String title, String content, Long mtgSn) {
         String actor = currentUser();

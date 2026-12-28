@@ -60,6 +60,21 @@ describe('회의록 쓰기 창', () => {
 });
 
 describe('회의록 다시 열기 창', () => {
+  it('창을 연 뒤 다시 확정되면 사유를 남긴 채 막아, 새 차수의 확인 표시를 지우지 않는다', async () => {
+    const client = new QueryClient();
+    const tree = (current: ReturnType<typeof meeting>) => <QueryClientProvider client={client}><MeetingReopenDialog meeting={current} onClose={vi.fn()} /></QueryClientProvider>;
+    const { rerender } = render(tree(meeting({ mtgSttsCd: 'CFMTN', cfmtnCycl: 1 })));
+    const submit = await screen.findByRole('button', { name: '다시 열기' });
+    type(/^다시 여는 사유/, '금액이 틀렸습니다.');
+    rerender(tree(meeting({ mtgSttsCd: 'CFMTN', cfmtnCycl: 2, version: 6 })));
+    expect(screen.getByText(/^그사이 회의록이 바뀌었습니다\./)).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    expect(screen.getByLabelText(/^다시 여는 사유/)).toHaveValue('금액이 틀렸습니다.');
+    fireEvent.submit(submit.ownerDocument.getElementById('meeting-reopen-form')!);
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.reopen.mock.calls.every(([, version]) => version === 3), '보내더라도 창을 연 때의 버전이다').toBe(true);
+  });
+
   it('사유를 적어야 다시 열고, 거절되면 적은 사유를 남긴다', async () => {
     mocks.reopen.mockRejectedValueOnce(failure(409, { message: '작성 중인 회의록입니다.' })).mockResolvedValueOnce(undefined);
     const onClose = vi.fn();

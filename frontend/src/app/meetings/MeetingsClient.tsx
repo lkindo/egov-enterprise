@@ -27,7 +27,7 @@ const FILTERS: readonly { value: MeetingFilter; label: string }[] = [
   { value: 'ALL', label: '전체' }, { value: 'DRAFT', label: '작성 중' }, { value: 'CFMTN', label: '확정' },
 ];
 const LIST_DEFAULTS = { view: 'mine', status: 'ALL', keyword: '', page: 1, size: 20 };
-const TODO_DEFAULTS = { done: 'N', page: 1, size: 20 };
+const TODO_DEFAULTS = { state: 'OPEN', page: 1, size: 20 };
 
 const MEETING_COLUMNS: Column<MeetingSummary>[] = [
   { header: '제목', className: 'min-w-[12rem]', accessor: (item) => <Link href={`/meetings/${item.mtgSn}`} className="font-medium text-foreground underline-offset-4 hover:underline wrap-anywhere">{item.mtgNm}</Link> },
@@ -61,7 +61,8 @@ export default function MeetingsClient() {
   const actions = (
     <>
       {switcher}
-      {canPermission(user, 'MTG_CREATE') && <Button type="button" size="sm" onClick={() => setStarting(true)}><Plus size={16} aria-hidden="true" /> 회의록 쓰기</Button>}
+      {/* 만든 뒤 이어서 적어야 하므로 고칠 권한까지 있어야 시작한다. */}
+      {canPermission(user, 'MTG_CREATE') && canPermission(user, 'MTG_UPDATE') && <Button type="button" size="sm" onClick={() => setStarting(true)}><Plus size={16} aria-hidden="true" /> 회의록 쓰기</Button>}
     </>
   );
   const dialog = starting && <MeetingStartDialog onClose={() => setStarting(false)} onCreated={(created) => router.push(`/meetings/${created}`)} />;
@@ -115,19 +116,22 @@ function MeetingList({ everyone, status, keyword, page, size, actions, dialog, o
   );
 }
 
-const TODO_FILTERS = [{ value: 'N', label: '남은 일' }, { value: 'Y', label: '끝낸 일' }] as const;
+const TODO_FILTERS = [
+  { value: 'OPEN', label: '남은 일', empty: '남은 일이 없습니다.' }, { value: 'JOB', label: '부서 업무로 만든 일', empty: '부서 업무로 만든 일이 없습니다.' },
+  { value: 'DONE', label: '끝낸 일', empty: '끝낸 일이 없습니다.' },
+] as const;
 
 function MyTodos({ actions, dialog }: FrameProps) {
-  const [{ done, page, size }, setState] = useSessionListState('meetings:todos', TODO_DEFAULTS);
-  const finished = done === 'Y';
+  const [{ state, page, size }, setState] = useSessionListState('meetings:todos', TODO_DEFAULTS);
+  const filter = TODO_FILTERS.find((candidate) => candidate.value === state) ?? TODO_FILTERS[0];
   const todos = useQuery({
-    queryKey: [...meetingKeys.todos, finished, size, page],
-    queryFn: () => meetingService.getMyTodos({ done: finished, page, size }),
+    queryKey: [...meetingKeys.todos, filter.value, size, page],
+    queryFn: () => meetingService.getMyTodos({ state: filter.value, page, size }),
     staleTime: 0,
     refetchOnWindowFocus: true,
     throwOnError: false,
   });
-  const recovering = useQueryPageClamp({ query: todos, page, size, keyForPage: (next) => [...meetingKeys.todos, finished, size, next] as const, onPageChange: (next) => setState({ page: next }) });
+  const recovering = useQueryPageClamp({ query: todos, page, size, keyForPage: (next) => [...meetingKeys.todos, filter.value, size, next] as const, onPageChange: (next) => setState({ page: next }) });
   const total = todos.data?.total ?? 0;
   const columns: Column<MeetingMyTodo>[] = [
     { header: '할 일', className: 'min-w-[12rem] wrap-anywhere', accessor: (item) => item.todoNm },
@@ -144,7 +148,7 @@ function MyTodos({ actions, dialog }: FrameProps) {
       breadcrumbItems={[{ label: '나의 업무' }, { label: '회의록' }]}
       totalCount={todos.data === undefined ? undefined : total}
       actions={actions}
-      toolbarActions={<Segments label="할 일 상태" items={TODO_FILTERS} value={finished ? 'Y' : 'N'} onChange={(next) => setState({ done: next, page: 1 })} />}
+      toolbarActions={<Segments label="할 일 상태" items={TODO_FILTERS} value={filter.value} onChange={(next) => setState({ state: next, page: 1 })} />}
     >
       <StandardDataTable
         accessibleLabel="내 할 일"
@@ -154,7 +158,7 @@ function MyTodos({ actions, dialog }: FrameProps) {
         loading={todos.isPending || recovering}
         error={todos.isError ? todos.error : null}
         onRetry={() => { void todos.refetch(); }}
-        emptyMessage={finished ? '끝낸 일이 없습니다.' : '남은 일이 없습니다.'}
+        emptyMessage={filter.empty}
         pagination={{
           currentPage: page, totalPages: Math.ceil(total / size), onPageChange: (next) => setState({ page: next }),
           pageSize: size, onPageSizeChange: (next) => setState({ size: next, page: 1 }),

@@ -12,6 +12,7 @@ import nuri.api.support.UnsortedPageable;
 import nuri.business.service.meeting.MeetingFilter;
 import nuri.business.service.meeting.MeetingProgressService;
 import nuri.business.service.meeting.MeetingService;
+import nuri.business.service.meeting.MeetingTodoFilter;
 import nuri.business.service.meeting.dto.MeetingDto;
 import nuri.business.service.meeting.dto.MeetingMyTodoDto;
 import nuri.business.service.meeting.dto.MeetingRequests.MeetingConfirmRequest;
@@ -55,7 +56,7 @@ public class MeetingApiController {
     public ResponseEntity<ApiResponse<PageResponse<MeetingSummaryDto>>> getMeetings(
             @Parameter(description = "내가 가지 않은 회의까지 볼지") @RequestParam(defaultValue = "false") boolean everyone,
             @Parameter(description = "상태로 거르기. DRAFT 는 작성 중, CFMTN 은 확정") @RequestParam(defaultValue = "ALL") MeetingFilter status,
-            @Parameter(description = "제목에서 찾을 말") @RequestParam(required = false) @Size(max = 100) String keyword,
+            @Parameter(description = "제목에서 찾을 말") @RequestParam(required = false) @Size(max = 200) String keyword,
             @PageableDefault(size = 20) @UnsortedPageable Pageable requestedPage) {
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(
                 meetings.getMeetings(everyone, status, keyword, PageRequests.unsorted(requestedPage)))));
@@ -65,9 +66,9 @@ public class MeetingApiController {
     @GetMapping("/my-todos")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#getMyMeetingTodos')")
     public ResponseEntity<ApiResponse<PageResponse<MeetingMyTodoDto>>> getMyMeetingTodos(
-            @Parameter(description = "끝냈다고 적은 것만(true), 적지 않은 것만(false). 비우면 모두") @RequestParam(required = false) Boolean done,
+            @Parameter(description = "상태로 거르기. OPEN 은 남은 일, JOB 은 부서 업무로 만든 일, DONE 은 끝냈다고 적은 일") @RequestParam(defaultValue = "ALL") MeetingTodoFilter state,
             @PageableDefault(size = 20) @UnsortedPageable Pageable requestedPage) {
-        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(meetings.getMyTodos(done, PageRequests.unsorted(requestedPage)))));
+        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(meetings.getMyTodos(state, PageRequests.unsorted(requestedPage)))));
     }
 
     @Operation(summary = "회의록 상세", description = "작성자이거나 참석자이거나 전체 조회 권한이 있어야 합니다. 첨부는 작성자와 참석자에게만 싣습니다.")

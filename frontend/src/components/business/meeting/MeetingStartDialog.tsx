@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { StandardModal } from '@/app/components/ui/standard-modal';
@@ -8,6 +8,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { Form, FormErrorSummary } from '@/components/ui/form';
 import { useAuth } from '@/contexts/AuthContext';
+import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { useAppForm } from '@/hooks/useAppForm';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
@@ -29,11 +30,14 @@ export function MeetingStartDialog({ onClose, onCreated }: { onClose: () => void
   const form = useAppForm(meetingStartSchema, { defaultValues }, { labels: BASIC_LABELS });
   const pending = form.formState.isSubmitting;
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
+  const createdRef = useRef(false);
+  useUnsavedChanges(() => ({ dirty: form.formState.isDirty && !createdRef.current, pending: pending && !createdRef.current }));
 
   const handleSubmit = async ({ mtgPlcNm, ...values }: MeetingBasics) => {
     try {
       const created = await meetingService.create({ ...values, ...(mtgPlcNm ? { mtgPlcNm } : {}), attendeeIds: [], agendas: [], todos: [] });
       void refreshMeetings(queryClient);
+      createdRef.current = true;
       onCreated(created);
     } catch (error) {
       if (!form.applyServerErrors(error)) toast(failureMessage(error, '회의록을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');

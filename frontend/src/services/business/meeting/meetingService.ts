@@ -22,10 +22,11 @@ export type MeetingMyTodo = With<Schemas['MeetingMyTodoDto'], 'mtgTodoSn' | 'tod
 export type MeetingInput = Schemas['MeetingSaveRequest'];
 export type MeetingStatus = MeetingSummary['mtgSttsCd'];
 export type MeetingFilter = 'ALL' | MeetingStatus;
+export type MeetingTodoState = 'OPEN' | 'JOB' | 'DONE';
 
 interface Page<T> { list: T[]; total: number }
 export interface MeetingSearch { everyone: boolean; status: MeetingFilter; keyword?: string; page: number; size: number }
-export interface MeetingTodoSearch { done?: boolean; page: number; size: number }
+export interface MeetingTodoSearch { state: MeetingTodoState; page: number; size: number }
 
 export const meetingService = {
   async search(query: MeetingSearch) {

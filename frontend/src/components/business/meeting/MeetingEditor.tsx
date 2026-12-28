@@ -64,6 +64,9 @@ const valuesOf = (meeting: Meeting): EditorValues => ({
   })),
 });
 
+/** 이름이 같은 사람을 가르도록 부서를 붙인다. */
+const whoIs = ({ userNm, ognzNm }: { userNm: string; ognzNm: string }) => (ognzNm ? `${personName(userNm)}(${ognzNm})` : personName(userNm));
+
 /** 서버는 `todos[0].picId` 로, 폼은 `todos.0.picId` 로 칸을 가리킨다. */
 const withFormPaths = (error: unknown): unknown => {
   const errors = (error as { response?: { data?: { errors?: { field?: string; message?: string }[] } } } | null)?.response?.data?.errors;
@@ -71,14 +74,17 @@ const withFormPaths = (error: unknown): unknown => {
   return { response: { data: { errors: errors.map((item) => ({ ...item, field: item.field?.replace(/\[(\d+)\]/g, '.$1') })) } } };
 };
 
-/** 작성 중인 회의록의 편집기. 참석자·안건·할 일을 통째로 저장한다. */
-export function MeetingEditor({ meeting, onDone }: { meeting: Meeting; onDone: () => void }) {
+/**
+ * 작성 중인 회의록의 편집기. 참석자·안건·할 일을 통째로 저장한다.
+ *
+ * @param meeting 편집을 연 때의 회의록. 이 버전으로 저장한다 — 그사이 다시 읽은 버전으로 저장하면 다른 화면에서 한 저장을 말없이 덮는다.
+ * @param latest 지금 읽은 회의록. 버전이 다르면 저장을 막고 알린다.
+ */
+export function MeetingEditor({ meeting: opened, latest, onDone }: { meeting: Meeting; latest: Meeting; onDone: () => void }) {
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const canUpload = canPermission(user, 'FILE_UPLOAD');
-  // 편집을 연 때의 회의록으로 저장한다. 그사이 다시 읽은 버전으로 저장하면 다른 화면에서 한 저장을 말없이 덮는다.
-  const [opened] = useState(meeting);
   const [picking, setPicking] = useState(false);
   const defaultValues = useMemo(() => valuesOf(opened), [opened]);
   const labels = useMemo(() => {
@@ -103,8 +109,9 @@ export function MeetingEditor({ meeting, onDone }: { meeting: Meeting; onDone: (
   const pending = form.formState.isSubmitting;
   const dirty = form.formState.isDirty || files.hasAttachmentChanges;
   const [saved, setSaved] = useState(false);
+  const overtaken = latest.version !== opened.version && !saved && !pending;
   const navigate = useUnsavedChanges(() => ({ dirty: dirty && !saved, pending }));
-  const assignees = [...(user?.esntlId ? [{ esntlId: user.esntlId, userNm: `${user.name}(나)` }] : []), ...attendees];
+  const assignees = [...(user?.esntlId ? [{ esntlId: user.esntlId, label: `${user.name}(나)` }] : []), ...attendees.map((attendee) => ({ esntlId: attendee.esntlId, label: whoIs(attendee) }))];
 
   const setAttendees = (next: EditorValues['attendees']) => form.setValue('attendees', next, { shouldDirty: true });
   const addAttendee = ({ esntlId, userNm, deptNm }: UserSearchResult) => {
@@ -168,7 +175,7 @@ export function MeetingEditor({ meeting, onDone }: { meeting: Meeting; onDone: (
                 <li key={attendee.esntlId} className="flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2.5 pr-0.5 text-sm">
                   <span>{personName(attendee.userNm)}</span>
                   {attendee.ognzNm && <span className="text-muted-foreground">{attendee.ognzNm}</span>}
-                  <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`${personName(attendee.userNm)} 참석자에서 빼기`} onClick={() => removeAttendee(attendee.esntlId)}><X size={14} aria-hidden="true" /></Button>
+                  <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`${whoIs(attendee)} 참석자에서 빼기`} onClick={() => removeAttendee(attendee.esntlId)}><X size={14} aria-hidden="true" /></Button>
                 </li>
               ))}
             </ul>
@@ -229,9 +236,9 @@ export function MeetingEditor({ meeting, onDone }: { meeting: Meeting; onDone: (
                       <FormLabel>담당자</FormLabel>
                       <FormControl>
                         <NativeSelect {...field} aria-label={`할 일 ${index + 1} 담당자`} disabled={pending || row.fixed}>
-                          <option value="">선택하세요</option>
+                          <option value="">{row.fixed ? personName(null) : '선택하세요'}</option>
                           {field.value && !assignees.some((candidate) => candidate.esntlId === field.value) && <option value={field.value}>{personName(current?.picNm)}</option>}
-                          {assignees.map((candidate) => <option key={candidate.esntlId} value={candidate.esntlId}>{personName(candidate.userNm)}</option>)}
+                          {assignees.map((candidate) => <option key={candidate.esntlId} value={candidate.esntlId}>{candidate.label}</option>)}
                         </NativeSelect>
                       </FormControl>
                       <FormMessage />
@@ -260,8 +267,13 @@ export function MeetingEditor({ meeting, onDone }: { meeting: Meeting; onDone: (
           {canUpload && <StandardFileUploader key={existingFile ?? 'none'} onFilesChange={files.handleFilesChange} disabled={pending} />}
         </fieldset>
 
+        {overtaken && (
+          <p role="alert" className="rounded-md border border-border bg-muted px-4 py-3 text-sm">
+            다른 화면에서 이 회의록을 저장했거나 확정했습니다. 여기서는 저장할 수 없습니다. 쓴 내용을 복사해 둔 뒤 편집을 끝내고 바뀐 회의록을 확인해 주세요.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-          <Button type="submit" disabled={pending || !canPermission(user, 'MTG_UPDATE')} aria-busy={pending || undefined}>{pending ? '저장 중…' : '저장'}</Button>
+          <Button type="submit" disabled={pending || overtaken || !canPermission(user, 'MTG_UPDATE')} aria-busy={pending || undefined}>{pending ? '저장 중…' : '저장'}</Button>
           <Button type="button" variant="outline" disabled={pending} onClick={() => { void navigate(onDone); }}>편집 끝내기</Button>
         </div>
       </form>

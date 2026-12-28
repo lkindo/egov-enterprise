@@ -77,6 +77,9 @@ public class MeetingProgressService {
         if (people.isEmpty() || agendas.countByMtgSn(mtgSn) == 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "참석자와 안건을 하나 이상 적어야 확정할 수 있습니다.");
         }
+        if (!access.anyoneReads(people, locked)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "지금 회의록을 볼 수 있는 참석자가 없습니다. 참석자를 더한 뒤 확정해 주세요.");
+        }
         meeting.confirm(ServiceTime.now());
         changes.save(MeetingChange.of(meeting, MeetingChange.Type.CFMTN, me, null));
         Set<String> assigned = new HashSet<>(todos.findAssignees(mtgSn));

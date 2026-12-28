@@ -72,7 +72,7 @@ class MeetingApiControllerTest extends ControllerTestSupport {
     void deletionNeedsTheVersion() throws Exception {
         mockMvc.perform(delete("/api/v1/meetings/1").with(csrf())).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/meetings").param("status", "OPEN")).andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/v1/meetings").param("keyword", "가".repeat(101))).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/meetings").param("keyword", "가".repeat(201))).andExpect(status().isBadRequest());
         verifyNoInteractions(meetings);
     }
 }

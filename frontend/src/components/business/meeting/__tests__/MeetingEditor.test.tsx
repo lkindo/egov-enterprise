@@ -25,7 +25,7 @@ vi.mock('@/services/business/meeting/meetingService', async (load) => ({ ...awai
 
 const show = (value = meeting()) => {
   const onDone = vi.fn();
-  const tree = (current: typeof value) => <QueryClientProvider client={client}><MeetingEditor meeting={current} onDone={onDone} /></QueryClientProvider>;
+  const tree = (current: typeof value) => <QueryClientProvider client={client}><MeetingEditor meeting={value} latest={current} onDone={onDone} /></QueryClientProvider>;
   const client = new QueryClient();
   const { rerender } = render(tree(value));
   return { onDone, reread: (next: typeof value) => rerender(tree(next)) };
@@ -88,7 +88,7 @@ describe('회의록 편집기', () => {
 
   it('할 일을 맡은 참석자와 쓰는 사람 자신은 참석자 목록에서 막고 이유를 말한다', () => {
     show();
-    press('이참석 참석자에서 빼기');
+    press('이참석(총무과) 참석자에서 빼기');
     expect(mocks.toast).toHaveBeenLastCalledWith('할 일을 맡은 참석자입니다. 할 일의 담당자를 먼저 바꿔 주세요.', 'info');
     mocks.picked = { esntlId: 'USR_1', userNm: '김서기' };
     press('참석자 추가');
@@ -97,7 +97,7 @@ describe('회의록 편집기', () => {
     expect(within(screen.getByRole('list', { name: '참석자 목록' })).getAllByRole('listitem')).toHaveLength(1);
 
     fireEvent.change(screen.getByRole('combobox', { name: '할 일 1 담당자' }), { target: { value: 'USR_1' } });
-    press('이참석 참석자에서 빼기');
+    press('이참석(총무과) 참석자에서 빼기');
     expect(screen.queryByRole('list', { name: '참석자 목록' })).not.toBeInTheDocument();
   });
 
@@ -113,17 +113,31 @@ describe('회의록 편집기', () => {
     expect(screen.getByRole('button', { name: '할 일 2 빼기' })).toBeEnabled();
   });
 
-  it('편집을 연 때의 버전으로 저장해, 그사이 다른 화면에서 한 저장을 덮지 않는다', async () => {
+  it('다른 화면에서 먼저 저장하면 쓴 내용은 남기고 저장을 막으며, 막기 전에 보낸 저장도 편집을 연 때의 버전이라 덮지 않는다', async () => {
     mocks.update.mockRejectedValue(failure(409, { message: '이미 바뀌었습니다.' }));
     const { onDone, reread } = show();
     type(/^회의 제목/, '내가 고친 제목');
-    reread(meeting({ version: 4, mtgNm: '다른 화면의 제목' }));
     press('저장');
-
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('다른 화면에서 먼저 저장했거나'), 'error'));
     expect(sent().version).toBe(3);
+    expect(screen.queryByText(/^다른 화면에서 이 회의록을 저장했거나 확정했습니다\./)).not.toBeInTheDocument();
+
+    reread(meeting({ version: 4, mtgNm: '다른 화면의 제목', mtgSttsCd: 'CFMTN', actions: [] }));
+    expect(screen.getByText(/^다른 화면에서 이 회의록을 저장했거나 확정했습니다\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
     expect(screen.getByDisplayValue('내가 고친 제목')).toBeInTheDocument();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('이름이 같은 참석자는 부서로 가르고, 계정이 지워진 사람이 맡았던 업무는 삭제된 사용자로 보인다', () => {
+    show(meeting({
+      attendees: [{ esntlId: 'USR_2', userNm: '이참석', ognzNm: '총무과' }, { esntlId: 'USR_4', userNm: '이참석', ognzNm: '전산과' }],
+      todos: [todo({ picId: undefined, picNm: undefined, job: { present: true } })],
+    }));
+    expect(screen.getByRole('button', { name: '이참석(전산과) 참석자에서 빼기' })).toBeInTheDocument();
+    const owner = screen.getByRole('combobox', { name: '할 일 1 담당자' });
+    expect(within(owner).getAllByRole('option').map((option) => option.textContent)).toEqual(['삭제된 사용자', '김서기(나)', '이참석(총무과)', '이참석(전산과)']);
+    expect(owner).toHaveDisplayValue('삭제된 사용자');
   });
 
   it('서버가 할 일의 칸을 짚어 거절하면 그 칸에 알려 준다', async () => {

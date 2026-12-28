@@ -16,7 +16,14 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, back: 
 vi.mock('@/lib/navigation/use-return-to-list', () => ({ useReturnToList: () => mocks.leave }));
 vi.mock('@/app/components/patterns/page-breadcrumb-slot', () => ({ PageBreadcrumbSlot: () => null }));
 vi.mock('@/app/components/ui/attachment-file-list', () => ({ AttachmentFileList: ({ atchFileSn }: { atchFileSn: number }) => <p>{`첨부 묶음 ${atchFileSn}`}</p> }));
-vi.mock('@/components/business/meeting/MeetingEditor', () => ({ MeetingEditor: () => <p>편집기</p> }));
+vi.mock('@/components/business/meeting/MeetingEditor', () => ({
+  MeetingEditor: ({ meeting: opened, latest }: { meeting: { version: number }; latest: { version: number } }) => <p>{`편집기 ${opened.version}/${latest.version}`}</p>,
+}));
+// 알림 기능이 빠진 구성에서도 같은 결과가 나오도록 전달 채널을 시험이 정한다.
+const channels = vi.hoisted(() => ({ notification: true }));
+vi.mock('@/extensions/generated-delivery-channels', () => ({
+  get deliveryChannels() { return channels.notification ? [[{ id: 'notification', visibleWhen: { always: '시험' } }]] : []; },
+}));
 vi.mock('@/contexts/AuthContext', () => {
   const auth = () => ({ user: { id: 'member', esntlId: 'USR_1', authorizationVersion: '1', permissions: mocks.permissions } });
   return { useAuth: auth, useOptionalAuth: auth };
@@ -35,6 +42,7 @@ const CONFIRMED = { mtgSttsCd: 'CFMTN' as const, cfmtnCycl: 2, cfmtnDt: '2026-12
 beforeEach(() => {
   for (const mock of Object.values(mocks)) if (vi.isMockFunction(mock)) mock.mockReset();
   window.sessionStorage.clear();
+  channels.notification = true;
   mocks.permissions = ['MTG_READ', 'MTG_CREATE', 'MTG_UPDATE', 'MTG_DELETE'];
   mocks.search.mockResolvedValue(page([ROW]));
   mocks.getMyTodos.mockResolvedValue(page([TODO]));
@@ -77,9 +85,21 @@ describe('회의록 목록', () => {
     show(<MeetingsClient />);
     fireEvent.click(await screen.findByRole('button', { name: '내 할 일' }));
     fireEvent.click(await screen.findByRole('button', { name: '견적 받기 끝냄' }));
+    expect(mocks.getMyTodos).toHaveBeenCalledWith({ state: 'OPEN', page: 1, size: 20 });
     await waitFor(() => expect(mocks.completeTodo).toHaveBeenCalledWith(7, 11, 2, true));
     expect(screen.queryByRole('button', { name: /공지 올리기/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /부서 업무/ })).toHaveAttribute('href', '/smart-toolkit/dept-job/5');
+    mocks.getMyTodos.mockResolvedValue(page([]));
+    fireEvent.click(screen.getByRole('button', { name: '부서 업무로 만든 일' }));
+    await waitFor(() => expect(mocks.getMyTodos).toHaveBeenLastCalledWith({ state: 'JOB', page: 1, size: 20 }));
+    expect(await screen.findByText('부서 업무로 만든 일이 없습니다.')).toBeInTheDocument();
+  });
+
+  it('이어서 고칠 수 없는 사람에게는 회의록 쓰기를 주지 않는다', async () => {
+    mocks.permissions = ['MTG_READ', 'MTG_CREATE'];
+    show(<MeetingsClient />);
+    await screen.findByRole('link', { name: '주간 회의' });
+    expect(screen.queryByRole('button', { name: '회의록 쓰기' })).not.toBeInTheDocument();
   });
 
 });
@@ -88,7 +108,11 @@ describe('회의록 상세', () => {
   it('비어 있는 내 회의록은 바로 편집기로 열고, 적은 회의록은 읽는 화면으로 연다', async () => {
     mocks.get.mockResolvedValue(meeting({ attendees: [], agendas: [], todos: [], actions: ['EDIT', 'DELETE', 'CONFIRM'] }));
     const first = show(<MeetingDetailClient mtgSn={7} />);
-    expect(await screen.findByText('편집기')).toBeInTheDocument();
+    expect(await screen.findByText('편집기 3/3')).toBeInTheDocument();
+    // 다른 화면에서 안건을 더해 확정했다. 쓰던 편집기는 연 때의 회의록을 붙들고 그대로 있다.
+    mocks.get.mockResolvedValue(meeting({ ...CONFIRMED, version: 5, actions: ['REOPEN'] }));
+    act(() => announceNotificationsChanged('header'));
+    expect(await screen.findByText('편집기 3/5')).toBeInTheDocument();
     first.unmount();
 
     mocks.get.mockResolvedValue(meeting({ agendas: [] }));
@@ -116,6 +140,11 @@ describe('회의록 상세', () => {
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
     expect(mocks.get.mock.calls.length).toBeGreaterThan(1);
     await waitFor(() => expect(confirm).toBeEnabled());
+
+    channels.notification = false;
+    mocks.confirm.mockResolvedValueOnce(undefined);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mocks.ask).toHaveBeenLastCalledWith(expect.objectContaining({ message: '내용과 첨부를 고정합니다. 고치려면 사유를 적어 다시 열어야 합니다.' })));
   });
 
   it('참석자는 화면이 본 확정 차수로 확인을 남기고, 받을 수 없는 동작은 보이지 않는다', async () => {
@@ -190,7 +219,7 @@ describe('회의록 상세', () => {
   });
 
   it('볼 수 없게 된 회의록은 앞서 읽은 내용을 치우고, 잠시 읽지 못한 것이면 남겨 둔다', async () => {
-    mocks.get.mockResolvedValueOnce(meeting({ actions: [] })).mockRejectedValueOnce(failure(503)).mockRejectedValue(failure(404));
+    mocks.get.mockResolvedValueOnce(meeting({ actions: [] })).mockRejectedValueOnce(failure(503)).mockRejectedValueOnce(failure(404)).mockRejectedValue(failure(503));
     show(<MeetingDetailClient mtgSn={7} />);
     await screen.findByText('원안대로 정한다.');
     act(() => announceNotificationsChanged('header'));
@@ -200,6 +229,10 @@ describe('회의록 상세', () => {
     act(() => announceNotificationsChanged('header'));
     expect(await screen.findByRole('heading', { name: '회의록을 볼 수 없습니다.' })).toBeInTheDocument();
     expect(screen.queryByText('원안대로 정한다.')).not.toBeInTheDocument();
+    act(() => announceNotificationsChanged('header'));
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(4));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText('원안대로 정한다.'), '거절된 뒤 잠시 읽지 못해도 앞서 읽은 내용이 되살아나지 않는다').not.toBeInTheDocument();
     press('목록으로');
     expect(mocks.leave).toHaveBeenCalledTimes(1);
   });

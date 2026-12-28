@@ -24,6 +24,7 @@ import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 import { meetingKeys, meetingService, refreshMeetings, type Meeting, type MeetingTodo } from '@/services/business/meeting/meetingService';
 
+const GONE: readonly (number | undefined)[] = [403, 404];
 const moment = (value?: string | null) => (value ? toSeoulDisplayDateTime(value).slice(0, 16) : '');
 
 function LoadFailure({ gone, retrying, onRetry, onLeave }: { gone: boolean; retrying: boolean; onRetry: () => void; onLeave: () => void }) {
@@ -43,12 +44,14 @@ function LoadFailure({ gone, retrying, onRetry, onLeave }: { gone: boolean; retr
 export default function MeetingDetailClient({ mtgSn }: { mtgSn: number }) {
   const queryClient = useQueryClient();
   const returnToList = useReturnToList({ fallback: '/meetings', origins: ['/meetings'] });
-  /** 비어 있으면 아직 고르지 않은 것이다 — 내용이 하나도 없는 내 회의록은 바로 편집기로 연다. */
-  const [editing, setEditing] = useState<boolean | null>(null);
   const [removed, setRemoved] = useState(false);
   const detail = useQuery({
     queryKey: meetingKeys.detail(mtgSn),
-    queryFn: () => meetingService.get(mtgSn),
+    // 볼 수 없게 된 회의록은 값(null)으로 남긴다. 오류로 두면 그 뒤에 잠시 읽지 못했을 때 앞서 읽은 내용이 다시 나온다.
+    queryFn: () => meetingService.get(mtgSn).catch((error: unknown) => {
+      if (GONE.includes(getHttpStatus(error))) return null;
+      throw error;
+    }),
     staleTime: 0,
     refetchOnWindowFocus: true,
     throwOnError: false,
@@ -56,10 +59,9 @@ export default function MeetingDetailClient({ mtgSn }: { mtgSn: number }) {
   });
   useEffect(() => subscribeNotificationsChanged('center', () => { void refreshMeetings(queryClient); }), [queryClient]);
   const meeting = detail.data;
-  const status = detail.isError ? getHttpStatus(detail.error) : undefined;
 
-  if (detail.isError && (!meeting || status === 404 || status === 403)) {
-    return <LoadFailure gone={status === 404 || status === 403} retrying={detail.isFetching} onRetry={() => { void detail.refetch(); }} onLeave={returnToList} />;
+  if (meeting === null || (detail.isError && !meeting)) {
+    return <LoadFailure gone={meeting === null} retrying={detail.isFetching} onRetry={() => { void detail.refetch(); }} onLeave={returnToList} />;
   }
   if (!meeting || removed) {
     return (
@@ -71,9 +73,15 @@ export default function MeetingDetailClient({ mtgSn }: { mtgSn: number }) {
     );
   }
 
-  const can = (action: Meeting['actions'][number]) => meeting.actions.includes(action);
-  const showEditor = can('EDIT') && (editing ?? (meeting.agendas.length === 0 && meeting.todos.length === 0 && meeting.attendees.length === 0));
+  return <LoadedMeeting key={mtgSn} meeting={meeting} onLeave={returnToList} onRemoved={() => { setRemoved(true); returnToList(); }} />;
+}
 
+/** 읽은 회의록. 편집을 시작하면 그때의 회의록을 붙들어, 다른 화면에서 저장하거나 확정해도 쓰던 내용이 사라지지 않게 한다. */
+function LoadedMeeting({ meeting, onLeave, onRemoved }: { meeting: Meeting; onLeave: () => void; onRemoved: () => void }) {
+  // 내용이 하나도 없는 내 회의록은 바로 편집기로 연다.
+  const [editing, setEditing] = useState<Meeting | null>(() => (
+    meeting.actions.includes('EDIT') && meeting.agendas.length === 0 && meeting.todos.length === 0 && meeting.attendees.length === 0 ? meeting : null
+  ));
   const facts: [string, string][] = [
     ['때', meetingWhen(meeting)],
     ['장소', meeting.mtgPlcNm || '-'],
@@ -89,12 +97,13 @@ export default function MeetingDetailClient({ mtgSn }: { mtgSn: number }) {
           <h1 className="min-w-0 text-xl font-bold wrap-anywhere">{meeting.mtgNm}</h1>
           <MeetingStatusBadge status={meeting.mtgSttsCd} />
         </div>
-        {!showEditor && <MeetingActions meeting={meeting} onEdit={() => setEditing(true)} onRemoved={() => { setRemoved(true); returnToList(); }} />}
+        {!editing && <MeetingActions meeting={meeting} onEdit={() => setEditing(meeting)} onRemoved={onRemoved} />}
       </header>
 
-      {showEditor ? <MeetingEditor meeting={meeting} onDone={() => setEditing(false)} /> : <MeetingBody meeting={meeting} facts={facts} canMakeJob={can('MAKE_JOB')} />}
+      {editing ? <MeetingEditor meeting={editing} latest={meeting} onDone={() => setEditing(null)} />
+        : <MeetingBody meeting={meeting} facts={facts} canMakeJob={meeting.actions.includes('MAKE_JOB')} />}
 
-      {!showEditor && <Button type="button" variant="ghost" onClick={returnToList}><ArrowLeft size={16} aria-hidden="true" /> 목록으로</Button>}
+      {!editing && <Button type="button" variant="ghost" onClick={onLeave}><ArrowLeft size={16} aria-hidden="true" /> 목록으로</Button>}
     </div>
   );
 }

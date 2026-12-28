@@ -15,10 +15,10 @@ import org.springframework.data.repository.query.Param;
 public interface MeetingRepository extends JpaRepository<Meeting, Long>, MeetingRepositoryCustom {
 
     /** 잠그기 전에 판정과 잠금에 쓸 값만 읽는다. 엔티티로 읽으면 잠근 뒤에도 옛 값이 남는다. */
-    record Reference(Long mtgSn, String userInsdIdntfr, Long atchFileSn) {
+    record Reference(Long mtgSn, Integer version, String userInsdIdntfr, Long atchFileSn) {
     }
 
-    @Query("SELECT new nuri.business.domain.meeting.MeetingRepository$Reference(m.mtgSn, m.userInsdIdntfr, m.atchFileSn) FROM Meeting m "
+    @Query("SELECT new nuri.business.domain.meeting.MeetingRepository$Reference(m.mtgSn, m.version, m.userInsdIdntfr, m.atchFileSn) FROM Meeting m "
             + "WHERE m.mtgSn = :mtgSn")
     Optional<Reference> findReference(@Param("mtgSn") Long mtgSn);
 

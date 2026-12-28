@@ -103,8 +103,8 @@ test.describe('회의록', () => {
       expect(made.status(), '부서 업무로 만드는 저장이 성공해야 한다').toBe(201);
       const deptTaskSn = (await made.json()).data as number;
       cleanups.push(async () => {
-        const removed = await memberRequest.delete(`/api/v1/dept-jobs/${deptTaskSn}`, { headers: writer.authorization });
-        expect(removed.ok(), '이 시험이 만든 부서 업무를 지운다').toBeTruthy();
+        const removed = await memberRequest.delete(`/api/v1/dept-jobs/${deptTaskSn}`, { headers: attendee.authorization });
+        expect(removed.ok(), '담당자가 이 시험이 만든 부서 업무를 지운다').toBeTruthy();
       });
       await expect(make).toHaveCount(0);
 
@@ -135,7 +135,9 @@ test.describe('회의록', () => {
       await expect(acknowledge).toBeVisible();
     }
     finally {
-      for (const cleanup of cleanups.reverse()) await cleanup();
+      const failures: unknown[] = [];
+      for (const cleanup of cleanups.reverse()) await cleanup().catch((error: unknown) => failures.push(error));
+      expect(failures, '이 시험이 만든 자료를 모두 지운다').toEqual([]);
     }
   });
 });

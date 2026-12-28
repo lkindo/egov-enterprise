@@ -90,8 +90,8 @@ public class MeetingService {
     }
 
     /** 확정한 회의록에서 내가 맡은 할 일. 기한이 이른 것부터 보인다. */
-    public Page<MeetingMyTodoDto> getMyTodos(Boolean done, Pageable pageable) {
-        Page<MeetingTodoRepository.MyLine> found = todos.findMine(MeetingAccess.currentUser(), done, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+    public Page<MeetingMyTodoDto> getMyTodos(MeetingTodoFilter state, Pageable pageable) {
+        Page<MeetingTodoRepository.MyLine> found = todos.findMine(MeetingAccess.currentUser(), state.name(), PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
         MeetingJobs jobs = MeetingJobs.of(deptJobs, found.map(MeetingTodoRepository.MyLine::deptTaskSn).toList());
         return found.map(line -> new MeetingMyTodoDto(line.mtgTodoSn(), line.todoNm(), line.ddlnYmd(), line.cmptnDt(), jobs.describe(line.deptTaskSn()),
                 line.mtgSn(), line.mtgNm(), line.mtgYmd(), line.cfmtnCycl()));
@@ -147,13 +147,18 @@ public class MeetingService {
             Long previous = access.mine(mtgSn).atchFileSn();
             return Objects.equals(previous, file) ? null : previous;
         }, () -> {
-            Long previous = access.mine(mtgSn).atchFileSn();
+            // 첨부를 보기 전에 버전부터 견준다. 다른 화면이 첨부를 바꾼 뒤면 옛 묶음이 지워져 없는 첨부로 보인다.
+            MeetingRepository.Reference read = access.mine(mtgSn);
+            EntityVersions.assertCurrent(input.version(), read.version());
+            Long previous = read.atchFileSn();
             LockedUsers locked = lockFilesAndPeople(previous, file, () -> access.lock(chosen, me));
             Meeting meeting = openDraft(mtgSn, input.version());
             if (!Objects.equals(previous, meeting.getAtchFileSn())) {
                 throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION, EntityVersions.STALE_VERSION_MESSAGE);
             }
-            access.assertAttendable(chosen, locked);
+            // 이미 적힌 참석자는 계정이 쉬거나 권한을 잃어도 기록으로 남길 수 있다. 새로 넣는 사람만 본다.
+            List<String> present = attendees.findEsntlIds(mtgSn);
+            access.assertAttendable(chosen.stream().filter(id -> !present.contains(id)).toList(), locked);
             meeting.edit(basics);
             meetings.touch(meeting);
             writeAttendees(mtgSn, chosen);

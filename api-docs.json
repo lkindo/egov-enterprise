@@ -16630,7 +16630,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "maxLength": 100,
+              "maxLength": 200,
               "minLength": 0
             }
           },
@@ -34788,12 +34788,19 @@
         "operationId": "getMyMeetingTodos",
         "parameters": [
           {
-            "name": "done",
+            "name": "state",
             "in": "query",
-            "description": "끝냈다고 적은 것만(true), 적지 않은 것만(false). 비우면 모두",
+            "description": "상태로 거르기. OPEN 은 남은 일, JOB 은 부서 업무로 만든 일, DONE 은 끝냈다고 적은 일",
             "required": false,
             "schema": {
-              "type": "boolean"
+              "type": "string",
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "OPEN",
+                "JOB",
+                "DONE"
+              ]
             }
           },
           {

@@ -1,7 +1,9 @@
 package nuri.api.schema;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -17,6 +19,7 @@ import nuri.business.service.file.AttachmentReferenceResolver;
 import nuri.business.service.meeting.MeetingFilter;
 import nuri.business.service.meeting.MeetingProgressService;
 import nuri.business.service.meeting.MeetingService;
+import nuri.business.service.meeting.MeetingTodoFilter;
 import nuri.business.service.meeting.dto.MeetingDto;
 import nuri.business.service.meeting.dto.MeetingDto.Action;
 import nuri.business.service.meeting.dto.MeetingMyTodoDto;
@@ -89,6 +92,8 @@ class MeetingIntegrationTest {
     private String second;
     private String outsider;
     private Long sn;
+    /** 시험이 만든 묶음과 그 안의 파일. */
+    private final Map<Long, String> files = new HashMap<>();
 
     /** author 가 first·second 와 한 회의의 회의록을 적고 있다. 할 일은 first 가 맡았다. */
     @BeforeEach
@@ -115,6 +120,10 @@ class MeetingIntegrationTest {
         }
         jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id LIKE ?", fixture + "%");
         jdbc.update("DELETE FROM tb_user_info WHERE esntl_id LIKE ?", fixture + "%");
+        files.forEach((bundle, id) -> {
+            jdbc.update("DELETE FROM tb_sys_job WHERE job_se_nm = 'FILE_DELETE' AND job_mng_no = ?", id);
+            jdbc.update("DELETE FROM tb_file_detail WHERE atch_file_sn = ?", bundle);
+        });
         jdbc.update("DELETE FROM tb_file_master WHERE frst_rgtr_id LIKE ?", fixture.toLowerCase() + "%");
     }
 
@@ -137,13 +146,13 @@ class MeetingIntegrationTest {
         assertThat(meetings.getMeeting(sn).actions()).isEmpty();
 
         signIn(first, MEMBER);
-        assertThat(meetings.getMyTodos(false, PAGE).getContent()).extracting(MeetingMyTodoDto::todoNm, MeetingMyTodoDto::ddlnYmd).containsExactly(tuple("견적 받기", "20270110"));
+        assertThat(meetings.getMyTodos(MeetingTodoFilter.OPEN, PAGE).getContent()).extracting(MeetingMyTodoDto::todoNm, MeetingMyTodoDto::ddlnYmd).containsExactly(tuple("견적 받기", "20270110"));
         reopen(1);
         signIn(author, MEMBER);
         meetings.updateMeeting(sn, draft(2, List.of(second), null, todo(todoSn(), "견적 받기", second, "20270110")));
         confirm();
         signIn(first, MEMBER);
-        assertThat(meetings.getMyTodos(null, PAGE)).isEmpty();
+        assertThat(meetings.getMyTodos(MeetingTodoFilter.ALL, PAGE)).isEmpty();
         assertThat(own(false)).isEmpty();
         assertThatThrownBy(() -> meetings.getMeeting(sn)).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
     }
@@ -161,7 +170,7 @@ class MeetingIntegrationTest {
         });
         meetings.getMeeting(sn);
         meetings.getMeetings(false, MeetingFilter.ALL, fixture, PAGE);
-        meetings.getMyTodos(null, PAGE);
+        meetings.getMyTodos(MeetingTodoFilter.ALL, PAGE);
         // 판정과 자료를 따로 읽으면 방금 참석자에서 빠진 사람이 그 뒤에 고친 안건을 받는다.
         assertThat(levels).isNotEmpty().containsOnly(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
@@ -269,11 +278,11 @@ class MeetingIntegrationTest {
         assertThatThrownBy(() -> complete(second, true, 1)).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
         assertThatThrownBy(() -> complete(outsider, true, 1)).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
         complete(first, true, 1);
-        assertThat(meetings.getMyTodos(true, PAGE)).hasSize(1);
-        assertThat(meetings.getMyTodos(false, PAGE)).isEmpty();
+        assertThat(meetings.getMyTodos(MeetingTodoFilter.DONE, PAGE)).hasSize(1);
+        assertThat(meetings.getMyTodos(MeetingTodoFilter.OPEN, PAGE)).isEmpty();
         assertThatThrownBy(this::makeJob).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
         complete(first, false, 1);
-        assertThat(meetings.getMyTodos(false, PAGE)).hasSize(1);
+        assertThat(meetings.getMyTodos(MeetingTodoFilter.OPEN, PAGE)).hasSize(1);
     }
 
     @Test
@@ -313,6 +322,51 @@ class MeetingIntegrationTest {
     }
 
     @Test
+    @DisplayName("계정이 쉬는 참석자는 기록으로 남길 수 있지만 새로 넣지 못하고, 볼 수 있는 참석자가 없으면 확정하지 못한다")
+    void peopleWhoStoppedWorkingStayOnTheRecord() {
+        confirm();
+        makeJob();
+        reopen(version());
+        jdbc.update("UPDATE tb_user_info SET user_stts_cd = 'D' WHERE esntl_id IN (?, ?)", first, outsider);
+        signIn(author, MEMBER);
+        // first 가 맡은 할 일은 업무로 만들어 고칠 수 없다. 그래도 회의록은 고칠 수 있어야 한다.
+        MeetingTodoInput kept = todo(todoSn(), "견적 받기", first, "20270110");
+        meetings.updateMeeting(sn, draft(version(), List.of(first), null, kept));
+        assertThat(meetings.getMeeting(sn).attendees()).extracting(MeetingDto.MeetingAttendeeDto::esntlId).containsExactly(first);
+        assertThatThrownBy(() -> meetings.updateMeeting(sn, draft(version(), List.of(first, outsider), null, kept)))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThatThrownBy(this::confirm).hasMessageContaining("볼 수 있는 참석자가 없습니다");
+        meetings.updateMeeting(sn, draft(version(), List.of(first, second), null, kept));
+        confirm();
+        assertThat(meetings.getMeeting(sn).cfmtnCycl()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("부서 업무로 만든 할 일은 남은 일도 끝낸 일도 아닌 부서 업무로 나뉘고, 그 업무가 지워지면 남은 일로 돌아온다")
+    void linkedTodosAreListedApart() {
+        confirm();
+        makeJob();
+        assertThat(mineBy(MeetingTodoFilter.OPEN)).isEmpty();
+        assertThat(mineBy(MeetingTodoFilter.DONE)).isEmpty();
+        assertThat(mineBy(MeetingTodoFilter.JOB)).containsExactly("견적 받기");
+        jdbc.update("DELETE FROM tb_dept_task_info WHERE dept_task_sn = (SELECT dept_task_sn FROM tb_mtg_todo WHERE mtg_todo_sn = ?)", todoSn());
+        assertThat(mineBy(MeetingTodoFilter.JOB)).isEmpty();
+        assertThat(mineBy(MeetingTodoFilter.OPEN)).containsExactly("견적 받기");
+    }
+
+    @Test
+    @DisplayName("다른 화면이 첨부를 바꾼 뒤 옛 첨부로 저장하면 없는 첨부가 아니라 먼저 저장된 것으로 답한다")
+    void staleSaveWithAReplacedFileIsAConflict() {
+        signIn(author, MEMBER);
+        Long old = bundle();
+        meetings.updateMeeting(sn, draft(version(), List.of(first), old));
+        Integer seen = version();
+        meetings.updateMeeting(sn, draft(seen, List.of(first), bundle()));
+        assertThat(exists(old)).as("바꾼 묶음은 지운다").isFalse();
+        assertThatThrownBy(() -> meetings.updateMeeting(sn, draft(seen, List.of(first), old))).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+    }
+
+    @Test
     @DisplayName("첨부는 작성자와 참석자만 열고, 다른 업무에 붙이거나 파일을 더할 수 없다")
     void attachmentsFollowTheAttendees() {
         Long bundle = bundle();
@@ -321,6 +375,10 @@ class MeetingIntegrationTest {
         assertThat(attachments.frozen(bundle)).as("작성 중이어도 붙인 묶음에 파일을 더하지 못한다").isTrue();
         assertThatThrownBy(() -> assignments.assertAssignable(bundle)).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
         assertThatThrownBy(() -> meetings.createMeeting(draft(null, List.of(second), bundle))).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        Long foreign = bundle();
+        jdbc.update("UPDATE tb_file_master SET frst_rgtr_id = ? WHERE atch_file_sn = ?", first.toLowerCase(), foreign);
+        assertThatThrownBy(() -> meetings.updateMeeting(sn, draft(version(), List.of(first), foreign))).as("남이 올린 묶음")
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
 
         assertThat(grants(bundle, author, MEMBER)).containsExactly(true, false, true);
         assertThat(grants(bundle, first, MEMBER)).containsExactly(false, true, true);
@@ -333,10 +391,13 @@ class MeetingIntegrationTest {
         Long other = bundle();
         signIn(author, MEMBER);
         meetings.updateMeeting(sn, draft(version(), List.of(first), other));
-        assertThat(attachments.referenced(bundle)).as("바꾼 묶음은 놓아준다").isFalse();
+        assertThat(exists(bundle)).as("바꾼 묶음은 지운다").isFalse();
+        assertThat(deletionQueued(bundle)).as("저장소의 파일을 지우는 일을 맡긴다").isTrue();
+        assertThat(deletionQueued(other)).isFalse();
         assertThat(attachments.exclusive(other)).isTrue();
         meetings.deleteMeeting(sn, version());
-        assertThat(attachments.referenced(other)).isFalse();
+        assertThat(exists(other)).isFalse();
+        assertThat(deletionQueued(other)).isTrue();
     }
 
     // ---- 도우미
@@ -414,9 +475,25 @@ class MeetingIntegrationTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> work.run());
     }
 
+    private List<String> mineBy(MeetingTodoFilter state) {
+        signIn(first, MEMBER);
+        return meetings.getMyTodos(state, PAGE).getContent().stream().map(MeetingMyTodoDto::todoNm).toList();
+    }
+
+    private boolean exists(Long bundle) {
+        return Integer.valueOf(1).equals(jdbc.queryForObject("SELECT count(*) FROM tb_file_master WHERE atch_file_sn = ?", Integer.class, bundle));
+    }
+
+    private boolean deletionQueued(Long bundle) {
+        return Integer.valueOf(1).equals(jdbc.queryForObject("SELECT count(*) FROM tb_sys_job WHERE job_se_nm = 'FILE_DELETE' AND job_mng_no = ?", Integer.class, files.get(bundle)));
+    }
+
+    /** 파일 하나가 든 묶음. */
     private Long bundle() {
         Long bundle = VendorTestSql.insertKey(jdbc, "INSERT INTO tb_file_master (use_yn) VALUES ('Y')", "atch_file_sn");
         jdbc.update("UPDATE tb_file_master SET frst_rgtr_id = ? WHERE atch_file_sn = ?", author.toLowerCase(), bundle);
+        files.put(bundle, VendorTestSql.insertTextKey(jdbc, "INSERT INTO tb_file_detail (atch_file_sn, atch_file_seq, file_sz, strg_file_nm, orgnl_file_nm, file_strg_path, file_estn)"
+                + " VALUES (?, 1, 10, ?, '메모.txt', 'general/meeting-it', 'txt')", "file_detail_id", bundle, "meeting-it-" + bundle + ".txt"));
         return bundle;
     }
 
