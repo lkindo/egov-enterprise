@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { MenuInfo } from '@/types/foundation/menu';
-import vocabulary from '../menu-vocabulary.ko.json';
-import { logSections, workSections } from '../menu-sections';
+import vocabulary from '@/lib/navigation/menu-vocabulary.ko.json';
+import { logSections, workSections } from '@/lib/navigation/menu-sections';
 
 /**
  * 기본 메뉴는 하나도 빠짐없이 묶음 표에 있어야 한다. 표에 없는 메뉴가 하나라도 섞이면 목록 전체의 제목이 사라지므로, 메뉴를 더하면서 표를
