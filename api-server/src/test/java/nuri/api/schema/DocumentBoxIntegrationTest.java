@@ -251,6 +251,26 @@ class DocumentBoxIntegrationTest {
     }
 
     @Test
+    @DisplayName("올릴 수 있는지 먼저 보는 조회도 한 시점으로 읽어, 그사이 저장된 새 버전을 한도 초과로 답하지 않는다")
+    void looksOnceBeforeStoring() {
+        Long sn = upload("계약서", 10);
+        List<Integer> levels = new ArrayList<>();
+        SecurityContextHolder.setContext(new SecurityContextImpl(authentication(writer, MEMBER)) {
+            @Override
+            public Authentication getAuthentication() {
+                if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+                    levels.add(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel());
+                }
+                return super.getAuthentication();
+            }
+        });
+        run(() -> uploads.createDocument(new DocumentCreateRequest(root, fixture + "안내", null), text(11)));
+        run(() -> uploads.createDocumentVersion(sn, new DocumentVersionRequest(0, "고침"), text(12)));
+        rememberFiles();
+        assertThat(levels).as("문서와 새 버전이 한 번씩").hasSizeGreaterThanOrEqualTo(2).containsOnly(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    }
+
+    @Test
     @DisplayName("파일은 문서함의 대상만 열고, 모든 파일을 보거나 지우는 권한으로도 열지 못하며, 휴지통에 가면 아무도 열지 못한다")
     void filesFollowTheTargets() {
         Long sn = upload("계약서", 10);

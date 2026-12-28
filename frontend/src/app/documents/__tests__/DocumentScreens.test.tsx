@@ -137,6 +137,16 @@ describe('문서함의 폴더와 문서', () => {
     expect(await screen.findByRole('button', { name: '버린 것 영구 삭제' })).toBeInTheDocument();
   });
 
+  it('한 쪽에 보는 수를 바꾸는 동안 앞쪽의 문서를 새 첫 쪽에 남기지 않는다', async () => {
+    mocks.search.mockImplementation(({ size }: { size: number }) => (size === 20 ? Promise.resolve({ ...page([summary()]), total: 60 }) : new Promise(() => {})));
+    render(<QueryClientProvider client={createAppQueryClient()}><DocumentBoxClient docBoxSn={3} /></QueryClientProvider>);
+    await screen.findByRole('link', { name: '계약서' });
+    fireEvent.click(screen.getByLabelText('페이지당 항목 수'));
+    fireEvent.click(await screen.findByRole('option', { name: '50개씩' }));
+    await waitFor(() => expect(mocks.search).toHaveBeenLastCalledWith(expect.objectContaining({ size: 50, page: 1 })));
+    expect(screen.queryByRole('link', { name: '계약서' })).not.toBeInTheDocument();
+  });
+
   it('찾는 동안에는 어디에 넣을지 보이지 않으므로 폴더 만들기와 올리기를 감춘다', async () => {
     show(<DocumentBoxClient docBoxSn={3} />);
     await screen.findByRole('link', { name: '계약서' });

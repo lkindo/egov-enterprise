@@ -10,7 +10,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { deptAdminService } from '@/services/foundation/system/DeptAdminService';
 import type { DocumentBoxTarget } from '@/services/business/docbox/documentService';
-import { targetName } from './document-text';
+import { targetLabels, targetName } from './document-text';
 
 export interface TargetValue { trgtSeCd: DocumentBoxTarget['trgtSeCd']; targetId: string; name: string; writes: boolean }
 
@@ -19,11 +19,6 @@ export function withTarget(value: TargetValue[], target: TargetValue, limit: num
   const present = value.some((other) => other.trgtSeCd === target.trgtSeCd && other.targetId === target.targetId);
   return present || value.length >= limit ? value : [...value, target];
 }
-
-/** 이름과 부서가 같은 사람이나 부서가 둘이면 번호를 붙여 가른다. */
-const targetLabels = (value: TargetValue[]) => value.map((target) => (
-  value.filter((other) => other.name === target.name).length > 1 ? `${target.name} [${target.targetId}]` : target.name
-));
 
 /** 문서함을 볼 부서와 사람. 전 직원에게는 읽기만 열 수 있다. 하위 부서는 저절로 들지 않으므로 따로 넣는다. */
 export function DocumentBoxTargets({ value, disabled, limit, onChange, onPickPerson }: {

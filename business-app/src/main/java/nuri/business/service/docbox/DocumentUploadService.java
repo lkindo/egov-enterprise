@@ -19,6 +19,7 @@ import nuri.business.service.file.FileService;
 import nuri.foundation.core.util.TransactionUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,8 +28,10 @@ import org.springframework.web.multipart.MultipartFile;
 /**
  * 문서와 새 버전 올리기(ADR-0088).
  *
- * <p>짧은 조회로 올릴 수 있는지 먼저 보고(확정할 때와 같은 순서로 — 다르면 같은 충돌이 때에 따라 한도 초과로 답한다), 트랜잭션 밖에서 파일을 저장한 뒤, 첨부·문서·버전을 한 트랜잭션에서 확정한다. 파일을 저장하는 동안 DB 연결과
- * 문서함의 잠금을 쥐지 않는다. 자격·한도·버전은 문서함을 잠근 뒤 다시 본다.</p>
+ * <p>짧은 조회로 올릴 수 있는지 먼저 보고, 트랜잭션 밖에서 파일을 저장한 뒤, 첨부·문서·버전을 한 트랜잭션에서 확정한다. 파일을 저장하는 동안 DB 연결과
+ * 문서함의 잠금을 쥐지 않는다. 자격·버전·폴더·한도는 문서함을 잠근 뒤 같은 순서로 다시 본다.</p>
+ *
+ * <p>먼저 보는 조회는 한 시점의 자료로 읽는다. 버전을 본 뒤 다른 사람의 새 버전이 저장되면, 늘어난 사용량만 보고 충돌을 한도 초과로 답한다.</p>
  */
 @Service
 @Transactional(readOnly = true)
@@ -54,6 +57,7 @@ public class DocumentUploadService {
         this.access = new DocumentAccess(boxes, targets);
         this.reading = new TransactionTemplate(transactionManager);
         this.reading.setReadOnly(true);
+        this.reading.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         this.writing = new TransactionTemplate(transactionManager);
     }
 
@@ -67,17 +71,17 @@ public class DocumentUploadService {
         });
         return store(file, stored -> {
             DocumentBox box = access.lockWritable(docBoxSn);
-            access.assertRoom(box, stored.size());
             DocumentFolder folder = folders.findByDocFldrSnAndDocBoxSn(input.docFldrSn(), docBoxSn)
                     .orElseThrow(() -> DocumentAccess.invalid("docFldrSn", "그사이 지워진 폴더입니다. 폴더를 다시 골라 주세요."));
+            access.assertRoom(box, stored.size());
             StoredDocument document = documents.saveAndFlush(StoredDocument.first(folder, input.docTtl().strip(), DocumentAccess.blankToNull(input.docCn())));
             versions.save(DocumentVersion.of(document, document.getVerSeq(), stored, null, me));
             return document.getKpngDocSn();
         });
     }
 
-    @Transactional(propagation = Propagation.NEVER)
     /** @return 새 버전의 번호 */
+    @Transactional(propagation = Propagation.NEVER)
     public int createDocumentVersion(Long kpngDocSn, DocumentVersionRequest input, MultipartFile file) throws IOException {
         String me = DocumentAccess.currentUser();
         Long docBoxSn = reading.execute(status -> {

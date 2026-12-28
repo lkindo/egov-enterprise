@@ -74,7 +74,7 @@ function LoadedBox({ view }: { view: DocumentBoxView }) {
   const everywhere = trash || keyword !== '';
   const docFldrSn = everywhere ? undefined : current?.docFldrSn;
   const queryClient = useQueryClient();
-  const scope = [...documentKeys.list, box.docBoxSn, trash, docFldrSn ?? null, keyword] as const;
+  const scope = [...documentKeys.list, box.docBoxSn, trash, docFldrSn ?? null, keyword, size] as const;
   const documents = useQuery({
     queryKey: [...documentKeys.list, box.docBoxSn, trash, docFldrSn ?? null, keyword, size, page],
     queryFn: () => documentService.search({ docBoxSn: box.docBoxSn, ...(docFldrSn === undefined ? {} : { docFldrSn }), trash, ...(keyword ? { keyword } : {}), page, size }),
@@ -82,7 +82,7 @@ function LoadedBox({ view }: { view: DocumentBoxView }) {
     refetchOnWindowFocus: true,
     throwOnError: false,
     // 앞쪽을 남기는 것은 쪽을 넘길 때만이다. 폴더나 휴지통을 바꾼 사이 앞 목록을 남기면 다른 곳의 문서에 되돌리기나 영구 삭제가 붙는다.
-    placeholderData: (previous, query) => (query && String(query.queryKey.slice(0, -2)) === String(scope) ? keepCachedPreviousPageData(queryClient, previous, query) : undefined),
+    placeholderData: (previous, query) => (query && String(query.queryKey.slice(0, -1)) === String(scope) ? keepCachedPreviousPageData(queryClient, previous, query) : undefined),
   });
   const recovering = useQueryPageClamp({ query: documents, page, size, keyForPage: (next) => [...documentKeys.list, box.docBoxSn, trash, docFldrSn ?? null, keyword, size, next] as const, onPageChange: (next) => setState({ page: next }) });
   const total = documents.data?.total ?? 0;

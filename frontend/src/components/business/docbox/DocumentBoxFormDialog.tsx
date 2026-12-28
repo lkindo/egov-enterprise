@@ -30,7 +30,7 @@ const LABELS = { docBoxNm: '문서함 이름', docBoxExpln: '안내글', limitMb
 export const documentBoxSchema = DocumentBoxSaveRequestSchema.pick({ docBoxNm: true, useYn: true }).extend({
   docBoxNm: DocumentBoxSaveRequestSchema.shape.docBoxNm.trim().min(1, '문서함 이름을 입력하세요.').max(100, '문서함 이름은 100자까지 입력할 수 있습니다.'),
   docBoxExpln: z.string().trim().max(1000, '안내글은 1,000자까지 입력할 수 있습니다.'),
-  limitMb: z.string().regex(/^\d{1,6}$/, '저장 한도는 숫자로 입력하세요.').refine((value) => Number(value) >= 1 && Number(value) <= 102_400, '저장 한도는 1MB부터 102,400MB(100GB)까지 정할 수 있습니다.'),
+  limitMb: z.string().regex(/^\d{1,6}(\.\d{1,20})?$/, '저장 한도는 숫자로 입력하세요.').refine((value) => Number(value) >= 1 && Number(value) <= 102_400, '저장 한도는 1MB부터 102,400MB(100GB)까지 정할 수 있습니다.'),
   targets: z.array(z.custom<TargetValue>()).max(TARGET_LIMIT, `대상은 ${TARGET_LIMIT}곳까지 정할 수 있습니다.`)
     .refine((targets) => targets.some((target) => target.writes), '문서를 올릴 대상을 하나 이상 정하세요. 부서나 사람을 넣고 ‘읽고 올리기’를 고르면 됩니다.'),
 });
@@ -45,7 +45,8 @@ export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentB
   const defaultValues = useMemo<BoxValues>(() => ({
     docBoxNm: box?.docBoxNm ?? '',
     docBoxExpln: box?.docBoxExpln ?? '',
-    limitMb: String(Math.max(1, Math.round((box?.limSz ?? 1024 * MB) / MB))),
+    // 반올림하지 않는다. API 로 정한 한도가 MB 로 떨어지지 않아도 보이는 값이 실제 값이고, 이름만 고쳐도 그대로 남는다.
+    limitMb: String((box?.limSz ?? 1024 * MB) / MB),
     targets: (box?.targets ?? []).map((target) => ({ trgtSeCd: target.trgtSeCd, targetId: target.targetId ?? '', name: targetName(target), writes: target.writes })),
     useYn: box?.useYn === 'N' ? 'N' : 'Y',
   }), [box]);
@@ -57,9 +58,7 @@ export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentB
 
   const handleSubmit = async ({ limitMb, targets, docBoxExpln, ...values }: BoxValues) => {
     const body = {
-      ...values, ...(docBoxExpln ? { docBoxExpln } : {}), 
-      // 화면은 MB 로 보이므로 건드리지 않은 한도는 읽은 값을 그대로 보낸다. 다시 셈하면 API 로 정한 한도가 이름만 고쳐도 바뀐다.
-      limSz: box && limitMb === defaultValues.limitMb ? box.limSz : Number(limitMb) * MB,
+      ...values, ...(docBoxExpln ? { docBoxExpln } : {}), limSz: Math.round(Number(limitMb) * MB),
       targets: targets.map(({ trgtSeCd, targetId, writes }) => ({ trgtSeCd, writes, ...(targetId ? { targetId } : {}) })),
     };
     try {
@@ -111,7 +110,7 @@ export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentB
             <FormField control={form.control} name="limitMb" required render={({ field }) => (
               <FormItem>
                 <FormLabel>{`${LABELS.limitMb}(MB)`}</FormLabel>
-                <FormControl><Input {...field} inputMode="numeric" maxLength={6} className="max-w-40" /></FormControl>
+                <FormControl><Input {...field} inputMode="decimal" maxLength={27} className="max-w-40" /></FormControl>
                 <FormDescription>휴지통을 포함한 모든 버전의 합입니다. 1GB는 1024MB입니다. 지금 쓰는 양보다 작게 줄이면 새로 올리지 못할 뿐 있던 문서는 그대로 있습니다.</FormDescription>
                 <FormMessage />
               </FormItem>

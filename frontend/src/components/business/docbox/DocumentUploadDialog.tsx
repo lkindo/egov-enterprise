@@ -14,6 +14,7 @@ import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { useAppForm } from '@/hooks/useAppForm';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 import { documentService, refreshDocuments, type DocumentFolder } from '@/services/business/docbox/documentService';
 import { DocumentCreateRequestSchema } from '@/types/generated-zod';
@@ -50,7 +51,9 @@ export function DocumentUploadDialog({ initialFolder, folders, onClose }: { init
       toast('문서를 올렸습니다.', 'success');
       onClose();
     } catch (error) {
-      if (!form.applyServerErrors(error)) toast(failureMessage(error, '문서를 올리지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
+      // 올릴 수 있는지 볼 때 이미 지워진 폴더는 없는 문서함과 같은 답으로 온다.
+      if (getHttpStatus(error) === 404) form.setError('docFldrSn', { message: FOLDER_GONE }, { shouldFocus: true });
+      else if (!form.applyServerErrors(error)) toast(failureMessage(error, '문서를 올리지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
     } finally {
       void refreshDocuments(queryClient);
     }

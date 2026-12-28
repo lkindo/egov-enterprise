@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import type * as DocumentServiceModule from '@/services/business/docbox/documentService';
 import { DocumentBoxFormDialog, documentBoxSchema } from '../DocumentBoxFormDialog';
+import { DocumentBoxInfoDialog } from '../DocumentBoxInfoDialog';
 import { DocumentBoxRemoveButton } from '../DocumentBoxRemoveButton';
 import { DocumentEditDialog } from '../DocumentEditDialog';
 import { DocumentFolderDialog } from '../DocumentFolderDialog';
@@ -86,6 +87,22 @@ describe('문서 올리기', () => {
     mocks.upload.mockResolvedValue(1);
     fireEvent.click(button('올리기'));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith({ docFldrSn: 31, docTtl: '새 계약서' }, file));
+  });
+});
+
+describe('이미 지워진 폴더', () => {
+  it('목록이 아직 새로워지지 않았어도 서버가 없다고 하면 파일을 든 채 폴더를 다시 고르게 한다', async () => {
+    mocks.upload.mockRejectedValueOnce(failure(404, '문서를 찾을 수 없습니다.'));
+    show(<DocumentUploadDialog initialFolder={32} folders={boxView().folders} onClose={onClose} />);
+    const file = pdf();
+    pick(file);
+    fireEvent.click(button('올리기'));
+    expect((await screen.findAllByText(/그사이 지워진 폴더입니다/)).length).toBeGreaterThan(0);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('combobox', { name: /올릴 폴더/ }), { target: { value: '31' } });
+    mocks.upload.mockResolvedValue(1);
+    fireEvent.click(button('올리기'));
+    await waitFor(() => expect(mocks.upload).toHaveBeenLastCalledWith({ docFldrSn: 31, docTtl: '새 계약서' }, file));
   });
 });
 
@@ -216,12 +233,21 @@ describe('문서함 관리', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it('건드리지 않은 한도는 MB 로 떨어지지 않아도 읽은 값 그대로 보낸다', async () => {
+  it.each([1_572_864, 1_234_567, 107_374_182_399])('한도 %s바이트는 실제 값으로 보이고, 이름만 고치면 그대로 남는다', async (limSz) => {
     mocks.updateBox.mockResolvedValue(undefined);
-    show(<DocumentBoxFormDialog box={managedBox({ limSz: 1_572_864 })} onClose={onClose} />);
+    show(<DocumentBoxFormDialog box={managedBox({ limSz })} onClose={onClose} />);
+    expect(screen.getByRole('textbox', { name: /저장 한도/ })).toHaveValue(String(limSz / 1024 ** 2));
     write(/문서함 이름/, '영업 자료');
     fireEvent.click(button('수정 저장'));
-    await waitFor(() => expect(mocks.updateBox).toHaveBeenCalledWith(3, expect.objectContaining({ docBoxNm: '영업 자료', limSz: 1_572_864 })));
+    await waitFor(() => expect(mocks.updateBox).toHaveBeenCalledWith(3, expect.objectContaining({ docBoxNm: '영업 자료', limSz })));
+  });
+
+  it('MB 로 떨어지지 않던 한도를 가까운 MB 로 다시 정하면 적은 값으로 바뀐다', async () => {
+    mocks.updateBox.mockResolvedValue(undefined);
+    show(<DocumentBoxFormDialog box={managedBox({ limSz: 1_572_864 })} onClose={onClose} />);
+    write(/저장 한도/, '2');
+    fireEvent.click(button('수정 저장'));
+    await waitFor(() => expect(mocks.updateBox).toHaveBeenCalledWith(3, expect.objectContaining({ limSz: 2 * 1024 ** 2 })));
   });
 
   it('이름과 부서가 같은 두 사람은 번호로 가른다', () => {
@@ -231,6 +257,10 @@ describe('문서함 관리', () => {
       expect(button(`김영업 (영업부) [${id}] 빼기`)).toBeInTheDocument();
       expect(screen.getByRole('combobox', { name: `김영업 (영업부) [${id}] 할 수 있는 일` })).toBeInTheDocument();
     }
+    cleanup();
+    show(<DocumentBoxInfoDialog box={managedBox({ targets: [same('USR_1'), same('USR_2')] })} onClose={onClose} />);
+    expect(within(screen.getByRole('list', { name: '볼 대상 목록' })).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['김영업 (영업부) [USR_1] · 읽고 올리기', '김영업 (영업부) [USR_2] · 읽고 올리기']);
   });
 
   it('문서함 삭제는 한 번만 보내고, 문서가 남아 거절되면 까닭을 보인 채 창을 남긴다', async () => {
@@ -263,7 +293,7 @@ describe('문서함 관리', () => {
     expect(mocks.getDeptTree).not.toHaveBeenCalled();
   });
 
-  it.each([['0', false], ['1', true], ['102400', true], ['102401', false], ['1.5', false]])('저장 한도 %s MB', (limitMb, accepted) => {
+  it.each([['0', false], ['1', true], ['102400', true], ['102401', false], ['1.5', true], ['0.5', false], ['1.', false], ['-1', false]])('저장 한도 %s MB', (limitMb, accepted) => {
     expect(documentBoxSchema.shape.limitMb.safeParse(limitMb).success).toBe(accepted);
   });
 });

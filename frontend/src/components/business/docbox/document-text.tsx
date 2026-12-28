@@ -54,6 +54,11 @@ export function targetName(target: Pick<DocumentBoxTarget, 'trgtSeCd' | 'name' |
   return `${target.name || '이름 없는 사용자'}${target.ognzNm ? ` (${target.ognzNm})` : ''}`;
 }
 
+/** 화면에 보일 대상의 이름들. 이름과 부서가 같은 사람이나 이름이 같은 부서가 둘이면 번호를 붙여 가른다. */
+export function targetLabels(targets: readonly { name: string; targetId?: string | null }[]): string[] {
+  return targets.map((target) => (targets.filter((other) => other.name === target.name).length > 1 ? `${target.name} [${target.targetId}]` : target.name));
+}
+
 /** 쓰는 양과 한도. 휴지통의 문서도 함께 센다. */
 export function BoxUsage({ used, limit }: { used: number; limit: number }) {
   return <span className="tabular-nums">{`${fileSize(used)} / ${fileSize(limit)}`}</span>;
