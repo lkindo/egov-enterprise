@@ -4,7 +4,7 @@ import { compositionDigest, loadProjectComposerCatalog } from './project-compose
 import { ProjectRecipeError, resolveGeneratorComposition, resolveProjectRecipe, verifyProjectComposition } from './project-composer-recipe.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { menuRouteKey, projectCompositionMenus, projectCompositionNavigation } from './project-composer-db.mjs';
+import { canEnterMenuRoute, menuRouteKey, projectCompositionMenus, projectCompositionNavigation } from './project-composer-db.mjs';
 import { loadProjectComposerMenus, projectComposerMenuPreview } from './project-composer-menu-preview.mjs';
 
 const catalog = loadProjectComposerCatalog();
@@ -251,7 +251,9 @@ test('every composition starts group sidebars from the original grants and shows
     const selected = new Set(composition.permissionCodes);
     const operationGrants = permissions.permissions.filter(row => selected.has(row.code)).flatMap(row => row.defaultGroups.map(group => [group, row.code]));
     const { menus } = projectCompositionMenus({ menus: snapshot.menus, menuRoutes: composition.menuRoutes, excludedMenuTabs: composition.excludedMenuTabs });
-    return { menus, navigation: projectCompositionNavigation({ menus, navigation: snapshot.navigation, operationGrants, pageAccess }) };
+    const admin = new Set(operationGrants.filter(([group]) => group === 'ROLE_ADMIN').map(([, code]) => code));
+    return { enterable: menus.filter(row => !row.modern_route || canEnterMenuRoute(row.modern_route, admin, pageAccess)),
+      navigation: projectCompositionNavigation({ menus, navigation: snapshot.navigation, operationGrants, pageAccess }) };
   };
   const active = new Set(snapshot.menus.filter(row => row.use_yn === 'Y' && row.del_yn !== 'Y').map(row => row.menu_sn));
   const demo = project(resolveProjectRecipe(recipe({ preset: 'demo' }), catalog));
@@ -261,10 +263,10 @@ test('every composition starts group sidebars from the original grants and shows
   for (const input of [...catalog.presets.map(preset => recipe({ preset: preset.id })), recipe({ domains: [] }),
     ...catalog.capabilities.map(capability => recipe({ domains: [capability.id] }))]) {
     const composition = resolveProjectRecipe(input, catalog);
-    const { menus, navigation } = project(composition);
+    const { enterable, navigation } = project(composition);
     const label = composition.profile === 'custom' ? composition.selectedDomains.join('+') || 'none' : composition.profile;
-    // 관리자는 선택 메뉴를 모두 보고, 일반 사용자도 메뉴를 받는다(원본 사이드바와 같은 출발점).
-    assert.deepEqual(navigation.filter(row => row.authrt_cd === 'ROLE_ADMIN').map(row => row.menu_sn), menus.map(row => row.menu_sn), label);
+    // 관리자는 기본 권한으로 들어갈 수 있는 선택 메뉴를 모두 보고(기본 배정이 없는 권한의 화면은 배정할 때 붙는다), 일반 사용자도 메뉴를 받는다.
+    assert.deepEqual(navigation.filter(row => row.authrt_cd === 'ROLE_ADMIN').map(row => row.menu_sn), enterable.map(row => row.menu_sn), label);
     assert.ok(navigation.some(row => row.authrt_cd === 'ROLE_USER'), `${label}: ROLE_USER has no menu`);
   }
 });

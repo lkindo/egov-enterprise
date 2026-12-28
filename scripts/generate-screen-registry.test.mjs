@@ -1018,7 +1018,7 @@ test('a projection accepts zero attribution only with evidence that the drawing 
 /*
   [10단계 10a] 원본의 슬롯 노출 술어 귀속표. 항목마다 그 항목을 그리는 셸의 화면이다 — 쪽지·스크랩 허브 탭은 협업 허브 두 화면뿐이고
   (지식·감시 허브 화면이 아니다), 설문 통계 탭은 통계 셸 다섯 화면뿐이며(통계 요약 /admin/stats 가 아니다), 머리글 알림은 레이아웃이다.
-  원본 화면 목록에 더해진 표시 권한은 18건/11화면이다(통합 검색 BOARD_READ·SCHEDULE_READ·APPROVAL_READ·WORK_RPT_READ, 메일·문자 ADBK_READ, 협업 허브 NOTE_READ·SCRAP_READ, 통계 셸 SURVEY_READ_ALL,
+  원본 화면 목록에 더해진 표시 권한은 20건/11화면이다(통합 검색 BOARD_READ·SCHEDULE_READ·APPROVAL_READ·WORK_RPT_READ·DOC_READ·MTG_READ, 메일·문자 ADBK_READ, 협업 허브 NOTE_READ·SCRAP_READ, 통계 셸 SURVEY_READ_ALL,
   업무 홈 APPROVAL_READ·BANNER_READ·POPUP_READ — DASHBOARD_READ·NOTE_READ·STATS_ADMIN_READ·SCRAP_CREATE 는 이미 있었다).
 */
 test('the source slot predicates are attributed item by item to the screens that draw them', () => {
@@ -1034,10 +1034,12 @@ test('the source slot predicates are attributed item by item to the screens that
     'board/search-sources.ts articles BOARD_READ → /search',
     'board/stats-panels.ts TOTAL_POSTS STATS_ADMIN_READ → /admin/stats',
     'dashboard/home-sections.ts realtime DASHBOARD_READ → /',
+    'docbox/search-sources.ts documents DOC_READ → /search',
     'informalsanction/home-sections.ts approval-open APPROVAL_READ → /',
     'informalsanction/home-sections.ts approval-pending APPROVAL_READ → /',
     'informalsanction/notification-actions.ts approval-approve APPROVAL_APPROVE·APPROVAL_READ → layout',
     'informalsanction/search-sources.ts approvals APPROVAL_READ → /search',
+    'meeting/search-sources.ts meetings MTG_READ → /search',
     // [2026-10-20] 업무 홈의 처리 대기 카드 — 메모 보고·일정·설문 기여(부서 업무 카드는 core 셸의 canPermission 리터럴이다).
     'memoreport/home-sections.ts memo-reports-received MEMO_RPT_READ → /',
     'note/home-sections.ts unread-notes NOTE_READ → /',

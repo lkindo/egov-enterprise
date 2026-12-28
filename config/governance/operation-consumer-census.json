@@ -213,6 +213,22 @@
       ]
     },
     {
+      "operationId": "reissue",
+      "category": "bff-route-handler",
+      "note": "Token reissue runs server-side in the route handler; the refresh token is never exposed to the client bundle.",
+      "evidence": [
+        "frontend/src/app/api/auth/reissue/route.ts"
+      ]
+    },
+    {
+      "operationId": "signup",
+      "category": "superseded-surface",
+      "note": "User signup. PD-AUTH-003/DEC-OPS-069 kept admin provisioning only, and DEC-OPS-135 bound this endpoint to USER_CREATE, so it is no longer public: it is a second provisioning path beside the admin user screen, which creates users through insertUser. The service still pins Role.USER and SignupContractLinter freezes that. Reopening public self-signup would need captcha, email verification and an approval queue (DEC-OPS-352 reclassified this from unwired).",
+      "supersededBy": [
+        "insertUser"
+      ]
+    },
+    {
       "operationId": "ssoCompleteLink",
       "category": "bff-route-handler",
       "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
@@ -250,22 +266,6 @@
       "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
       "evidence": [
         "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
-      ]
-    },
-    {
-      "operationId": "reissue",
-      "category": "bff-route-handler",
-      "note": "Token reissue runs server-side in the route handler; the refresh token is never exposed to the client bundle.",
-      "evidence": [
-        "frontend/src/app/api/auth/reissue/route.ts"
-      ]
-    },
-    {
-      "operationId": "signup",
-      "category": "superseded-surface",
-      "note": "User signup. PD-AUTH-003/DEC-OPS-069 kept admin provisioning only, and DEC-OPS-135 bound this endpoint to USER_CREATE, so it is no longer public: it is a second provisioning path beside the admin user screen, which creates users through insertUser. The service still pins Role.USER and SignupContractLinter freezes that. Reopening public self-signup would need captcha, email verification and an approval queue (DEC-OPS-352 reclassified this from unwired).",
-      "supersededBy": [
-        "insertUser"
       ]
     }
   ]

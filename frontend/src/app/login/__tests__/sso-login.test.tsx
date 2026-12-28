@@ -118,7 +118,7 @@ describe('통합로그인', () => {
     mocks.completeSsoLogin.mockRejectedValue(new Error('rejected'));
     const second = render(<SsoCallbackClient />);
     expect((await screen.findByRole('alert')).textContent).toBe(refused);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
     second.unmount();
     rememberSsoFlow({ kind: 'login', redirect: '/' });
     mocks.completeSsoLogin.mockRejectedValue(new Error(LOGIN_RATE_LIMITED_MESSAGE));

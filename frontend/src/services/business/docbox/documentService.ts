@@ -9,20 +9,19 @@ import {
 } from '@/types/generated-operations';
 
 /** 문서함(ADR-0088). 어느 문서함이 보이고 쓸 수 있는지는 서버가 정해 `writable` 에 싣는다. */
-type Schemas = components['schemas'];
 type With<T, Keys extends keyof T> = Omit<T, Keys> & Required<Pick<T, Keys>>;
-export type DocumentBox = With<Schemas['DocumentBoxDto'], 'docBoxSn' | 'docBoxNm' | 'useYn' | 'limSz' | 'usedSz' | 'documents' | 'writable'>;
-export type DocumentFolder = With<Schemas['DocumentFolderDto'], 'docFldrSn' | 'version' | 'fldrNm' | 'fldrDpth' | 'documents'>;
+export type DocumentBox = With<components['schemas']['DocumentBoxDto'], 'docBoxSn' | 'docBoxNm' | 'useYn' | 'limSz' | 'usedSz' | 'documents' | 'writable'>;
+export type DocumentFolder = With<components['schemas']['DocumentFolderDto'], 'docFldrSn' | 'version' | 'fldrNm' | 'fldrDpth' | 'documents'>;
 export interface DocumentBoxView { box: DocumentBox; folders: DocumentFolder[] }
-export type DocumentSummary = With<Schemas['DocumentSummaryDto'], 'kpngDocSn' | 'version' | 'docTtl' | 'docBoxSn' | 'docBoxNm' | 'docFldrSn' | 'verSeq' | 'orgnlFileNm' | 'fileSz'>;
-export type DocumentVersion = With<Schemas['DocumentVersionDto'], 'verSeq' | 'orgnlFileNm' | 'fileSz'>;
-export type DocumentDetail = Omit<With<Schemas['DocumentDto'], 'kpngDocSn' | 'version' | 'docBoxSn' | 'docBoxNm' | 'docFldrSn' | 'docTtl' | 'verSeq' | 'writable'>, 'versions'>
+export type DocumentSummary = With<components['schemas']['DocumentSummaryDto'], 'kpngDocSn' | 'version' | 'docTtl' | 'docBoxSn' | 'docBoxNm' | 'docFldrSn' | 'verSeq' | 'orgnlFileNm' | 'fileSz'>;
+export type DocumentVersion = With<components['schemas']['DocumentVersionDto'], 'verSeq' | 'orgnlFileNm' | 'fileSz'>;
+export type DocumentDetail = Omit<With<components['schemas']['DocumentDto'], 'kpngDocSn' | 'version' | 'docBoxSn' | 'docBoxNm' | 'docFldrSn' | 'docTtl' | 'verSeq' | 'writable'>, 'versions'>
   & { versions: DocumentVersion[] };
-export type ManagedDocumentBox = With<Schemas['DocumentBoxAdminDto'], 'docBoxSn' | 'docBoxNm' | 'useYn' | 'limSz' | 'usedSz' | 'documents' | 'targets'>;
-export type DocumentBoxTarget = With<Schemas['DocumentBoxTargetDto'], 'trgtSeCd' | 'writes'>;
-export type ManagedDocumentBoxDetail = Omit<With<Schemas['DocumentBoxAdminDetailDto'], 'docBoxSn' | 'version' | 'docBoxNm' | 'useYn' | 'limSz' | 'usedSz'>, 'targets'>
+export type ManagedDocumentBox = With<components['schemas']['DocumentBoxAdminDto'], 'docBoxSn' | 'docBoxNm' | 'useYn' | 'limSz' | 'usedSz' | 'documents' | 'targets'>;
+export type DocumentBoxTarget = With<components['schemas']['DocumentBoxTargetDto'], 'trgtSeCd' | 'writes'>;
+export type ManagedDocumentBoxDetail = Omit<With<components['schemas']['DocumentBoxAdminDetailDto'], 'docBoxSn' | 'version' | 'docBoxNm' | 'useYn' | 'limSz' | 'usedSz'>, 'targets'>
   & { targets: DocumentBoxTarget[] };
-export type DocumentBoxInput = Schemas['DocumentBoxSaveRequest'];
+export type DocumentBoxInput = components['schemas']['DocumentBoxSaveRequest'];
 
 interface Page<T> { list: T[]; total: number }
 /** 문서함을 비우면 볼 수 있는 모든 문서함에서, 폴더를 비우면 그 문서함 전체에서 찾는다. */
@@ -50,13 +49,13 @@ export const documentService = {
   async get(kpngDocSn: number) {
     return executeGeneratedOperation(getDocumentOperation, { path: { kpngDocSn } }) as Promise<DocumentDetail>;
   },
-  async upload(document: Schemas['DocumentCreateRequest'], file: File) {
+  async upload(document: components['schemas']['DocumentCreateRequest'], file: File) {
     return executeGeneratedMultipartOperation(createDocumentOperation, { body: { document, file } }) as Promise<number>;
   },
-  async uploadVersion(kpngDocSn: number, version: Schemas['DocumentVersionRequest'], file: File) {
+  async uploadVersion(kpngDocSn: number, version: components['schemas']['DocumentVersionRequest'], file: File) {
     return executeGeneratedMultipartOperation(createDocumentVersionOperation, { path: { kpngDocSn }, body: { version, file } }) as Promise<number>;
   },
-  async update(kpngDocSn: number, body: Schemas['DocumentUpdateRequest']) {
+  async update(kpngDocSn: number, body: components['schemas']['DocumentUpdateRequest']) {
     await executeGeneratedOperation(updateDocumentOperation, { path: { kpngDocSn }, body });
   },
   async discard(kpngDocSn: number, version: number) {

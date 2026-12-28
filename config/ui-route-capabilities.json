@@ -5914,7 +5914,12 @@
       ],
       "unverifiedFields": [
         "roles"
-      ]
+      ],
+      "review": {
+        "owner": "product/UX + domain owner",
+        "reviewBy": "2027-03-05",
+        "reason": "Remaining field (roles): the page permission has no default group by design (ADR-0084), so no default-installation persona opens this page until an institution grants the permission explicitly."
+      }
     },
     {
       "route": "/admin/security/reviews/[id]",
@@ -6047,7 +6052,12 @@
       ],
       "unverifiedFields": [
         "roles"
-      ]
+      ],
+      "review": {
+        "owner": "product/UX + domain owner",
+        "reviewBy": "2027-03-05",
+        "reason": "Remaining field (roles): the page permission has no default group by design (ADR-0084), so no default-installation persona opens this page until an institution grants the permission explicitly."
+      }
     },
     {
       "route": "/admin/security/role",

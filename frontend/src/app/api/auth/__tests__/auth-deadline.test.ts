@@ -35,4 +35,5 @@ it('ends a continuously trickling logout response and expires local cookies', as
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
-}, 22_000);
+// 기한은 위에서 모듈을 가져온 뒤부터 잰다. 전체 시험과 함께 돌면 가져오는 데만 몇 초가 걸려, 바깥 제한에는 그만큼 여유를 둔다.
+}, 45_000);

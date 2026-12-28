@@ -27,7 +27,7 @@ class AccessReviewMigrationIntegrationTest extends SharedPostgresMigrationTestSu
 
     /** 두 시험이 한 DB 를 순서대로 쓰므로 하나로 잇는다 — 이관하기 전의 상태는 한 번밖에 만들 수 없다. */
     @Test
-    @DisplayName("메뉴 표시만 더하고 새 권한은 배정하지 않으며, 지난 조회 기록은 구분 전으로 두고, 제약이 어긋난 값을 막는다")
+    @DisplayName("메뉴만 더하고 권한도 메뉴 표시도 배정하지 않으며, 지난 조회 기록은 구분 전으로 두고, 제약이 어긋난 값을 막는다")
     void addsTheMenuWithoutGrantingAnyoneAndGuardsTheNewTables() throws Exception {
         AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.186")));
         Set<String> before;
@@ -44,12 +44,8 @@ class AccessReviewMigrationIntegrationTest extends SharedPostgresMigrationTestSu
 
         try (var connection = openConnection(); var statement = connection.createStatement()) {
             String menu = column(statement, "SELECT menu_sn::text FROM tb_menu_info WHERE modern_route = '/admin/security/reviews' AND up_menu_sn = 9020100").getFirst();
-            Set<String> added = new TreeSet<>(grants(statement));
-            added.removeAll(before);
-            assertThat(grants(statement)).as("있던 배정은 그대로다").containsAll(before);
-            assertThat(added).as("권한·보안을 보는 그룹에 메뉴 표시만 더한다").contains("ROLE_V2188:NAVIGATION:" + menu).allMatch(grant -> grant.endsWith(":NAVIGATION:" + menu));
-            assertThat(column(statement, "SELECT authrt_cd || ':' || authrt_type_cd || ':' || authrt_grnt_cd FROM tb_authrt_chg_hstry"
-                    + " WHERE dmnd_idntfr = 'migration:2.188' AND chg_type_cd = 'ADD'")).as("더한 배정마다 이력 한 행").containsExactlyInAnyOrderElementsOf(added);
+            assertThat(menu).isNotBlank();
+            assertThat(grants(statement)).as("들어갈 수 없는 그룹에 메뉴를 보이게 하지 않는다").isEqualTo(before);
             assertThat(column(statement, "SELECT coalesce(dwnld_yn, '구분 전') FROM tb_privacy_log WHERE dmnd_id = 'V2188'")).containsExactly("구분 전");
             assertThat(column(statement, "SELECT convalidated::text FROM pg_constraint WHERE conname = 'ck_tb_privacy_log_dwnld_yn'")).containsExactly("true");
             assertRejected(statement, "INSERT INTO tb_privacy_log (dmnd_id, inq_dt, dwnld_yn, crt_dt, mdfcn_dt) VALUES ('V2188X', now(), 'X', now(), now())", "ck_tb_privacy_log_dwnld_yn");

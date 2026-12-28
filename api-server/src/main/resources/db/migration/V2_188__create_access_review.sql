@@ -2,8 +2,8 @@
 --
 --   - tb_acs_chck_info: 점검 하나. 완료한 점검의 해시값은 감사 원장에도 남아, 표를 직접 고치면 증적을 받을 때 어긋난다.
 --   - tb_acs_chck_trgt: 점검을 시작한 때의 사본과 판정. 사용자·그룹이 지워져도 남아야 해서 외래키를 걸지 않는다.
--- 새 권한 둘은 어느 그룹에도 배정하지 않는다. 메뉴는 권한·보안 아래에 더하고 상위 분류를 보는 그룹에 표시를 배정한다.
--- 새 표와 배정 추가뿐이다(Expand).
+-- 새 권한 둘은 어느 그룹에도 배정하지 않는다. 메뉴는 권한·보안 아래에 더하되 표시도 배정하지 않는다.
+-- 새 표와 메뉴 추가뿐이다(Expand).
 -- H1: 새 용어 여덟을 등록하고 쓰는 모든 용어를 아래 DO 블록이 다시 확인한다.
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
@@ -224,15 +224,9 @@ COMMENT ON COLUMN tb_acs_chck_trgt.crt_dt IS '생성일시';
 COMMENT ON COLUMN tb_acs_chck_trgt.last_mdfr_id IS '최종수정자ID (공통 감사 loginId)';
 COMMENT ON COLUMN tb_acs_chck_trgt.mdfcn_dt IS '수정일시';
 
--- 표시 배정은 권한·보안을 보는 그룹을 따른다. 화면 진입은 새 권한이 판정하므로 배정하기 전에는 누구에게도 보이지 않는다.
+-- 표시는 배정하지 않는다. 들어갈 수 없는 메뉴를 보이게 두지 않는다 — 권한 묶음 '정기 점검' 을 배정할 때 메뉴 표시가 함께 붙는다.
 DO $access_review_menu$
-DECLARE
-    catalog_version text;
-    page_menu bigint;
 BEGIN
-    SELECT plcy_ver_no INTO STRICT catalog_version FROM tb_authrt_chg_hstry
-     WHERE chg_artcl_nm = 'legacy_authorization_contract' AND chg_type_cd = 'UPDATE';
-
     IF NOT EXISTS (SELECT 1 FROM tb_menu_info WHERE menu_sn = 9020100) THEN
         RAISE EXCEPTION 'V2_188: 상위 메뉴 9020100 이 없습니다.';
     END IF;
@@ -245,17 +239,5 @@ BEGIN
     VALUES ('정기 점검',
         (SELECT coalesce(max(menu_ordr), 0) + 1 FROM tb_menu_info WHERE up_menu_sn = 9020100),
         '권한 배정과 개인정보 조회 기록의 정기 점검과 증적', 9020100, '/admin/security/reviews', 'Y', 'N',
-        'SYSTEM', now() AT TIME ZONE 'Asia/Seoul', 'SYSTEM', now() AT TIME ZONE 'Asia/Seoul')
-    RETURNING menu_sn INTO page_menu;
-
-    WITH added AS (
-        INSERT INTO tb_authrt_grnt_map(authrt_cd, authrt_type_cd, authrt_grnt_cd, frst_rgtr_id, crt_dt, last_mdfr_id, mdfcn_dt)
-        SELECT g.authrt_cd, 'NAVIGATION', page_menu::text, 'SYSTEM', now() AT TIME ZONE 'Asia/Seoul', 'SYSTEM', now() AT TIME ZONE 'Asia/Seoul'
-          FROM tb_authrt_grnt_map g
-         WHERE g.authrt_type_cd = 'NAVIGATION' AND g.authrt_grnt_cd = '9020100'
-        RETURNING authrt_cd, authrt_grnt_cd
-    ) INSERT INTO tb_authrt_chg_hstry(dmnd_idntfr, plcy_ver_no, chg_trgt_type_cd, chg_type_cd, authrt_cd,
-        authrt_type_cd, authrt_grnt_cd, chg_artcl_nm, chg_bfr_cn, chg_aftr_cn, chg_rsn, frst_rgtr_id, crt_dt)
-    SELECT 'migration:2.188', catalog_version, 'GROUP_GRANT', 'ADD', authrt_cd, 'NAVIGATION', authrt_grnt_cd,
-        'grant', NULL, authrt_grnt_cd, 'ADR-0084: 정기 점검 메뉴', 'SYSTEM', now() AT TIME ZONE 'Asia/Seoul' FROM added;
+        'SYSTEM', now() AT TIME ZONE 'Asia/Seoul', 'SYSTEM', now() AT TIME ZONE 'Asia/Seoul');
 END $access_review_menu$;

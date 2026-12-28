@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { userOrgKeys } from '@/queries/user-org-keys';
 import { deptAdminService } from '@/services/foundation/system/DeptAdminService';
 import type { DocumentBoxTarget } from '@/services/business/docbox/documentService';
 import { targetLabels, targetName } from './document-text';
@@ -31,7 +32,7 @@ export function DocumentBoxTargets({ value, disabled, limit, onChange, onPickPer
   const [department, setDepartment] = useState('');
   const canReadDepartments = canPermission(user, 'DEPT_READ');
   const departments = useQuery({
-    queryKey: ['dept-tree', 'document-box'],
+    queryKey: userOrgKeys.depts.tree(''),
     queryFn: () => deptAdminService.getDeptTree(),
     enabled: canReadDepartments,
     staleTime: 5 * 60 * 1000,

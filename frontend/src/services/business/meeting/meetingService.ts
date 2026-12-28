@@ -7,19 +7,18 @@ import {
 } from '@/types/generated-operations';
 
 /** 회의록(ADR-0087). 작성자는 서버가 로그인한 사람으로 고정하고, 누가 무엇을 할 수 있는지는 상세의 `actions` 에 싣는다. */
-type Schemas = components['schemas'];
 type With<T, Keys extends keyof T> = Omit<T, Keys> & Required<Pick<T, Keys>>;
-export type MeetingAction = NonNullable<Schemas['MeetingDto']['actions']>[number];
-export type MeetingAttendee = With<Schemas['MeetingAttendeeDto'], 'esntlId'>;
-export type MeetingAgenda = With<Schemas['MeetingAgendaDto'], 'agndNm'>;
-export type MeetingTodo = With<Schemas['MeetingTodoDto'], 'mtgTodoSn' | 'todoNm'>;
-export type MeetingChange = With<Schemas['MeetingChangeDto'], 'chgTypeCd' | 'cfmtnCycl'>;
-export type Meeting = Omit<With<Schemas['MeetingDto'], 'mtgSn' | 'version' | 'mtgNm' | 'mtgYmd' | 'mtgBgngHm' | 'mtgEndHm' | 'mtgSttsCd' | 'cfmtnCycl'>,
+export type MeetingAction = NonNullable<components['schemas']['MeetingDto']['actions']>[number];
+export type MeetingAttendee = With<components['schemas']['MeetingAttendeeDto'], 'esntlId'>;
+export type MeetingAgenda = With<components['schemas']['MeetingAgendaDto'], 'agndNm'>;
+export type MeetingTodo = With<components['schemas']['MeetingTodoDto'], 'mtgTodoSn' | 'todoNm'>;
+export type MeetingChange = With<components['schemas']['MeetingChangeDto'], 'chgTypeCd' | 'cfmtnCycl'>;
+export type Meeting = Omit<With<components['schemas']['MeetingDto'], 'mtgSn' | 'version' | 'mtgNm' | 'mtgYmd' | 'mtgBgngHm' | 'mtgEndHm' | 'mtgSttsCd' | 'cfmtnCycl'>,
   'attendees' | 'agendas' | 'todos' | 'changes' | 'actions'>
   & { attendees: MeetingAttendee[]; agendas: MeetingAgenda[]; todos: MeetingTodo[]; changes: MeetingChange[]; actions: MeetingAction[] };
-export type MeetingSummary = With<Schemas['MeetingSummaryDto'], 'mtgSn' | 'mtgNm' | 'mtgYmd' | 'mtgSttsCd'>;
-export type MeetingMyTodo = With<Schemas['MeetingMyTodoDto'], 'mtgTodoSn' | 'todoNm' | 'mtgSn' | 'mtgNm' | 'cfmtnCycl'>;
-export type MeetingInput = Schemas['MeetingSaveRequest'];
+export type MeetingSummary = With<components['schemas']['MeetingSummaryDto'], 'mtgSn' | 'mtgNm' | 'mtgYmd' | 'mtgSttsCd'>;
+export type MeetingMyTodo = With<components['schemas']['MeetingMyTodoDto'], 'mtgTodoSn' | 'todoNm' | 'mtgSn' | 'mtgNm' | 'cfmtnCycl'>;
+export type MeetingInput = components['schemas']['MeetingSaveRequest'];
 export type MeetingStatus = MeetingSummary['mtgSttsCd'];
 export type MeetingFilter = 'ALL' | MeetingStatus;
 export type MeetingTodoState = 'OPEN' | 'JOB' | 'DONE';
