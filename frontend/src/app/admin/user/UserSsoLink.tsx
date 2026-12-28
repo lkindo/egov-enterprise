@@ -1,6 +1,5 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -8,16 +7,14 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { canPermission } from '@/lib/auth/permissions';
-import { documentSsoLabel } from '@/lib/auth/sso-setting';
+import { useSsoLabel } from '@/lib/auth/sso-setting';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { failureMessage } from '@/lib/safe-error-log';
 import { ssoService } from '@/services/foundation/auth/ssoService';
 
-const subscribeNever = () => () => {};
-
 /** 사용자 상세의 통합로그인 상태와 끊기. 통합로그인을 쓰지 않는 배포에서는 그리지 않는다. */
 export function UserSsoLink({ userId, userName }: { userId: string; userName: string }) {
-  const enabled = useSyncExternalStore(subscribeNever, documentSsoLabel, () => null) !== null;
+  const enabled = useSsoLabel() !== null;
   const { user } = useAuth();
   const { toast } = useToast();
   const confirm = useConfirm();

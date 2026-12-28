@@ -145,6 +145,7 @@ class SsoLoginIntegrationTest {
         assertThat(sso.link().linked()).isTrue();
         SecurityContextHolder.clearContext();
 
+        jdbc.update("UPDATE tb_user_info SET last_lgn_dt=NULL WHERE esntl_id=?", first);
         TokenResponse bySso = ssoLogin();
         assertThat(jwt.getAuthentication(bySso.getAccessToken()).getName()).isEqualTo(first);
         assertThatThrownBy(() -> jwt.getAuthentication(byPassword.getAccessToken())).isInstanceOf(CredentialsExpiredException.class);
@@ -202,6 +203,7 @@ class SsoLoginIntegrationTest {
         clock(now);
         authenticate(passwordLogin(first));
         assertThatThrownBy(() -> sso.startLink(new SsoConfirm("Wrong-fixture-482!", null))).isInstanceOf(MfaRejectedException.class);
+        assertThat(jdbc.queryForObject("SELECT fail_nmtm FROM tb_auth_otp_cert WHERE user_insd_idntfr=?", Integer.class, first)).as("거절해도 실패 횟수는 남는다").isEqualTo(1);
         link();
         var enrollment = mfa.startEnrollment(PASSWORD);
         SecurityContextHolder.clearContext();

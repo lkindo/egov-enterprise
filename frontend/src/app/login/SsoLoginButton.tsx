@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyRound } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
-import { usePageRestored } from '@/hooks/use-page-restored';
+import { useLeavePage } from '@/hooks/use-leave-page';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { contentLang } from '@/i18n/content-lang';
 import { rememberSsoFlow } from '@/lib/auth/sso-flow';
@@ -12,21 +12,22 @@ import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { ssoService } from '@/services/foundation/auth/ssoService';
 
 /** 인증 서버로 옮겨 가는 단추(ADR-0086). 돌아온 뒤의 처리는 `SsoCallbackClient` 가 한다. */
-export function SsoLoginButton({ label, redirect, disabled }: { label: string; redirect: string; disabled: boolean }) {
+export function SsoLoginButton({ label, redirect, disabled, onBusyChange }: {
+  label: string; redirect: string; disabled: boolean; onBusyChange: (busy: boolean) => void;
+}) {
   const t = useTranslations('login');
   const starting = useSingleFlight();
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, leave] = useLeavePage();
   const [failed, setFailed] = useState<'errorRateLimited' | 'errorUnavailable' | null>(null);
-  usePageRestored(useCallback(() => setLeaving(false), []));
   const busy = starting.pending || leaving;
+  useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
 
   const handleStart = () => starting.run(async () => {
     setFailed(null);
     try {
       const { authorizationUrl } = await ssoService.startLogin();
       rememberSsoFlow({ kind: 'login', redirect });
-      setLeaving(true);
-      window.location.assign(authorizationUrl);
+      leave(authorizationUrl);
     } catch (error) {
       setFailed(getHttpStatus(error) === 429 ? 'errorRateLimited' : 'errorUnavailable');
     }

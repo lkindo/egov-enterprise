@@ -17,14 +17,14 @@ import { resolveInternalRedirect } from './LoginClient';
 
 type Step =
   | { name: 'working' }
-  | { name: 'mfa'; stage: 'MFA_REQUIRED' | 'ENROLLMENT_REQUIRED'; expiresAt: string | undefined; redirect: string }
+  | { name: 'mfa'; stage: 'MFA_REQUIRED' | 'ENROLLMENT_REQUIRED'; expiresAt: string | undefined; redirect: string; next: string }
   | { name: 'linked' }
   | { name: 'failed'; reason: 'ssoFailure' | 'ssoLinkFailure' | 'ssoLinkTaken' | 'errorUnavailable' | 'errorRateLimited'; next: string };
 
 const linkFailure = (status: number | undefined): Extract<Step, { name: 'failed' }>['reason'] => {
   if (status === 409) return 'ssoLinkTaken';
   if (status === 429) return 'errorRateLimited';
-  return status === undefined || status >= 500 ? 'errorUnavailable' : 'ssoLinkFailure';
+  return !status || status >= 500 ? 'errorUnavailable' : 'ssoLinkFailure';
 };
 
 /**
@@ -61,7 +61,7 @@ export default function SsoCallbackClient() {
       try {
         const result = await completeSsoLogin(answer.data);
         if (result.authenticationStage === 'MFA_REQUIRED' || result.authenticationStage === 'ENROLLMENT_REQUIRED') {
-          setStep({ name: 'mfa', stage: result.authenticationStage, expiresAt: result.mfaChallengeExpiresAt, redirect });
+          setStep({ name: 'mfa', stage: result.authenticationStage, expiresAt: result.mfaChallengeExpiresAt, redirect, next });
         } else {
           window.location.replace(redirect);
         }
@@ -90,7 +90,7 @@ export default function SsoCallbackClient() {
             announceSession({ type: 'signed-in' });
             window.location.replace(step.redirect);
           }}
-          onCancel={() => { void logout().finally(() => window.location.replace('/login')); }}
+          onCancel={() => { void logout().finally(() => window.location.replace(step.next)); }}
         />
       </Shell>
     );

@@ -3,6 +3,7 @@ package nuri.business.service.auth.sso.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import nuri.business.service.auth.dto.LoginRequest;
 import java.time.Instant;
 import java.time.LocalDateTime;
 
@@ -27,7 +28,7 @@ public final class SsoDto {
 
     @Schema(description = "잇거나 끊기 전의 본인 확인")
     public record SsoConfirm(
-            @NotBlank @Size(max = 64) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String password,
+            @NotBlank @Size(max = LoginRequest.MAX_PASSWORD_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String password,
             @Size(max = 6) @Schema(description = "2단계 인증을 쓰면 인증앱 코드", nullable = true, types = {"string", "null"}) String code) {
     }
 

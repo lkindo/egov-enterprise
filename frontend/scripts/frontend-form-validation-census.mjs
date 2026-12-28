@@ -2620,9 +2620,9 @@ function validateComplianceMetadata(entry, candidate) {
       add('errorNavigation', 'validated forms require summary + inline error + first-invalid focus');
     }
     const authRootError = entry.classification === 'auth'
-      && entry.serverErrors === 'form-level-auth-error-with-value-retention';
+      && ['form-level-auth-error-with-value-retention', 'form-level-auth-error-with-credential-clearing'].includes(entry.serverErrors);
     if (!authRootError && entry.serverErrors !== 'field-errors-mapped-with-value-retention') {
-      add('serverErrors', 'validated forms require field mapping, or an auth-specific form error, with value retention');
+      add('serverErrors', 'validated forms require field mapping, or an auth-specific form error, with value retention (credentials may be cleared)');
     }
     if (entry.pendingGuard !== 'synchronous-submit-lock-and-disabled') {
       add('pendingGuard', 'validated forms require a synchronous submit lock and disabled pending state');

@@ -58,7 +58,7 @@ class OidcProviderTest {
     private final AtomicInteger keyReads = new AtomicInteger();
     private HttpServer server;
     private String issuer;
-    private volatile List<RSAKey> published;
+    private volatile List<com.nimbusds.jose.jwk.JWK> published;
     private volatile String idToken;
     private volatile int tokenStatus;
     private volatile long tokenDelayMillis;
@@ -83,7 +83,7 @@ class OidcProviderTest {
         answer("/.well-known/openid-configuration", () -> JSONObjectUtils.toJSONString(metadata));
         answer("/keys", () -> {
             keyReads.incrementAndGet();
-            return new JWKSet(published.stream().map(key -> (com.nimbusds.jose.jwk.JWK) key.toPublicJWK()).toList()).toString();
+            return new JWKSet(published.stream().map(com.nimbusds.jose.jwk.JWK::toPublicJWK).toList()).toString();
         });
         server.createContext("/token", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -151,6 +151,18 @@ class OidcProviderTest {
         } catch (com.nimbusds.jose.JOSEException impossible) {
             throw new IllegalStateException(impossible);
         }
+    }
+
+    /** RS256 이 아닌 서명으로 돌아온 로그인. */
+    private String loginSignedWith(JWSAlgorithm algorithm, com.nimbusds.jose.jwk.JWK key, com.nimbusds.jose.JWSSigner signer) throws com.nimbusds.jose.JOSEException {
+        published = List.of(key);
+        provider = provider(Duration.ofSeconds(5));
+        OidcTicket ticket = provider.tickets().issue(Purpose.LOGIN, null, null);
+        Map<String, String> query = authorize(ticket);
+        SignedJWT token = new SignedJWT(new JWSHeader.Builder(algorithm).keyID(key.getKeyID()).build(), claims(query.get("nonce")).build());
+        token.sign(signer);
+        idToken = token.serialize();
+        return provider.subjectOf(ticket, "code-1", query.get("state"));
     }
 
     private String login(Consumer<JWTClaimsSet.Builder> change) {
@@ -266,6 +278,39 @@ class OidcProviderTest {
         clock.advance(Duration.ofMinutes(1));
         rejected(Kind.REJECTED, () -> login(claims -> { }));
         assertThat(keyReads).hasValue(3);
+    }
+
+    @Test
+    @DisplayName("운영 안내에 적은 다른 두 서명도 받는다")
+    void acceptsTheOtherDocumentedSignatures() throws Exception {
+        assertThat(loginSignedWith(JWSAlgorithm.PS256, secondKey, new RSASSASigner(secondKey))).isEqualTo("person-1");
+        var curve = new com.nimbusds.jose.jwk.gen.ECKeyGenerator(com.nimbusds.jose.jwk.Curve.P_256).keyID("curve").generate();
+        assertThat(loginSignedWith(JWSAlgorithm.ES256, curve, new com.nimbusds.jose.crypto.ECDSASigner(curve))).isEqualTo("person-1");
+    }
+
+    @Test
+    @DisplayName("한 번도 읽지 못한 동안 함께 온 요청은 차례로 다시 기다리지 않고 앞의 실패를 함께 쓴다")
+    void sharesTheFirstFailure() throws Exception {
+        AtomicInteger reads = new AtomicInteger();
+        server.removeContext("/.well-known/openid-configuration");
+        answer("/.well-known/openid-configuration", () -> {
+            reads.incrementAndGet();
+            pause(2_000);
+            return JSONObjectUtils.toJSONString(metadata);
+        });
+        OidcProvider slow = provider(Duration.ofMillis(400));
+        long started = System.nanoTime();
+        try (var callers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var waiting = java.util.stream.IntStream.range(0, 6).mapToObj(ignored -> callers.submit(() -> slow.authorizationUri(slow.tickets().issue(Purpose.LOGIN, null, null)))).toList();
+            for (var one : waiting) assertThatThrownBy(one::get).hasCauseInstanceOf(OidcException.class);
+        }
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(1_500));
+        assertThat(reads).hasValue(1);
+
+        server.removeContext("/.well-known/openid-configuration");
+        answer("/.well-known/openid-configuration", () -> JSONObjectUtils.toJSONString(metadata));
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(slow.authorizationUri(slow.tickets().issue(Purpose.LOGIN, null, null))).hasPath("/authorize");
     }
 
     @Test

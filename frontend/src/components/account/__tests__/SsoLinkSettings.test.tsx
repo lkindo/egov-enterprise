@@ -57,14 +57,15 @@ describe('통합로그인 연결', () => {
     expect(mocks.logout).toHaveBeenCalledWith({ localOnly: true });
   });
 
-  it.each([[401, '본인을 확인하지 못했습니다'], [429, '지금은 처리할 수 없습니다'], [502, '지금은 처리할 수 없습니다']])('거절(%i)되면 까닭을 알리고 다시 시도할 수 있다', async (status, message) => {
-    mocks.startLink.mockRejectedValue(Object.assign(new Error('x'), { response: { status } }));
+  it.each([[401, '본인을 확인하지 못했습니다'], [429, '지금은 처리할 수 없습니다'], [502, '지금은 처리할 수 없습니다'], [undefined, '지금은 처리할 수 없습니다']])('거절(%s)되면 까닭을 알리고 다시 시도할 수 있다', async (status, message) => {
+    mocks.startLink.mockRejectedValue(Object.assign(new Error('x'), status ? { response: { status } } : { isAxiosError: true }));
     const lock = show();
     const submit = await screen.findByRole('button', { name: '통합로그인 잇기' });
     type(/현재 비밀번호/, 'fixture');
     fireEvent.click(submit);
     expect(await screen.findByText(new RegExp(message))).toBeInTheDocument();
     expect(submit).toBeEnabled();
+    expect(screen.getByLabelText(/현재 비밀번호/)).toHaveValue('');
     await waitFor(() => expect(lock).toHaveBeenLastCalledWith(false));
     expect(takeSsoFlow()).toBeNull();
   });

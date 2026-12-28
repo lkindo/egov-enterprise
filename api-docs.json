@@ -19174,26 +19174,6 @@
               }
             }
           },
-          "401": {
-            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
-                }
-              }
-            }
-          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -19204,7 +19184,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/auth/login/sso/link/start": {
@@ -19460,26 +19441,6 @@
               }
             }
           },
-          "401": {
-            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
-                }
-              }
-            }
-          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -19490,7 +19451,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/approvals": {
@@ -53091,7 +53053,7 @@
         "properties": {
           "password": {
             "type": "string",
-            "maxLength": 64,
+            "maxLength": 128,
             "minLength": 0
           },
           "code": {

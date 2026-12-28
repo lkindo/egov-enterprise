@@ -20,7 +20,9 @@ class SsoConfig {
             @Value("${nuri.security.oidc.client-secret:}") String clientSecret,
             @Value("${nuri.security.oidc.redirect-uri:}") String redirectUri,
             @Value("${nuri.security.oidc.loopback-allowed:false}") boolean loopbackAllowed) {
-        return new OidcSettings(enabled, issuer, clientId, clientSecret, redirectUri.isBlank() ? null : URI.create(redirectUri), loopbackAllowed);
+        // 꺼 둔 배포에 남은 틀린 주소가 서버를 멈추지 않게 읽기 전에 돌려준다.
+        if (!enabled) return OidcSettings.disabled();
+        return new OidcSettings(true, issuer, clientId, clientSecret, redirectUri.isBlank() ? null : URI.create(redirectUri), loopbackAllowed);
     }
 
     @Bean

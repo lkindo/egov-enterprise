@@ -11,7 +11,9 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ completeSsoLogin: m
 vi.mock('@/services/foundation/auth/ssoService', () => ({ ssoService: { startLogin: mocks.startLogin, completeLink: mocks.completeLink } }));
 vi.mock('@/i18n/server-locale', () => ({ serverTranslator: async () => (key: string) => key }));
 vi.mock('@/lib/auth/server-user', () => ({ getServerUser: async () => null }));
-vi.mock('@/components/account/MfaChallengePanel', () => ({ MfaChallengePanel: ({ stage, onComplete }: { stage: string; onComplete: () => void }) => <button type="button" onClick={onComplete}>{stage}</button> }));
+vi.mock('@/components/account/MfaChallengePanel', () => ({ MfaChallengePanel: ({ stage, onComplete, onCancel }: { stage: string; onComplete: () => void; onCancel: () => void }) => (
+  <><button type="button" onClick={onComplete}>{stage}</button><button type="button" onClick={onCancel}>취소</button></>
+) }));
 
 const done = { authenticationStage: 'AUTHENTICATED', groups: [], permissions: [], authorizationVersion: 'v1' };
 const returnWith = (query: string) => {
@@ -38,25 +40,37 @@ describe('통합로그인', () => {
     expect((await LoginPage({ searchParams: Promise.resolve({ state: 's1', error: 'access_denied' }) })).type).toBe(SsoCallbackClient);
   });
 
-  it('단추는 하던 일을 적어 두고 인증 서버로 옮겨 가며, 뒤로 돌아오면 다시 누를 수 있다', async () => {
+  it('단추는 하던 일을 적어 두고 인증 서버로 옮겨 가며, 뒤로 돌아오거나 옮겨 가지 못했으면 다시 누를 수 있다', async () => {
+    const onBusyChange = vi.fn();
     mocks.startLogin.mockResolvedValue({ authorizationUrl: 'https://idp.example.test/authorize' });
-    render(<SsoLoginButton label="기관 로그인" redirect="/work" disabled={false} />);
+    render(<SsoLoginButton label="기관 로그인" redirect="/work" disabled={false} onBusyChange={onBusyChange} />);
     const button = screen.getByRole('button', { name: '기관 로그인' });
     fireEvent.click(button);
     fireEvent.click(button);
     await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith('https://idp.example.test/authorize'));
     expect(mocks.startLogin).toHaveBeenCalledTimes(1);
     expect(button).toBeDisabled();
+    expect(onBusyChange).toHaveBeenLastCalledWith(true);
     expect(takeSsoFlow()).toEqual({ kind: 'login', redirect: '/work' });
     const restored = new Event('pageshow');
     Object.defineProperty(restored, 'persisted', { value: true });
     act(() => { window.dispatchEvent(restored); });
     expect(button).toBeEnabled();
+    expect(onBusyChange).toHaveBeenLastCalledWith(false);
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(button);
+      await vi.waitFor(() => expect(mocks.assign).toHaveBeenCalledTimes(2));
+      expect(button).toBeDisabled();
+      act(() => { vi.advanceTimersByTime(10_000); });
+      expect(button).toBeEnabled();
+    } finally { vi.useRealTimers(); }
   });
 
   it('시작하지 못하면 까닭을 알리고 하던 일을 남기지 않는다', async () => {
     mocks.startLogin.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 429 } }));
-    render(<SsoLoginButton label="기관 로그인" redirect="/" disabled={false} />);
+    render(<SsoLoginButton label="기관 로그인" redirect="/" disabled={false} onBusyChange={() => {}} />);
     fireEvent.click(screen.getByRole('button'));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(takeSsoFlow()).toBeNull();
@@ -120,6 +134,17 @@ describe('통합로그인', () => {
     expect(mocks.replace).not.toHaveBeenCalled();
     fireEvent.click(panel);
     expect(mocks.replace).toHaveBeenCalledWith('/work');
+    mocks.replace.mockClear();
+    mocks.logout.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/login?redirect=%2Fwork'));
+  });
+
+  it('서버에 닿지 못했으면 잇기를 거절했다고 하지 않는다', async () => {
+    rememberSsoFlow({ kind: 'link' });
+    mocks.completeLink.mockRejectedValue(Object.assign(new Error('Network Error'), { isAxiosError: true }));
+    render(<SsoCallbackClient />);
+    expect(await screen.findByRole('alert')).not.toHaveTextContent('잇지 못했습니다');
   });
 
   it('잇기를 마치면 업무 화면으로 돌아가고, 이미 쓰는 신원이면 까닭을 알린다', async () => {

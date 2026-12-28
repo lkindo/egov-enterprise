@@ -10,7 +10,8 @@
       "opaque",
       "content-page-path",
       "status-filter",
-      "opened-record"
+      "opened-record",
+      "sso-answer"
     ],
     "classRegistryStatus": "class-governed",
     "accountableOwner": "repository-owner",
@@ -30,13 +31,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "2acfca97a0ca57751490d8ba8daf569318b163244bb5e607de17a1df65e915f4"
+    "inventoryHash": "e693e05b281e07f79f9cc87cb7de6960ef659b0017e028387b53268995b8df83"
   },
   "summary": {
-    "records": 582,
-    "syntaxOccurrences": 670,
-    "ambiguousRecords": 530,
-    "unverifiedRecords": 582,
+    "records": 580,
+    "syntaxOccurrences": 669,
+    "ambiguousRecords": 528,
+    "unverifiedRecords": 580,
     "exactPopulations": {
       "filesystemRoutes": 126,
       "dynamicRoutePatterns": 15,
@@ -47,7 +48,7 @@
       "config-redirect": 11,
       "dynamic-segment": 15,
       "form-producer": 82,
-      "navigation-producer": 292,
+      "navigation-producer": 290,
       "page-redirect": 15,
       "query-builder": 32,
       "query-consumer": 68,
@@ -56,7 +57,7 @@
       "url-observer": 5
     },
     "bySurface": {
-      "navigation": 573,
+      "navigation": 571,
       "request-telemetry": 9
     }
   },
@@ -18781,44 +18782,6 @@
       }
     },
     {
-      "id": "URL-C3587FAB18D8F8",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "window.location.replace",
-      "source": "frontend/src/app/login/SsoCallbackClient.tsx",
-      "producerFile": "frontend/src/app/login/SsoCallbackClient.tsx",
-      "consumerFile": null,
-      "routePattern": "/login",
-      "targetCandidate": "/login",
-      "stateItems": [],
-      "currentBehavior": "Navigation emits the observed literal or template target.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "producer-consumer-join-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": "/login",
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "public",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/app/login/SsoCallbackClient.tsx",
-        "detector": "location-navigation",
-        "occurrenceCount": 1
-      }
-    },
-    {
       "id": "URL-B67BADB45E697E",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -18854,7 +18817,7 @@
       "evidence": {
         "source": "frontend/src/app/login/SsoCallbackClient.tsx",
         "detector": "location-navigation",
-        "occurrenceCount": 3
+        "occurrenceCount": 4
       }
     },
     {
@@ -19034,45 +18997,6 @@
       "evidence": {
         "source": "frontend/src/app/login/SsoCallbackClient.tsx",
         "detector": "url-observer",
-        "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-04AE2698C5131C",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "window.location.assign",
-      "source": "frontend/src/app/login/SsoLoginButton.tsx",
-      "producerFile": "frontend/src/app/login/SsoLoginButton.tsx",
-      "consumerFile": null,
-      "routePattern": "/login",
-      "targetCandidate": null,
-      "stateItems": [],
-      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "computed-navigation-target",
-        "producer-consumer-join-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": null,
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "public",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/app/login/SsoLoginButton.tsx",
-        "detector": "location-navigation",
         "occurrenceCount": 1
       }
     },
@@ -21412,46 +21336,6 @@
       }
     },
     {
-      "id": "URL-04FDCD77221B39",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "window.location.assign",
-      "source": "frontend/src/components/account/SsoLinkSettings.tsx",
-      "producerFile": "frontend/src/components/account/SsoLinkSettings.tsx",
-      "consumerFile": null,
-      "routePattern": "unresolved",
-      "targetCandidate": null,
-      "stateItems": [],
-      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "computed-navigation-target",
-        "producer-consumer-join-unresolved",
-        "route-context-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": null,
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "unverified",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/components/account/SsoLinkSettings.tsx",
-        "detector": "location-navigation",
-        "occurrenceCount": 1
-      }
-    },
-    {
       "id": "URL-3EE6A47A2FD920",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -23580,6 +23464,46 @@
         "source": "frontend/src/extensions/slots.ts",
         "detector": "href-navigation",
         "occurrenceCount": 3
+      }
+    },
+    {
+      "id": "URL-5428DECD2CE718",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "window.location.assign",
+      "source": "frontend/src/hooks/use-leave-page.ts",
+      "producerFile": "frontend/src/hooks/use-leave-page.ts",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/hooks/use-leave-page.ts",
+        "detector": "location-navigation",
+        "occurrenceCount": 1
       }
     },
     {

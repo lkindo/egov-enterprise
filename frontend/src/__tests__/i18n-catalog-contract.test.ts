@@ -39,6 +39,7 @@ const LANGUAGE_NEUTRAL_IMPORTS: Record<string, Record<string, string>> = {
     ssoService: '통합로그인 BFF 호출 — 응답을 계약으로 검증해 값만 돌려주고 문구를 돌려주지 않는다(실패는 화면이 카탈로그 키로 그린다)',
   },
   'src/lib/auth/sso-bff-contract.ts': {
+    MAX_PASSWORD_LENGTH: '길이 상한',
     ssoAnswerSchema: '인증 서버가 돌려준 값의 형식 — 화면 문구 없이 통과 여부만 본다',
   },
   'src/types/generated-zod.ts': {

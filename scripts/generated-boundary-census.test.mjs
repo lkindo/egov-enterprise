@@ -162,10 +162,13 @@ test('SSO BFF calls count only while each fixed target sends and reads its own g
     ['parseGeneratedOperationRequest(ssoUnlinkOperation, ssoConfirmSchema.parse(body))', 'ssoConfirmSchema.parse(body)'],
     ['/auth/login/sso/link/remove`', '/auth/login/sso/link/other`'],
     ['/auth/login/sso/start`, undefined', '/auth/login/sso/start`, body'],
+    ["async 'link/remove'(request, body)", "async 'link/complete2'(request, body)"],
+    ['parseGeneratedOperationResponse(ssoUnlinkOperation, upstream.data);', 'return refused(502); parseGeneratedOperationResponse(ssoUnlinkOperation, upstream.data);'],
   ]) {
     assert.ok(source.includes(before), before);
     assert.equal(accepted(source.replace(before, after)), 4, after);
   }
+  assert.equal(accepted(source.replace('await actions[action](request, body)', 'refused(404)')), 0, 'an action map that POST never dispatches to');
 });
 
 test('MFA BFF descriptors must match actual OpenAPI operations and are not a general auth directory exemption', () => {

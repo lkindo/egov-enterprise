@@ -168,16 +168,17 @@ public class SsoService {
     /** 관리자가 사용자 상세에서 보는 상태. 외부 식별자는 보이지 않는다. */
     public SsoLink linkOf(String userId) {
         SecurityUtil.assertPermission("USER_READ");
+        OidcProvider active = enabled();
         User target = users.findByUserId(userId).orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        Optional<UserExternalIdentity> linked = provider == null ? Optional.empty()
-                : identities.findByUserInsdIdntfrAndIsprNm(target.getEsntlId(), provider.issuer());
+        Optional<UserExternalIdentity> linked = identities.findByUserInsdIdntfrAndIsprNm(target.getEsntlId(), active.issuer());
         return new SsoLink(linked.isPresent(), linked.map(UserExternalIdentity::getLnkgDt).orElse(null), false);
     }
 
-    /** 관리자가 끊는다. 통합로그인을 꺼 둔 동안에도 남은 짝을 지울 수 있다. */
+    /** 관리자가 끊는다. */
     @Transactional
     public void unlinkOf(String userId) {
         SecurityUtil.assertPermission("USER_UPDATE");
+        enabled();
         administration.lockAndAuthorize("USER_UPDATE");
         User target = users.findByUserId(userId).orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         administration.authorizeProtectedAccountChange(target.getEsntlId());

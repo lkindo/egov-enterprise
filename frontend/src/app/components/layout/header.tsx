@@ -24,7 +24,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
-import { documentSsoLabel } from '@/lib/auth/sso-setting';
+import { useSsoLabel } from '@/lib/auth/sso-setting';
 import { useLayout } from '@/contexts/LayoutContext';
 import { setSidebarCollapsed, useSidebarCollapsed } from '@/lib/layout/use-sidebar-collapsed';
 import { ACCOUNT_MFA_OPEN_EVENT, requestCommandCenter } from '@/lib/navigation/command-center-bridge';
@@ -100,6 +100,7 @@ export function Header({
   const showUsage = isUsageOpen && canPermission(user, 'FILE_READ');
   const [isMfaOpen, setMfaOpen] = useState(false);
   const [isMfaLocked, setMfaLocked] = useState(false);
+  const ssoLabel = useSsoLabel();
   const [isSsoOpen, setSsoOpen] = useState(false);
   const [isSsoLocked, setSsoLocked] = useState(false);
   // [결정 18] 사용자 상세의 '추가 인증 복구 승인' 이 대상을 인계한 뒤 이 대화상자를 연다.
@@ -465,8 +466,7 @@ export function Header({
                       }}>
                         <ShieldCheck size={14} aria-hidden="true" /> {t('manageMfa')}
                       </Button>
-                      {/* 메뉴는 누른 뒤에만 그려지므로 서버 렌더와 어긋나지 않는다. */}
-                      {documentSsoLabel() && (
+                      {ssoLabel && (
                         <Button variant="ghost" className="w-full justify-start text-sm gap-2 font-medium" onClick={() => {
                           setAccountMenuOpen(false);
                           setSsoOpen(true);

@@ -25,7 +25,7 @@ export const SsoStartSchema = /*#__PURE__*/ (() => z.object({
 export type SsoStart = z.infer<typeof SsoStartSchema>;
 
 export const SsoConfirmSchema = /*#__PURE__*/ (() => z.object({
-  password: z.string().min(0).max(64),
+  password: z.string().min(0).max(128),
   code: z.string().min(0).max(6).optional().nullable(),
 }))();
 export type SsoConfirm = z.infer<typeof SsoConfirmSchema>;
@@ -88,12 +88,12 @@ export const SsoStartResponseSchema = /*#__PURE__*/ (() => z.object({
 }))();
 
 export const SsoConfirmRequestSchema = /*#__PURE__*/ (() => z.object({
-  password: z.string().min(0).max(64),
+  password: z.string().min(0).max(128),
   code: z.string().min(0).max(6).optional().nullable(),
 }))();
 
 export const SsoConfirmResponseSchema = /*#__PURE__*/ (() => z.object({
-  password: z.string().min(0).max(64),
+  password: z.string().min(0).max(128),
   code: z.string().min(0).max(6).optional().nullable(),
 }))();
 

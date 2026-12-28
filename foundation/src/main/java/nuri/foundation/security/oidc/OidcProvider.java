@@ -23,6 +23,9 @@ public class OidcProvider {
     /** 다시 읽지 못했거나 처음 보는 키 번호가 왔을 때 다음에 읽기까지. 틀린 키 번호를 계속 보내 인증 서버를 두드리게 하지 못한다. */
     private static final Duration RETRY = Duration.ofMinutes(1);
 
+    /** 한 번도 읽지 못한 동안 앞의 실패를 함께 쓰는 시간. 기다리던 요청이 차례로 다시 통신해 저마다 오래 기다리는 일을 막는다. */
+    private static final Duration SHARED_FAILURE = Duration.ofSeconds(5);
+
     record Metadata(URI authorization, URI token, URI keys, boolean secretInBody) {
     }
 
@@ -143,6 +146,8 @@ public class OidcProvider {
         private volatile T value;
         private volatile Instant nextRead = Instant.MIN;
         private volatile Instant nextForced = Instant.MIN;
+        private OidcException lastFailure;
+        private Instant failureShared = Instant.MIN;
 
         private Cached(String name, Supplier<T> reader) {
             this.name = name;
@@ -167,11 +172,16 @@ public class OidcProvider {
         private synchronized T read(boolean fallback) {
             Instant now = clock.instant();
             if (value != null && now.isBefore(nextRead)) return value;
+            if (value == null && now.isBefore(failureShared)) throw lastFailure;
             try {
                 value = reader.get();
                 nextRead = now.plus(FRESH);
             } catch (OidcException failed) {
-                if (!fallback || value == null) throw failed;
+                if (!fallback || value == null) {
+                    lastFailure = failed;
+                    failureShared = clock.instant().plus(SHARED_FAILURE);
+                    throw failed;
+                }
                 nextRead = now.plus(RETRY);
                 log.warn("[OIDC] {} could not be refreshed: {}", name, failed.getMessage());
             }

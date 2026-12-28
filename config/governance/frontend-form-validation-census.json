@@ -1834,7 +1834,7 @@
       "validationMode": "useManualFormValidation-zod",
       "schemaSource": "local:confirmSchema",
       "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "form-level-auth-error-with-value-retention",
+      "serverErrors": "form-level-auth-error-with-credential-clearing",
       "pendingGuard": "synchronous-submit-lock-and-disabled",
       "testEvidence": [
         "frontend/src/components/account/__tests__/SsoLinkSettings.test.tsx",

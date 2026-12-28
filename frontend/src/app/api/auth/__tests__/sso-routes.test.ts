@@ -57,19 +57,19 @@ describe('통합로그인 BFF', () => {
     expectTicketCleared(response);
   });
 
-  it.each([401, 404, 500])('완료의 거절(%i)은 백엔드의 문구를 싣지 않고 비밀번호 로그인의 실패와 같은 모양으로 답하며 표를 지운다', async (status) => {
+  it.each([401, 404, 500])('완료의 거절(%i)은 백엔드의 문구를 싣지 않고 비밀번호 로그인의 실패와 같은 모양으로 답하며, 나중에 시작한 탭의 표를 지우지 않는다', async (status) => {
     post.mockRejectedValue(rejectedWith(status));
     const response = await send('complete', answer, `sso_ticket=${TICKET}`);
     const body = await response.text();
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(JSON.parse(body)).toEqual(safeLoginFailure(status === 500 ? 502 : status).body);
     expect(body).not.toContain('internal-detail');
-    expectTicketCleared(response);
+    expect(setCookie(response, 'sso_ticket')).toBeUndefined();
   });
 
   it('쿠키가 없으면 인증 서버의 답을 백엔드로 보내지 않는다', async () => {
     expect((await send('complete', answer)).status).toBe(401);
-    expect((await send('link/complete', answer, 'accessToken=a')).status).toBe(400);
+    expect((await send('link/complete', answer, 'accessToken=a')).status).toBe(401);
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -106,7 +106,17 @@ describe('통합로그인 BFF', () => {
     expect(setCookie(response, 'sso_ticket')).toBeUndefined();
   });
 
-  it('브라우저 별칭 경로도 같은 처리기다', () => {
-    expect(aliasPost).toBe(POST);
+  it('별칭 경로에서 시작하면 표의 쿠키도 그 경로의 완료 요청에 실리고, 끝나면 같은 경로에서 지워진다', async () => {
+    const alias = (path: string, body: unknown, cookie = '') => aliasPost(new NextRequest(`https://example.test/api/v1/auth/login/sso/${path}`, request(path, body, cookie)), ctx(path));
+    post.mockResolvedValueOnce(started());
+    expect(setCookie(await alias('start', {}), 'sso_ticket')).toContain('Path=/api/v1/auth');
+    post.mockResolvedValueOnce({ data: envelope({ linked: true, linkedAt: '2026-12-28T10:00:00', codeRequired: false }), headers: {} });
+    expect(setCookie(await alias('link/complete', answer, `accessToken=session; sso_ticket=${TICKET}`), 'sso_ticket')).toContain('Path=/api/v1/auth');
+  });
+
+  it('새 비밀번호의 상한보다 긴 지금 비밀번호로도 본인을 확인한다', async () => {
+    post.mockResolvedValueOnce(started());
+    expect((await send('link/start', { password: 'p'.repeat(128) }, 'accessToken=session')).status).toBe(200);
+    expect((await send('link/start', { password: 'p'.repeat(129) }, 'accessToken=session')).status).toBe(400);
   });
 });

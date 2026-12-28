@@ -1016,6 +1016,7 @@ function parsedBffResponse(call, context) {
   for (const item of subsequent) {
     // A parser hidden in an unexecuted branch/function does not validate the actual boundary.
     if (ts.isVariableStatement(item) || ts.isReturnStatement(item) || ts.isExpressionStatement(item)) findParser(item);
+    if (ts.isReturnStatement(item) || ts.isThrowStatement(item)) break;
   }
   const parser = responseParsers.find((candidate) => {
     const response = candidate.arguments[1];
@@ -1028,15 +1029,33 @@ function parsedBffResponse(call, context) {
   return { statement, parser, target };
 }
 
+/** The action of the `actions` map that the exported POST dispatches to, or null when `call` sits anywhere else. */
+function ssoActionOf(call) {
+  let handler = call.parent;
+  while (handler && !ts.isFunctionLike(handler)) handler = handler.parent;
+  const map = handler && ts.isMethodDeclaration(handler) && ts.isObjectLiteralExpression(handler.parent) && handler.parent.parent;
+  if (!map || !ts.isVariableDeclaration(map) || map.parent.parent.parent !== call.getSourceFile()) return null;
+  const post = call.getSourceFile().statements.find((item) => ts.isFunctionDeclaration(item) && item.name?.text === 'POST'
+    && item.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword));
+  let dispatched = false;
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && ts.isElementAccessExpression(node.expression) && constAtUse(node.expression.expression) === map) dispatched = true;
+    ts.forEachChild(node, visit);
+  };
+  if (post) visit(post);
+  return dispatched ? propertyNameText(handler.name) : null;
+}
+
 /** SSO handler: every fixed target must send and read exactly the generated contract of that target. */
 function isVerifiedSsoBffCall(call, recognized, context) {
   if (context.file !== SSO_BFF_FILE || recognized.transport !== 'axios' || recognized.method !== 'post') return false;
+  const action = ssoActionOf(call);
   const { parser, target } = parsedBffResponse(call, context) ?? {};
   const name = parser && ts.isIdentifier(parser.arguments[0])
     && exactImportedNameAtUse(context.symbols.generatedDescriptorBindings, parser.arguments[0].text, parser.arguments[0]);
   const descriptor = context.descriptors.get(name);
-  if (!descriptor || target.templateSpans.length !== 1 || descriptor.method !== 'post'
-    || descriptor.path !== `/api/v1${target.templateSpans[0].literal.text}`
+  if (!action || !descriptor || target.templateSpans.length !== 1 || descriptor.method !== 'post'
+    || target.templateSpans[0].literal.text !== `/auth/login/sso/${action}` || descriptor.path !== `/api/v1/auth/login/sso/${action}`
     || mapOpenApi('post', descriptor.path, context.operations).operationId !== descriptor.operationId) return false;
   if (descriptor.requestKind === 'none') return ts.isIdentifier(call.arguments[1]) && call.arguments[1].text === 'undefined';
   const request = constAtUse(call.arguments[1])?.initializer;

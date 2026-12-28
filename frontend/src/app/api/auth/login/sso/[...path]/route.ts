@@ -28,6 +28,9 @@ function headers(request: NextRequest, authenticated: boolean) {
   };
 }
 
+/** 이 브라우저가 시작한 일이 없거나 시간이 지났다. */
+class MissingTicketError extends Error {}
+
 /** 표는 스크립트가 읽을 수 없는 쿠키에만 두고, 화면에는 옮겨 갈 주소만 준다. */
 function started(request: NextRequest, start: GeneratedOperationResponse<typeof ssoStartLoginOperation>) {
   const response = done(ssoStartSchema.parse({ authorizationUrl: start.authorizationUrl }));
@@ -42,7 +45,7 @@ const actions: Record<SsoAction, (request: NextRequest, body: unknown) => Promis
   },
   async complete(request, body) {
     const ticket = request.cookies.get(TICKET)?.value;
-    if (!ticket) return refused(401);
+    if (!ticket) throw new MissingTicketError();
     const answer = parseGeneratedOperationRequest(ssoCompleteLoginOperation, { ...ssoAnswerSchema.parse(body), ticket });
     const upstream = await axios.post(`${BACKEND_URL}/auth/login/sso/complete`, answer, { ...authUpstreamRequestConfig(request), headers: headers(request, false) });
     return authenticationResponse(request, parseGeneratedOperationResponse(ssoCompleteLoginOperation, upstream.data), upstream.headers['set-cookie'] ?? []);
@@ -54,7 +57,7 @@ const actions: Record<SsoAction, (request: NextRequest, body: unknown) => Promis
   },
   async 'link/complete'(request, body) {
     const ticket = request.cookies.get(TICKET)?.value;
-    if (!ticket) return refused(400);
+    if (!ticket) throw new MissingTicketError();
     const answer = parseGeneratedOperationRequest(ssoCompleteLinkOperation, { ...ssoAnswerSchema.parse(body), ticket });
     const upstream = await axios.post(`${BACKEND_URL}/auth/login/sso/link/complete`, answer, { ...authUpstreamRequestConfig(request), headers: headers(request, true) });
     parseGeneratedOperationResponse(ssoCompleteLinkOperation, upstream.data);
@@ -72,6 +75,7 @@ const actions: Record<SsoAction, (request: NextRequest, body: unknown) => Promis
 };
 
 function statusOf(error: unknown) {
+  if (error instanceof MissingTicketError) return 401;
   const status = axios.isAxiosError(error) ? error.response?.status : undefined;
   return status && [400, 401, 403, 404, 409, 429, 503].includes(status) ? status : 502;
 }
@@ -84,7 +88,8 @@ function failure(action: SsoAction, status: number) {
 }
 
 /**
- * 통합로그인(ADR-0086)의 시작·완료와 잇기·끊기. 완료 요청은 성공하든 실패하든 표를 지운다 — 표 하나로 두 번 시도하지 않는다.
+ * 통합로그인(ADR-0086)의 시작·완료와 잇기·끊기. 표는 끝낸 요청만 지운다 — 두 탭에서 시작했으면 앞 탭의 실패가 나중 탭의 표를 지우지 않아야 한다. 남은
+ * 표는 짝이 맞는 답이 없으면 쓸 수 없고 10분 뒤 사라진다.
  */
 export async function POST(request: NextRequest, context: RouteContext) {
   if (!isTrustedBrowserWrite(request)) return refused(403);
@@ -98,13 +103,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
   } catch (error) {
     return failure(action, error instanceof RequestBodyTooLargeError ? 413 : 400);
   }
-  let response: NextResponse;
   try {
-    response = await actions[action](request, body);
-    if (action === 'complete' && response.status === 401) response = failure(action, 401);
+    const response = await actions[action](request, body);
+    if (action === 'complete' || action === 'link/complete') expireRestrictedCookie(request, response, TICKET);
+    return response;
   } catch (error) {
-    response = failure(action, statusOf(error));
+    return failure(action, statusOf(error));
   }
-  if (action === 'complete' || action === 'link/complete') expireRestrictedCookie(request, response, TICKET);
-  return response;
 }
