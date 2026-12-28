@@ -419,7 +419,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   {
     "route": "/admin/operation/document-boxes",
     "label": "문서함 관리",
-    "labelSource": "route-ledger",
+    "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
     "demo": false,
@@ -1296,7 +1296,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   {
     "route": "/documents",
     "label": "문서함",
-    "labelSource": "route-ledger",
+    "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
     "demo": false,
@@ -1388,7 +1388,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   {
     "route": "/meetings",
     "label": "회의록",
-    "labelSource": "route-ledger",
+    "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
     "demo": false,

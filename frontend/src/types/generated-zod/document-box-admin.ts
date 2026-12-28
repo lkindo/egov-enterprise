@@ -79,8 +79,9 @@ export type DocumentBoxAdminDetailDto = z.infer<typeof DocumentBoxAdminDetailDto
 
 export const DocumentBoxTargetDtoSchema = /*#__PURE__*/ (() => z.object({
   trgtSeCd: z.enum(["ALL","DEPT","USER"]).optional(),
-  targetId: z.string().optional(),
-  name: z.string().optional(),
+  ognzId: z.string().optional(),
+  esntlId: z.string().optional(),
+  userNm: z.string().optional(),
   ognzNm: z.string().optional(),
   writes: z.boolean().optional(),
 }))();
@@ -216,16 +217,18 @@ export const DocumentBoxAdminDetailDtoResponseSchema = /*#__PURE__*/ (() => z.ob
 
 export const DocumentBoxTargetDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   trgtSeCd: z.enum(["ALL","DEPT","USER"]).optional(),
-  targetId: z.string().optional(),
-  name: z.string().optional(),
+  ognzId: z.string().optional(),
+  esntlId: z.string().optional(),
+  userNm: z.string().optional(),
   ognzNm: z.string().optional(),
   writes: z.boolean().optional(),
 }))();
 
 export const DocumentBoxTargetDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   trgtSeCd: z.enum(["ALL","DEPT","USER"]).optional().nullable(),
-  targetId: z.string().optional().nullable(),
-  name: z.string().optional().nullable(),
+  ognzId: z.string().optional().nullable(),
+  esntlId: z.string().optional().nullable(),
+  userNm: z.string().optional().nullable(),
   ognzNm: z.string().optional().nullable(),
   writes: z.boolean().optional().nullable(),
 }))();

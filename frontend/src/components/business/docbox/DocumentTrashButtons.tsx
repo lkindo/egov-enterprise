@@ -8,7 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { canPermission } from '@/lib/auth/permissions';
 import { failureMessage } from '@/lib/safe-error-log';
-import { documentService, refreshDocuments } from '@/services/business/docbox/documentService';
+import { documentKeys, documentService, refreshDocuments } from '@/services/business/docbox/documentService';
 
 /** 휴지통에 있는 문서를 되돌리거나 기다리지 않고 지운다. `onPurged` 는 지운 문서의 화면을 떠날 때 쓴다. */
 export function DocumentTrashButtons({ document, onPurged }: { document: { kpngDocSn: number; version: number; docTtl: string }; onPurged?: () => void }) {
@@ -31,14 +31,16 @@ export function DocumentTrashButtons({ document, onPurged }: { document: { kpngD
   });
   const handlePurge = () => purging.run(async () => {
     if (!await confirm({ title: '문서 영구 삭제', message: `‘${document.docTtl}’ 문서를 모든 버전의 파일까지 지웁니다. 되돌릴 수 없습니다.`, confirmText: '영구 삭제', variant: 'destructive' })) return;
+    let gone: readonly unknown[] | undefined;
     try {
       await documentService.purge(document.kpngDocSn, document.version);
+      gone = documentKeys.detail(document.kpngDocSn);
       toast('문서를 지웠습니다.', 'success');
       onPurged?.();
     } catch (error) {
       toast(failureMessage(error, '문서를 지우지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
     } finally {
-      await refreshDocuments(queryClient);
+      await refreshDocuments(queryClient, gone);
     }
   });
   return (

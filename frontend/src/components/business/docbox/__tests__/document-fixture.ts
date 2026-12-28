@@ -26,8 +26,8 @@ export const documentDetail = (overrides: Partial<DocumentDetail> = {}): Documen
 export const managedBox = (overrides: Partial<ManagedDocumentBoxDetail> = {}): ManagedDocumentBoxDetail => ({
   docBoxSn: 3, version: 4, docBoxNm: '영업', docBoxExpln: '계약 자료', limSz: 1024 ** 3, usedSz: 0, useYn: 'Y',
   targets: [
-    { trgtSeCd: 'DEPT', targetId: 'D1', name: '영업부', writes: true },
-    { trgtSeCd: 'USER', targetId: 'USR_9', name: '박법무', ognzNm: '법무부', writes: false },
+    { trgtSeCd: 'DEPT', ognzId: 'D1', ognzNm: '영업부', writes: true },
+    { trgtSeCd: 'USER', esntlId: 'USR_9', userNm: '박법무', ognzNm: '법무부', writes: false },
   ],
   ...overrides,
 });

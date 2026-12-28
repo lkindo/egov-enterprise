@@ -95,8 +95,8 @@ public class DocumentBoxAdminService {
         return new DocumentBoxAdminDetailDto(docBoxSn, box.getVersion(), box.getDocBoxNm(), box.getDocBoxExpln(), box.getLimSz(), boxes.usedBytes(docBoxSn),
                 box.getUseYn(), targets.findLines(docBoxSn).stream().map(line -> {
                     boolean person = Kind.USER.name().equals(line.trgtSeCd());
-                    return new DocumentBoxTargetDto(line.trgtSeCd(), person ? line.userInsdIdntfr() : line.ognzId(), person ? line.userNm() : line.ognzNm(),
-                            person ? line.userOgnzNm() : null, DocumentBoxTarget.WRITE.equals(line.authrtSeCd()));
+                    return new DocumentBoxTargetDto(line.trgtSeCd(), line.ognzId(), line.userInsdIdntfr(), line.userNm(),
+                            person ? line.userOgnzNm() : line.ognzNm(), DocumentBoxTarget.WRITE.equals(line.authrtSeCd()));
                 }).toList());
     }
 

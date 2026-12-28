@@ -235,6 +235,8 @@ describe('문서 상세', () => {
     press('계약서 영구 삭제');
     await waitFor(() => expect(mocks.leave).toHaveBeenCalled());
     expect(screen.queryByRole('heading', { name: '계약서' })).not.toBeInTheDocument();
+    await waitFor(() => expect(mocks.purge).toHaveBeenCalledWith(9, 1));
+    expect(mocks.get, '지운 문서를 다시 읽지 않는다').toHaveBeenCalledTimes(1);
   });
 
   it('부서를 옮겨 볼 수 없게 되면 앞서 읽은 내용을 치운다', async () => {

@@ -307,7 +307,7 @@ class DocumentBoxIntegrationTest {
         boxes.updateDocumentBox(box, input(boxVersion(), "영업", MB, "Y", dept(sales, true), person(reader, true)));
         assertThat(jdbc.queryForList("SELECT * FROM tb_sys_adt_log WHERE frst_rgtr_id = ?", manager.toLowerCase()).toString())
                 .contains("DOC_BOX_TARGET_REMOVE", "DEPT:" + legal, "DOC_BOX_TARGET_ADD", "USER:" + reader + "/WRITE").doesNotContain("USER:" + manager);
-        assertThat(boxes.getDocumentBox(box).targets()).extracting(target -> target.targetId() + target.writes()).containsExactlyInAnyOrder(sales + "true", reader + "true");
+        assertThat(boxes.getDocumentBox(box).targets()).extracting(target -> target.ognzId() + "/" + target.esntlId() + target.writes()).containsExactlyInAnyOrder(sales + "/nulltrue", "null/" + reader + "true");
         assertThat(boxVersion()).as("대상만 바뀌어도 앞서 연 화면의 저장을 막는다").isEqualTo(1);
 
         Long mine = boxes.createDocumentBox(input(null, "공용", MB, "Y", person(manager, true), new DocumentBoxTargetInput(Kind.ALL, null, false)));
@@ -535,7 +535,7 @@ class DocumentBoxIntegrationTest {
         signIn(manager, "DEPT_READ", "DEPT_DELETE");
         departments.deleteDeptManage(legal, jdbc.queryForObject("SELECT version FROM tb_ognz_info WHERE ognz_id = ?", Integer.class, legal));
         signIn(manager, MANAGER);
-        assertThat(boxes.getDocumentBox(box).targets()).extracting(target -> target.targetId()).containsExactly(sales);
+        assertThat(boxes.getDocumentBox(box).targets()).extracting(target -> target.ognzId()).containsExactly(sales);
         signIn(writer, MEMBER);
         assertThat(found(false)).containsExactly(sn);
     }

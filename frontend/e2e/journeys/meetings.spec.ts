@@ -58,7 +58,8 @@ test.describe('회의록', () => {
       await editor.getByLabel(/^안건 1 제목/).fill('장비 구매');
       await editor.getByLabel('안건 1 논의와 결정', { exact: true }).fill('세 곳에서 견적을 받는다.');
       await editor.getByRole('button', { name: '할 일 추가', exact: true }).click();
-      await editor.getByRole('textbox', { name: /^할 일 1/ }).fill(task);
+      const todoName = editor.getByRole('textbox', { name: '할 일 1 (필수)', exact: true });
+      await todoName.fill(task);
       await editor.getByLabel('할 일 1 담당자', { exact: true }).selectOption(attendee.esntlId);
       await editor.getByLabel('할 일 1 기한', { exact: true }).fill(screenDate(3));
       const save = async () => {
@@ -123,7 +124,7 @@ test.describe('회의록', () => {
       await writer.page.getByRole('dialog', { name: '회의록 다시 열기', exact: true }).getByLabel(/^다시 여는 사유/).fill('견적은 네 곳에서 받습니다.');
       await press(writer.page, '다시 열기', 'PATCH', `${meetingPath}/reopen`);
       await writer.page.getByRole('button', { name: '고치기', exact: true }).click();
-      await expect(editor.getByRole('textbox', { name: /^할 일 1/ })).toHaveAttribute('readonly');
+      await expect(todoName).toHaveAttribute('readonly');
       await editor.getByLabel('안건 1 논의와 결정', { exact: true }).fill('네 곳에서 견적을 받는다.');
       await save();
       await confirm();

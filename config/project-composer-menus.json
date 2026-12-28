@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "31974375e40a7ccb6c7a26717ffb6111141ca18ba0373f7b1275cee096a311d7",
+  "sourceMigrationHash": "504bf45ead1886a5dcfcf33a9ee8c2f4ccd4924266f27affb82696a64477d4cf",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -821,6 +821,36 @@
       "modern_route": "/admin/security/reviews",
       "use_yn": "Y",
       "del_yn": "N"
+    },
+    {
+      "menu_sn": 9040411,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 12,
+      "menu_nm": "회의록",
+      "menu_expln": "회의에서 정한 일과 맡은 일을 기록하고 확인",
+      "modern_route": "/meetings",
+      "use_yn": "Y",
+      "del_yn": "N"
+    },
+    {
+      "menu_sn": 9040412,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 13,
+      "menu_nm": "문서함",
+      "menu_expln": "부서 문서를 폴더와 버전으로 보관하고 내려받기",
+      "modern_route": "/documents",
+      "use_yn": "Y",
+      "del_yn": "N"
+    },
+    {
+      "menu_sn": 9040413,
+      "up_menu_sn": 2030000,
+      "menu_ordr": 6,
+      "menu_nm": "문서함 관리",
+      "menu_expln": "문서함의 볼 사람과 저장 한도 등록·수정",
+      "modern_route": "/admin/operation/document-boxes",
+      "use_yn": "Y",
+      "del_yn": "N"
     }
   ],
   "navigation": [
@@ -1145,6 +1175,18 @@
       "menu_sn": 9040410
     },
     {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 9040411
+    },
+    {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 9040412
+    },
+    {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 9040413
+    },
+    {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 1000000
     },
@@ -1247,6 +1289,14 @@
     {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 9040408
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 9040411
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 9040412
     }
   ]
 }

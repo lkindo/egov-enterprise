@@ -48,14 +48,17 @@ export function folderOptions(folders: readonly DocumentFolder[]): { value: numb
 }
 
 /** 문서함을 볼 대상의 이름. 같은 이름의 사람이 있을 수 있어 부서를 함께 적는다. */
-export function targetName(target: Pick<DocumentBoxTarget, 'trgtSeCd' | 'name' | 'ognzNm'>): string {
+export function targetName(target: Pick<DocumentBoxTarget, 'trgtSeCd' | 'userNm' | 'ognzNm'>): string {
   if (target.trgtSeCd === 'ALL') return '전 직원';
-  if (target.trgtSeCd === 'DEPT') return target.name || '이름 없는 부서';
-  return `${target.name || '이름 없는 사용자'}${target.ognzNm ? ` (${target.ognzNm})` : ''}`;
+  if (target.trgtSeCd === 'DEPT') return target.ognzNm || '이름 없는 부서';
+  return `${target.userNm || '이름 없는 사용자'}${target.ognzNm ? ` (${target.ognzNm})` : ''}`;
 }
 
+/** 부서나 사람의 번호. 전 직원이면 비어 있다. */
+export const targetIdOf = (target: Pick<DocumentBoxTarget, 'esntlId' | 'ognzId'>) => target.esntlId ?? target.ognzId ?? '';
+
 /** 화면에 보일 대상의 이름들. 이름과 부서가 같은 사람이나 이름이 같은 부서가 둘이면 번호를 붙여 가른다. */
-export function targetLabels(targets: readonly { name: string; targetId?: string | null }[]): string[] {
+export function targetLabels(targets: readonly { name: string; targetId: string }[]): string[] {
   return targets.map((target) => (targets.filter((other) => other.name === target.name).length > 1 ? `${target.name} [${target.targetId}]` : target.name));
 }
 

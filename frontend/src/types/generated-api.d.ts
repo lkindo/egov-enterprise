@@ -18180,11 +18180,13 @@ export interface components {
              * @enum {string}
              */
             trgtSeCd?: "ALL" | "DEPT" | "USER";
-            /** @description 부서나 사람의 번호. 전 직원이면 비어 있다 */
-            targetId?: string;
-            /** @description 부서명이나 사람 이름 */
-            name?: string;
-            /** @description 사람이면 그 사람의 부서명 */
+            /** @description 부서의 번호. 대상이 부서일 때만 싣는다 */
+            ognzId?: string;
+            /** @description 사람의 번호. 대상이 사람일 때만 싣는다 */
+            esntlId?: string;
+            /** @description 사람의 이름 */
+            userNm?: string;
+            /** @description 부서명. 대상이 사람이면 그 사람의 부서명 */
             ognzNm?: string;
             /** @description 쓰기까지 여는가 */
             writes?: boolean;

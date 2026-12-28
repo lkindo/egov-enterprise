@@ -95,7 +95,7 @@ export const documentKeys = {
   managedDetail: (docBoxSn: number) => ['document-boxes', 'managed-detail', docBoxSn] as const,
 };
 
-/** 문서를 바꾸면 목록·상세와 문서함의 쓰는 양·폴더별 건수가 함께 낡는다. */
-export async function refreshDocuments(queryClient: QueryClient): Promise<void> {
-  await queryClient.invalidateQueries({ queryKey: documentKeys.root });
+/** 문서를 바꾸면 목록·상세와 문서함의 쓰는 양·폴더별 건수가 함께 낡는다. 방금 지운 것(`gone`)은 그 창이 닫히는 중이어도 다시 읽지 않는다. */
+export async function refreshDocuments(queryClient: QueryClient, gone?: readonly unknown[]): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: documentKeys.root, predicate: ({ queryKey }) => String(queryKey) !== String(gone) });
 }

@@ -5,7 +5,7 @@ import { failure, managedBox } from '@/components/business/docbox/__tests__/docu
 import type * as DocumentServiceModule from '@/services/business/docbox/documentService';
 import DocumentBoxesAdminClient from '../DocumentBoxesAdminClient';
 
-const mocks = vi.hoisted(() => ({ permissions: [] as string[], getManagedBoxes: vi.fn(), getManagedBox: vi.fn() }));
+const mocks = vi.hoisted(() => ({ permissions: [] as string[], getManagedBoxes: vi.fn(), getManagedBox: vi.fn(), removeBox: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/admin/operation/document-boxes', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/components/patterns/page-breadcrumb-slot', () => ({ PageBreadcrumbSlot: () => null }));
 vi.mock('@/contexts/AuthContext', () => {
@@ -13,7 +13,7 @@ vi.mock('@/contexts/AuthContext', () => {
   return { useAuth: auth, useOptionalAuth: auth };
 });
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
-vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => () => Promise.resolve(true) }));
 vi.mock('@/components/business/docbox/DocumentBoxFormDialog', () => ({ DocumentBoxFormDialog: ({ box }: { box?: { version: number } }) => <p>{box ? `수정 창 ${box.version}` : '등록 창'}</p> }));
 vi.mock('@/services/business/docbox/documentService', async (load) => ({ ...await load<typeof DocumentServiceModule>(), documentService: mocks }));
 
@@ -53,5 +53,17 @@ describe('문서함 관리 목록', () => {
     expect(within(targets).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['영업부 · 읽고 올리기', '박법무 (법무부) · 읽기']);
     expect(screen.queryByRole('button', { name: '문서함 삭제' })).not.toBeInTheDocument();
     await waitFor(() => expect(mocks.getManagedBox).toHaveBeenCalledTimes(2));
+  });
+
+  it('지운 문서함은 다시 읽지 않고 창을 닫은 채 목록만 다시 읽는다', async () => {
+    mocks.permissions = ['DOC_BOX_READ', 'DOC_BOX_DELETE'];
+    mocks.removeBox.mockReset().mockResolvedValue(undefined);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '영업 보기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '문서함 삭제' }));
+    await waitFor(() => expect(mocks.removeBox).toHaveBeenCalledWith(3, 4));
+    await waitFor(() => expect(mocks.getManagedBoxes).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.getManagedBox).toHaveBeenCalledTimes(1);
   });
 });

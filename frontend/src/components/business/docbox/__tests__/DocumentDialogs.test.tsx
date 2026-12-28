@@ -251,7 +251,7 @@ describe('문서함 관리', () => {
   });
 
   it('이름과 부서가 같은 두 사람은 번호로 가른다', () => {
-    const same = (targetId: string) => ({ trgtSeCd: 'USER' as const, targetId, name: '김영업', ognzNm: '영업부', writes: true });
+    const same = (esntlId: string) => ({ trgtSeCd: 'USER' as const, esntlId, userNm: '김영업', ognzNm: '영업부', writes: true });
     show(<DocumentBoxFormDialog box={managedBox({ targets: [same('USR_1'), same('USR_2')] })} onClose={onClose} />);
     for (const id of ['USR_1', 'USR_2']) {
       expect(button(`김영업 (영업부) [${id}] 빼기`)).toBeInTheDocument();

@@ -21,7 +21,7 @@ import { documentService, refreshDocuments, type ManagedDocumentBoxDetail } from
 import { DocumentBoxSaveRequestSchema } from '@/types/generated-zod';
 import { DocumentBoxRemoveButton } from './DocumentBoxRemoveButton';
 import { DocumentBoxTargets, withTarget, type TargetValue } from './DocumentBoxTargets';
-import { targetName } from './document-text';
+import { targetIdOf, targetName } from './document-text';
 
 const MB = 1024 * 1024;
 const TARGET_LIMIT = 100;
@@ -47,7 +47,7 @@ export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentB
     docBoxExpln: box?.docBoxExpln ?? '',
     // 반올림하지 않는다. API 로 정한 한도가 MB 로 떨어지지 않아도 보이는 값이 실제 값이고, 이름만 고쳐도 그대로 남는다.
     limitMb: String((box?.limSz ?? 1024 * MB) / MB),
-    targets: (box?.targets ?? []).map((target) => ({ trgtSeCd: target.trgtSeCd, targetId: target.targetId ?? '', name: targetName(target), writes: target.writes })),
+    targets: (box?.targets ?? []).map((target) => ({ trgtSeCd: target.trgtSeCd, targetId: targetIdOf(target), name: targetName(target), writes: target.writes })),
     useYn: box?.useYn === 'N' ? 'N' : 'Y',
   }), [box]);
   const form = useAppForm(documentBoxSchema, { defaultValues }, { labels: LABELS });
@@ -133,7 +133,7 @@ export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentB
       </Form>
       <UserPicker isOpen={picking} onClose={() => setPicking(false)} title="볼 사람 검색" onSelect={({ esntlId, userNm, deptNm }) => {
         if (!esntlId) return;
-        const person: TargetValue = { trgtSeCd: 'USER', targetId: esntlId, name: targetName({ trgtSeCd: 'USER', name: userNm, ognzNm: deptNm }), writes: false };
+        const person: TargetValue = { trgtSeCd: 'USER', targetId: esntlId, name: targetName({ trgtSeCd: 'USER', userNm, ognzNm: deptNm }), writes: false };
         form.setValue('targets', withTarget(form.getValues('targets'), person, TARGET_LIMIT), { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
       }} />
     </StandardModal>

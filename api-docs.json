@@ -73346,17 +73346,21 @@
               "USER"
             ]
           },
-          "targetId": {
+          "ognzId": {
             "type": "string",
-            "description": "부서나 사람의 번호. 전 직원이면 비어 있다"
+            "description": "부서의 번호. 대상이 부서일 때만 싣는다"
           },
-          "name": {
+          "esntlId": {
             "type": "string",
-            "description": "부서명이나 사람 이름"
+            "description": "사람의 번호. 대상이 사람일 때만 싣는다"
+          },
+          "userNm": {
+            "type": "string",
+            "description": "사람의 이름"
           },
           "ognzNm": {
             "type": "string",
-            "description": "사람이면 그 사람의 부서명"
+            "description": "부서명. 대상이 사람이면 그 사람의 부서명"
           },
           "writes": {
             "type": "boolean",
