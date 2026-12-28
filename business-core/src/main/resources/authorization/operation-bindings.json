@@ -1875,6 +1875,13 @@
     "permission": null
   },
   {
+    "method": "POST",
+    "path": "/api/v1/help/chat",
+    "handler": "nuri.api.controller.business.help.HelpChatApiController#askHelpChat",
+    "access": "AUTHENTICATED",
+    "permission": null
+  },
+  {
     "method": "GET",
     "path": "/api/v1/help/hpcm",
     "handler": "nuri.api.controller.business.help.HelpApiController#getHpcmList",

@@ -79,6 +79,32 @@ jar {
     enabled = false
 }
 
+// 매뉴얼 AI 채팅이 클래스패스에서 정적 사용자 매뉴얼을 읽도록 번들링한다(색인 README 제외).
+tasks.named('processResources') {
+    from(rootProject.file('docs/01-product/user-manual')) {
+        include '**/*.md'
+        exclude 'README.md'
+        into 'manual-knowledge'
+    }
+    def helpChatController = file('src/main/java/nuri/api/controller/business/help/HelpChatApiController.java')
+    def manualKnowledgeDir = new File(destinationDir, 'manual-knowledge')
+    doLast {
+        if (helpChatController.exists()) {
+            boolean hasMarkdown = false
+            if (manualKnowledgeDir.isDirectory()) {
+                try (def stream = java.nio.file.Files.walk(manualKnowledgeDir.toPath())) {
+                    hasMarkdown = stream.anyMatch { p ->
+                        java.nio.file.Files.isRegularFile(p) && p.fileName.toString().endsWith('.md')
+                    }
+                }
+            }
+            if (!hasMarkdown) {
+                throw new GradleException('manual-knowledge bundling produced 0 .md files — check .dockerignore and docs/01-product/user-manual')
+            }
+        }
+    }
+}
+
 test {
     def exportPath = System.getProperty('openapi.export.path')
     if (exportPath) systemProperty 'openapi.export.path', exportPath

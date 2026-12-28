@@ -339,7 +339,11 @@
     "notifHookMarkAllFailed": "Could not mark all notifications as read.",
     "reopeningForAnotherAccount": "Signed in with a different account. Reopening this page…",
     "manageSso": "Link single sign-on",
-    "ssoFormLoadError": "Could not load single sign-on settings."
+    "ssoFormLoadError": "Could not load single sign-on settings.",
+    "helpChatOpen": "Open manual assistant",
+    "helpChatClose": "Close manual assistant",
+    "helpChatLoading": "Loading manual assistant…",
+    "helpChatLoadError": "Could not load the manual assistant."
   },
   "account": {
     "profileNameRequired": "Enter your name.",

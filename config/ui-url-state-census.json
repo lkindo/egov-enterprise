@@ -31,13 +31,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "314f05dd90864517a4d43b54765c0f8ca40f215565824a42223d34e4233e5554"
+    "inventoryHash": "e056045c69ef9eba93c5ed51a5dc9ec31398067d00825d5ec85259b55b14668d"
   },
   "summary": {
-    "records": 606,
-    "syntaxOccurrences": 697,
-    "ambiguousRecords": 554,
-    "unverifiedRecords": 606,
+    "records": 608,
+    "syntaxOccurrences": 699,
+    "ambiguousRecords": 556,
+    "unverifiedRecords": 608,
     "exactPopulations": {
       "filesystemRoutes": 132,
       "dynamicRoutePatterns": 18,
@@ -47,8 +47,8 @@
     "byKind": {
       "config-redirect": 11,
       "dynamic-segment": 18,
-      "form-producer": 90,
-      "navigation-producer": 305,
+      "form-producer": 91,
+      "navigation-producer": 306,
       "page-redirect": 15,
       "query-builder": 32,
       "query-consumer": 68,
@@ -57,7 +57,7 @@
       "url-observer": 5
     },
     "bySurface": {
-      "navigation": 597,
+      "navigation": 599,
       "request-telemetry": 9
     }
   },
@@ -18621,6 +18621,83 @@
       },
       "evidence": {
         "source": "frontend/src/app/error.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-A9243D6998DAF5",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/app/help/chat/HelpChatPanel.tsx",
+      "producerFile": "frontend/src/app/help/chat/HelpChatPanel.tsx",
+      "consumerFile": null,
+      "routePattern": "/help",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (named-handler-prevent-default); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/chat/HelpChatPanel.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-A454C62413D8FC",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/help/chat/HelpChatPanel.tsx",
+      "producerFile": "frontend/src/app/help/chat/HelpChatPanel.tsx",
+      "consumerFile": null,
+      "routePattern": "/help",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/chat/HelpChatPanel.tsx",
         "detector": "href-navigation",
         "occurrenceCount": 1
       }

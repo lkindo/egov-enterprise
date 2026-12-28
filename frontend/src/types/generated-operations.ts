@@ -300,6 +300,7 @@ export { getManualsOperation } from './generated-operations/help';
 export { createManualOperation } from './generated-operations/help';
 export { getHpcmListOperation } from './generated-operations/help';
 export { insertHpcmOperation } from './generated-operations/help';
+export { askHelpChatOperation } from './generated-operations/help';
 export { applyForEventOperation } from './generated-operations/event-participation';
 export { createDocumentVersionOperation } from './generated-operations/document';
 export { createDocumentOperation } from './generated-operations/document';

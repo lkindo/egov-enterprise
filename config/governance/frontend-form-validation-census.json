@@ -3,13 +3,13 @@
   "authority": "frontend-form-validation-census",
   "generatedAt": "2026-08-26",
   "expected": {
-    "nativeFormOccurrences": 101,
-    "nativeFormFiles": 95,
+    "nativeFormOccurrences": 102,
+    "nativeFormFiles": 96,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 28,
     "secondaryActionBoundaries": 120,
-    "candidateCount": 249
+    "candidateCount": 250
   },
   "entries": [
     {
@@ -1740,6 +1740,23 @@
       "testEvidence": [
         "frontend/src/app/help/__tests__/HelpClient.qna.test.tsx",
         "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/help/chat/HelpChatPanel.tsx#HelpChatPanel[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/help/chat/HelpChatPanel.tsx",
+      "owner": "HelpChatPanel",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:helpChatFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/help/chat/__tests__/HelpChatPanel.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
     {

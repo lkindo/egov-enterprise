@@ -129,6 +129,16 @@ services:
       NOTIFICATION_PUSH_TYPE:
       NOTIFICATION_PUSH_PUBLISH_URL:
       NOTIFICATION_PUSH_SECRET:
+      # 매뉴얼 AI 채팅(AI_CHAT_API_KEY가 비면 검색 발췌 모드). NVIDIA 무료 티어는 prod에서 자동 비활성화된다.
+      AI_CHAT_ENABLED:
+      AI_CHAT_RATE_LIMIT_PER_HOUR:
+      AI_CHAT_BASE_URL:
+      AI_CHAT_API_KEY:
+      AI_CHAT_MODEL:
+      AI_CHAT_TIMEOUT_MS:
+      AI_CHAT_MAX_TOKENS:
+      AI_CHAT_TEMPERATURE:
+      AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD:
       # [ADR-0054] 운영은 보호계정 MFA 등록을 기본 강제한다(키링 미설정 시 기동 중단; 강제 전 MFA_RECOVER 담당 배정·키 백업·복구코드 보관 선행 필수).
       # 전환 유예가 필요하면 deploy.sh 실행 시 셸에서 `export MFA_REQUIRE_PROTECTED=false`로(직접 compose 실행 시 셸 환경 또는 .env에) 지정한다.
       MFA_REQUIRE_PROTECTED: ${MFA_REQUIRE_PROTECTED:-true}

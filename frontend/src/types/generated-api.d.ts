@@ -2147,6 +2147,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/help/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 매뉴얼 AI 채팅 질의
+         * @description 매뉴얼·도움말·공개 FAQ·시스템 정책 근거로 질문에 답합니다.
+         */
+        post: operations["askHelpChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/{evntSn}/applications": {
         parameters: {
             query?: never;
@@ -10400,6 +10420,68 @@ export interface components {
             atchFileSn?: number;
             /** @description 현재 사용자가 다시 보낼 수 있는지(서버 판정) */
             readonly resendable?: boolean;
+        };
+        /** @description 매뉴얼 AI 채팅 질문 요청 */
+        HelpChatRequest: {
+            /**
+             * @description 사용자 질문(최대 500자)
+             * @example 비밀번호는 어떻게 변경하나요?
+             */
+            question: string;
+            /**
+             * @description 현재 보고 있는 내부 화면 경로(선택)
+             * @example /help
+             */
+            currentRoute?: string;
+            /** @description 최근 대화 이력(선택, 최대 6턴) */
+            history?: components["schemas"]["HelpChatTurnRequest"][];
+        };
+        /** @description 매뉴얼 AI 채팅 이전 대화 항목 */
+        HelpChatTurnRequest: {
+            /**
+             * @description 발화 주체(user 또는 assistant)
+             * @example user
+             */
+            role: string;
+            /** @description 대화 내용(최대 1000자) */
+            content: string;
+        };
+        ApiResponseHelpChatResponse: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["HelpChatResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 답변 근거 출처 */
+        HelpChatCitation: {
+            /** @description 출처 유형(MANUAL, HPCM, ONLINE_MANUAL, FAQ, POLICY) */
+            sourceType?: string;
+            /** @description 문서 또는 항목 제목 */
+            title?: string;
+            /** @description 절 제목 */
+            section?: string;
+            /** @description 관련 내부 화면 경로(있을 때만) */
+            route?: string;
+            /** @description 근거 발췌문 */
+            excerpt?: string;
+        };
+        /** @description 매뉴얼 AI 채팅 응답 */
+        HelpChatResponse: {
+            /** @description 답변 본문 */
+            answer?: string;
+            /** @description 응답 모드(LLM, RETRIEVAL_ONLY, OUT_OF_SCOPE) */
+            mode?: string;
+            /** @description 응답에 사용한 LLM 제공자 표시명(LLM 모드일 때) */
+            provider?: string;
+            /** @description 폴백·범위 외 안내 문구(선택) */
+            notice?: string;
+            /** @description 참조 근거 출처 목록(최대 3건) */
+            citations?: components["schemas"]["HelpChatCitation"][];
         };
         ApiResponseEventApplicationDto: {
             success?: boolean;
@@ -33117,6 +33199,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    askHelpChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HelpChatRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseHelpChatResponse"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

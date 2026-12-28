@@ -1201,6 +1201,14 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/help/chat",
+      "handler": "nuri.api.controller.business.help.HelpChatApiController#askHelpChat",
+      "policy": "AUTHENTICATED",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.help.HelpChatApiController#askHelpChat')",
+      "routeGate": "EXPLICIT_AUTHENTICATED"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/help/hpcm",
       "handler": "nuri.api.controller.business.help.HelpApiController#insertHpcm",
       "policy": "ADMIN_OR_SYSTEM",
@@ -9409,6 +9417,13 @@
       "path": "/api/v1/health",
       "handler": "nuri.api.controller.foundation.controller.system.HealthCheckApiController#checkHealth",
       "access": "PUBLIC",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/help/chat",
+      "handler": "nuri.api.controller.business.help.HelpChatApiController#askHelpChat",
+      "access": "AUTHENTICATED",
       "permission": null
     },
     {

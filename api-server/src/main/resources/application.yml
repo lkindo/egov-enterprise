@@ -270,6 +270,22 @@ nuri:
     qna-id: BBSMSTR_DDDDDDDDDDDD
     wiki-id: BBSMSTR_EEEEEEEEEEEE
 
+  # 매뉴얼·도움말·FAQ·정책 근거 경량 RAG 채팅. AI_CHAT_API_KEY가 비면 검색 발췌(RETRIEVAL_ONLY) 모드로 동작한다.
+  # ⚠ NVIDIA 무료 엔드포인트(integrate.api.nvidia.com)는 개발·시제품 전용이며 prod 프로필에서는 자동 비활성화된다.
+  help:
+    chat:
+      enabled: ${AI_CHAT_ENABLED:true}
+      rate-limit:
+        requests-per-hour: ${AI_CHAT_RATE_LIMIT_PER_HOUR:60}
+      llm:
+        base-url: ${AI_CHAT_BASE_URL:}
+        api-key: ${AI_CHAT_API_KEY:}
+        model: ${AI_CHAT_MODEL:}
+        timeout-ms: ${AI_CHAT_TIMEOUT_MS:10000}
+        max-tokens: ${AI_CHAT_MAX_TOKENS:1024}
+        temperature: ${AI_CHAT_TEMPERATURE:0.2}
+        allow-dev-endpoint-in-prod: ${AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD:false}
+
 logging:
   level:
     root: warn

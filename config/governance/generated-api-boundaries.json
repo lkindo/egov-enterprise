@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 546,
-    "generatedDescriptorCount": 546
+    "openApiOperationCount": 547,
+    "generatedDescriptorCount": 547
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 530,
-    "eligible": 499,
+    "total": 531,
+    "eligible": 500,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 499,
+      "generated": 500,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "7b5d5635bfe8bbfbbf0fa1dfc11436a7d4e5cebfd08df9e54ef274ed440c56ce",
+  "inventoryHash": "f293ef6d0f1f268d04a6323b9188a7e5bd4bce50152b3251951ddb287a28f125",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -3728,6 +3728,22 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "30bfd226a40f5243d298"
+    },
+    {
+      "file": "frontend/src/services/business/user/help/HelpUserService.ts",
+      "owner": "HelpUserService.askHelpChat",
+      "ordinal": 1,
+      "enclosingMethod": "askHelpChat",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "post",
+      "target": "/api/v1/help/chat",
+      "operationId": "askHelpChat",
+      "descriptorName": "askHelpChatOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "b938b130fa9e80cf82f3"
     },
     {
       "file": "frontend/src/services/business/user/MenuService.ts",

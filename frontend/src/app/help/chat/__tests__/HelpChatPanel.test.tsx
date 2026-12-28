@@ -1,0 +1,195 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  askHelpChat: vi.fn(),
+  canOpenPage: vi.fn(),
+  user: { id: 'USR_1', name: '사용자' } as { id: string; name: string },
+  pathname: '/help',
+}));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => mocks.pathname,
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: mocks.user }),
+}));
+
+vi.mock('@/lib/auth/page-access', () => ({
+  canOpenPage: (...args: unknown[]) => mocks.canOpenPage(...args),
+}));
+
+vi.mock('@/services/business/user/help/HelpUserService', () => ({
+  helpUserService: {
+    askHelpChat: (...args: unknown[]) => mocks.askHelpChat(...args),
+  },
+}));
+
+import { HelpChatPanel } from '../HelpChatPanel';
+
+describe('HelpChatPanel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.user = { id: 'USR_1', name: '사용자' };
+    mocks.pathname = '/help';
+    mocks.canOpenPage.mockImplementation((_user: unknown, route: string) => route === '/my-info');
+  });
+
+  it('빈 질문은 검증 오류를 표시하고 API를 호출하지 않는다', async () => {
+    const user = userEvent.setup();
+    render(<HelpChatPanel onClose={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('질문을 입력해 주세요.');
+    expect(mocks.askHelpChat).not.toHaveBeenCalled();
+  });
+
+  it('추천 질문 클릭 시 답변과 권한 게이트된 출처 링크를 렌더링한다', async () => {
+    mocks.askHelpChat.mockResolvedValue({
+      mode: 'LLM',
+      answer: '내 정보에서 비밀번호를 변경합니다.',
+      citations: [
+        { sourceType: 'MANUAL', title: '비밀번호 변경', section: '내 정보', route: '/my-info', excerpt: '발췌' },
+        { sourceType: 'MANUAL', title: '관리자 정책', section: '운영', route: '/admin/system/login-policy', excerpt: '발췌' },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<HelpChatPanel onClose={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: '비밀번호 변경 방법' }));
+
+    expect(await screen.findByText('내 정보에서 비밀번호를 변경합니다.')).toBeInTheDocument();
+    expect(mocks.askHelpChat).toHaveBeenCalledWith(
+      {
+        question: '비밀번호 변경 방법',
+        currentRoute: '/help',
+        history: undefined,
+      },
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(screen.getByRole('link', { name: '비밀번호 변경' })).toHaveAttribute('href', '/my-info');
+    expect(screen.queryByRole('link', { name: '관리자 정책' })).toBeNull();
+    expect(screen.getByText('관리자 정책')).toBeInTheDocument();
+  });
+
+  it('RETRIEVAL_ONLY/OUT_OF_SCOPE 안내 배지를 보이고 전송 실패 시 입력값을 보존한다', async () => {
+    mocks.askHelpChat
+      .mockResolvedValueOnce({
+        mode: 'RETRIEVAL_ONLY',
+        answer: '발췌 결과입니다.',
+        notice: 'AI 모델이 설정되지 않아 관련 매뉴얼·정책 발췌 결과를 안내합니다.',
+        citations: [],
+      })
+      .mockRejectedValueOnce(new Error('서버 오류'));
+
+    const user = userEvent.setup();
+    render(<HelpChatPanel onClose={vi.fn()} />);
+
+    const input = screen.getByLabelText('매뉴얼 질문');
+    await user.type(input, '도움말 센터');
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+    expect(await screen.findByText('AI 모델이 설정되지 않아 관련 매뉴얼·정책 발췌 결과를 안내합니다.')).toBeInTheDocument();
+
+    await user.type(input, '두 번째 질문');
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(input).toHaveValue('두 번째 질문');
+  });
+
+  it('Escape 키로 닫히고 사용자 전환 시 대화 이력을 초기화한다', async () => {
+    mocks.askHelpChat.mockResolvedValue({
+      mode: 'OUT_OF_SCOPE',
+      answer: '관련 내용을 찾지 못했습니다.',
+      notice: '검색 결과 없음',
+      citations: [],
+    });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<HelpChatPanel onClose={onClose} />);
+
+    await user.type(screen.getByLabelText('매뉴얼 질문'), '질문하나');
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+    expect(await screen.findByText('관련 내용을 찾지 못했습니다.')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    mocks.user = { id: 'USR_2', name: '다른 사용자' };
+    rerender(<HelpChatPanel onClose={onClose} />);
+    await waitFor(() => expect(screen.queryByText('관련 내용을 찾지 못했습니다.')).toBeNull());
+  });
+
+  it('계정 전환 중 도착한 이전 사용자의 지연 응답을 폐기한다', async () => {
+    let resolveStale!: (value: unknown) => void;
+    let capturedSignal: AbortSignal | undefined;
+    mocks.askHelpChat.mockImplementation((_body: unknown, config?: { signal?: AbortSignal }) => {
+      capturedSignal = config?.signal;
+      return new Promise((resolve) => {
+        resolveStale = resolve;
+      });
+    });
+    const user = userEvent.setup();
+    const { rerender } = render(<HelpChatPanel onClose={vi.fn()} />);
+
+    await user.type(screen.getByLabelText('매뉴얼 질문'), '계정 전환 전 질문');
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+    expect(await screen.findByText('답변을 찾고 있습니다…')).toBeInTheDocument();
+
+    mocks.user = { id: 'USR_2', name: '다른 사용자' };
+    rerender(<HelpChatPanel onClose={vi.fn()} />);
+    expect(capturedSignal?.aborted).toBe(true);
+
+    resolveStale({ mode: 'LLM', answer: '이전 계정의 민감 응답', citations: [] });
+    await waitFor(() => expect(screen.queryByText('답변을 찾고 있습니다…')).toBeNull());
+    expect(screen.queryByText('이전 계정의 민감 응답')).toBeNull();
+  });
+
+  it('응답 대기 중 입력창은 disabled 대신 readOnly+aria-busy 상태를 유지해 Escape 닫기가 동작한다', async () => {
+    mocks.askHelpChat.mockImplementation(() => new Promise(() => {}));
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<HelpChatPanel onClose={onClose} />);
+
+    const input = screen.getByLabelText('매뉴얼 질문');
+    await user.type(input, '대기 중 포커스 확인');
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+
+    expect(await screen.findByText('답변을 찾고 있습니다…')).toBeInTheDocument();
+    expect(input).not.toBeDisabled();
+    expect(input).toHaveAttribute('readonly');
+    expect(input).toHaveAttribute('aria-busy', 'true');
+    expect(input).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('응답 대기 중 다른 입력창으로 이동한 포커스를 응답 도착 후 탈취하지 않는다', async () => {
+    let resolveReply!: (value: unknown) => void;
+    mocks.askHelpChat.mockImplementation(() => new Promise((resolve) => {
+      resolveReply = resolve;
+    }));
+    const user = userEvent.setup();
+    render(
+      <>
+        <input aria-label="외부 업무 입력" />
+        <HelpChatPanel onClose={vi.fn()} />
+      </>,
+    );
+
+    await user.type(screen.getByLabelText('매뉴얼 질문'), '지연 응답 테스트');
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+    expect(await screen.findByText('답변을 찾고 있습니다…')).toBeInTheDocument();
+
+    const externalInput = screen.getByLabelText('외부 업무 입력');
+    await user.click(externalInput);
+    expect(externalInput).toHaveFocus();
+
+    resolveReply({ mode: 'LLM', answer: '완료된 답변입니다.', citations: [] });
+    expect(await screen.findByText('완료된 답변입니다.')).toBeInTheDocument();
+    expect(externalInput).toHaveFocus();
+  });
+});

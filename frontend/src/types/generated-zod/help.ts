@@ -29,6 +29,48 @@ export const HpcmDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type HpcmDto = z.infer<typeof HpcmDtoSchema>;
 
+export const HelpChatRequestSchema = /*#__PURE__*/ (() => z.object({
+  question: z.string().min(0).max(500),
+  currentRoute: z.string().min(0).max(200).optional(),
+  history: z.array(z.lazy(() => HelpChatTurnRequestSchema)).min(0).max(6).optional(),
+}))();
+export type HelpChatRequest = z.infer<typeof HelpChatRequestSchema>;
+
+export const HelpChatTurnRequestSchema = /*#__PURE__*/ (() => z.object({
+  role: z.string().min(1).regex(new RegExp("user|assistant")),
+  content: z.string().min(0).max(1000),
+}))();
+export type HelpChatTurnRequest = z.infer<typeof HelpChatTurnRequestSchema>;
+
+export const ApiResponseHelpChatResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => HelpChatResponseSchema).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseHelpChatResponse = z.infer<typeof ApiResponseHelpChatResponseSchema>;
+
+export const HelpChatCitationSchema = /*#__PURE__*/ (() => z.object({
+  sourceType: z.string().optional(),
+  title: z.string().optional(),
+  section: z.string().optional(),
+  route: z.string().optional(),
+  excerpt: z.string().optional(),
+}))();
+export type HelpChatCitation = z.infer<typeof HelpChatCitationSchema>;
+
+export const HelpChatResponseSchema = /*#__PURE__*/ (() => z.object({
+  answer: z.string().optional(),
+  mode: z.string().optional(),
+  provider: z.string().optional(),
+  notice: z.string().optional(),
+  citations: z.array(z.lazy(() => HelpChatCitationSchema)).optional(),
+}))();
+export type HelpChatResponse = z.infer<typeof HelpChatResponseSchema>;
+
 export const ApiResponsePageResponsePublicOnlineManualDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -186,6 +228,80 @@ export const HpcmDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   frstRgtrId: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   version: z.number().int().min(0).optional().nullable(),
+}))();
+
+export const HelpChatRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  question: z.string().min(0).max(500),
+  currentRoute: z.string().min(0).max(200).optional(),
+  history: z.array(z.lazy(() => HelpChatTurnRequestRequestSchema.strict())).min(0).max(6).optional(),
+}))();
+
+export const HelpChatRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  question: z.string().min(0).max(500),
+  currentRoute: z.string().min(0).max(200).optional().nullable(),
+  history: z.array(z.lazy(() => HelpChatTurnRequestResponseSchema)).min(0).max(6).optional().nullable(),
+}))();
+
+export const HelpChatTurnRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  role: z.string().min(1).regex(new RegExp("user|assistant")),
+  content: z.string().min(0).max(1000),
+}))();
+
+export const HelpChatTurnRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  role: z.string().min(1).regex(new RegExp("user|assistant")),
+  content: z.string().min(0).max(1000),
+}))();
+
+export const ApiResponseHelpChatResponseRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => HelpChatResponseRequestSchema.strict()).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseHelpChatResponseResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.lazy(() => HelpChatResponseResponseSchema).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const HelpChatCitationRequestSchema = /*#__PURE__*/ (() => z.object({
+  sourceType: z.string().optional(),
+  title: z.string().optional(),
+  section: z.string().optional(),
+  route: z.string().optional(),
+  excerpt: z.string().optional(),
+}))();
+
+export const HelpChatCitationResponseSchema = /*#__PURE__*/ (() => z.object({
+  sourceType: z.string().optional().nullable(),
+  title: z.string().optional().nullable(),
+  section: z.string().optional().nullable(),
+  route: z.string().optional().nullable(),
+  excerpt: z.string().optional().nullable(),
+}))();
+
+export const HelpChatResponseRequestSchema = /*#__PURE__*/ (() => z.object({
+  answer: z.string().optional(),
+  mode: z.string().optional(),
+  provider: z.string().optional(),
+  notice: z.string().optional(),
+  citations: z.array(z.lazy(() => HelpChatCitationRequestSchema.strict())).optional(),
+}))();
+
+export const HelpChatResponseResponseSchema = /*#__PURE__*/ (() => z.object({
+  answer: z.string().optional().nullable(),
+  mode: z.string().optional().nullable(),
+  provider: z.string().optional().nullable(),
+  notice: z.string().optional().nullable(),
+  citations: z.array(z.lazy(() => HelpChatCitationResponseSchema)).optional().nullable(),
 }))();
 
 export const ApiResponsePageResponsePublicOnlineManualDtoRequestSchema = /*#__PURE__*/ (() => z.object({

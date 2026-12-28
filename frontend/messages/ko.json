@@ -339,7 +339,11 @@
     "notifHookMarkAllFailed": "알림을 모두 읽음 처리하지 못했습니다.",
     "reopeningForAnotherAccount": "다른 계정으로 로그인되어 화면을 다시 여는 중입니다.",
     "manageSso": "통합로그인 연결",
-    "ssoFormLoadError": "통합로그인 연결 화면을 불러오지 못했습니다."
+    "ssoFormLoadError": "통합로그인 연결 화면을 불러오지 못했습니다.",
+    "helpChatOpen": "매뉴얼 도우미 열기",
+    "helpChatClose": "매뉴얼 도우미 닫기",
+    "helpChatLoading": "매뉴얼 도우미를 불러오고 있습니다…",
+    "helpChatLoadError": "매뉴얼 도우미 화면을 불러오지 못했습니다."
   },
   "account": {
     "profileNameRequired": "이름을 입력해 주세요.",

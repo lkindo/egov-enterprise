@@ -407,6 +407,9 @@ function assertOwnedRuntimeEvidenceExcluded(source) {
   const approvedRuntimeConfigs = new Set([
     '!api-server/src/main/resources/application-dev.yml',
     '!api-server/src/main/resources/application-prod.yml',
+    // 매뉴얼 AI 채팅의 정적 지식 번들링(manual-knowledge)에 필요한 추적 매뉴얼 경로다.
+    '!docs/01-product',
+    '!docs/01-product/user-manual',
   ]);
   assert.deepEqual(reIncludedPrivatePaths(source).filter((rule) => !approvedRuntimeConfigs.has(rule)), [],
     'root Docker context may re-include only the tracked runtime configuration files');
