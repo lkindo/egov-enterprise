@@ -3647,6 +3647,83 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/meetings",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#getMeetings",
+    "access": "PERMISSION",
+    "permission": "MTG_READ"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/meetings/my-todos",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#getMyMeetingTodos",
+    "access": "PERMISSION",
+    "permission": "MTG_READ"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/meetings/{mtgSn}",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#getMeeting",
+    "access": "PERMISSION",
+    "permission": "MTG_READ"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/meetings",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeeting",
+    "access": "PERMISSION",
+    "permission": "MTG_CREATE"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/meetings/{mtgSn}",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#updateMeeting",
+    "access": "PERMISSION",
+    "permission": "MTG_UPDATE"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/meetings/{mtgSn}",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#deleteMeeting",
+    "access": "PERMISSION",
+    "permission": "MTG_DELETE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/meetings/{mtgSn}/confirm",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#confirmMeeting",
+    "access": "PERMISSION",
+    "permission": "MTG_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/meetings/{mtgSn}/reopen",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#reopenMeeting",
+    "access": "PERMISSION",
+    "permission": "MTG_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/meetings/{mtgSn}/acknowledge",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#acknowledgeMeeting",
+    "access": "PERMISSION",
+    "permission": "MTG_READ"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/completion",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#completeMeetingTodo",
+    "access": "PERMISSION",
+    "permission": "MTG_READ"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/dept-job",
+    "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeetingDeptJob",
+    "access": "PERMISSION",
+    "permission": "MTG_UPDATE"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/access-reviews",
     "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#accessReviews",
     "access": "PERMISSION",

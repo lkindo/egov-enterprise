@@ -3428,6 +3428,218 @@
     "column_name": "version"
   },
   {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "sort_seq"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "agnd_nm"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "agnd_cn"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "idnty_dt"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "mtg_chg_hstry_sn"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "chg_type_cd"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "cfmtn_cycl"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "chg_rsn"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_nm"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_ymd"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_bgng_hm"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_end_hm"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_plc_nm"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "atch_file_sn"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_stts_cd"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "cfmtn_cycl"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "cfmtn_dt"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "mtg_todo_sn"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "sort_seq"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "todo_nm"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "pic_id"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "ddln_ymd"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "cmptn_dt"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "dept_task_sn"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_note_info",
     "column_name": "crt_dt"
   },

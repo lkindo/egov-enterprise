@@ -85,6 +85,13 @@ public enum AttachmentSource {
             "atch_file_sn = ?", "EXISTS (SELECT 1 FROM tb_dmnd_cnter_pic p WHERE p.dmnd_cnter_sn = tb_task_dmnd_info.dmnd_cnter_sn AND p.pic_id = ?)"),
 
     /**
+     * 회의록. 개인 귀속 — 작성자(소유자)와 참석자만 연다(ADR-0087). 참석자는 <b>열람 전용 당사자</b>이고 두 축 모두 esntlId 다. 전체 조회 권한이
+     * 있는 사람은 본문만 보고 첨부는 열지 못한다. 참석자에서 빠지면 바로 열 수 없다.
+     */
+    MEETING("tb_mtg_info", Sensitivity.PERSONAL, null, null, "user_insd_idntfr = ?",
+            "atch_file_sn = ?", "EXISTS (SELECT 1 FROM tb_mtg_atd a WHERE a.mtg_sn = tb_mtg_info.mtg_sn AND a.user_insd_idntfr = ?)"),
+
+    /**
      * 메모보고. 개인 귀속 — 작성자(소유자)와 보고를 받은 수신자만 연다.
      *
      * <p>수신자({@code rptr_id}, esntlId 축 — {@code MemoReportService.createMemoReport} 가 활성 사용자의

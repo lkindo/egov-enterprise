@@ -1375,6 +1375,14 @@
           "source": "api-server/src/test/java/nuri/api/schema/MfaFlowIntegrationTest.java"
         },
         {
+          "id": "DB-MEETING",
+          "source": "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java"
+        },
+        {
+          "id": "DB-MEETING-MIGRATION",
+          "source": "api-server/src/test/java/nuri/api/schema/MeetingMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-SSO-LOGIN",
           "source": "api-server/src/test/java/nuri/api/schema/SsoLoginIntegrationTest.java"
         },

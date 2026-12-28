@@ -316,6 +316,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meetings/{mtgSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 회의록 상세
+         * @description 작성자이거나 참석자이거나 전체 조회 권한이 있어야 합니다. 첨부는 작성자와 참석자에게만 싣습니다.
+         */
+        get: operations["getMeeting"];
+        /**
+         * 회의록 수정
+         * @description 작성 중인 내 회의록을 고칩니다. 참석자·안건·할 일은 보낸 목록으로 맞춥니다.
+         */
+        put: operations["updateMeeting"];
+        post?: never;
+        /**
+         * 회의록 삭제
+         * @description 한 번도 확정하지 않은 내 회의록을 지웁니다.
+         */
+        delete: operations["deleteMeeting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/help/manuals/{onlnMnlSn}": {
         parameters: {
             query?: never;
@@ -1896,6 +1924,50 @@ export interface paths {
          * @description 새로운 메모보고를 등록합니다.
          */
         post: operations["createMemoReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 회의록 목록
+         * @description 내가 적었거나 참석한 회의의 회의록을 최근 회의부터 돌려줍니다. everyone 은 전체 조회 권한이 있어야 합니다.
+         */
+        get: operations["getMeetings"];
+        put?: never;
+        /**
+         * 회의록 등록
+         * @description 작성 중으로 저장합니다. 작성자는 로그인한 사람입니다. 첨부는 다른 업무가 쓰지 않는 묶음이어야 합니다.
+         */
+        post: operations["createMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/dept-job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 회의 할 일을 부서 업무로 만들기
+         * @description 할 일의 이름·담당자·기한과 회의 제목·날짜를 부서 업무로 옮깁니다. 부서 업무 등록 권한도 있어야 합니다.
+         */
+        post: operations["createMeetingDeptJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4033,6 +4105,86 @@ export interface paths {
         patch: operations["updateDrctMatter"];
         trace?: never;
     };
+    "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 회의 할 일 끝냄
+         * @description 맡은 사람이 할 일을 끝냈다고 적거나 되돌립니다. 업무로 만든 할 일은 부서 업무에서 완료합니다.
+         */
+        patch: operations["completeMeetingTodo"];
+        trace?: never;
+    };
+    "/api/v1/meetings/{mtgSn}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 회의록 다시 열기
+         * @description 확정한 회의록을 고치려고 다시 엽니다. 참석자의 확인 표시가 모두 지워집니다.
+         */
+        patch: operations["reopenMeeting"];
+        trace?: never;
+    };
+    "/api/v1/meetings/{mtgSn}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 회의록 확정
+         * @description 내용과 첨부를 고정하고 참석자에게 알립니다.
+         */
+        patch: operations["confirmMeeting"];
+        trace?: never;
+    };
+    "/api/v1/meetings/{mtgSn}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 회의록 확인
+         * @description 참석자가 확정한 회의록을 읽었음을 남깁니다.
+         */
+        patch: operations["acknowledgeMeeting"];
+        trace?: never;
+    };
     "/api/v1/dept-jobs/{deptTaskSn}/status": {
         parameters: {
             query?: never;
@@ -5008,6 +5160,26 @@ export interface paths {
          * @description 내가 작성한 메모보고 목록을 조회합니다.
          */
         get: operations["getMyReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/meetings/my-todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 회의에서 맡은 내 할 일
+         * @description 확정한 회의록에서 내가 맡은 할 일을 기한이 이른 순으로 돌려줍니다.
+         */
+        get: operations["getMyMeetingTodos"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8011,6 +8183,54 @@ export interface components {
              */
             version?: number;
         };
+        MeetingAgendaInput: {
+            /** @description 안건명 */
+            agndNm: string;
+            /** @description 논의와 결정 */
+            agndCn?: string | null;
+        };
+        /** @description 회의록 저장 요청 */
+        MeetingSaveRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전. 고칠 때만 보낸다
+             */
+            version?: number | null;
+            /** @description 회의명 */
+            mtgNm: string;
+            /** @description 회의일자(yyyyMMdd) */
+            mtgYmd: string;
+            /** @description 회의시작시분(HHmm) */
+            mtgBgngHm: string;
+            /** @description 회의종료시분(HHmm) */
+            mtgEndHm: string;
+            /** @description 회의장소명 */
+            mtgPlcNm?: string | null;
+            /**
+             * Format: int64
+             * @description 첨부파일일련번호. 다른 업무가 쓰지 않는 묶음이어야 한다
+             */
+            atchFileSn?: number | null;
+            /** @description 참석자의 내부 번호. 작성자는 넣지 않는다 */
+            attendeeIds: string[];
+            /** @description 안건. 보낸 순서대로 저장한다 */
+            agendas: components["schemas"]["MeetingAgendaInput"][];
+            /** @description 할 일. 보낸 순서대로 저장한다 */
+            todos: components["schemas"]["MeetingTodoInput"][];
+        };
+        MeetingTodoInput: {
+            /**
+             * Format: int64
+             * @description 이미 있는 할 일의 번호. 새로 적은 것이면 비운다
+             */
+            mtgTodoSn?: number | null;
+            /** @description 할일명 */
+            todoNm: string;
+            /** @description 담당자의 내부 번호. 작성자나 참석자여야 한다 */
+            picId?: string | null;
+            /** @description 마감일자(yyyyMMdd) */
+            ddlnYmd?: string | null;
+        };
         /** @description 온라인 메뉴얼 DTO */
         OnlineManualDto: {
             /**
@@ -9807,6 +10027,14 @@ export interface components {
              */
             removedCount: number;
         };
+        /** @description 확정한 회의록에 표시를 남기는 요청 */
+        MeetingRoundRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 본 확정 차수
+             */
+            cfmtnCycl: number;
+        };
         /** @description 메일 수신자 — esntlId(사용자) 또는 emlAddr(이메일 주소) 중 하나 */
         MailRecipientDto: {
             /** @description 사용자 고유 ID(esntlId). 지정하면 서버가 등록된 이메일 주소를 해석한다 */
@@ -10895,6 +11123,34 @@ export interface components {
             drctnMttr: string;
             /** @description 상세에서 확인한 본문·첨부의 내용 비교 토큰 */
             instructionReadToken: string;
+        };
+        /** @description 할 일을 끝냈거나 되돌리는 요청 */
+        MeetingTodoCompletionRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 본 확정 차수
+             */
+            cfmtnCycl: number;
+            /** @description 끝냈으면 true, 되돌리면 false */
+            done: boolean;
+        };
+        /** @description 회의록 다시 열기 요청 */
+        MeetingReopenRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+            /** @description 다시 여는 사유 */
+            chgRsn: string;
+        };
+        /** @description 회의록 확정 요청 */
+        MeetingConfirmRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
         };
         DeptJobStatusRequest: {
             /** @enum {string} */
@@ -12310,6 +12566,291 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        ApiResponsePageResponseMeetingSummaryDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseMeetingSummaryDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 회의록 목록의 한 줄 */
+        MeetingSummaryDto: {
+            /**
+             * Format: int64
+             * @description 회의일련번호
+             */
+            mtgSn?: number;
+            /** @description 회의명 */
+            mtgNm?: string;
+            /** @description 회의일자(yyyyMMdd) */
+            mtgYmd?: string;
+            /** @description 회의시작시분(HHmm) */
+            mtgBgngHm?: string;
+            /** @description 회의종료시분(HHmm) */
+            mtgEndHm?: string;
+            /** @description 회의장소명 */
+            mtgPlcNm?: string;
+            /**
+             * @description 회의상태코드
+             * @enum {string}
+             */
+            mtgSttsCd?: "DRAFT" | "CFMTN";
+            /** @description 작성자명. 계정이 지워졌으면 비어 있다 */
+            authorNm?: string;
+            /** @description 내가 적었는가 */
+            mine?: boolean;
+            /**
+             * Format: int64
+             * @description 참석자 수
+             */
+            attendees?: number;
+            /**
+             * Format: int64
+             * @description 확인한 참석자 수
+             */
+            acknowledged?: number;
+        };
+        PageResponseMeetingSummaryDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["MeetingSummaryDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        ApiResponseMeetingDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["MeetingDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        MeetingAgendaDto: {
+            /** @description 안건명 */
+            agndNm?: string;
+            /** @description 논의와 결정 */
+            agndCn?: string;
+        };
+        MeetingAttendeeDto: {
+            /** @description 참석자의 내부 번호 */
+            esntlId?: string;
+            /** @description 참석자명 */
+            userNm?: string;
+            /** @description 부서명 */
+            ognzNm?: string;
+            /**
+             * Format: date-time
+             * @description 읽었다고 확인한 때
+             */
+            idntyDt?: string;
+        };
+        MeetingChangeDto: {
+            /**
+             * @description 변경유형코드
+             * @enum {string}
+             */
+            chgTypeCd?: "CFMTN" | "REOPEN";
+            /**
+             * Format: int32
+             * @description 확정차수
+             */
+            cfmtnCycl?: number;
+            /** @description 한 사람. 계정이 지워졌으면 비어 있다 */
+            actorNm?: string;
+            /** @description 변경사유 */
+            chgRsn?: string;
+            /**
+             * Format: date-time
+             * @description 한 때
+             */
+            crtDt?: string;
+        };
+        /** @description 회의록 */
+        MeetingDto: {
+            /**
+             * Format: int64
+             * @description 회의일련번호
+             */
+            mtgSn?: number;
+            /**
+             * Format: int32
+             * @description 버전
+             */
+            version?: number;
+            /** @description 회의명 */
+            mtgNm?: string;
+            /** @description 회의일자(yyyyMMdd) */
+            mtgYmd?: string;
+            /** @description 회의시작시분(HHmm) */
+            mtgBgngHm?: string;
+            /** @description 회의종료시분(HHmm) */
+            mtgEndHm?: string;
+            /** @description 회의장소명 */
+            mtgPlcNm?: string;
+            /**
+             * Format: int64
+             * @description 첨부파일일련번호. 작성자와 참석자에게만 싣는다
+             */
+            atchFileSn?: number;
+            /** @description 첨부가 있는가 */
+            attached?: boolean;
+            /**
+             * @description 회의상태코드
+             * @enum {string}
+             */
+            mtgSttsCd?: "DRAFT" | "CFMTN";
+            /**
+             * Format: int32
+             * @description 확정차수. 한 번도 확정하지 않았으면 0
+             */
+            cfmtnCycl?: number;
+            /**
+             * Format: date-time
+             * @description 확정일시. 작성 중이면 비어 있다
+             */
+            cfmtnDt?: string;
+            /** @description 작성자의 내부 번호. 계정이 지워졌으면 비어 있다 */
+            authorId?: string;
+            /** @description 작성자명. 계정이 지워졌으면 비어 있다 */
+            authorNm?: string;
+            /** @description 참석자 */
+            attendees?: components["schemas"]["MeetingAttendeeDto"][];
+            /** @description 안건 */
+            agendas?: components["schemas"]["MeetingAgendaDto"][];
+            /** @description 할 일 */
+            todos?: components["schemas"]["MeetingTodoDto"][];
+            /** @description 확정하거나 다시 연 기록. 최근 것부터 */
+            changes?: components["schemas"]["MeetingChangeDto"][];
+            /** @description 지금 내가 할 수 있는 일 */
+            actions?: ("EDIT" | "DELETE" | "CONFIRM" | "REOPEN" | "ACKNOWLEDGE" | "MAKE_JOB")[];
+        };
+        MeetingTodoDto: {
+            /**
+             * Format: int64
+             * @description 회의할일일련번호
+             */
+            mtgTodoSn?: number;
+            /** @description 할일명 */
+            todoNm?: string;
+            /** @description 담당자의 내부 번호. 계정이 지워졌으면 비어 있다 */
+            picId?: string;
+            /** @description 담당자명 */
+            picNm?: string;
+            /** @description 마감일자(yyyyMMdd) */
+            ddlnYmd?: string;
+            /**
+             * Format: date-time
+             * @description 담당자가 끝냈다고 적은 때
+             */
+            cmptnDt?: string;
+            /** @description 내가 맡았는가 */
+            mine?: boolean;
+            /** @description 이 할 일로 만든 부서 업무 */
+            job?: components["schemas"]["MeetingTodoJob"];
+        };
+        MeetingTodoJob: {
+            /** @description 업무가 지금 있는가. 지워졌으면 다시 만들 수 있다 */
+            present?: boolean;
+            /**
+             * Format: int64
+             * @description 부서업무일련번호. 볼 수 있는 업무만 싣는다
+             */
+            deptTaskSn?: number;
+            /** @description 부서업무상태코드. 볼 수 있는 업무만 싣는다 */
+            deptTaskSttsCd?: string;
+        };
+        ApiResponsePageResponseMeetingMyTodoDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseMeetingMyTodoDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 회의에서 내가 맡은 할 일 */
+        MeetingMyTodoDto: {
+            /**
+             * Format: int64
+             * @description 회의할일일련번호
+             */
+            mtgTodoSn?: number;
+            /** @description 할일명 */
+            todoNm?: string;
+            /** @description 마감일자(yyyyMMdd) */
+            ddlnYmd?: string;
+            /**
+             * Format: date-time
+             * @description 끝냈다고 적은 때
+             */
+            cmptnDt?: string;
+            /** @description 이 할 일로 만든 부서 업무 */
+            job?: components["schemas"]["MeetingTodoJob"];
+            /**
+             * Format: int64
+             * @description 회의일련번호
+             */
+            mtgSn?: number;
+            /** @description 회의명 */
+            mtgNm?: string;
+            /** @description 회의일자(yyyyMMdd) */
+            mtgYmd?: string;
+            /**
+             * Format: int32
+             * @description 확정차수. 끝냄을 적을 때 함께 보낸다
+             */
+            cfmtnCycl?: number;
+        };
+        PageResponseMeetingMyTodoDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["MeetingMyTodoDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
         };
         ApiResponsePageResponseAttachmentUsage: {
             success?: boolean;
@@ -19495,6 +20036,232 @@ export interface operations {
                 };
             };
             /** @description 지시가 달린 보고 (code: C014), 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mtgSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseMeetingDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    updateMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mtgSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 확정한 회의록이거나 업무로 만든 할 일을 뺌 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    deleteMeeting: {
+        parameters: {
+            query: {
+                /** @description 화면이 읽은 버전 */
+                version: number;
+            };
+            header?: never;
+            path: {
+                mtgSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 확정한 적이 있는 회의록임 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30034,6 +30801,214 @@ export interface operations {
             };
         };
     };
+    getMeetings: {
+        parameters: {
+            query?: {
+                /** @description 내가 가지 않은 회의까지 볼지 */
+                everyone?: boolean;
+                /** @description 상태로 거르기. DRAFT 는 작성 중, CFMTN 은 확정 */
+                status?: "ALL" | "DRAFT" | "CFMTN";
+                /** @description 제목에서 찾을 말 */
+                keyword?: string;
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseMeetingSummaryDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createMeetingDeptJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mtgSn: number;
+                mtgTodoSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingRoundRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 그사이 회의록이 다시 열림 (code: C013), 이미 업무로 만들었거나 끝냈거나 담당자가 업무를 쓸 수 없음 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getSentMails: {
         parameters: {
             query?: {
@@ -39400,6 +40375,327 @@ export interface operations {
             };
         };
     };
+    completeMeetingTodo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mtgSn: number;
+                mtgTodoSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingTodoCompletionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 그사이 회의록이 다시 열림 (code: C013), 업무로 만든 할 일임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    reopenMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mtgSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingReopenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 작성 중인 회의록임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    confirmMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mtgSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 확정한 회의록임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    acknowledgeMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mtgSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingRoundRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 그사이 회의록이 다시 열림 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     changeDeptJobStatus: {
         parameters: {
             query?: never;
@@ -42908,6 +44204,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponsePageResponseMemoReportDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getMyMeetingTodos: {
+        parameters: {
+            query?: {
+                /** @description 끝냈다고 적은 것만(true), 적지 않은 것만(false). 비우면 모두 */
+                done?: boolean;
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseMeetingMyTodoDto"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

@@ -2433,6 +2433,77 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/meetings",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeeting",
+      "policy": "AUTHENTICATED",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#createMeeting')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#updateMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#updateMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#deleteMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#deleteMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/confirm",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#confirmMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#confirmMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/reopen",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#reopenMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#reopenMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/acknowledge",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#acknowledgeMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#acknowledgeMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#assertParty"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/completion",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#completeMeetingTodo",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#completeMeetingTodo')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingProgressService#completeTodo"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/dept-job",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeetingDeptJob",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#createMeetingDeptJob')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/access-reviews/authorization",
       "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startAuthorizationReview",
       "policy": "ADMIN_OR_SYSTEM",
@@ -5544,6 +5615,30 @@
           "permission": "USER_READ"
         }
       ]
+    },
+    {
+      "target": "MeetingService#getMeetings",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "MTG_READ_ALL"
+        }
+      ]
+    },
+    {
+      "target": "MeetingProgressService#createDeptJob",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_JOB_CREATE"
+        }
+      ]
     }
   ],
   "manualGuardPolicies": [
@@ -6425,9 +6520,19 @@
       "policy": "PARTICIPANT_OR_ADMIN",
       "denyReferences": 1,
       "requiredTokens": [
-        "isDeptJobAdmin() || isAssignee(deptJob)",
-        "myDept.equals(box.getDeptId())",
+        "if (!canView(deptJob)) {",
         "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "DeptJobService#canView",
+      "source": "business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "isDeptJobAdmin() || isAssignee(deptJob) || isRegistrar(deptJob)",
+        "myDept.equals(box.getDeptId())"
       ],
       "forbiddenTokens": []
     },
@@ -7134,6 +7239,67 @@
         "throw new BusinessException(CommonErrorCode.ACCESS_DENIED)"
       ],
       "forbiddenTokens": []
+    },
+    {
+      "target": "MeetingAccess#lockMine",
+      "source": "business-app/src/main/java/nuri/business/service/meeting/MeetingAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "Meeting meeting = lockMeeting(mtgSn);",
+        "if (!currentUser().equals(meeting.getUserInsdIdntfr())) {",
+        "throw missing()"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "MeetingAccess#assertParty",
+      "source": "business-app/src/main/java/nuri/business/service/meeting/MeetingAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "if (!meetings.isParty(Objects.requireNonNull(mtgSn), me)) {",
+        "throw missing()"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "MeetingProgressService#completeTodo",
+      "source": "business-app/src/main/java/nuri/business/service/meeting/MeetingProgressService.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "access.assertParty(mtgSn, me);",
+        "if (!me.equals(todo.getPicId())) {",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED)"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "MeetingService#getMeeting",
+      "source": "business-app/src/main/java/nuri/business/service/meeting/MeetingService.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "if (!party && !SecurityUtil.hasPermission(\"MTG_READ_ALL\")) {",
+        "throw MeetingAccess.missing()",
+        "party ? meeting.getAtchFileSn() : null"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole("
+      ]
     }
   ],
   "permissionCatalog": "config/governance/permission-catalog.json",
@@ -10783,6 +10949,83 @@
       "handler": "nuri.api.controller.business.workrequest.RequestDeskAdminApiController#updateRequestDesk",
       "access": "PERMISSION",
       "permission": "DMND_CNTER_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/meetings",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#getMeetings",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/meetings/my-todos",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#getMyMeetingTodos",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#getMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/meetings",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_CREATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#updateMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#deleteMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_DELETE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/confirm",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#confirmMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/reopen",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#reopenMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/acknowledge",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#acknowledgeMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/completion",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#completeMeetingTodo",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/dept-job",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeetingDeptJob",
+      "access": "PERMISSION",
+      "permission": "MTG_UPDATE"
     },
     {
       "method": "GET",

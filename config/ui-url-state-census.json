@@ -31,24 +31,24 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "88c2b459d853fc9876bdbd9538432feb90b04ca65e0e2648e0ec9c66d65fd477"
+    "inventoryHash": "a80c8cb650ad12b9d9d47c907316648dabc7a824e0efd47ea723ce82ac766d8a"
   },
   "summary": {
-    "records": 580,
-    "syntaxOccurrences": 670,
-    "ambiguousRecords": 528,
-    "unverifiedRecords": 580,
+    "records": 590,
+    "syntaxOccurrences": 681,
+    "ambiguousRecords": 538,
+    "unverifiedRecords": 590,
     "exactPopulations": {
-      "filesystemRoutes": 126,
-      "dynamicRoutePatterns": 15,
+      "filesystemRoutes": 128,
+      "dynamicRoutePatterns": 16,
       "configRedirects": 11,
       "pageRedirects": 15
     },
     "byKind": {
       "config-redirect": 11,
-      "dynamic-segment": 15,
-      "form-producer": 82,
-      "navigation-producer": 290,
+      "dynamic-segment": 16,
+      "form-producer": 85,
+      "navigation-producer": 296,
       "page-redirect": 15,
       "query-builder": 32,
       "query-consumer": 68,
@@ -57,7 +57,7 @@
       "url-observer": 5
     },
     "bySurface": {
-      "navigation": 571,
+      "navigation": 581,
       "request-telemetry": 9
     }
   },
@@ -19001,6 +19001,253 @@
       }
     },
     {
+      "id": "URL-A7A185E03CFD84",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/app/meetings/[id]/MeetingDetailClient.tsx",
+      "producerFile": "frontend/src/app/meetings/[id]/MeetingDetailClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/meetings/[id]",
+      "targetCandidate": "/meetings",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/meetings",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/meetings/[id]/MeetingDetailClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-2FC194F6B0E1CA",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/meetings/[id]/MeetingDetailClient.tsx",
+      "producerFile": "frontend/src/app/meetings/[id]/MeetingDetailClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/meetings/[id]",
+      "targetCandidate": "/smart-toolkit/dept-job/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/smart-toolkit/dept-job/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/meetings/[id]/MeetingDetailClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-803E0F26960EBC",
+      "surface": "navigation",
+      "kind": "dynamic-segment",
+      "operation": "consume-path-segment",
+      "source": "frontend/src/app/meetings/[id]/page.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/meetings/[id]/page.tsx",
+      "routePattern": "/meetings/[id]",
+      "targetCandidate": "/meetings/[id]",
+      "stateItems": [
+        {
+          "name": "[id]",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        }
+      ],
+      "currentBehavior": "Filesystem route accepts one or more dynamic path segments; locator semantics are not inferred from the segment name.",
+      "riskSignals": [
+        "double-encoded-segment",
+        "record-locator-unverified",
+        "slash-or-traversal-injection"
+      ],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/meetings/[id]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/meetings/[id]/page.tsx",
+        "detector": "filesystem-route-parser",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-9D58C8495E8879",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/meetings/MeetingsClient.tsx",
+      "producerFile": "frontend/src/app/meetings/MeetingsClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/meetings",
+      "targetCandidate": "/meetings/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/meetings/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/meetings/MeetingsClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 2
+      }
+    },
+    {
+      "id": "URL-D772BBEEB4A2CB",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/meetings/MeetingsClient.tsx",
+      "producerFile": "frontend/src/app/meetings/MeetingsClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/meetings",
+      "targetCandidate": "/smart-toolkit/dept-job/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/smart-toolkit/dept-job/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/meetings/MeetingsClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-B279D6ECC3F224",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.push",
+      "source": "frontend/src/app/meetings/MeetingsClient.tsx",
+      "producerFile": "frontend/src/app/meetings/MeetingsClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/meetings",
+      "targetCandidate": "/meetings/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/meetings/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/meetings/MeetingsClient.tsx",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-5727441FF43E4D",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -21801,6 +22048,123 @@
       "evidence": {
         "source": "frontend/src/components/business/deptJob/DeptJobListSection.tsx",
         "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-6213D48A59B4A1",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/components/business/meeting/MeetingEditor.tsx",
+      "producerFile": "frontend/src/components/business/meeting/MeetingEditor.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (react-hook-form-handle-submit); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/business/meeting/MeetingEditor.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-AFF5BD3150F8BA",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/components/business/meeting/MeetingReopenDialog.tsx",
+      "producerFile": "frontend/src/components/business/meeting/MeetingReopenDialog.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (react-hook-form-handle-submit); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/business/meeting/MeetingReopenDialog.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-818FDE1443AA09",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/components/business/meeting/MeetingStartDialog.tsx",
+      "producerFile": "frontend/src/components/business/meeting/MeetingStartDialog.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (react-hook-form-handle-submit); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/business/meeting/MeetingStartDialog.tsx",
+        "detector": "jsx-form",
         "occurrenceCount": 1
       }
     },
@@ -25016,6 +25380,45 @@
       },
       "evidence": {
         "source": "frontend/src/queries/schedule-search.ts",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-2C7D8B3A37A770",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/services/business/meeting/meeting-search.ts",
+      "producerFile": "frontend/src/services/business/meeting/meeting-search.ts",
+      "consumerFile": null,
+      "routePattern": "/search",
+      "targetCandidate": "/meetings/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/meetings/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/services/business/meeting/meeting-search.ts",
         "detector": "href-navigation",
         "occurrenceCount": 1
       }

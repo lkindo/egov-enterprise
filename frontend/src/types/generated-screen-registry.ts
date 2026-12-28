@@ -1321,6 +1321,37 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": []
   },
   {
+    "route": "/meetings",
+    "label": "회의록",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["MTG_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"MTG_CREATE","action":"CREATE","source":"write"},
+      {"code":"MTG_READ","action":"READ","source":"entry"},
+      {"code":"MTG_READ_ALL","action":"READ_ALL","source":"display"}
+    ]
+  },
+  {
+    "route": "/meetings/[id]",
+    "label": "회의록 상세",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":["MTG_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"},
+      {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},
+      {"code":"MTG_DELETE","action":"DELETE","source":"write"},
+      {"code":"MTG_READ","action":"READ","source":"entry"},
+      {"code":"MTG_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
     "route": "/note",
     "label": "쪽지함",
     "labelSource": "menu",
@@ -1477,6 +1508,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"APPROVAL_READ","action":"READ","source":"display"},
       {"code":"BOARD_READ","action":"READ","source":"display"},
+      {"code":"MTG_READ","action":"READ","source":"display"},
       {"code":"SCHEDULE_READ","action":"READ","source":"display"},
       {"code":"WORK_RPT_READ","action":"READ","source":"display"}
     ]
@@ -1750,6 +1782,10 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "MEMO_RPT_INSTRUCT",
       "MEMO_RPT_READ",
       "MEMO_RPT_UPDATE",
+      "MTG_CREATE",
+      "MTG_DELETE",
+      "MTG_READ",
+      "MTG_UPDATE",
       "NOTE_DELETE",
       "NOTE_READ",
       "NOTE_SEND",
@@ -1790,6 +1826,8 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/admin/notifications",
       "/admin/operation/memo-reports",
       "/events",
+      "/meetings",
+      "/meetings/[id]",
       "/reports",
       "/reports/sent",
       "/requests",

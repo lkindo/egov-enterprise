@@ -291,6 +291,10 @@
       "description": "시스템 정책/약관 관리 API (Admin)"
     },
     {
+      "name": "Meeting",
+      "description": "회의록 API"
+    },
+    {
       "name": "Durable Work",
       "description": "후속 작업 전달 상태와 명시적 재처리"
     },
@@ -2842,6 +2846,291 @@
           },
           "409": {
             "description": "지시가 달린 보고 (code: C014), 읽은 버전과 다름 (code: C013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{mtgSn}": {
+      "get": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의록 상세",
+        "description": "작성자이거나 참석자이거나 전체 조회 권한이 있어야 합니다. 첨부는 작성자와 참석자에게만 싣습니다.",
+        "operationId": "getMeeting",
+        "parameters": [
+          {
+            "name": "mtgSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMeetingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의록 수정",
+        "description": "작성 중인 내 회의록을 고칩니다. 참석자·안건·할 일은 보낸 목록으로 맞춥니다.",
+        "operationId": "updateMeeting",
+        "parameters": [
+          {
+            "name": "mtgSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 확정한 회의록이거나 업무로 만든 할 일을 뺌 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의록 삭제",
+        "description": "한 번도 확정하지 않은 내 회의록을 지웁니다.",
+        "operationId": "deleteMeeting",
+        "parameters": [
+          {
+            "name": "mtgSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "화면이 읽은 버전",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 확정한 적이 있는 회의록임 (code: C014)",
             "content": {
               "application/json": {
                 "schema": {
@@ -16300,6 +16589,311 @@
         }
       }
     },
+    "/api/v1/meetings": {
+      "get": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의록 목록",
+        "description": "내가 적었거나 참석한 회의의 회의록을 최근 회의부터 돌려줍니다. everyone 은 전체 조회 권한이 있어야 합니다.",
+        "operationId": "getMeetings",
+        "parameters": [
+          {
+            "name": "everyone",
+            "in": "query",
+            "description": "내가 가지 않은 회의까지 볼지",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "상태로 거르기. DRAFT 는 작성 중, CFMTN 은 확정",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "DRAFT",
+                "CFMTN"
+              ]
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "제목에서 찾을 말",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 0
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseMeetingSummaryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의록 등록",
+        "description": "작성 중으로 저장합니다. 작성자는 로그인한 사람입니다. 첨부는 다른 업무가 쓰지 않는 묶음이어야 합니다.",
+        "operationId": "createMeeting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLong"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/dept-job": {
+      "post": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의 할 일을 부서 업무로 만들기",
+        "description": "할 일의 이름·담당자·기한과 회의 제목·날짜를 부서 업무로 옮깁니다. 부서 업무 등록 권한도 있어야 합니다.",
+        "operationId": "createMeetingDeptJob",
+        "parameters": [
+          {
+            "name": "mtgSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "mtgTodoSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingRoundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLong"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "그사이 회의록이 다시 열림 (code: C013), 이미 업무로 만들었거나 끝냈거나 담당자가 업무를 쓸 수 없음 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/mails": {
       "get": {
         "tags": [
@@ -28922,6 +29516,427 @@
         }
       }
     },
+    "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/completion": {
+      "patch": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의 할 일 끝냄",
+        "description": "맡은 사람이 할 일을 끝냈다고 적거나 되돌립니다. 업무로 만든 할 일은 부서 업무에서 완료합니다.",
+        "operationId": "completeMeetingTodo",
+        "parameters": [
+          {
+            "name": "mtgSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "mtgTodoSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingTodoCompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "그사이 회의록이 다시 열림 (code: C013), 업무로 만든 할 일임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{mtgSn}/reopen": {
+      "patch": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의록 다시 열기",
+        "description": "확정한 회의록을 고치려고 다시 엽니다. 참석자의 확인 표시가 모두 지워집니다.",
+        "operationId": "reopenMeeting",
+        "parameters": [
+          {
+            "name": "mtgSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingReopenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 작성 중인 회의록임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{mtgSn}/confirm": {
+      "patch": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의록 확정",
+        "description": "내용과 첨부를 고정하고 참석자에게 알립니다.",
+        "operationId": "confirmMeeting",
+        "parameters": [
+          {
+            "name": "mtgSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 이미 확정한 회의록임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{mtgSn}/acknowledge": {
+      "patch": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의록 확인",
+        "description": "참석자가 확정한 회의록을 읽었음을 남깁니다.",
+        "operationId": "acknowledgeMeeting",
+        "parameters": [
+          {
+            "name": "mtgSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingRoundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "그사이 회의록이 다시 열림 (code: C013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dept-jobs/{deptTaskSn}/status": {
       "patch": {
         "tags": [
@@ -33716,6 +34731,102 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponsePageResponseMemoReportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/my-todos": {
+      "get": {
+        "tags": [
+          "Meeting"
+        ],
+        "summary": "회의에서 맡은 내 할 일",
+        "description": "확정한 회의록에서 내가 맡은 할 일을 기한이 이른 순으로 돌려줍니다.",
+        "operationId": "getMyMeetingTodos",
+        "parameters": [
+          {
+            "name": "done",
+            "in": "query",
+            "description": "끝냈다고 적은 것만(true), 적지 않은 것만(false). 비우면 모두",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseMeetingMyTodoDto"
                 }
               }
             }
@@ -47948,6 +49059,162 @@
           "rptrId"
         ]
       },
+      "MeetingAgendaInput": {
+        "type": "object",
+        "properties": {
+          "agndNm": {
+            "type": "string",
+            "description": "안건명",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "agndCn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "논의와 결정",
+            "maxLength": 4000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "agndNm"
+        ]
+      },
+      "MeetingSaveRequest": {
+        "type": "object",
+        "description": "회의록 저장 요청",
+        "properties": {
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "화면이 읽은 버전. 고칠 때만 보낸다",
+            "minimum": 0
+          },
+          "mtgNm": {
+            "type": "string",
+            "description": "회의명",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "mtgYmd": {
+            "type": "string",
+            "description": "회의일자(yyyyMMdd)",
+            "minLength": 1,
+            "pattern": "^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])"
+          },
+          "mtgBgngHm": {
+            "type": "string",
+            "description": "회의시작시분(HHmm)",
+            "minLength": 1,
+            "pattern": "^(?:|(?:[01][0-9]|2[0-3])[0-5][0-9])$"
+          },
+          "mtgEndHm": {
+            "type": "string",
+            "description": "회의종료시분(HHmm)",
+            "minLength": 1,
+            "pattern": "^(?:|(?:[01][0-9]|2[0-3])[0-5][0-9])$"
+          },
+          "mtgPlcNm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "회의장소명",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "atchFileSn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "첨부파일일련번호. 다른 업무가 쓰지 않는 묶음이어야 한다"
+          },
+          "attendeeIds": {
+            "type": "array",
+            "description": "참석자의 내부 번호. 작성자는 넣지 않는다",
+            "items": {
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "agendas": {
+            "type": "array",
+            "description": "안건. 보낸 순서대로 저장한다",
+            "items": {
+              "$ref": "#/components/schemas/MeetingAgendaInput"
+            },
+            "maxItems": 20,
+            "minItems": 0
+          },
+          "todos": {
+            "type": "array",
+            "description": "할 일. 보낸 순서대로 저장한다",
+            "items": {
+              "$ref": "#/components/schemas/MeetingTodoInput"
+            },
+            "maxItems": 30,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "agendas",
+          "attendeeIds",
+          "mtgBgngHm",
+          "mtgEndHm",
+          "mtgNm",
+          "mtgYmd",
+          "todos"
+        ]
+      },
+      "MeetingTodoInput": {
+        "type": "object",
+        "properties": {
+          "mtgTodoSn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "이미 있는 할 일의 번호. 새로 적은 것이면 비운다"
+          },
+          "todoNm": {
+            "type": "string",
+            "description": "할일명",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "picId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "담당자의 내부 번호. 작성자나 참석자여야 한다",
+            "maxLength": 20,
+            "minLength": 0
+          },
+          "ddlnYmd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "마감일자(yyyyMMdd)",
+            "pattern": "^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])"
+          }
+        },
+        "required": [
+          "todoNm"
+        ]
+      },
       "OnlineManualDto": {
         "type": "object",
         "description": "온라인 메뉴얼 DTO",
@@ -52371,6 +53638,21 @@
           "removedCount"
         ]
       },
+      "MeetingRoundRequest": {
+        "type": "object",
+        "description": "확정한 회의록에 표시를 남기는 요청",
+        "properties": {
+          "cfmtnCycl": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 본 확정 차수",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "cfmtnCycl"
+        ]
+      },
       "MailRecipientDto": {
         "type": "object",
         "description": "메일 수신자 — esntlId(사용자) 또는 emlAddr(이메일 주소) 중 하나",
@@ -55352,6 +56634,63 @@
         "required": [
           "drctnMttr",
           "instructionReadToken"
+        ]
+      },
+      "MeetingTodoCompletionRequest": {
+        "type": "object",
+        "description": "할 일을 끝냈거나 되돌리는 요청",
+        "properties": {
+          "cfmtnCycl": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 본 확정 차수",
+            "minimum": 1
+          },
+          "done": {
+            "type": "boolean",
+            "description": "끝냈으면 true, 되돌리면 false"
+          }
+        },
+        "required": [
+          "cfmtnCycl",
+          "done"
+        ]
+      },
+      "MeetingReopenRequest": {
+        "type": "object",
+        "description": "회의록 다시 열기 요청",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전",
+            "minimum": 0
+          },
+          "chgRsn": {
+            "type": "string",
+            "description": "다시 여는 사유",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "chgRsn",
+          "version"
+        ]
+      },
+      "MeetingConfirmRequest": {
+        "type": "object",
+        "description": "회의록 확정 요청",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "version"
         ]
       },
       "DeptJobStatusRequest": {
@@ -58501,6 +59840,517 @@
             }
           }
         }
+      },
+      "ApiResponsePageResponseMeetingSummaryDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResponseMeetingSummaryDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "MeetingSummaryDto": {
+        "type": "object",
+        "description": "회의록 목록의 한 줄",
+        "properties": {
+          "mtgSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "회의일련번호"
+          },
+          "mtgNm": {
+            "type": "string",
+            "description": "회의명"
+          },
+          "mtgYmd": {
+            "type": "string",
+            "description": "회의일자(yyyyMMdd)"
+          },
+          "mtgBgngHm": {
+            "type": "string",
+            "description": "회의시작시분(HHmm)"
+          },
+          "mtgEndHm": {
+            "type": "string",
+            "description": "회의종료시분(HHmm)"
+          },
+          "mtgPlcNm": {
+            "type": "string",
+            "description": "회의장소명"
+          },
+          "mtgSttsCd": {
+            "type": "string",
+            "description": "회의상태코드",
+            "enum": [
+              "DRAFT",
+              "CFMTN"
+            ]
+          },
+          "authorNm": {
+            "type": "string",
+            "description": "작성자명. 계정이 지워졌으면 비어 있다"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "내가 적었는가"
+          },
+          "attendees": {
+            "type": "integer",
+            "format": "int64",
+            "description": "참석자 수"
+          },
+          "acknowledged": {
+            "type": "integer",
+            "format": "int64",
+            "description": "확인한 참석자 수"
+          }
+        }
+      },
+      "PageResponseMeetingSummaryDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/MeetingSummaryDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
+      },
+      "ApiResponseMeetingDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MeetingDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "MeetingAgendaDto": {
+        "type": "object",
+        "properties": {
+          "agndNm": {
+            "type": "string",
+            "description": "안건명"
+          },
+          "agndCn": {
+            "type": "string",
+            "description": "논의와 결정"
+          }
+        }
+      },
+      "MeetingAttendeeDto": {
+        "type": "object",
+        "properties": {
+          "esntlId": {
+            "type": "string",
+            "description": "참석자의 내부 번호"
+          },
+          "userNm": {
+            "type": "string",
+            "description": "참석자명"
+          },
+          "ognzNm": {
+            "type": "string",
+            "description": "부서명"
+          },
+          "idntyDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "읽었다고 확인한 때"
+          }
+        }
+      },
+      "MeetingChangeDto": {
+        "type": "object",
+        "properties": {
+          "chgTypeCd": {
+            "type": "string",
+            "description": "변경유형코드",
+            "enum": [
+              "CFMTN",
+              "REOPEN"
+            ]
+          },
+          "cfmtnCycl": {
+            "type": "integer",
+            "format": "int32",
+            "description": "확정차수"
+          },
+          "actorNm": {
+            "type": "string",
+            "description": "한 사람. 계정이 지워졌으면 비어 있다"
+          },
+          "chgRsn": {
+            "type": "string",
+            "description": "변경사유"
+          },
+          "crtDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "한 때"
+          }
+        }
+      },
+      "MeetingDto": {
+        "type": "object",
+        "description": "회의록",
+        "properties": {
+          "mtgSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "회의일련번호"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "버전"
+          },
+          "mtgNm": {
+            "type": "string",
+            "description": "회의명"
+          },
+          "mtgYmd": {
+            "type": "string",
+            "description": "회의일자(yyyyMMdd)"
+          },
+          "mtgBgngHm": {
+            "type": "string",
+            "description": "회의시작시분(HHmm)"
+          },
+          "mtgEndHm": {
+            "type": "string",
+            "description": "회의종료시분(HHmm)"
+          },
+          "mtgPlcNm": {
+            "type": "string",
+            "description": "회의장소명"
+          },
+          "atchFileSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "첨부파일일련번호. 작성자와 참석자에게만 싣는다"
+          },
+          "attached": {
+            "type": "boolean",
+            "description": "첨부가 있는가"
+          },
+          "mtgSttsCd": {
+            "type": "string",
+            "description": "회의상태코드",
+            "enum": [
+              "DRAFT",
+              "CFMTN"
+            ]
+          },
+          "cfmtnCycl": {
+            "type": "integer",
+            "format": "int32",
+            "description": "확정차수. 한 번도 확정하지 않았으면 0"
+          },
+          "cfmtnDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "확정일시. 작성 중이면 비어 있다"
+          },
+          "authorId": {
+            "type": "string",
+            "description": "작성자의 내부 번호. 계정이 지워졌으면 비어 있다"
+          },
+          "authorNm": {
+            "type": "string",
+            "description": "작성자명. 계정이 지워졌으면 비어 있다"
+          },
+          "attendees": {
+            "type": "array",
+            "description": "참석자",
+            "items": {
+              "$ref": "#/components/schemas/MeetingAttendeeDto"
+            }
+          },
+          "agendas": {
+            "type": "array",
+            "description": "안건",
+            "items": {
+              "$ref": "#/components/schemas/MeetingAgendaDto"
+            }
+          },
+          "todos": {
+            "type": "array",
+            "description": "할 일",
+            "items": {
+              "$ref": "#/components/schemas/MeetingTodoDto"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "description": "확정하거나 다시 연 기록. 최근 것부터",
+            "items": {
+              "$ref": "#/components/schemas/MeetingChangeDto"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "description": "지금 내가 할 수 있는 일",
+            "items": {
+              "type": "string",
+              "enum": [
+                "EDIT",
+                "DELETE",
+                "CONFIRM",
+                "REOPEN",
+                "ACKNOWLEDGE",
+                "MAKE_JOB"
+              ]
+            }
+          }
+        }
+      },
+      "MeetingTodoDto": {
+        "type": "object",
+        "properties": {
+          "mtgTodoSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "회의할일일련번호"
+          },
+          "todoNm": {
+            "type": "string",
+            "description": "할일명"
+          },
+          "picId": {
+            "type": "string",
+            "description": "담당자의 내부 번호. 계정이 지워졌으면 비어 있다"
+          },
+          "picNm": {
+            "type": "string",
+            "description": "담당자명"
+          },
+          "ddlnYmd": {
+            "type": "string",
+            "description": "마감일자(yyyyMMdd)"
+          },
+          "cmptnDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "담당자가 끝냈다고 적은 때"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "내가 맡았는가"
+          },
+          "job": {
+            "$ref": "#/components/schemas/MeetingTodoJob",
+            "description": "이 할 일로 만든 부서 업무"
+          }
+        }
+      },
+      "MeetingTodoJob": {
+        "type": "object",
+        "properties": {
+          "present": {
+            "type": "boolean",
+            "description": "업무가 지금 있는가. 지워졌으면 다시 만들 수 있다"
+          },
+          "deptTaskSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "부서업무일련번호. 볼 수 있는 업무만 싣는다"
+          },
+          "deptTaskSttsCd": {
+            "type": "string",
+            "description": "부서업무상태코드. 볼 수 있는 업무만 싣는다"
+          }
+        }
+      },
+      "ApiResponsePageResponseMeetingMyTodoDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResponseMeetingMyTodoDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "MeetingMyTodoDto": {
+        "type": "object",
+        "description": "회의에서 내가 맡은 할 일",
+        "properties": {
+          "mtgTodoSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "회의할일일련번호"
+          },
+          "todoNm": {
+            "type": "string",
+            "description": "할일명"
+          },
+          "ddlnYmd": {
+            "type": "string",
+            "description": "마감일자(yyyyMMdd)"
+          },
+          "cmptnDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "끝냈다고 적은 때"
+          },
+          "job": {
+            "$ref": "#/components/schemas/MeetingTodoJob",
+            "description": "이 할 일로 만든 부서 업무"
+          },
+          "mtgSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "회의일련번호"
+          },
+          "mtgNm": {
+            "type": "string",
+            "description": "회의명"
+          },
+          "mtgYmd": {
+            "type": "string",
+            "description": "회의일자(yyyyMMdd)"
+          },
+          "cfmtnCycl": {
+            "type": "integer",
+            "format": "int32",
+            "description": "확정차수. 끝냄을 적을 때 함께 보낸다"
+          }
+        }
+      },
+      "PageResponseMeetingMyTodoDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/MeetingMyTodoDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
       },
       "ApiResponsePageResponseAttachmentUsage": {
         "type": "object",

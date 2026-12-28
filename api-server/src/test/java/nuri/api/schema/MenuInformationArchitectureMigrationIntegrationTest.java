@@ -146,8 +146,9 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
             //   V2_184 가 업무 요청의 기능 권한 15행(요청 셋은 ROLE_ADMIN·ROLE_SYSTEM·ROLE_USER, 창구 셋은 ROLE_ADMIN·ROLE_SYSTEM)과 새 메뉴 둘의
             //   메뉴 배정 3행(업무 요청은 ROLE_ADMIN·ROLE_USER, 창구 관리는 ROLE_ADMIN)을 더하고 ADD 이력 18행을 남긴다.
             //   V2_188 이 정기 점검 메뉴를 권한·보안을 보는 그룹(ROLE_ADMIN)에 배정하고 ADD 이력 1행을 남긴다. 점검 권한은 어느 그룹에도 주지 않는다.
-            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")).isEqualTo(566-8-8-31-8+8+6-2+15+15);
-            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry")).isEqualTo(auditsBefore+17+8+6+8+1+31+1+8+1+8+8+1+7+18+2+18+1);
+            //   V2_191 이 회의록의 기능 권한 12행(넷을 ROLE_ADMIN·ROLE_SYSTEM·ROLE_USER 에)과 메뉴 배정 2행(ROLE_ADMIN·ROLE_USER)을 더하고 ADD 이력 14행을 남긴다.
+            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")).isEqualTo(566-8-8-31-8+8+6-2+15+15+12);
+            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry")).isEqualTo(auditsBefore+17+8+6+8+1+31+1+8+1+8+8+1+7+18+2+18+1+14);
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_cd='ROLE_ADMIN' "
                     + "AND authrt_type_cd='NAVIGATION' AND authrt_grnt_cd IN ('9010500','9030200')")).isZero();
             assertThat(number(statement,"SELECT count(*) FROM tb_menu_info WHERE menu_sn=9030600 AND up_menu_sn=1000000")).isEqualTo(1);
@@ -168,7 +169,7 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
             assertThat(digest(statement,"tb_authrt_info","")).isEqualTo(before.get("tb_authrt_info"));
             assertThat(digest(statement,"tb_authrt_user_map","")).isEqualTo(before.get("tb_authrt_user_map"));
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_user_map WHERE authrt_end_ymd IS NOT NULL")).as("기존 배정에는 종료일이 생기지 않는다").isZero();
-            assertThat(digest(statement,"tb_authrt_chg_hstry","WHERE dmnd_idntfr NOT IN ('migration:2.100','migration:2.104','migration:2.120','migration:2.124','migration:2.125','migration:2.130','migration:2.134','migration:2.135','migration:2.137','migration:2.152','migration:2.163','migration:2.171','migration:2.178','migration:2.179','migration:2.184','migration:2.188')"))
+            assertThat(digest(statement,"tb_authrt_chg_hstry","WHERE dmnd_idntfr NOT IN ('migration:2.100','migration:2.104','migration:2.120','migration:2.124','migration:2.125','migration:2.130','migration:2.134','migration:2.135','migration:2.137','migration:2.152','migration:2.163','migration:2.171','migration:2.178','migration:2.179','migration:2.184','migration:2.188','migration:2.191')"))
                     .isEqualTo(before.get("tb_authrt_chg_hstry"));
         }
         var after=snapshot();

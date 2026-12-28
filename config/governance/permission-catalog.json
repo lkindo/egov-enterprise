@@ -2572,6 +2572,57 @@
         "ROLE_ADMIN",
         "ROLE_SYSTEM"
       ]
+    },
+    {
+      "code": "MTG_CREATE",
+      "domain": "MTG",
+      "action": "CREATE",
+      "name": "회의록 · 등록",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "MTG_DELETE",
+      "domain": "MTG",
+      "action": "DELETE",
+      "name": "회의록 · 삭제",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "MTG_READ",
+      "domain": "MTG",
+      "action": "READ",
+      "name": "회의록 · 조회",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "MTG_READ_ALL",
+      "domain": "MTG",
+      "action": "READ_ALL",
+      "name": "회의록 · 조회 대행",
+      "defaultGroups": []
+    },
+    {
+      "code": "MTG_UPDATE",
+      "domain": "MTG",
+      "action": "UPDATE",
+      "name": "회의록 · 수정",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
     }
   ],
   "pagePermissionModes": {
@@ -2845,6 +2896,12 @@
     "/help": [],
     "/help/policies/[type]": [],
     "/login": [],
+    "/meetings": [
+      "MTG_READ"
+    ],
+    "/meetings/[id]": [
+      "MTG_READ"
+    ],
     "/note": [],
     "/pages": [],
     "/pages/[slug]": [],

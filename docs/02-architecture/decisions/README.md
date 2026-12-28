@@ -93,3 +93,4 @@
 | [ADR-0084](ADR-0084-periodic-access-review.md) | 권한 배정과 개인정보 조회 기록을 시작한 때의 사본으로 점검하고, 회수는 그 자리에서 실제로 거두며, 완료한 점검을 확인값과 함께 증적으로 남긴다 | Accepted |
 | [ADR-0085](ADR-0085-approval-printing-and-table-fields.md) | 결재 문서는 상세에서 만든 인쇄용 문서만 인쇄하고, 품목처럼 줄을 늘리는 표 항목과 출장·구매 양식을 둔다 | Accepted |
 | [ADR-0086](ADR-0086-organization-single-sign-on.md) | 기관의 인증 서버(OpenID Connect) 하나를 본인이 자기 계정에 이어 로그인하되 비밀번호 단계만 대신하며, 이름이나 사번으로 저절로 맞추지 않는다 | Accepted |
+| [ADR-0087](ADR-0087-meeting-minutes.md) | 회의록은 적은 사람과 참석자만 보고, 확정하면 내용을 고정해 참석자가 확인하며, 할 일은 적은 사람이 고른 것만 부서 업무로 만든다 | Accepted |

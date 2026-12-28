@@ -5,7 +5,7 @@
   "schemaRef": "config/ui-navigation-disposition.schema.json",
   "manifestRef": {
     "path": "config/ui-route-capabilities.json",
-    "sha256": "6366cf3c4abf2ea62f11ac431f011d3320ae21856258714cc978ebcf91f5d89e"
+    "sha256": "c197a28c2ae90ae3febe4e9454ed8e228a152eb7718acb39e21e8292636f2aa3"
   },
   "provisionalDirection": {
     "status": "accepted-provisional-direction",
@@ -4449,6 +4449,42 @@
             "처분은 화면 구조·제목·키보드 흐름을 바꾸지 않는다 — 화면 접근성 측정은 UI 품질 원장(config/ui-quality-scenarios.json, GAP-UIQ-001)이 따로 추적한다"
           ]
         }
+      }
+    },
+    {
+      "route": "/meetings",
+      "reviewState": "proposed",
+      "disposition": "retain-canonical",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
+      }
+    },
+    {
+      "route": "/meetings/[id]",
+      "reviewState": "proposed",
+      "disposition": "non-menu-child",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
       }
     },
     {

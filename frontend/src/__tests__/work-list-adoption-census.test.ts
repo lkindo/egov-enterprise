@@ -81,6 +81,7 @@ const ADOPTER_SCREENS = [
   'src/app/admin/uss/olh/online-manual/ManualAdminClient.tsx',
   'src/app/cop/cmy/selectCommunityList/CommunityHubClient.tsx',
   'src/app/help/HelpClient.tsx',
+  'src/app/meetings/MeetingsClient.tsx',
   'src/app/note/NoteHubClient.tsx',
   'src/app/pages/PublishedPagesClient.tsx',
   'src/app/reports/ReportBoxClient.tsx',

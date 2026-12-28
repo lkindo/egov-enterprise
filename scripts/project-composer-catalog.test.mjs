@@ -343,6 +343,7 @@ test('selective integrations are declared exactly and every evidence line points
     'informalsanction -> sms via event:SmsRequestedEvent',
     'mail -> addressbook via port:RecipientAddressBookSource',
     'mail -> notification via event:NotificationRequestedEvent',
+    'meeting -> notification via event:NotificationRequestedEvent',
     'memoreport -> notification via event:NotificationRequestedEvent',
     'note -> notification via event:NotificationRequestedEvent',
     'report -> memoreport via port:ReportBoxSource',
@@ -606,7 +607,7 @@ test('every computed Java port connection is an integration or a registration-on
     // [2026-11-25] 결재 결과의 문자·메일 요청이 영속 작업이 됐다(SanctionExternalNotificationWorkHandler).
     'core>informalsanction (DurableWorkHandler)',
     'core>mail (AttachmentSourceContributor)', 'core>mail (DurableWorkHandler)', 'core>mail (LoginIdReferenceContributor)',
-    'core>memoreport (AttachmentSourceContributor)', 'core>memoreport (LoginIdReferenceContributor)',
+    'core>meeting (AttachmentSourceContributor)', 'core>memoreport (AttachmentSourceContributor)', 'core>memoreport (LoginIdReferenceContributor)',
     'core>note (AttachmentSourceContributor)', 'core>note (LoginIdReferenceContributor)',
     'core>notification (DurableWorkHandler)', 'core>promotion (AttachmentSourceContributor)', 'core>promotion (LoginIdReferenceContributor)',
     'core>report (AttachmentSourceContributor)', 'core>report (LoginIdReferenceContributor)',
@@ -615,7 +616,7 @@ test('every computed Java port connection is an integration or a registration-on
     'core>sms (DurableWorkHandler)', 'core>survey (LoginIdReferenceContributor)',
     'core>workrequest (AttachmentSourceContributor)', 'dashboard>board (PostStatisticsContributor)',
     'notification>board (NotificationTopicProvider)', 'notification>community (NotificationTopicProvider)', 'notification>event (NotificationTopicProvider)',
-    'notification>informalsanction (NotificationTopicProvider)', 'notification>mail (NotificationTopicProvider)', 'notification>memoreport (NotificationTopicProvider)',
+    'notification>informalsanction (NotificationTopicProvider)', 'notification>mail (NotificationTopicProvider)', 'notification>meeting (NotificationTopicProvider)', 'notification>memoreport (NotificationTopicProvider)',
     'notification>note (NotificationTopicProvider)', 'notification>report (NotificationTopicProvider)', 'notification>reservation (NotificationTopicProvider)',
     'notification>schedule (NotificationTopicProvider)', 'notification>sms (NotificationTopicProvider)',
     'notification>workrequest (NotificationTopicProvider)',
@@ -824,7 +825,7 @@ test('the real repository covers the value-read contributions with integrations 
   // 실제 선언: 알림 채널 기여는 core(대리결재 지정 창·후속 작업 화면)·결재·메모 보고·일정·업무 요청의 알림 연동이 덮고, 주소록 기여는 메일·문자 연동이 anchor 로 덮는다.
   const delivery = 'frontend/src/extensions/notification/delivery-channels.ts';
   const covering = declaredIntegrations.filter(edge => (edge.contributions ?? []).includes(delivery));
-  assert.deepEqual(covering.map(edge => `${edge.from}>${edge.to}`).sort(), ['core>notification', 'informalsanction>notification', 'memoreport>notification', 'schedule>notification', 'workrequest>notification']);
+  assert.deepEqual(covering.map(edge => `${edge.from}>${edge.to}`).sort(), ['core>notification', 'informalsanction>notification', 'meeting>notification', 'memoreport>notification', 'schedule>notification', 'workrequest>notification']);
   assert.ok(!modules.declarations.registrationOnlyContributions.some(row => row.path === delivery));
   // 소스를 모두 가진 트리에서 선언을 되돌리면 카탈로그가 만들어지지 않는다.
   const root = fixture(t);

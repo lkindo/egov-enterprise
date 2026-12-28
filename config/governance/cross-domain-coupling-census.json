@@ -738,6 +738,93 @@
         "nuri.business.service.file.AttachmentSource",
         "nuri.business.service.file.AttachmentSourceContributor"
       ]
+    },
+    {
+      "file": "meeting/MeetingAccess.java",
+      "owner": "meeting",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "meeting/MeetingJobs.java",
+      "owner": "meeting",
+      "target": "deptjob",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.deptjob.DeptJobService"
+      ]
+    },
+    {
+      "file": "meeting/MeetingProgressService.java",
+      "owner": "meeting",
+      "target": "deptjob",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.deptjob.DeptJobService",
+        "nuri.business.service.deptjob.dto.DeptJobDto"
+      ]
+    },
+    {
+      "file": "meeting/MeetingProgressService.java",
+      "owner": "meeting",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "meeting/MeetingService.java",
+      "owner": "meeting",
+      "target": "deptjob",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.deptjob.DeptJobService"
+      ]
+    },
+    {
+      "file": "meeting/MeetingService.java",
+      "owner": "meeting",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.AttachmentAssignmentPolicy"
+      ]
+    },
+    {
+      "file": "meeting/MeetingService.java",
+      "owner": "meeting",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.entity.User",
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "meeting/attachment/MeetingAttachmentSourceContributor.java",
+      "owner": "meeting",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.AttachmentSource",
+        "nuri.business.service.file.AttachmentSourceContributor"
+      ]
+    },
+    {
+      "file": "meeting/listener/MeetingUserDeletionListener.java",
+      "owner": "meeting",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.user.event.UserDeletionEvent"
+      ]
     }
   ]
 }

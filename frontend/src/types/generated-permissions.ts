@@ -253,10 +253,15 @@ export const PERMISSION_CODES = [
   "TASK_DMND_UPDATE",
   "DMND_CNTER_CREATE",
   "DMND_CNTER_READ",
-  "DMND_CNTER_UPDATE"
+  "DMND_CNTER_UPDATE",
+  "MTG_CREATE",
+  "MTG_DELETE",
+  "MTG_READ",
+  "MTG_READ_ALL",
+  "MTG_UPDATE"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "342e558e124523ce36b344f170f834e58bf7c3409e80405fc5ae6c8849f290c4";
+export const PERMISSION_CATALOG_VERSION = "4fc96827b533b8ab150d455e7232d045e6963f4d64df85f2bcaa8feda333ed10";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -524,6 +529,12 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/help": [],
   "/help/policies/[type]": [],
   "/login": [],
+  "/meetings": [
+    "MTG_READ"
+  ],
+  "/meetings/[id]": [
+    "MTG_READ"
+  ],
   "/note": [],
   "/pages": [],
   "/pages/[slug]": [],
