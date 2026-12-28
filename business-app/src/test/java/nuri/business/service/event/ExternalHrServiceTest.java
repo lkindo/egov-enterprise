@@ -1,5 +1,6 @@
 package nuri.business.service.event;
 
+import nuri.business.domain.event.EventInfo;
 import nuri.business.domain.event.EventInfoRepository;
 import nuri.business.domain.event.ExternalHr;
 import nuri.business.domain.event.ExternalHrId;
@@ -83,6 +84,23 @@ class ExternalHrServiceTest {
     }
 
     @Test
+    void listResolvesOnlyDistinctVisibleEventsWithReadPermission() {
+        authenticateAs("admin_actor", "ADMIN");
+        var first = ExternalHr.builder().evntSn(5001L).otsdHrId("A").build();
+        var second = ExternalHr.builder().evntSn(5001L).otsdHrId("B").build();
+        var missing = ExternalHr.builder().evntSn(7L).otsdHrId("C").build();
+        given(externalHrRepository.findAll(ORDERED))
+                .willReturn(new PageImpl<>(List.of(first, second, missing), PAGEABLE, 3));
+        given(eventInfoRepository.findAllById(List.of(5001L, 7L)))
+                .willReturn(List.of(EventInfo.builder().evntSn(5001L).evntNm("워크숍").build()));
+
+        var result = externalHrService.getExternalHrList(null, null, PAGEABLE);
+
+        assertThat(result.getContent()).extracting(ExternalHrListItemDto::evntNm).containsExactly("워크숍", "워크숍", null);
+        verify(eventInfoRepository).findAllById(any());
+    }
+
+    @Test
     @DisplayName("외부 인력 전체 조회 - 페이징 및 민감 필드 마스킹")
     void getExternalHrList_Success() {
         // Given
@@ -106,6 +124,8 @@ class ExternalHrServiceTest {
         assertThat(result.getTotalElements()).isEqualTo(1);
         ExternalHrListItemDto item = result.getContent().get(0);
         assertThat(item.evntSn()).isEqualTo(1L);
+        assertThat(item.evntNm()).isNull();
+        verify(eventInfoRepository, never()).findAllById(any());
         assertThat(item.otsdHrNm()).isEqualTo("Name");
         assertThat(item.brdtYmd()).isEqualTo("1990****");
         assertThat(item.mdTelno()).isEqualTo("****");

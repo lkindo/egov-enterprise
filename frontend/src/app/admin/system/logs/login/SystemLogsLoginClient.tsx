@@ -81,7 +81,8 @@ const SystemLogsLoginClient = () => {
     const setSearchKeyword = (next: string) => { clearTargetHandoff('login-log-user'); setChosenKeyword(next); };
     const { error: toastError } = useToast();
     // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
-    const canExport = canPermission(useAuth().user, 'LOGIN_LOG_EXPORT');
+    const { user } = useAuth();
+    const canExport = canPermission(user, 'LOGIN_LOG_EXPORT');
     const [sort, setSort] = useState<ServerSortState>({});
     const searchInputRef = useRef<HTMLInputElement>(null);
     const [resetToken, setResetToken] = useState(0);
@@ -118,7 +119,7 @@ const SystemLogsLoginClient = () => {
 
     const logs = data?.list ?? [];
     const totalPageCount = data?.totalPage || 1;
-    const totalCount = Number(data?.total || 0);
+    const totalCount = error || isPlaceholderData || awaitingPageReset ? undefined : data?.total;
     const hasPeriod = hasAppliedPeriod(period);
     const hasActiveFilter = Boolean(searchKeyword || hasPeriod);
     const handleResetAll = () => {
@@ -167,7 +168,10 @@ const SystemLogsLoginClient = () => {
             },
         ]
         : [];
-    const { exportOpen, openExport, closeExport } = useFullLogExportDialog(totalCount, toastError);
+    const { exportScope, exportOpen, openExport, closeExport } = useFullLogExportDialog({
+        totalCount, userId: user?.id, canExport,
+        onError: toastError,
+    });
     // 반출 범위는 사유 창을 연 때의 조건이다 — 창이 열린 동안 조건이 바뀌면(계정이 바뀌어 인계한 로그인 ID 가 지워지는 등) 바뀐 조건으로
     //   넓혀 반출하지 않는다. 연 때의 조건을 따로 실어 보내지도 않는다 — 그 값이 이전 계정이 고른 대상일 수 있다.
     const exportCondition = JSON.stringify([searchKeyword, period]);
@@ -279,7 +283,7 @@ const SystemLogsLoginClient = () => {
             filterStateKey="system-logs-login"
             activeFilters={activeFilters}
             // 조회 실패 시 총 건수는 0 이 아니라 '알 수 없음'이다.
-            totalCount={error || data === undefined ? undefined : totalCount}
+            totalCount={totalCount}
             filter={
                 <KeywordFilter
                     label="로그인 ID · 접속 IP"
@@ -313,7 +317,7 @@ const SystemLogsLoginClient = () => {
                         className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
                     />
                     {/* 전체 결과 xlsx — 로그 5종 공통 서버 스트리밍 export. */}
-                    {canExport ? <FullLogExportButton onClick={handleFullExport} disabled={awaitingPageReset}>전체 결과 엑셀 다운로드</FullLogExportButton> : null}
+                    {canExport ? <FullLogExportButton onClick={handleFullExport} disabled={totalCount === undefined}>전체 결과 엑셀 다운로드</FullLogExportButton> : null}
                 </>
             }
         >
@@ -361,7 +365,9 @@ const SystemLogsLoginClient = () => {
             )}
 
             <LogExportReasonDialog
+                key={exportScope}
                 isOpen={exportOpen}
+                blocked={totalCount === undefined}
                 onClose={closeExport}
                 title="로그인 로그 내보내기"
                 totalCount={totalCount}

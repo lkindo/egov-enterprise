@@ -8,7 +8,6 @@ if (typeof window !== 'undefined' && !window.PointerEvent) {
   window.PointerEvent = PointerEvent as unknown as typeof window.PointerEvent;
 }
 
-import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,7 +24,7 @@ import type { PageResponse } from '@/types/foundation/system';
  * 첫 쪽은 서버가 미리 채운 값(initialPage)이고, 쪽 번호는 주소에 실려 가짜 라우터로는 바뀌지 않는다 — 화면 상태인 페이지당 건수로
  * 조회 키를 바꾼다.
  */
-const mocks = vi.hoisted(() => ({ getExternalHrList: vi.fn(), getEvents: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getExternalHrList: vi.fn(), getEvents: vi.fn(), getEvent: vi.fn() }));
 const auth = vi.hoisted(() => ({ id: 'operator', version: 'v1', permissions: ['EXT_HR_READ'] as string[] }));
 const nav = vi.hoisted(() => ({
   params: new URLSearchParams(''),
@@ -43,12 +42,9 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
-vi.mock('@/services/foundation/operation/eventService', () => ({ eventService: { getEvents: mocks.getEvents } }));
+vi.mock('@/services/foundation/operation/eventService', () => ({ eventService: { getEvents: mocks.getEvents, getEvent: mocks.getEvent } }));
 vi.mock('@/services/foundation/operation/ExternalHrAdminService', () => ({
   externalHrAdminService: { getExternalHrList: mocks.getExternalHrList },
-}));
-vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ filter, children }: { filter?: React.ReactNode; children?: React.ReactNode }) => <main>{filter}{children}</main>,
 }));
 
 const { default: ExternalHrClient } = await import('../ExternalHrClient');
@@ -158,22 +154,50 @@ describe('외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 �
     expect(window.sessionStorage.length).toBe(0);
   });
 
-  it('선택한 행사가 재조회 결과에서 삭제되면 필터를 전체로 해제하고 1쪽으로 이동한다', async () => {
+  it('선택지는 필요한 쪽만 읽고 행사 검색 결과 밖의 선택을 보존한다', async () => {
+    auth.permissions = ['EXT_HR_READ', 'EVENT_READ'];
+    mocks.getExternalHrList.mockResolvedValue(pageOf('대상', 10));
+    mocks.getEvent.mockResolvedValueOnce({ evntSn: 101, evntNm: '가을 행사' });
+    mocks.getEvents
+      .mockResolvedValueOnce({ list: [{ evntSn: 1, evntNm: '봄 행사' }], total: 5001 })
+      .mockResolvedValueOnce({ list: [{ evntSn: 101, evntNm: '가을 행사' }], total: 5001 })
+      .mockResolvedValueOnce({ list: [{ evntSn: 5001, evntNm: '겨울 행사' }], total: 1 });
+    renderList(pageOf('대상', 10));
+    const select = await screen.findByLabelText('참여 행사 필터');
+    fireEvent.click(await screen.findByRole('button', { name: '참여 행사 다음 쪽' }));
+    await screen.findByRole('option', { name: '가을 행사' });
+    expect(mocks.getEvents).toHaveBeenNthCalledWith(2, { page: 2, size: 100 });
+    fireEvent.change(select, { target: { value: '101' } });
+    fireEvent.change(screen.getByLabelText('참여 행사 검색어'), { target: { value: ' 겨울 ' } });
+    fireEvent.click(screen.getByRole('button', { name: '참여 행사 검색' }));
+    await screen.findByRole('option', { name: '겨울 행사' });
+    expect(mocks.getEvents).toHaveBeenLastCalledWith({ page: 1, size: 100, searchWrd: '겨울' });
+    expect(select).toHaveValue('101');
+    expect(screen.getByRole('option', { name: '가을 행사' })).toBeInTheDocument();
+    expect(mocks.getExternalHrList).toHaveBeenLastCalledWith(expect.objectContaining({ evntSn: 101 }));
+    fireEvent.click(screen.getByRole('button', { name: '참여 행사: 가을 행사 해제' }));
+    expect(select).toHaveValue('');
+    expect(screen.getByRole('option', { name: '겨울 행사' })).toBeInTheDocument();
+    expect(screen.getByLabelText('참여 행사 검색어')).toHaveValue(' 겨울 ');
+  });
+
+  it.each([2, 5001])('행사 %i건 중 선택한 행사가 삭제되면 필터를 전체로 해제하고 1쪽으로 이동한다', async (total) => {
+    if (total > 100) mocks.getEvent.mockRejectedValueOnce({ response: { status: 404 } });
     auth.permissions = ['EXT_HR_READ', 'EVENT_READ'];
     mocks.getEvents
       .mockResolvedValueOnce({
         list: [{ evntSn: 1, evntNm: '봄 행사' }, { evntSn: 2, evntNm: '가을 행사' }],
-        total: 2,
+        total,
         page: 1,
         size: 100,
-        totalPage: 1,
+        totalPage: Math.ceil(total / 100),
       })
       .mockResolvedValueOnce({
         list: [{ evntSn: 2, evntNm: '가을 행사' }],
-        total: 1,
+        total: total - 1,
         page: 1,
         size: 100,
-        totalPage: 1,
+        totalPage: Math.ceil((total - 1) / 100),
       });
     mocks.getExternalHrList.mockImplementation(({ page }: { page: number }) => Promise.resolve({
       list: [{ evntSn: 2, otsdHrId: `HR-${page}`, otsdHrNm: `인사 ${page}` }],
@@ -216,6 +240,7 @@ describe('외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 �
 
     await waitFor(() => expect(screen.getByLabelText('참여 행사 필터')).toHaveValue(''));
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/admin/operation/external-hr', { scroll: false }));
+    expect(mocks.getEvent).toHaveBeenCalledTimes(total > 100 ? 1 : 0);
     expect(mocks.getExternalHrList).not.toHaveBeenCalledWith(expect.objectContaining({ page: 2, evntSn: undefined }));
     await waitFor(() => {
       expect(mocks.getExternalHrList).toHaveBeenCalledWith({ name: '', page: 1, size: 10 });

@@ -152,6 +152,8 @@ public class RewardManageService {
             if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
                 attachmentAssignmentPolicy.assertAssignable(atchFileSn);
                 attachmentAssignmentPolicy.lockAssignable(previousAtchFileSn, atchFileSn);
+            } else if (clearAttachment && previousAtchFileSn != null) {
+                attachmentAssignmentPolicy.lockForRelease(previousAtchFileSn);
             }
             Long nextAtchFileSn = clearAttachment ? null : (atchFileSn != null ? atchFileSn : previousAtchFileSn);
             reward.update(dto.getRwardwnrId(), dto.getRwardCode(), rewardDate, rewardName, dto.getPblenCn(),
@@ -189,6 +191,9 @@ public class RewardManageService {
             assertDeleteOwnerOrAll(entity);
             nuri.foundation.core.util.EntityVersions.assertCurrent(version, entity.getVersion());
             Long atchFileSn = entity.getAtchFileSn();
+            if (atchFileSn != null) {
+                attachmentAssignmentPolicy.lockForRelease(atchFileSn);
+            }
             rewardManageRepository.delete(entity);
             if (atchFileSn != null) {
                 rewardManageRepository.flush();

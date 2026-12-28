@@ -196,8 +196,9 @@ class DeptManageServiceTest {
         //   부서를 가리키는 행을 가진 기능에는 지우기 전에 알린다. 뒤에 알리면 외래 키가 삭제를 막는다.
         var order = org.mockito.Mockito.inOrder(deptManageRepository, deptJobBoxRepository, eventPublisher);
         order.verify(deptManageRepository).findByIdForUpdate("DEPT1");
-        order.verify(deptJobBoxRepository).findByDeptId("DEPT1");
+        order.verify(deptJobBoxRepository).countByDeptId("DEPT1");
         order.verify(eventPublisher).publishEvent(new nuri.business.service.department.event.DepartmentDeletionEvent("DEPT1"));
+        verify(deptJobBoxRepository, never()).findByDeptId("DEPT1");
         order.verify(deptManageRepository).deleteById("DEPT1");
     }
 
@@ -261,12 +262,13 @@ class DeptManageServiceTest {
         switch (remaining) {
             case "members" -> given(userRepository.countByOgnzId("D")).willReturn(1L);
             case "children" -> given(deptManageRepository.countByUpOgnzId("D")).willReturn(1L);
-            default -> given(deptJobBoxRepository.findByDeptId("D")).willReturn(List.of(
-                    nuri.business.domain.deptjob.DeptJobBox.builder().deptTaskBoxSn(1L).deptId("D").build(),
-                    nuri.business.domain.deptjob.DeptJobBox.builder().deptTaskBoxSn(2L).deptId("D").build()));
+            default -> given(deptJobBoxRepository.countByDeptId("D")).willReturn(2L);
         }
         BusinessException failure = assertThrows(BusinessException.class, () -> deptManageService.deleteDeptManage("D", 0));
         assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE, failure.getErrorCode());
+        if ("jobBoxes".equals(remaining)) {
+            org.assertj.core.api.Assertions.assertThat(failure.getMessage()).contains("업무함이 2개");
+        }
         verify(deptManageRepository, never()).deleteById(any());
     }
 

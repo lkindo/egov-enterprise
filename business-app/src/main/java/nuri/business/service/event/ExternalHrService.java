@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -43,7 +44,15 @@ public class ExternalHrService {
     public Page<ExternalHrListItemDto> getExternalHrList(Long evntSn, String name, Pageable pageable) {
         Pageable page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
                 pageable.getSort().and(UNIQUE_TIE_BREAKER));
-        return findExternalHrs(evntSn, name, page).map(ExternalHrListItemDto::from);
+        var rows = findExternalHrs(evntSn, name, page);
+        if (rows.isEmpty() || !SecurityUtil.hasPermission("EVENT_READ")) {
+            return rows.map(ExternalHrListItemDto::from);
+        }
+        var ids = rows.stream().map(ExternalHr::getEvntSn).distinct().toList();
+        var eventNames = new HashMap<Long, String>();
+        eventInfoRepository.findAllById(ids).forEach(event ->
+                eventNames.put(event.getEvntSn(), event.getEvntNm()));
+        return rows.map(hr -> ExternalHrListItemDto.from(hr, eventNames.get(hr.getEvntSn())));
     }
 
     private Page<ExternalHr> findExternalHrs(Long evntSn, String name, Pageable page) {

@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { formatHms, formatYmdDash } from '@/lib/date-format';
+import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { SMS_COMPOSE_MAX_LENGTH, smsSchema, smsRecipientNumberSchema } from './sms-form-validation';
 import { useAppForm } from '@/hooks/useAppForm';
 import {
@@ -130,11 +130,8 @@ const SMS_SESSION_DEFAULTS = { pageUnit: DEFAULT_PAGE_SIZE };
 
 /** 발송 일시 표시. 서버 필드는 crtDt(LocalDateTime)다. */
 function formatSentAt(value?: string): { date: string; time: string } {
-  if (!value) return { date: '-', time: '' };
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return { date: '-', time: '' };
-  // [2026-09-08] 표기 통일: 시스템 전체 날짜는 yyyy-MM-dd 다(lib/format-date SSOT 와 같은 형식).
-  return { date: formatYmdDash(parsed), time: formatHms(parsed) };
+  const [date = '-', time = ''] = toSeoulDisplayDateTime(value).split(' ');
+  return { date, time };
 }
 
 export default function SmsAdminClient({

@@ -56,9 +56,21 @@ public class CommunityBoardAccessAdapter implements CommunityBoardAccessPort {
         if (cmntySn == null) {
             return java.util.Optional.empty();
         }
-        return communityRepository.findById(cmntySn)
-                .map(community -> new CommunitySummary(community.getCmntyNm(),
-                        "Y".equals(community.getUseYn()) && "REGC01".equals(community.getRegSeCd())));
+        return communityRepository.findById(cmntySn).map(CommunityBoardAccessAdapter::toSummary);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, CommunitySummary> summaries(java.util.Set<Long> ids) {
+        var result = new java.util.HashMap<Long, CommunitySummary>();
+        communityRepository.findAllById(ids).forEach(community ->
+                result.put(community.getCmntySn(), toSummary(community)));
+        return result;
+    }
+
+    private static CommunitySummary toSummary(nuri.business.domain.community.Community community) {
+        return new CommunitySummary(community.getCmntyNm(),
+                "Y".equals(community.getUseYn()) && "REGC01".equals(community.getRegSeCd()));
     }
 
     @Override

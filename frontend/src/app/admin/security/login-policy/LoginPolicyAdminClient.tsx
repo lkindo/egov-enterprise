@@ -95,7 +95,7 @@ const LOGIN_POLICY_FORM_LABELS = {
   bgngTm: '접속 허용 시작 시간',
   endTm: '접속 허용 종료 시간',
   lmtYn: '계정 접속 제한',
-  otpUseYn: '2단계 인증 적용',
+  otpUseYn: '기존 OTP 설정',
 };
 
 type LoginPolicyFormValues = z.infer<typeof loginPolicySchema>;
@@ -253,7 +253,7 @@ export default function LoginPolicyAdminClient() {
         const ok = await confirm({
           title: '로그인 정책 해제',
           message: `'${policy.userNm || policy.userId}'(${policy.userId})의 로그인 정책을 해제합니다. `
-            + 'IP 제한·허용 시간대·2단계 인증 설정이 모두 사라지고 이 계정에는 로그인 제한이 적용되지 않습니다.',
+            + '계정별 IP 제한·허용 시간대·접속 제한과 기존 OTP 설정이 삭제됩니다. 사이트의 2단계 인증 설정과 계정의 인증앱 등록 상태는 유지됩니다.',
           confirmText: '해제',
           variant: 'destructive',
         });
@@ -271,8 +271,7 @@ export default function LoginPolicyAdminClient() {
   const onFormSubmit = async (values: LoginPolicyFormValues) => {
     if (!selectedPolicy) return;
     const isNew = selectedPolicy.regYn !== 'Y';
-    // [2026-09-25 DIP D6] 2단계 인증은 켤 수 없다 — 비밀키 발급·번호 입력 경로가 없어 켜면 그 사용자는
-    //   로그인할 수 없다. 서버도 'Y' 를 400 으로 거부한다. 이미 켜져 있던 계정은 저장하면서 끈다.
+    // 이 정책에서 기존 OTP를 켤 수 없다. 인증앱 등록은 별도로 관리한다.
     const payload = { ...values, otpUseYn: 'N' as const };
     try {
       if (isNew) {
@@ -355,14 +354,13 @@ export default function LoginPolicyAdminClient() {
       ),
     },
     {
-      header: '2단계 인증',
+      header: '기존 OTP 설정',
       sortKey: 'otpUseYn',
       className: 'w-28',
-      // [2026-08-29] ADR-0002 한국어 우선. 종전 ACTIVE/DISABLED 는 영문 원시값이었다.
       accessor: (item) => (
         item.otpUseYn === 'Y'
-          ? <span className="text-foreground">적용</span>
-          : <span className="text-muted-foreground">미적용</span>
+          ? <span className="text-foreground">켜짐</span>
+          : <span className="text-muted-foreground">꺼짐</span>
       ),
     },
     // 쓸 수 있는 동작이 하나도 없으면 설정 열을 두지 않는다 — 정책 내용은 앞 열들이 그대로 보인다.
@@ -444,7 +442,7 @@ export default function LoginPolicyAdminClient() {
   return (
     <WorkListPage
       title="로그인 보안 정책 관리"
-      description="사이트 전체의 2단계 인증과 사용자별 접속 IP·허용 시간대·접속 제한을 관리합니다. 목록은 전체 사용자이며 정책이 설정된 계정만 해제할 수 있습니다."
+      description="사이트 전체의 2단계 인증과 사용자별 접속 IP·허용 시간대·접속 제한을 관리합니다. 목록의 기존 OTP 설정은 계정별 로그인 정책에 저장된 값입니다. 인증앱 등록 여부는 각 계정의 보안 설정에서 확인합니다."
       scopeSettings={<MfaSitePolicyCard />}
       breadcrumbItems={[{ label: '권한 보안' }, { label: '로그인 정책 관리' }]}
       filterStateKey="security-login-policy"
@@ -501,7 +499,7 @@ export default function LoginPolicyAdminClient() {
           */}
           {countsKnown && (
           <span className="text-[length:var(--font-size-body)] text-muted-foreground tabular-nums">
-            현재 페이지 · 2단계 인증 {otpEnabledCount}건 · 접속 제한 {restrictedCount}건
+            현재 페이지 · 기존 OTP 설정 {otpEnabledCount}건 · 접속 제한 {restrictedCount}건
           </span>
           )}
           <Button
@@ -658,13 +656,8 @@ export default function LoginPolicyAdminClient() {
 
                   <div className="h-px bg-border w-full" />
 
-                  {/*
-                    [2026-09-25 DIP D6] 2단계 인증 스위치를 걷었다. 로그인은 켜진 사용자에게 OTP 번호를 요구하지만
-                    비밀키를 발급하거나 번호를 입력하는 화면이 제품에 없어, 켜는 순간 그 사용자는 로그인할 수 없었다.
-                    보안 강화처럼 보이는 스위치가 실제로는 계정 잠금을 만들고 있었다.
-                  */}
                   <div className="space-y-1" data-testid="login-policy-otp-notice">
-                    <p className="text-sm font-bold tracking-tight">2단계 인증(OTP)</p>
+                    <p className="text-sm font-bold tracking-tight">기존 OTP 설정과 인증앱 등록</p>
                     <p className="text-xs text-muted-foreground">
                       계정별 2단계 인증(OTP)은 로그인 정책에서 켜거나 끄지 않고, 각 계정의 보안 설정(인증앱 등록·확인)에서 관리합니다. 사이트 전체 사용 여부는 목록 위의 ‘2단계 인증’에서 바꿉니다.
                     </p>

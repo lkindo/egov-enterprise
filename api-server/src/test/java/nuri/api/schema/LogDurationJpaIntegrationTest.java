@@ -2,29 +2,49 @@ package nuri.api.schema;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
+import nuri.api.support.XlsxExport;
+import nuri.business.domain.common.BaseSearchDto;
+import nuri.business.domain.log.LoginLogRepository;
+import nuri.business.domain.log.PrivacyLogRepository;
+import nuri.business.domain.log.SensitiveAuditLog;
 import nuri.business.domain.log.SysLog;
 import nuri.business.domain.log.WebLog;
+import nuri.business.security.authorization.PermissionCodes;
 import nuri.business.service.log.LogManageService;
+import nuri.business.service.log.LoginLogManageService;
+import nuri.business.service.log.PrivacyLogManageService;
+import nuri.business.service.log.SensitiveAuditQueryService;
 import nuri.business.service.log.dto.WebLogDto;
+import nuri.foundation.security.service.CustomUserDetails;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 /** Actual new-column ORM writes, legacy writer compatibility, Long range and unchanged API DTO types. */
 @Tag("schema-validation")
@@ -49,6 +69,65 @@ public class LogDurationJpaIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private LogManageService systemLogs;
     @Autowired private JsonMapper json;
+    @Autowired private LoginLogManageService loginService;
+    @Autowired private PrivacyLogManageService privacyService;
+    @Autowired private LoginLogRepository logins;
+    @Autowired private PrivacyLogRepository privacy;
+    @Autowired private SensitiveAuditQueryService audit;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void dayIncludesStartAndLastMicrosecondButNotNextMidnight(boolean startOfDay) {
+        var midnight = LocalDateTime.of(2028, 3, 1, 0, 0);
+        var start = midnight.minusDays(1);
+        var included = startOfDay ? start : midnight.minusNanos(1_000);
+        for (var at : List.of(start.minusNanos(1_000), included, midnight)) {
+            String id = "day-" + at.getDayOfYear();
+            jdbc.update("INSERT INTO tb_login_log(user_id, crt_dt, cntn_mthd_cd, err_ocrn_yn) VALUES(?, ?, 'LOGIN', 'N')",
+                    "day-boundary", at);
+            jdbc.update("INSERT INTO tb_privacy_log(dmnd_id, inq_info, inq_dt) VALUES(?, ?, ?)", id, "day-boundary", at);
+            entityManager.persist(SensitiveAuditLog.create(id, "SUCCEEDED", "day-test", "{}", "day-boundary", at));
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        var page = PageRequest.of(0, 1);
+        var login = logins.searchLoginLogs("day-boundary", "20280229", "20280229", page);
+        var inquiry = privacy.searchPrivacyLogs("day-boundary", "2028-02-29", "2028-02-29", page);
+        var filter = new BaseSearchDto();
+        filter.setSearchKeyword("day-boundary");
+        filter.setSearchKeywordFrom("20280229");
+        filter.setSearchKeywordTo("20280229");
+        var loginRows = XlsxExport.fetchAllWithinCap(filter, loginService::selectLoginLogListTotCnt, loginService::selectLoginLogList);
+        var privacyRows = XlsxExport.fetchAllWithinCap(filter, privacyService::selectPrivacyLogList);
+        var principal = CustomUserDetails.builder().userId("auditor").esntlId("AUDITOR").enabled(true)
+                .permissions(List.of("ADT_LOG_READ")).authorizationVersion(PermissionCodes.CATALOG_VERSION).build();
+        var before = SecurityContextHolder.getContext();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+        try {
+            var entries = audit.search("day-boundary", null, null, "20280229", "20280229", 0, 1, Sort.unsorted());
+            var counts = new ArrayList<Integer>();
+            var export = audit.exportEntries("day-boundary", null, null, "20280229", "20280229", 10, counts::add);
+            assertAll(
+                    () -> assertThat(loginRows).singleElement().satisfies(row ->
+                            assertThat(row.getLgnSn()).isEqualTo(login.getContent().getFirst().getLgnSn())),
+                    () -> assertThat(privacyRows).singleElement().satisfies(row ->
+                            assertThat(row.prvcLogSn()).isEqualTo(inquiry.getContent().getFirst().getPrvcLogSn())),
+                    () -> assertThat(login.getTotalElements()).isOne(),
+                    () -> assertThat(login.getContent().getFirst().getCrtDt()).isEqualTo(included),
+                    () -> assertThat(inquiry.getTotalElements()).isOne(),
+                    () -> assertThat(inquiry.getContent().getFirst().getInqDt()).isEqualTo(included),
+                    () -> assertThat(entries.getTotalElements()).isOne(),
+                    () -> assertThat(entries.getContent().getFirst().occurredAt()).isEqualTo(included),
+                    () -> assertThat(counts).containsExactly(1, 1),
+                    () -> assertThat(export).containsExactlyElementsOf(entries.getContent()));
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
 
     @Test
     void writesOnlyNewPhysicalColumnsAndPreservesDtosNullsAndLegacyWriters() {

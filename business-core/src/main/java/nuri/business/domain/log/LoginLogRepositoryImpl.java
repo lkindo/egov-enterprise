@@ -11,7 +11,6 @@ import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Objects;
 import static nuri.business.domain.log.QLoginLog.loginLog;
@@ -79,8 +78,8 @@ public class LoginLogRepositoryImpl implements LoginLogRepositoryCustom {
          */
         LogSearchPeriod.requireOrdered(searchBgnDe, searchEndDe);
         LocalDateTime start = LogSearchPeriod.toLocalDate(searchBgnDe, "searchKeywordFrom").atStartOfDay();
-        LocalDateTime end = LogSearchPeriod.toLocalDate(searchEndDe, "searchKeywordTo").atTime(LocalTime.MAX);
-        return loginLog.crtDt.between(start, end);
+        LocalDateTime endExclusive = LogSearchPeriod.toLocalDate(searchEndDe, "searchKeywordTo").plusDays(1).atStartOfDay();
+        return loginLog.crtDt.goe(start).and(loginLog.crtDt.lt(endExclusive));
     }
 
     @Override

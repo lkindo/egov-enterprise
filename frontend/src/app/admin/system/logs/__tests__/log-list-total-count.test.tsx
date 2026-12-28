@@ -25,12 +25,13 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'admin', permissions: [], authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { id: 'admin', permissions: ['WEB_LOG_EXPORT', 'LOGIN_LOG_EXPORT', 'PRIVACY_EXPORT', 'SYS_LOG_EXPORT'], authorizationVersion: 'v1' } }),
 }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ totalCount, children }: React.PropsWithChildren<{ totalCount?: number }>) => (
+  WorkListPage: ({ totalCount, toolbarActions, children }: React.PropsWithChildren<{ totalCount?: number; toolbarActions?: React.ReactNode }>) => (
     <main>
       <output data-testid="shell-total-count">{totalCount === undefined ? '없음' : String(totalCount)}</output>
+      {toolbarActions}
       {children}
     </main>
   ),
@@ -67,6 +68,7 @@ describe.each(SCREENS)('$name — 셸 툴바의 총 건수', ({ method, load }) 
 
     await waitFor(() => expect(mocks[method]).toHaveBeenCalled());
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
+    expect(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ })).toBeDisabled();
   });
 
   it('조회가 끝나면 서버가 센 총 건수를 낸다', async () => {
@@ -74,5 +76,6 @@ describe.each(SCREENS)('$name — 셸 툴바의 총 건수', ({ method, load }) 
     await renderScreen(load);
 
     await waitFor(() => expect(screen.getByTestId('shell-total-count')).toHaveTextContent('9'));
+    expect(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ })).toBeEnabled();
   });
 });

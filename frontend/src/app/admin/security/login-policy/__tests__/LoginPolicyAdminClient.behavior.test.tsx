@@ -162,7 +162,9 @@ describe('LoginPolicyAdminClient validation behavior', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '테스트 사용자 로그인 정책 해제' }));
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
-    // 무엇이 사라지는지 확인 본문이 밝힌다.
+    expect(screen.getByText(/기존 OTP 설정 1건/)).toBeInTheDocument();
+    expect(mocks.confirm.mock.calls[0]![0].message).toContain('기존 OTP 설정');
+    expect(mocks.confirm.mock.calls[0]![0].message).toContain('인증앱 등록 상태는 유지됩니다');
     expect(mocks.confirm.mock.calls[0]![0].message).toContain('2단계 인증');
 
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('tester'));

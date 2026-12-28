@@ -278,7 +278,7 @@ test('producer generates all stages into a fresh artifact and only removes its o
     const readiness = calls.filter(([cmd, args]) => cmd === 'docker' && args[0] === 'exec');
     assert.equal(readiness.length, 2);
     for (const [, args] of readiness) assertFinalServerReadiness(args, 'a'.repeat(64));
-    assert.deepEqual(calls.at(-1), ['docker', ['rm', '--force', 'a'.repeat(64)]]);
+    assert.deepEqual(calls.at(-1), ['docker', ['rm', '--force', '--volumes', 'a'.repeat(64)]]);
   }
 });
 
@@ -304,7 +304,7 @@ test('producer rejects mismatched layout locks before installation or verificati
       checkLedger: () => assert.fail('mismatched output must not reach the ledger check'),
       verify: () => assert.fail('mismatched output must not reach verification') }), /layout/);
     assert.ok(!calls.some(([command]) => ['npm', 'pnpm'].includes(command)));
-    assert.deepEqual(calls.at(-1), ['docker', ['rm', '--force', 'c'.repeat(64)]]);
+    assert.deepEqual(calls.at(-1), ['docker', ['rm', '--force', '--volumes', 'c'.repeat(64)]]);
   }
 });
 

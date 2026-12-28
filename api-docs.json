@@ -72741,6 +72741,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "evntNm": {
+            "type": "string",
+            "description": "행사 조회 권한이 있을 때 제공하는 소속 행사명"
+          },
           "otsdHrId": {
             "type": "string"
           },

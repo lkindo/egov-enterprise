@@ -16,6 +16,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.MediaType;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -71,14 +73,42 @@ class CommonCodeApiControllerTest {
     @Test
     @DisplayName("분류코드 목록 조회")
     void getClCodeList() throws Exception {
-        when(commonCodeService.selectCmmnClCodeList(any(BaseSearchDto.class))).thenReturn(List.of(new CmmnClCodeDto()));
-        when(commonCodeService.selectCmmnClCodeListTotCnt(any(BaseSearchDto.class))).thenReturn(1);
+        when(commonCodeService.selectCmmnClCodeList(any(BaseSearchDto.class)))
+                .thenReturn(new PageImpl<>(List.of(new CmmnClCodeDto()), PageRequest.of(0, 10), 1));
 
         mockMvc.perform(get("/api/v1/admin/system/codes/cl")
                 .param("page", "1")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    @DisplayName("목록이 가진 전체 건수를 쓰며 분류를 두 번 조회하지 않는다")
+    void oneQueryForEmptyPage() {
+        when(commonCodeService.selectCmmnClCodeList(any())).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+        var page = commonCodeApiController.getClCodeList(new BaseSearchDto()).getBody().data();
+        org.assertj.core.api.Assertions.assertThat(page.getTotal()).isZero();
+        org.assertj.core.api.Assertions.assertThat(page.getTotalPage()).isZero();
+        org.assertj.core.api.Assertions.assertThat(page.getPage()).isOne();
+        org.mockito.Mockito.verify(commonCodeService).selectCmmnClCodeList(any());
+        org.mockito.Mockito.verifyNoMoreInteractions(commonCodeService);
+    }
+
+    @Test
+    @DisplayName("공통코드 마지막 쪽은 쪽 번호와 전체 건수를 함께 유지한다")
+    void lastPage() throws Exception {
+        when(commonCodeService.selectCmmnCodeList(any(BaseSearchDto.class)))
+                .thenReturn(new PageImpl<>(List.of(new CmmnCodeDto()), PageRequest.of(1, 10), 11));
+        mockMvc.perform(get("/api/v1/admin/system/codes/cmmn").param("page", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(2))
+                .andExpect(jsonPath("$.data.totalPage").value(2))
+                .andExpect(jsonPath("$.data.size").value(10))
+                .andExpect(jsonPath("$.data.total").value(11))
+                .andExpect(jsonPath("$.data.list.length()").value(1));
+        org.mockito.Mockito.verify(commonCodeService).selectCmmnCodeList(any());
+        org.mockito.Mockito.verifyNoMoreInteractions(commonCodeService);
     }
 
     @Test
@@ -137,8 +167,8 @@ class CommonCodeApiControllerTest {
     @Test
     @DisplayName("공통코드 목록 조회")
     void getCmmnCodeList() throws Exception {
-        when(commonCodeService.selectCmmnCodeList(any(BaseSearchDto.class))).thenReturn(List.of(new CmmnCodeDto()));
-        when(commonCodeService.selectCmmnCodeListTotCnt(any(BaseSearchDto.class))).thenReturn(1);
+        when(commonCodeService.selectCmmnCodeList(any(BaseSearchDto.class)))
+                .thenReturn(new PageImpl<>(List.of(new CmmnCodeDto()), PageRequest.of(0, 10), 1));
 
         mockMvc.perform(get("/api/v1/admin/system/codes/cmmn")
                 .param("page", "1")
@@ -253,8 +283,8 @@ class CommonCodeApiControllerTest {
     @Test
     @DisplayName("상세코드 목록 조회")
     void getDetailCodeList() throws Exception {
-        when(commonCodeService.selectCmmnDetailCodeList(any(BaseSearchDto.class))).thenReturn(List.of(new CmmnDetailCodeDto()));
-        when(commonCodeService.selectCmmnDetailCodeListTotCnt(any(BaseSearchDto.class))).thenReturn(1);
+        when(commonCodeService.selectCmmnDetailCodeList(any(BaseSearchDto.class)))
+                .thenReturn(new PageImpl<>(List.of(new CmmnDetailCodeDto()), PageRequest.of(0, 10), 1));
 
         mockMvc.perform(get("/api/v1/admin/system/codes/detail")
                 .param("page", "1")

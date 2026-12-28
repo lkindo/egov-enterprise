@@ -9,7 +9,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -99,7 +98,7 @@ public class PrivacyLogRepositoryImpl implements PrivacyLogRepositoryCustom {
                  */
                 LogSearchPeriod.requireOrdered(searchBgnDe, searchEndDe);
                 LocalDateTime start = LogSearchPeriod.toLocalDate(searchBgnDe, "searchKeywordFrom").atStartOfDay();
-                LocalDateTime end = LogSearchPeriod.toLocalDate(searchEndDe, "searchKeywordTo").atTime(LocalTime.MAX);
-                return QPrivacyLog.privacyLog.inqDt.between(start, end);
+                LocalDateTime endExclusive = LogSearchPeriod.toLocalDate(searchEndDe, "searchKeywordTo").plusDays(1).atStartOfDay();
+                return QPrivacyLog.privacyLog.inqDt.goe(start).and(QPrivacyLog.privacyLog.inqDt.lt(endExclusive));
         }
 }

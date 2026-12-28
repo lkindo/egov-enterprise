@@ -17833,6 +17833,8 @@ export interface components {
         ExternalHrListItemDto: {
             /** Format: int64 */
             evntSn: number;
+            /** @description 행사 조회 권한이 있을 때 제공하는 소속 행사명 */
+            evntNm?: string;
             otsdHrId: string;
             gndrCd?: string;
             otsdHrNm?: string;

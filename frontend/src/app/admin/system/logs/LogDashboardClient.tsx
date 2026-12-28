@@ -8,7 +8,8 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { PeriodFilter, EMPTY_PERIOD, periodToParams, hasAppliedPeriod, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { useRememberedListConditions } from '@/lib/hooks/use-remembered-list-conditions';
-import { exportCapExceededMessage, isOverExportCap, requestFullExport } from '@/app/components/patterns/full-result-export';
+import { useFullLogExportDialog } from './full-log-export-control';
+import { requestFullExport } from '@/app/components/patterns/full-result-export';
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
 import { useToast } from '@/app/components/ui/toast';
 import {
@@ -178,7 +179,6 @@ export default function LogDashboardClient({
     setActiveCategory(nextCategory);
   };
   const { toast } = useToast();
-  const [exportOpen, setExportOpen] = useState(false);
   const [selectedLog, setSelectedLog] = useState<{
     category: LogCategoryId;
     row: IntegratedLogRow;
@@ -216,20 +216,20 @@ export default function LogDashboardClient({
   // 읽을 수 없는 분류에서는 관찰자가 쥔 직전 자료·서버 초기값을 표·총 건수·반출 건수에 쓰지 않는다.
   const data = readableCategory === null ? undefined : queriedData;
 
-  const handleFullExport = () => {
-    if (awaitingPageReset || awaitingCategorySwitch) return;
-    if (isOverExportCap(data?.total)) {
-      toast(exportCapExceededMessage(data!.total), 'error');
-      return;
-    }
-    setExportOpen(true);
-  };
+  const switching = awaitingPageReset || awaitingCategorySwitch;
+  const totalCount = switching || error || isPlaceholderData ? undefined : data?.total;
+  // 반출 전용 계정은 조회를 하지 않는다. 이때는 건수를 표시하지 않고 서버가 상한을 확인한다.
+  const exportBlocked = switching || (readableCategory !== null && totalCount === undefined);
+  const { exportScope, exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog({
+    totalCount, userId: user?.id, filterKey, canExport: canExportByCategory[activeCategory], blocked: exportBlocked,
+    onError: (message) => toast(message, 'error'),
+  });
 
   // 분류마다 생성 descriptor 를 직접 넘긴다 — 생성 경계 census 가 호출마다 어떤 operation 인지 정적으로 확인한다.
   const confirmFullExport = (reason: string) => {
     const request = {
       reason,
-      totalCount: data?.total,
+      totalCount,
       searchKeyword,
       period,
       onTooMany: (message: string) => toast(message, 'error'),
@@ -250,8 +250,12 @@ export default function LogDashboardClient({
     }
   };
 
-  const logs = data?.list ?? [];
-  const totalCount = Number(data?.total || 0);
+  const logs = useMemo(() => (data?.list ?? []).map(row => {
+    const id = activeCategory === 'USR'
+      ? [row.ocrnYmd, row.dmndUserId, row.srvcNm, row.mthdNm]
+      : activeCategory === 'LGN' ? row.lgnSn : activeCategory === 'WEB' ? row.webLogSn : row.sysLogSn;
+    return { ...row, rowKey: JSON.stringify([activeCategory, id]) };
+  }), [activeCategory, data?.list]);
   const totalPages = Number(data?.totalPage || 1);
   const category = logCategories.find((c) => c.id === activeCategory);
   const activeLabel = category?.label ?? '';
@@ -410,7 +414,7 @@ export default function LogDashboardClient({
       breadcrumbItems={[{ label: '시스템관리' }, { label: '로그관리' }]}
       filterStateKey="system-logs-dashboard"
       activeFilters={activeFilters}
-      totalCount={error || data === undefined ? undefined : totalCount}
+      totalCount={totalCount}
       navigation={
         <TabList
           aria-label="로그 카테고리"
@@ -451,7 +455,7 @@ export default function LogDashboardClient({
               variant="outline"
               size="sm"
               onClick={handleFullExport}
-              disabled={awaitingPageReset || awaitingCategorySwitch}
+              disabled={exportBlocked}
               className="gap-2"
             >
               <FileDown size={16} aria-hidden="true" /> 전체 결과 엑셀 다운로드
@@ -498,7 +502,8 @@ export default function LogDashboardClient({
         */}
         {readableCategory !== null ? (
           <>
-            <StandardDataTable
+            <StandardDataTable<IntegratedLogRow & { rowKey: string }>
+              keyField="rowKey"
               accessibleLabel={`${activeLabel} 목록`}
               columns={columns}
               data={logs}
@@ -506,7 +511,7 @@ export default function LogDashboardClient({
               refreshing={(isPlaceholderData && isFetching) || awaitingPageReset || awaitingCategorySwitch}
               error={error}
               onRetry={() => refetch()}
-              onRowClick={(item) => setSelectedLog({ category: activeCategory, row: item })}
+              onRowClick={({ rowKey: _rowKey, ...row }) => setSelectedLog({ category: activeCategory, row })}
               rowActionLabel={(item) => `${activeLabel} ${getLogIdentifier(item, activeCategory)} 상세 열기`}
               rowActionText="상세 열기"
               // 분류 이름 끝의 받침이 섞여 있어(사용자 활동·웹 로그) 조사를 이름에 붙이지 않는다.
@@ -575,10 +580,12 @@ export default function LogDashboardClient({
       </StandardModal>
 
       <LogExportReasonDialog
+        key={exportScope}
         isOpen={exportOpen}
-        onClose={() => setExportOpen(false)}
+        blocked={exportBlocked}
+        onClose={closeExport}
         title={`${activeLabel} 내보내기`}
-        totalCount={data?.total}
+        totalCount={totalCount}
         onConfirm={confirmFullExport}
       />
     </WorkListPage>
