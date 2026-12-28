@@ -50,6 +50,7 @@ public class UserApiController {
     @Operation(summary = "내 프로필 수정",
             description = "현재 로그인한 사용자의 프로필 정보를 수정합니다. "
                     + "사용자 식별자와 소속 조직은 서버가 소유하며 비밀번호 변경은 PUT /users/me/password를 사용합니다.")
+    @nuri.api.support.ConflictResponse("읽은 프로필 버전과 다름 (code: C013)")
     @PutMapping("/users/me")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#updateMe')")
     public ResponseEntity<ApiResponse<Void>> updateMe(
@@ -204,6 +205,7 @@ public class UserApiController {
     @Operation(summary = "사용자 정보 수정",
             description = "기존 시스템 사용자의 정보를 수정합니다. (관리자 권한) "
                     + "사용자 식별자는 경로가 소유하며 비밀번호 변경은 PATCH /admin/system/users/{userId}/password를 사용합니다.")
+    @nuri.api.support.ConflictResponse("읽은 프로필 버전과 다름 (code: C013)")
     @PutMapping("/admin/system/users/{userId}")
     @nuri.foundation.core.annotation.SensitiveOperation("사용자 정보 수정")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#updateUser')")

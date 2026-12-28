@@ -23,6 +23,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -100,10 +102,14 @@ class JdbcUserRateLimitStoreIntegrationTest {
         assertThat(afterExpiry.isReserved()).isTrue();
     }
 
-    @Test
-    void serializesConcurrentReservationsWithoutExceedingQuota() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void serializesConcurrentReservationsWithoutExceedingQuota(int nodes) throws Exception {
         Clock fixedClock = Clock.fixed(Instant.parse("2026-12-03T12:00:00Z"), ServiceTime.ZONE);
-        JdbcUserRateLimitStore store = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql, fixedClock);
+        var stores = new JdbcUserRateLimitStore[nodes];
+        for (int i = 0; i < nodes; i++) {
+            stores[i] = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql, fixedClock);
+        }
         long windowNanos = Duration.ofHours(1).toNanos();
         int threads = 8;
         int limit = 5;
@@ -115,6 +121,7 @@ class JdbcUserRateLimitStoreIntegrationTest {
 
         try (var executor = Executors.newFixedThreadPool(threads)) {
             for (int i = 0; i < threads; i++) {
+                var store = stores[i % nodes];
                 executor.submit(() -> {
                     ready.countDown();
                     try {
@@ -132,8 +139,11 @@ class JdbcUserRateLimitStoreIntegrationTest {
                     }
                 });
             }
-            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
-            start.countDown();
+            try {
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                start.countDown();
+            }
             assertThat(done.await(15, TimeUnit.SECONDS)).isTrue();
         }
 

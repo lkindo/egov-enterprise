@@ -56,6 +56,10 @@ public class ExternalHrApiController {
     @io.swagger.v3.oas.annotations.responses.ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201",
                     description = "등록 성공", useReturnTypeSchema = true),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "등록할 행사를 찾을 수 없음 (code: C007)",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(ref = "#/components/schemas/ApiResponseVoid"))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
                     description = "동일 복합키 중복 또는 유효하지 않은 행사 참조로 데이터 제약과 충돌 (code: C008)",
                     content = @Content(mediaType = "application/json",
@@ -75,6 +79,7 @@ public class ExternalHrApiController {
      */
     @Operation(summary = "외부인사 수정", description = "외부인사 정보를 수정한다. 식별자(evntSn·otsdHrId)는 바꾸지 않는다.")
     @SensitiveOperation("외부인사 수정")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{evntSn}/{otsdHrId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.ExternalHrApiController#updateExternalHr')")
     public ResponseEntity<ApiResponse<ExternalHrDto>> updateExternalHr(

@@ -435,8 +435,8 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   assert.equal(movedId.certificationEligible, false);
   assert.equal(movedId.environmentApproved, false);
   const tree = 'tree-input';
-  const importTree = () => JSON.parse(execFileSync(process.execPath,
-    [cli, 'add-domain', '--root', root, '--from-tree', 'business-core=' + file(tree),
+  const importTree = (scope = '') => JSON.parse(execFileSync(process.execPath,
+    [cli, 'add-domain', '--root', root, '--from-tree', 'business-core' + scope + '=' + file(tree),
       '--reason', importArgs.at(-1)], { encoding: 'utf8', stdio: 'pipe' }));
   put(tree + '/local/orders/Order.java', 'package local.orders; public record Order(int id) {}');
   put(tree + '/local/orders/detail/Line.java', 'package local.other; public record Line(int count) {}');
@@ -452,6 +452,18 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
     [destination + '/Order.java', destination + '/detail/Line.java']);
   assert.equal(imported.environmentApproved, false);
   assert.throws(importTree, /already exists/);
+  // 같은 소스 루트의 이미 가져온 주문과 미완성 업무를 건드리지 않고 정산 패키지만 등록한다.
+  put(tree + '/local/unfinished/notes.txt', 'not Java');
+  put(tree + '/local/billing/Invoice.java', 'package local.billing; public record Invoice(int id) {}');
+  put(tree + '/local/billing/line/Item.java', 'package local.wrong; public record Item(int id) {}');
+  assert.throws(() => importTree(':local..billing'), /Expected --from-tree/);
+  assert.throws(() => importTree(':local.billing'), /package must match/i);
+  const billing = 'business-core/src/main/java/local/billing';
+  assert.equal(existsSync(file(billing)), false);
+  put(tree + '/local/billing/line/Item.java', 'package local.billing.line; public record Item(int id) {}');
+  assert.deepEqual(importTree(':local.billing').addedSources.map(row => row.path).sort(),
+    [billing + '/Invoice.java', billing + '/line/Item.java']);
+  assert.throws(() => importTree(':local.billing'), /already exists/);
   assert.equal(get(REVIEW), reviewBefore);
   assert.equal(get(lock), original);
   assert.equal(get(MANIFEST_PATH), manifest());

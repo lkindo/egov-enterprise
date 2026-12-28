@@ -60,6 +60,7 @@ public class PollApiController {
     }
 
     @Operation(summary = "설문 수정", description = "기존 설문 정보를 수정합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{pollSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.poll.PollApiController#updatePoll')")
     public ResponseEntity<ApiResponse<Void>> updatePoll(

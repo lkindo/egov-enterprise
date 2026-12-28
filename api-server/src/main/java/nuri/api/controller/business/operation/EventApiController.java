@@ -61,6 +61,7 @@ public class EventApiController {
     }
 
     @Operation(summary = "행사 정보 수정", description = "행사 정보를 수정합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{evntSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventApiController#updateEvent')")
     public ResponseEntity<ApiResponse<Void>> updateEvent(

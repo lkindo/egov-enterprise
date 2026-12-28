@@ -22,6 +22,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { summarizeError } from '@/lib/safe-error-log';
 import { isConflictError, keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -246,6 +247,16 @@ export default function ExternalHrClient({
   const form = useAppForm(editing ? externalHrEditSchema : externalHrSchema, {
     defaultValues: EMPTY_FORM,
   });
+  const { select: selectFormEvent, removed: formEventRemoved } = formEvents;
+  const { setValue, setError } = form;
+  const clearRemovedEvent = useCallback(() => {
+    selectFormEvent(undefined);
+    setValue('evntSn', 0, { shouldDirty: true });
+    setError('evntSn', { type: 'server', message: '선택한 행사가 삭제되었습니다. 다른 행사를 선택해 주세요.' });
+  }, [selectFormEvent, setValue, setError]);
+  useLayoutEffect(() => {
+    if (formEventRemoved && isModalOpen && !editing) clearRemovedEvent();
+  }, [formEventRemoved, isModalOpen, editing, clearRemovedEvent]);
   if (prevAuthKey !== authKey) {
     const principalChanged = prevAuthPrincipalKey !== authPrincipalKey;
     setPrevAuthPrincipalKey(authPrincipalKey);
@@ -498,7 +509,7 @@ export default function ExternalHrClient({
     : [];
 
   const onRegisterSubmit = async (values: ExternalHrFormValues) => {
-    if (isViewOnly) return;
+    if (isViewOnly || (!editing && formEventRemoved)) return;
     if (registerSubmitLock.current) return;
     registerSubmitLock.current = true;
     focusBeforeSubmitRef.current = document.activeElement;
@@ -530,7 +541,10 @@ export default function ExternalHrClient({
       if (!wasEditing && page !== 1) setPage(1);
       queryClient.invalidateQueries({ queryKey: operationKeys.externalHrRoot });
     } catch (error) {
-      if (form.applyServerErrors(error)) {
+      if (!editing && summarizeError(error).status === 404 && authGuardRef.current.authPrincipalKey === authPrincipalKey) {
+        clearRemovedEvent();
+        void queryClient.invalidateQueries({ queryKey: operationKeys.externalHrEventOptions });
+      } else if (form.applyServerErrors(error)) {
         serverErrorAfterUnlockRef.current = error;
       } else {
         // 409 는 서버 사유를 그대로 보인다 — '다른 사용자가 먼저 수정했습니다 … 다시 불러온 뒤 고쳐 주세요' 가 고정 문구에 묻히면
@@ -905,6 +919,7 @@ export default function ExternalHrClient({
                         const id = Number(event.target.value);
                         formEvents.select(formEvents.options.find(ev => ev.evntSn === id));
                         field.onChange(id);
+                        if (id) form.clearErrors('evntSn');
                       }}
                       className="w-full rounded-lg bg-muted text-sm disabled:opacity-60"
                     >

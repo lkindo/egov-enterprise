@@ -26,6 +26,16 @@
 - 다중 노드 공유 빈: [`JdbcUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/JdbcUserRateLimitStore.java) (`@Primary`, `@ConditionalOnProperty(name = "nuri.rate-limit.store", havingValue = "database")`) — `V2_161` `tb_sys_rate_lmt` 원장과 `VendorSqlDialect` 트랜잭션 자문 잠금으로 다중 API 노드 간 한도 예약을 직렬화·공유한다. (`USER_RATE_LIMIT_STORE=database` 전환 전 대상 DB에 `V2_161` 적용 필수)
 - `MailUserRateLimiter`와 `SmsUserRateLimiter`는 `ObjectProvider<UserRateLimitStore>`로 저장소를 주입받으므로 설정 전환만으로 두 서비스의 한도 집계를 노드 간 공유 상태로 바꿀 수 있다([`GAP-MAIL-001`](../../.agent/memory/known-gaps.md)).
 
+### 공유 한도 확인
+
+[발송 한도 통합 시험](../../api-server/src/test/java/nuri/api/schema/JdbcUserRateLimitStoreIntegrationTest.java)은 격리 PostgreSQL 한 대에 연결한 저장소 인스턴스 1개와 2개를 비교한다. 같은 발송자의 메일 8건을 동시에 한 건씩 예약하면 시험 한도 5건까지 성공하고 나머지 3건은 한도 초과로 거절돼야 한다. 두 인스턴스에는 각각 4건을 보낸다. 한도를 따로 계산하면 8건이 모두 성공해 이 시험이 실패한다.
+
+```sh
+node scripts/heavy-run-queue.mjs run --kind gradle -- ./gradlew :api-server:schemaValidationTest --tests '*JdbcUserRateLimitStoreIntegrationTest'
+```
+
+이 시험은 한 JVM에서 같은 연결 풀을 쓴다. 다중 호스트 전환 전에는 각 API 노드에서 같은 저장소 설정과 대상 DB를 사용하는지 확인하고, 실제 전송을 차단한 시험 환경에서 두 노드의 예약 성공 건수를 합산한다. API 전역 제한과 대시보드 접속 수는 별도로 확인한다.
+
 ## 3. 한 설문의 동시 제출 상한
 
 PostgreSQL에서는 [설문 행의 공유 잠금](../../business-app/src/main/java/nuri/business/domain/survey/SurveyInfoRepository.java)으로 여러 응답자의 제출을 함께 처리한다. 같은 응답자가 같은 설문에 다시 제출하면 [응답자별 트랜잭션 잠금](../../business-app/src/main/java/nuri/business/service/survey/SurveyResultService.java)을 얻고 앞선 커밋을 확인한다. 편집·취소·삭제는 설문 행을 독점한다. 그 밖의 DB에서는 제출도 설문 행을 독점한다.
