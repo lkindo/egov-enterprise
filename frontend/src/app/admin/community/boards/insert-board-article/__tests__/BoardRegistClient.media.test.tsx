@@ -164,9 +164,24 @@ beforeEach(() => {
   mocks.saveBoardArticle.mockResolvedValue({ success: true, redirect: '/boards' });
   mocks.saveBoardArticleWithFiles.mockResolvedValue({ success: true, redirect: '/boards' });
 });
+// jsdom 31 RenderingScheduler가 한 프레임(약 16.7ms)을 setTimeout으로 예약하므로,
+// 가짜 시계를 풀기 전에 20ms를 진행해 #timer 핸들이 남아 이후 rAF가 무력화되는 일을 막는다.
+const JSDOM_FRAME_MS = 20;
+
+function restoreRealTimers() {
+  if (!vi.isFakeTimers()) return;
+  try {
+    act(() => {
+      vi.advanceTimersByTime(JSDOM_FRAME_MS);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 afterEach(() => {
+  restoreRealTimers();
   cleanup();
-  vi.useRealTimers();
   boardDraftMemoryStorage.clear();
 });
 
@@ -375,7 +390,7 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
     });
     expect(boardDraftMemoryStorage.getFiles(key)).toEqual(restore ? [media.file] : []);
 
-    vi.useRealTimers();
+    restoreRealTimers();
     fireEvent.submit(document.querySelector('form')!);
     if (restore) {
       await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1));
@@ -580,7 +595,7 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
       expect(spy).toHaveBeenCalledTimes(1);
     } finally {
       spy.mockRestore();
-      vi.useRealTimers();
+      restoreRealTimers();
     }
   });
 
@@ -593,14 +608,14 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
       addMedia([picture('슬롯점유.png')]);
       // 150ms 디바운스가 아직 실행되지 않았어도 일반 첨부는 남은 슬롯 0으로 즉시 차단된다.
       addAttachments([new File(['doc'], '초과첨부.txt', { type: 'text/plain' })]);
-      vi.useRealTimers();
+      restoreRealTimers();
       submit();
       await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1));
       const files = submittedMultipartData().getAll('files') as File[];
       expect(files).toHaveLength(1);
       expect(files[0]!.name).toBe(getBoardMediaReferences(editor().value)[0]!.name);
     } finally {
-      vi.useRealTimers();
+      restoreRealTimers();
     }
   });
 });
