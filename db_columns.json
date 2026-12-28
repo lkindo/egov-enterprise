@@ -5472,6 +5472,42 @@
     "column_name": "mdfcn_dt"
   },
   {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "user_otsd_idnt_sn"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "ispr_nm"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "otsd_idnt_idntfr"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "lnkg_dt"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_web_log",
     "column_name": "crt_dt"
   },

@@ -1375,6 +1375,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/MfaFlowIntegrationTest.java"
         },
         {
+          "id": "DB-SSO-LOGIN",
+          "source": "api-server/src/test/java/nuri/api/schema/SsoLoginIntegrationTest.java"
+        },
+        {
           "id": "DB-NOTIFICATION-DURABILITY",
           "source": "api-server/src/test/java/nuri/api/schema/NotificationDurabilityIntegrationTest.java"
         },

@@ -66,7 +66,9 @@ export function clearMfaCookies(request: NextRequest, response: NextResponse) {
   }
 }
 
-export function setRestrictedCookie(request: NextRequest, response: NextResponse, name: 'mfa_challenge' | 'mfa_reauth', value: unknown, expiresAt: unknown) {
+type RestrictedCookie = 'mfa_challenge' | 'mfa_reauth' | 'sso_ticket';
+
+export function setRestrictedCookie(request: NextRequest, response: NextResponse, name: RestrictedCookie, value: unknown, expiresAt: unknown) {
   const token = z.string().min(1).max(1024).parse(value);
   const expiry = z.iso.datetime({ offset: true }).parse(expiresAt);
   const maxAge = Math.floor((Date.parse(expiry) - Date.now()) / 1000);
@@ -76,6 +78,11 @@ export function setRestrictedCookie(request: NextRequest, response: NextResponse
     secure: isSecureCookieRequest(request),
     sameSite: 'strict', path: '/api/auth', maxAge,
   });
+}
+
+/** Set-Cookie 머리글을 덧붙인다. cookies.set 은 자기가 아는 쿠키로 머리글을 다시 써서 백엔드가 준 재발급 쿠키를 지운다. */
+export function expireRestrictedCookie(request: NextRequest, response: NextResponse, name: RestrictedCookie) {
+  response.headers.append('Set-Cookie', `${name}=; Path=/api/auth; Expires=${new Date(0).toUTCString()}; HttpOnly; SameSite=Strict${isSecureCookieRequest(request) ? '; Secure' : ''}`);
 }
 
 /** Backend tokens never become browser JSON. A restricted challenge cannot retain a previous session. */

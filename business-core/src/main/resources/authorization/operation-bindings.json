@@ -3065,6 +3065,62 @@
     "permission": "LOGIN_POL_UPDATE"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/auth/login/sso/start",
+    "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLogin",
+    "access": "PUBLIC",
+    "permission": null
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login/sso/complete",
+    "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLogin",
+    "access": "PUBLIC",
+    "permission": null
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/auth/sso/link",
+    "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoLink",
+    "access": "AUTHENTICATED",
+    "permission": null
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login/sso/link/start",
+    "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLink",
+    "access": "AUTHENTICATED",
+    "permission": null
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login/sso/link/complete",
+    "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLink",
+    "access": "AUTHENTICATED",
+    "permission": null
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/auth/login/sso/link/remove",
+    "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlink",
+    "access": "AUTHENTICATED",
+    "permission": null
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/system/users/{userId}/sso-link",
+    "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoLinkOfUser",
+    "access": "PERMISSION",
+    "permission": "USER_READ"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/system/users/{userId}/sso-link",
+    "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlinkUser",
+    "access": "PERMISSION",
+    "permission": "USER_UPDATE"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/approvals/line-suggestions",
     "handler": "nuri.api.controller.business.approval.ApprovalApiController#getLineSuggestions",

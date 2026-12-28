@@ -20,6 +20,7 @@ import { PasswordReveal } from '@/components/ui/password-reveal';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { MfaChallengePanel } from '@/components/account/MfaChallengePanel';
 import { loginFormSchema } from './login-form-validation';
+import { SsoLoginButton } from './SsoLoginButton';
 import { announceSession } from '@/lib/auth/session-broadcast';
 import {
     serverSignOutNoticesSnapshot,
@@ -77,7 +78,7 @@ export function resolveInternalRedirect(rawRedirect: string | null): string {
     }
 }
 
-function LoginContent() {
+function LoginContent({ ssoLabel }: { ssoLabel: string | null }) {
     const [id, setId] = useState('');
     const [password, setPassword] = useState('');
     // [2026-11-26 ADR-0063] 로그인 화면은 번역을 마친 화면이다 — 고정 문구는 모두 카탈로그(login)에서 그린다.
@@ -432,6 +433,7 @@ function LoginContent() {
                                     {t('submit')}
                                 </Button>
                                 {signingOut && <p role="status" className="mt-2 text-sm">{t('signingOut')}</p>}
+                                {ssoLabel && <SsoLoginButton label={ssoLabel} redirect={redirectUrl} disabled={isSubmitting || signingOut} />}
                             </div>
                         </CardFooter>
                     </form>}
@@ -442,7 +444,8 @@ function LoginContent() {
     );
 }
 
-export default function LoginClient() {
+/** @param ssoLabel 통합로그인 단추의 이름. 쓰지 않는 배포면 null 이다(ADR-0086) */
+export default function LoginClient({ ssoLabel = null }: { ssoLabel?: string | null }) {
     const t = useTranslations('login');
     return (
         <Suspense fallback={
@@ -451,7 +454,7 @@ export default function LoginClient() {
                 <p role="status">{t('loadingStatus')}</p>
             </div>
         }>
-            <LoginContent />
+            <LoginContent ssoLabel={ssoLabel} />
         </Suspense>
     );
 }

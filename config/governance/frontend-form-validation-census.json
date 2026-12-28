@@ -3,13 +3,13 @@
   "authority": "frontend-form-validation-census",
   "generatedAt": "2026-08-26",
   "expected": {
-    "nativeFormOccurrences": 92,
-    "nativeFormFiles": 86,
+    "nativeFormOccurrences": 93,
+    "nativeFormFiles": 87,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 28,
     "secondaryActionBoundaries": 116,
-    "candidateCount": 236
+    "candidateCount": 237
   },
   "entries": [
     {
@@ -1821,6 +1821,23 @@
       "pendingGuard": "synchronous-submit-lock-and-disabled",
       "testEvidence": [
         "frontend/src/components/account/__tests__/MfaSettings.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/account/SsoLinkSettings.tsx#SsoLinkSettings[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/account/SsoLinkSettings.tsx",
+      "owner": "SsoLinkSettings",
+      "classification": "auth",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "local:confirmSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "form-level-auth-error-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/account/__tests__/SsoLinkSettings.test.tsx",
         "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },

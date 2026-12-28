@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 509,
-    "generatedDescriptorCount": 509
+    "openApiOperationCount": 517,
+    "generatedDescriptorCount": 517
   },
   "target": {
     "generatedPercent": 100,
@@ -28,26 +28,26 @@
     ]
   },
   "summary": {
-    "total": 491,
-    "eligible": 467,
+    "total": 501,
+    "eligible": 470,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 467,
+      "generated": 470,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
-      "special": 24
+      "special": 31
     },
     "bySpecialCase": {
-      "auth-bff": 6,
-      "auth-route-client": 6,
+      "auth-bff": 11,
+      "auth-route-client": 8,
       "binary": 9,
       "multipart": 0,
       "actuator": 3
     }
   },
-  "inventoryHash": "0cd76cc748b0bc4789da765a000272c470e752084a4f99a15318392e5b2f3013",
+  "inventoryHash": "9261c12224cf438a87f5356588847ac2c2348ea90a0f4405bb85b1d8dc565fd8",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -416,6 +416,86 @@
       "mappingStatus": "explicit-special-case",
       "specialCase": "auth-bff",
       "id": "dbf8b44f03bfba368036"
+    },
+    {
+      "file": "frontend/src/app/api/auth/login/sso/[...path]/route.ts",
+      "owner": "<class>.start",
+      "ordinal": 1,
+      "enclosingMethod": "start",
+      "classification": "special",
+      "transport": "axios",
+      "callee": "axios.post",
+      "method": "post",
+      "target": "/api/v1/{BACKEND_URL}/auth/login/sso/start",
+      "operationId": null,
+      "descriptorName": null,
+      "mappingStatus": "explicit-special-case",
+      "specialCase": "auth-bff",
+      "id": "0e631ee5fdbea0127e4f"
+    },
+    {
+      "file": "frontend/src/app/api/auth/login/sso/[...path]/route.ts",
+      "owner": "<class>.complete",
+      "ordinal": 1,
+      "enclosingMethod": "complete",
+      "classification": "special",
+      "transport": "axios",
+      "callee": "axios.post",
+      "method": "post",
+      "target": "/api/v1/{BACKEND_URL}/auth/login/sso/complete",
+      "operationId": null,
+      "descriptorName": null,
+      "mappingStatus": "explicit-special-case",
+      "specialCase": "auth-bff",
+      "id": "1e8640ceb081f82a6647"
+    },
+    {
+      "file": "frontend/src/app/api/auth/login/sso/[...path]/route.ts",
+      "owner": "<class>.link/start",
+      "ordinal": 1,
+      "enclosingMethod": "'link/start'",
+      "classification": "special",
+      "transport": "axios",
+      "callee": "axios.post",
+      "method": "post",
+      "target": "/api/v1/{BACKEND_URL}/auth/login/sso/link/start",
+      "operationId": null,
+      "descriptorName": null,
+      "mappingStatus": "explicit-special-case",
+      "specialCase": "auth-bff",
+      "id": "a547cde15aceca1ebdb0"
+    },
+    {
+      "file": "frontend/src/app/api/auth/login/sso/[...path]/route.ts",
+      "owner": "<class>.link/complete",
+      "ordinal": 1,
+      "enclosingMethod": "'link/complete'",
+      "classification": "special",
+      "transport": "axios",
+      "callee": "axios.post",
+      "method": "post",
+      "target": "/api/v1/{BACKEND_URL}/auth/login/sso/link/complete",
+      "operationId": null,
+      "descriptorName": null,
+      "mappingStatus": "explicit-special-case",
+      "specialCase": "auth-bff",
+      "id": "0f475ed80f0b017aff08"
+    },
+    {
+      "file": "frontend/src/app/api/auth/login/sso/[...path]/route.ts",
+      "owner": "<class>.link/remove",
+      "ordinal": 1,
+      "enclosingMethod": "'link/remove'",
+      "classification": "special",
+      "transport": "axios",
+      "callee": "axios.post",
+      "method": "post",
+      "target": "/api/v1/{BACKEND_URL}/auth/login/sso/link/remove",
+      "operationId": null,
+      "descriptorName": null,
+      "mappingStatus": "explicit-special-case",
+      "specialCase": "auth-bff",
+      "id": "b01ac7067b5f11ce9281"
     },
     {
       "file": "frontend/src/app/api/auth/logout/route.ts",
@@ -4067,7 +4147,7 @@
     },
     {
       "file": "frontend/src/services/foundation/auth/authService.ts",
-      "owner": "login",
+      "owner": "<anonymous-function>",
       "ordinal": 1,
       "enclosingMethod": "login",
       "classification": "special",
@@ -4079,7 +4159,23 @@
       "descriptorName": null,
       "mappingStatus": "explicit-special-case",
       "specialCase": "auth-route-client",
-      "id": "67480db90ee0758fb89a"
+      "id": "1a9c946a269cda666a76"
+    },
+    {
+      "file": "frontend/src/services/foundation/auth/authService.ts",
+      "owner": "<anonymous-function>",
+      "ordinal": 2,
+      "enclosingMethod": "completeSsoLogin",
+      "classification": "special",
+      "transport": "axios",
+      "callee": "axios.post",
+      "method": "post",
+      "target": "/api/auth/login/sso/complete",
+      "operationId": null,
+      "descriptorName": null,
+      "mappingStatus": "explicit-special-case",
+      "specialCase": "auth-route-client",
+      "id": "df42c0a80ad64767d3c7"
     },
     {
       "file": "frontend/src/services/foundation/auth/authService.ts",
@@ -4160,6 +4256,70 @@
       "mappingStatus": "explicit-special-case",
       "specialCase": "auth-route-client",
       "id": "cfcacb9860f5a8139b0a"
+    },
+    {
+      "file": "frontend/src/services/foundation/auth/ssoService.ts",
+      "owner": "post",
+      "ordinal": 1,
+      "enclosingMethod": "post",
+      "classification": "special",
+      "transport": "axios",
+      "callee": "axios.post",
+      "method": "post",
+      "target": "/api/auth/login/sso/{action}",
+      "operationId": null,
+      "descriptorName": null,
+      "mappingStatus": "explicit-special-case",
+      "specialCase": "auth-route-client",
+      "id": "8ff55818abd49d7f4e2a"
+    },
+    {
+      "file": "frontend/src/services/foundation/auth/ssoService.ts",
+      "owner": "<class>.link",
+      "ordinal": 1,
+      "enclosingMethod": "link",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "get",
+      "target": "/api/v1/auth/sso/link",
+      "operationId": "ssoLink",
+      "descriptorName": "ssoLinkOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "24776f7b1379666bf31e"
+    },
+    {
+      "file": "frontend/src/services/foundation/auth/ssoService.ts",
+      "owner": "<class>.linkOfUser",
+      "ordinal": 1,
+      "enclosingMethod": "linkOfUser",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "get",
+      "target": "/api/v1/admin/system/users/{userId}/sso-link",
+      "operationId": "ssoLinkOfUser",
+      "descriptorName": "ssoLinkOfUserOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "0534ad4e7830977d240a"
+    },
+    {
+      "file": "frontend/src/services/foundation/auth/ssoService.ts",
+      "owner": "<class>.unlinkUser",
+      "ordinal": 1,
+      "enclosingMethod": "unlinkUser",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "delete",
+      "target": "/api/v1/admin/system/users/{userId}/sso-link",
+      "operationId": "ssoUnlinkUser",
+      "descriptorName": "ssoUnlinkUserOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "df478b4b7c246001621a"
     },
     {
       "file": "frontend/src/services/foundation/code/CommonCodeLookupService.ts",

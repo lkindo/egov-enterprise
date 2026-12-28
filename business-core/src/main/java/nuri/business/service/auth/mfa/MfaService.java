@@ -151,7 +151,7 @@ public class MfaService {
         // 보관 키 없이 켜면 등록한 계정이 로그인하지 못하고, 다시 끄는 데 필요한 인증앱 코드도 확인할 수 없다.
         if (enabled) settings.cipher();
         PreverifiedPassword preverified = enabled
-                ? preverifyPasswordForSiteEnable(password)
+                ? preverifyPasswordOfUsableAccount(password)
                 : preverifyPasswordForReauthentication(password);
         return executeWriteCommittingRejection(() -> {
             administration.lockAndAuthorize("LOGIN_POL_UPDATE");
@@ -306,8 +306,25 @@ public class MfaService {
         });
     }
 
-    /** 켜는 쪽은 인증앱이 없는 계정도 할 수 있어 자격의 등록 상태를 묻지 않는다. */
-    private PreverifiedPassword preverifyPasswordForSiteEnable(String password) {
+    /**
+     * 로그인 수단을 바꾸기 전에 본인인지 확인한다. 비밀번호를 보고, 인증앱을 등록했으면 그 코드도 본다. 틀린 횟수는 다른 재확인과 함께 센다.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS, noRollbackFor = MfaRejectedException.class)
+    public void confirmOwner(String password, String code) {
+        PreverifiedPassword preverified = preverifyPasswordOfUsableAccount(password);
+        executeWriteCommittingRejection(() -> {
+            User user = lockUser(currentSubject());
+            MfaCredential credential = lockCredential(user, true);
+            assertNotLocked(credential);
+            verifyPassword(user, credential, password, preverified);
+            if (credential.isActive()) verifyTotp(user, credential, null, code);
+            else credential.clearFailures();
+            return null;
+        });
+    }
+
+    /** 인증앱이 없는 계정도 할 수 있는 일이라 자격의 등록 상태를 묻지 않는다. */
+    private PreverifiedPassword preverifyPasswordOfUsableAccount(String password) {
         return preverifyPassword(password, subject -> {
             User user = users.findById(subject).orElseThrow(MfaRejectedException::new);
             MfaCredential existing = credentials.findBySubject(subject).orElse(null);

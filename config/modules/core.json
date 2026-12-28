@@ -58,6 +58,7 @@
       "tb_user_absn_prd",
       "tb_user_info",
       "tb_user_log",
+      "tb_user_otsd_idnt",
       "tb_web_log"
     ],
     "sequences": [
@@ -69,14 +70,14 @@
     "commonCodeGroups": []
   },
   "databaseSnapshot": {
-    "source": "isolated PostgreSQL 17/public; repository migrations through V2_189 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, board-post-revision, password-change-history, department-task-comment, bookable-resource, reservation, report-receiver, user-absence-period, access-review and access-review-target sequences are table-owned",
-    "checkedAt": "2026-12-28T08:30:00.000Z",
-    "physicalTableCountExcludingFlyway": 118,
-    "physicalSequenceCount": 79,
+    "source": "isolated PostgreSQL 17/public; repository migrations through V2_190 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, board-post-revision, password-change-history, department-task-comment, bookable-resource, reservation, report-receiver, user-absence-period, access-review, access-review-target and user-external-identity sequences are table-owned",
+    "checkedAt": "2026-12-28T10:00:00.000Z",
+    "physicalTableCountExcludingFlyway": 119,
+    "physicalSequenceCount": 80,
     "physicalStandaloneSequenceCount": 6,
     "metaRows": {
       "meta_standard_words": 3388,
-      "meta_standard_terms": 13381,
+      "meta_standard_terms": 13383,
       "meta_standard_domains": 133
     }
   },

@@ -22,6 +22,8 @@ export const TRANSLATED_SURFACES: readonly TranslatedSurface[] = [
     files: [
       'src/app/login/page.tsx',
       'src/app/login/LoginClient.tsx',
+      'src/app/login/SsoCallbackClient.tsx',
+      'src/app/login/SsoLoginButton.tsx',
       'src/app/login/login-form-validation.ts',
       'src/components/account/MfaChallengePanel.tsx',
       'src/components/account/MfaEnrollmentGuide.tsx',
@@ -67,6 +69,7 @@ export const TRANSLATED_SURFACES: readonly TranslatedSurface[] = [
       'src/components/account/ProfileEditForm.tsx',
       'src/components/account/ChangePasswordForm.tsx',
       'src/components/account/MfaSettings.tsx',
+      'src/components/account/SsoLinkSettings.tsx',
     ],
   },
   {

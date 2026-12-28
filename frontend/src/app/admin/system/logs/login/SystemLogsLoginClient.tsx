@@ -56,6 +56,8 @@ const LOGIN_FAILURE_LABELS: Readonly<Record<string, string>> = {
     OTP_INVALID: '2단계 인증 번호 불일치',
     AUTH_SERVICE: '인증 서비스 오류',
     RFSH_REUSE: '재발급 토큰 재사용으로 세션 종료',
+    SSO_REJECTED: '통합로그인: 확인 실패',
+    SSO_UNLINKED: '통합로그인: 이은 계정 없음',
     AUTH_FAILED: '인증 실패',
 };
 

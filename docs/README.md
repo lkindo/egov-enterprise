@@ -141,6 +141,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [release-runbook.md](04-operations/release-runbook.md) | `v*` 태그 릴리스 — 태그가 하는 일과 하지 않는 일, 버전 번호의 정본, 자르는 시점(최소 월 1회), 사전 점검·태그·확인 절차, 도입자 이행 노트 항목 |
 | [upload-malware-scanning.md](04-operations/upload-malware-scanning.md) | 업로드 악성코드 검사 — 기본 형식 검사의 한계, 운영 기동 조건(검사기 등록 또는 `FILE_UPLOAD_ALLOW_UNSCANNED=true`), 검사기 계약과 ClamAV 연동 |
 | [mfa-operations.md](04-operations/mfa-operations.md) | TOTP 등록·로그인·분실 복구, 키 설정·백업, 세션 폐기·감사와 보호계정 단계 적용 경계 |
+| [single-sign-on.md](04-operations/single-sign-on.md) | 통합로그인(OpenID Connect) 켜는 법 — 인증 서버에 등록할 값, 환경 변수, 켜기 전 확인, 인증 서버를 바꾸거나 멈췄을 때 |
 | [authorization-cutover-runbook.md](04-operations/authorization-cutover-runbook.md) | 구 writer 중지·백업·V2_98/99·검증·수동 Contract·새 앱 기동 및 복구 경계 |
 | [migration-recovery-runbook.md](04-operations/migration-recovery-runbook.md) | 대상 DB 환경 결속·스키마 허용 목록·실행 증거·부분 적재 재개·백업을 통한 전체 롤백 |
 | [migration-release-log.md](04-operations/migration-release-log.md) | 마이그레이션이 어느 릴리스로 언제 배포됐는지의 기록 — Contract waiver의 선행 Expand 관측 기간 근거 |

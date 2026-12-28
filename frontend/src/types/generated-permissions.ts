@@ -256,7 +256,7 @@ export const PERMISSION_CODES = [
   "DMND_CNTER_UPDATE"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "4dc9ad85aeac907921bc1109a5f3660b36e8123f0f3fc408c31161ffd0d4d9f8";
+export const PERMISSION_CATALOG_VERSION = "342e558e124523ce36b344f170f834e58bf7c3409e80405fc5ae6c8849f290c4";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [

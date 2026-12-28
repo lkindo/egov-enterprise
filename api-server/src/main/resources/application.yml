@@ -212,6 +212,14 @@ nuri:
       active-key-id: ${MFA_ACTIVE_KEY_ID:}
       keys-json: ${MFA_KEYS_JSON:}
       require-protected: ${MFA_REQUIRE_PROTECTED:false}
+    # 통합로그인(ADR-0086, 기본 꺼짐). 켰는데 값이 빠졌거나 주소가 https 가 아니면 기동하지 않는다. redirect-uri 는 이 시스템 로그인 화면(/login)의
+    #   공개 주소이고 인증 서버에 등록한 값과 글자까지 같아야 한다.
+    oidc:
+      enabled: ${SSO_ENABLED:false}
+      issuer: ${SSO_ISSUER:}
+      client-id: ${SSO_CLIENT_ID:}
+      client-secret: ${SSO_CLIENT_SECRET:}
+      redirect-uri: ${SSO_REDIRECT_URI:}
     # 로그인 무차별 대입 방어(EgovAuthenticationProvider, 잠금 시각은 tb_user_info.lck_last_pnttm).
     # ⚠ max-failures <= 0 이면 잠금이 비활성화된다(장애 회피용 운영 탈출구; 평시에는 1 이상 유지).
     login:

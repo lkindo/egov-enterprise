@@ -92,3 +92,4 @@
 | [ADR-0083](ADR-0083-authorization-change-reason-and-end-date.md) | 권한을 바꾸는 요청은 사유를 받아 이력에 남기고, 사용자의 그룹 배정에 끝나는 날을 정할 수 있게 하며, 마지막 로그인 시각을 보인다 | Accepted |
 | [ADR-0084](ADR-0084-periodic-access-review.md) | 권한 배정과 개인정보 조회 기록을 시작한 때의 사본으로 점검하고, 회수는 그 자리에서 실제로 거두며, 완료한 점검을 확인값과 함께 증적으로 남긴다 | Accepted |
 | [ADR-0085](ADR-0085-approval-printing-and-table-fields.md) | 결재 문서는 상세에서 만든 인쇄용 문서만 인쇄하고, 품목처럼 줄을 늘리는 표 항목과 출장·구매 양식을 둔다 | Accepted |
+| [ADR-0086](ADR-0086-organization-single-sign-on.md) | 기관의 인증 서버(OpenID Connect) 하나를 본인이 자기 계정에 이어 로그인하되 비밀번호 단계만 대신하며, 이름이나 사번으로 저절로 맞추지 않는다 | Accepted |

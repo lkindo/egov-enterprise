@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
 import { AUTH_JSON_BODY_MAX_BYTES, authUpstreamRequestConfig, forwardedLanguageHeaders } from '@/lib/auth/auth-request-policy';
@@ -7,6 +6,7 @@ import { readBoundedJson, RequestBodyTooLargeError } from '@/lib/api/bounded-jso
 import { parseGeneratedOperationRequest, parseGeneratedOperationResponse } from '@/lib/api/generated-operation';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
 import { authenticationResponse, clearMfaCookies, clearSessionCookies, setRestrictedCookie } from '@/lib/auth/auth-session-response';
+import { isTrustedBrowserWrite } from '@/lib/auth/bff-write-guard';
 import { mfaBrowserRequests, mfaEnrollmentSchema, mfaSitePolicySchema, mfaStatusSchema } from '@/lib/auth/mfa-bff-contract';
 import {
   mfaStatusOperation, mfaStartEnrollmentOperation, mfaPrepareEnrollmentOperation, mfaConfirmEnrollmentOperation,
@@ -40,31 +40,6 @@ function headers(request: NextRequest, authenticated = true) {
   return { 'Content-Type': 'application/json', ...forwardedClientIpHeaders(request.headers), ...forwardedLanguageHeaders(request.headers),
     ...(authenticated && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
   };
-}
-
-// The standalone server builds the request URL from its bind address, not from Host (next resolve-routes).
-// A wildcard bind (the Docker image sets HOSTNAME=0.0.0.0) carries no public host to compare against.
-const WILDCARD_BIND_HOSTNAMES = new Set(['0.0.0.0', '[::]']);
-
-function sameOrigin(request: NextRequest) {
-  const origin = request.headers.get('origin');
-  if (!origin) return false;
-  const host = request.headers.get('host');
-  if (!host) return origin === request.nextUrl.origin;
-  // Next normalizes loopback URL hosts to localhost. Compare the browser's actual
-  // Host, but require it to normalize back to this request rather than trusting an override.
-  const authority = /^(?:[A-Za-z0-9._-]+|\[[A-Fa-f0-9:.]+\])(?::([0-9]{1,5}))?$/.exec(host);
-  if (!authority || (authority[1] !== undefined && (Number(authority[1]) < 1 || Number(authority[1]) > 65535))) return false;
-  try {
-    const actual = new URL(`${request.nextUrl.protocol}//${host}`);
-    if (actual.protocol !== 'http:' && actual.protocol !== 'https:') return false;
-    // Behind a wildcard bind only the browser-set Host and Origin can agree. proxy.ts already matches the Origin
-    // host and port against Host for every API write; this also requires the scheme Next established, and the
-    // CSRF double-submit check still follows.
-    if (!WILDCARD_BIND_HOSTNAMES.has(request.nextUrl.hostname)
-      && new NextRequest(actual).nextUrl.origin !== request.nextUrl.origin) return false;
-    return origin === actual.origin;
-  } catch { return false; }
 }
 
 /**
@@ -103,17 +78,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
   } catch (error) { return failure(statusOf(error)); }
 }
 
-function hasValidCsrf(request: NextRequest) {
-  const cookieToken = request.cookies.get('XSRF-TOKEN')?.value;
-  const headerToken = request.headers.get('x-xsrf-token');
-  if (!cookieToken || !headerToken) return false;
-  const cookieBytes = Buffer.from(cookieToken, 'utf8');
-  const headerBytes = Buffer.from(headerToken, 'utf8');
-  return cookieBytes.length === headerBytes.length && timingSafeEqual(cookieBytes, headerBytes);
-}
-
 export async function POST(request: NextRequest, context: RouteContext) {
-  if (!sameOrigin(request) || !hasValidCsrf(request)) return failure(403);
+  if (!isTrustedBrowserWrite(request)) return failure(403);
   const path = (await context.params).path.join('/');
   if (!Object.hasOwn(operations, path)) return failure(404);
   const action = path as keyof typeof operations;

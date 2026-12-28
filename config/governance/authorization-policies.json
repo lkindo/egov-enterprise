@@ -2053,6 +2053,66 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/auth/login/sso/start",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLogin",
+      "policy": "PUBLIC",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoStartLogin')",
+      "routeGate": "PUBLIC_FILTER"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/complete",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLogin",
+      "policy": "PUBLIC",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLogin')",
+      "routeGate": "PUBLIC_FILTER"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/start",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLink",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoStartLink')",
+      "routeGate": "EXPLICIT_AUTHENTICATED",
+      "guardRef": "SsoService#startLink",
+      "handlerRequiredTokens": [
+        "sso.startLink(body)"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/complete",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLink",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLink')",
+      "routeGate": "EXPLICIT_AUTHENTICATED",
+      "guardRef": "SsoService#completeLink",
+      "handlerRequiredTokens": [
+        "sso.completeLink(body)"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/remove",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlink",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoUnlink')",
+      "routeGate": "EXPLICIT_AUTHENTICATED",
+      "guardRef": "SsoService#unlink",
+      "handlerRequiredTokens": [
+        "sso.unlink(body)"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/system/users/{userId}/sso-link",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlinkUser",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoUnlinkUser')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/system/content-pages",
       "handler": "nuri.api.controller.business.cms.CmsPageAdminApiController#createPage",
       "policy": "ADMIN_OR_SYSTEM",
@@ -4783,9 +4843,36 @@
           ],
           "AuthorizationAdministrationService#revokeReviewed": [
             "AUTHRT_ASSIGN"
+          ],
+          "SsoService#unlinkOf": [
+            "USER_UPDATE"
           ]
         }
       }
+    },
+    {
+      "target": "SsoService#linkOf",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_READ"
+        }
+      ]
+    },
+    {
+      "target": "SsoService#unlinkOf",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_UPDATE"
+        }
+      ]
     },
     {
       "target": "InformalSanctionService#resubmitInformalSanction",
@@ -6675,6 +6762,52 @@
       "requiredTokens": [
         "lockChallenge(proof, Purpose.REAUTH, currentSubject(), clientIp)",
         "locked.challenge().consume(storedNow())"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "MfaService#confirmOwner",
+      "source": "business-core/src/main/java/nuri/business/service/auth/mfa/MfaService.java",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "lockUser(currentSubject())",
+        "verifyPassword(user, credential, password, preverified)",
+        "if (credential.isActive()) verifyTotp(user, credential, null, code)"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "SsoService#startLink",
+      "source": "business-core/src/main/java/nuri/business/service/auth/sso/SsoService.java",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "mfaService.confirmOwner(confirm.password(), confirm.code())",
+        "issue(Purpose.LINK, currentAccount(), currentCycle())"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "SsoService#completeLink",
+      "source": "business-core/src/main/java/nuri/business/service/auth/sso/SsoService.java",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "open(request.ticket(), Purpose.LINK)",
+        "!account.equals(ticket.subject()) || !currentCycle().equals(ticket.sessionCycle())",
+        "if (user.getSessionCycle() != cycle) throw invalidLink();"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "SsoService#unlink",
+      "source": "business-core/src/main/java/nuri/business/service/auth/sso/SsoService.java",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "mfaService.confirmOwner(confirm.password(), confirm.code())",
+        "String account = currentAccount();"
       ],
       "forbiddenTokens": []
     },
@@ -10069,6 +10202,62 @@
       "handler": "nuri.api.controller.foundation.auth.MfaApiController#mfaChangeSitePolicy",
       "access": "PERMISSION",
       "permission": "LOGIN_POL_UPDATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/start",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLogin",
+      "access": "PUBLIC",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/complete",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLogin",
+      "access": "PUBLIC",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/sso/link",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoLink",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/start",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLink",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/complete",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLink",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/remove",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlink",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/system/users/{userId}/sso-link",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoLinkOfUser",
+      "access": "PERMISSION",
+      "permission": "USER_READ"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/system/users/{userId}/sso-link",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlinkUser",
+      "access": "PERMISSION",
+      "permission": "USER_UPDATE"
     },
     {
       "method": "GET",

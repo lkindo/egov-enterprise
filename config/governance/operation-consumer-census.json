@@ -14,7 +14,7 @@
     "Axis 3 is a display check only. Server authorization is unchanged, and a permission literal proves the screen looked at it, not which button it gates."
   ],
   "expected": {
-    "operationCount": 509,
+    "operationCount": 517,
     "unwiredMax": 5,
     "screenOrphanMax": 21,
     "ungatedWriteMax": 7
@@ -210,6 +210,46 @@
       "note": "ADR-0025 D11 fixed-action Next MFA BFF uses the generated request/response contract. Restricted challenge and recent-auth proof stay in HttpOnly cookies; only completed authentication creates the normal session.",
       "evidence": [
         "frontend/src/app/api/auth/mfa/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "ssoCompleteLink",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "ssoCompleteLogin",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "ssoStartLink",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "ssoStartLogin",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "ssoUnlink",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
       ]
     },
     {
