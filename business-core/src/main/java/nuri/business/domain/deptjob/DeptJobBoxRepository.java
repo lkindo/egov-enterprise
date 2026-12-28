@@ -103,6 +103,8 @@ public interface DeptJobBoxRepository extends JpaRepository<DeptJobBox, Long> {
     @Query("SELECT d FROM DeptJobBox d WHERE d.deptId = :deptId ORDER BY d.sortOrdr ASC, d.deptTaskBoxSn ASC")
     List<DeptJobBox> findByDeptId(@Param("deptId") String deptId);
 
+    long countByDeptId(String deptId);
+
     @Query("SELECT d FROM DeptJobBox d WHERE " +
             "(:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE %:keyword%) " +
             "ORDER BY d.sortOrdr ASC, d.deptTaskBoxSn ASC")

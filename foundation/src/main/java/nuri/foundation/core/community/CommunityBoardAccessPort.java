@@ -44,6 +44,13 @@ public interface CommunityBoardAccessPort {
         return Optional.empty();
     }
 
+    /** 게시판 한 쪽의 귀속 정보. 일괄 조회가 없는 구현은 단건 판정을 유지한다. */
+    default java.util.Map<Long, CommunitySummary> summaries(java.util.Set<Long> ids) {
+        var result = new java.util.HashMap<Long, CommunitySummary>();
+        ids.forEach(id -> summary(id).ifPresent(value -> result.put(id, value)));
+        return result;
+    }
+
     /**
      * 사용자가 현재 이용 가능({@code useYn='Y'})하고 승인({@code mbrSttsCd='P'})된 커뮤니티 ID 집합.
      *

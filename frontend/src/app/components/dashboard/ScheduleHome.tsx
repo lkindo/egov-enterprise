@@ -3,7 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'use-intl';
 import { useAuth } from '@/contexts/AuthContext';
-import { toDisplayTime, todayStorageYmd } from '@/lib/format-date';
+import { useKoreanToday } from '@/lib/hooks/use-korean-today';
+import { toDisplayTime } from '@/lib/format-date';
 import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
 import type { DeptSchedule } from '@/types/business/schedule';
 import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
@@ -35,7 +36,7 @@ function itemLabel(schedule: DeptSchedule, today: string, fallback: string): str
 export function ScheduleTodayCard() {
   const t = useTranslations('home');
   const { user } = useAuth();
-  const today = todayStorageYmd();
+  const today = useKoreanToday();
   const yearMonth = today.slice(0, 6);
   const schedules = useQuery({
     queryKey: scheduleHomeKey(user?.id, yearMonth),

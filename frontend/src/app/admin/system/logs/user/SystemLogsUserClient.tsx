@@ -86,7 +86,7 @@ const SystemLogsUserClient = () => {
         };
     });
     const totalPageCount = data?.totalPage || 1;
-    const totalCount = Number(data?.total || 0);
+    const totalCount = error || isPlaceholderData || awaitingPageReset ? undefined : data?.total;
     const hasPeriod = hasAppliedPeriod(period);
     const hasActiveFilter = Boolean(searchKeyword || hasPeriod);
     const handleResetAll = () => {
@@ -249,10 +249,10 @@ const SystemLogsUserClient = () => {
             filterStateKey="system-logs-user"
             activeFilters={activeFilters}
             // 조회 실패 시 총 건수는 0 이 아니라 '알 수 없음'이다.
-            totalCount={error || data === undefined ? undefined : totalCount}
+            totalCount={totalCount}
             toolbarActions={
                 /* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 현재 페이지 반출과 다르다. */
-                canExport ? <FullLogExportButton onClick={handleFullExport} disabled={awaitingPageReset}>전체 결과 엑셀 다운로드</FullLogExportButton> : undefined
+                canExport ? <FullLogExportButton onClick={handleFullExport} disabled={totalCount === undefined}>전체 결과 엑셀 다운로드</FullLogExportButton> : undefined
             }
             filter={
                 <KeywordFilter
@@ -319,7 +319,8 @@ const SystemLogsUserClient = () => {
             )}
 
             <LogExportReasonDialog
-                isOpen={exportOpen}
+                isOpen={exportOpen && canExport}
+                blocked={totalCount === undefined}
                 onClose={closeExport}
                 title="사용자 로그 내보내기"
                 totalCount={totalCount}

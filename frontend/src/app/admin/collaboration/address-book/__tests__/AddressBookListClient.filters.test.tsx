@@ -17,7 +17,7 @@ vi.mock('@/services/business/user/addressbook/AddressbookUserService', () => ({
   addressbookUserService: { getAddressBooks: mocks.getAddressBooks, deleteAddressBook: mocks.deleteAddressBook },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
-vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn().mockResolvedValue(true) }));
 vi.mock('@/app/components/ui/data-export-excel', () => ({ DataExportExcel: () => null }));
 
 function renderList(pageUnit = 10) {
@@ -43,6 +43,23 @@ describe('AddressBookListClient 조회 범위·초안 배너·PII 비저장', ()
     window.sessionStorage.clear();
     vi.clearAllMocks();
     mocks.getAddressBooks.mockResolvedValue({ list: [], total: 0, totalPage: 0 });
+  });
+
+  it('2쪽의 마지막 주소록을 지우면 적용한 검색어와 쪽 크기를 유지한 채 1쪽으로 돌아온다', async () => {
+    const book = { adbkSn: 2, adbkNm: '현장 연락망', wrterId: 'admin-1', frstRgtrId: 'admin-1' };
+    mocks.getAddressBooks
+      .mockResolvedValueOnce({ list: [book], total: 11, totalPage: 2 })
+      .mockResolvedValueOnce({ list: [book], total: 11, totalPage: 2 })
+      .mockResolvedValueOnce({ list: [], total: 10, totalPage: 1 })
+      .mockResolvedValueOnce({ list: [{ ...book, adbkNm: '복귀한 연락망' }], total: 10, totalPage: 1 });
+    renderList();
+    fireEvent.change(screen.getByRole('textbox', { name: '주소록 검색' }), { target: { value: '연락망' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.click(await screen.findByRole('button', { name: '다음 페이지' }));
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
+    fireEvent.click(await screen.findByRole('button', { name: '현장 연락망 주소록 삭제' }));
+    expect(await screen.findByText('복귀한 연락망')).toBeVisible();
+    expect(mocks.getAddressBooks).toHaveBeenLastCalledWith({ page: 1, size: 10, searchWrd: '연락망' });
   });
 
   it('조회 범위를 필터 바에 두고 초안 안내·Esc 초기화·0건 복구를 제공하며 검색어·범위는 sessionStorage 에 저장하지 않는다', async () => {

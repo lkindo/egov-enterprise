@@ -116,7 +116,7 @@ const SystemLogsLoginClient = () => {
 
     const logs = data?.list ?? [];
     const totalPageCount = data?.totalPage || 1;
-    const totalCount = Number(data?.total || 0);
+    const totalCount = error || isPlaceholderData || awaitingPageReset ? undefined : data?.total;
     const hasPeriod = hasAppliedPeriod(period);
     const hasActiveFilter = Boolean(searchKeyword || hasPeriod);
     const handleResetAll = () => {
@@ -277,7 +277,7 @@ const SystemLogsLoginClient = () => {
             filterStateKey="system-logs-login"
             activeFilters={activeFilters}
             // 조회 실패 시 총 건수는 0 이 아니라 '알 수 없음'이다.
-            totalCount={error || data === undefined ? undefined : totalCount}
+            totalCount={totalCount}
             filter={
                 <KeywordFilter
                     label="로그인 ID · 접속 IP"
@@ -311,7 +311,7 @@ const SystemLogsLoginClient = () => {
                         className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
                     />
                     {/* 전체 결과 xlsx — 로그 5종 공통 서버 스트리밍 export. */}
-                    {canExport ? <FullLogExportButton onClick={handleFullExport} disabled={awaitingPageReset}>전체 결과 엑셀 다운로드</FullLogExportButton> : null}
+                    {canExport ? <FullLogExportButton onClick={handleFullExport} disabled={totalCount === undefined}>전체 결과 엑셀 다운로드</FullLogExportButton> : null}
                 </>
             }
         >
@@ -359,7 +359,8 @@ const SystemLogsLoginClient = () => {
             )}
 
             <LogExportReasonDialog
-                isOpen={exportOpen}
+                isOpen={exportOpen && canExport}
+                blocked={totalCount === undefined}
                 onClose={closeExport}
                 title="로그인 로그 내보내기"
                 totalCount={totalCount}

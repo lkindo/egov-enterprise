@@ -158,6 +158,28 @@ describe('외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 �
     expect(window.sessionStorage.length).toBe(0);
   });
 
+  it('선택지는 필요한 쪽만 읽고 행사 검색 결과 밖의 선택을 보존한다', async () => {
+    auth.permissions = ['EXT_HR_READ', 'EVENT_READ'];
+    mocks.getExternalHrList.mockResolvedValue(pageOf('대상', 10));
+    mocks.getEvents
+      .mockResolvedValueOnce({ list: [{ evntSn: 1, evntNm: '봄 행사' }], total: 5001 })
+      .mockResolvedValueOnce({ list: [{ evntSn: 101, evntNm: '가을 행사' }], total: 5001 })
+      .mockResolvedValueOnce({ list: [{ evntSn: 5001, evntNm: '겨울 행사' }], total: 1 });
+    renderList(pageOf('대상', 10));
+    const select = await screen.findByLabelText('참여 행사 필터');
+    fireEvent.click(await screen.findByRole('button', { name: '참여 행사 다음 쪽' }));
+    await screen.findByRole('option', { name: '가을 행사' });
+    expect(mocks.getEvents).toHaveBeenNthCalledWith(2, { page: 2, size: 100 });
+    fireEvent.change(select, { target: { value: '101' } });
+    fireEvent.change(screen.getByLabelText('참여 행사 검색어'), { target: { value: ' 겨울 ' } });
+    fireEvent.click(screen.getByRole('button', { name: '참여 행사 검색' }));
+    await screen.findByRole('option', { name: '겨울 행사' });
+    expect(mocks.getEvents).toHaveBeenLastCalledWith({ page: 1, size: 100, searchWrd: '겨울' });
+    expect(select).toHaveValue('101');
+    expect(screen.getByRole('option', { name: '가을 행사' })).toBeInTheDocument();
+    expect(mocks.getExternalHrList).toHaveBeenLastCalledWith(expect.objectContaining({ evntSn: 101 }));
+  });
+
   it('선택한 행사가 재조회 결과에서 삭제되면 필터를 전체로 해제하고 1쪽으로 이동한다', async () => {
     auth.permissions = ['EXT_HR_READ', 'EVENT_READ'];
     mocks.getEvents

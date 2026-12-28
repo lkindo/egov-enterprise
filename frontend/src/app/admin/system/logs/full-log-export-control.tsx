@@ -8,10 +8,11 @@ import { exportCapExceededMessage, isOverExportCap } from '@/app/components/patt
 /**
  * 전체 로그 xlsx 다운로드 상한 확인 및 사유 모달 열림 상태 관리.
  */
-export function useFullLogExportDialog(totalCount: number, onError: (message: string) => void) {
+export function useFullLogExportDialog(totalCount: number | undefined, onError: (message: string) => void) {
   const [exportOpen, setExportOpen] = useState(false);
 
   const openExport = () => {
+    if (totalCount === undefined) return;
     if (isOverExportCap(totalCount)) {
       onError(exportCapExceededMessage(totalCount));
       return;

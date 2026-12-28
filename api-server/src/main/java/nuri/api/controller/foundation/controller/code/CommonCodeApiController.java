@@ -27,8 +27,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.function.Function;
-import java.util.function.ToIntFunction;
 
 @Tag(name = "Common Code", description = "공통코드 관리 API")
 @RestController
@@ -60,7 +58,7 @@ public class CommonCodeApiController {
     @GetMapping("/cl")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#getClCodeList')")
     public ResponseEntity<ApiResponse<PageResponse<CmmnClCodeDto>>> getClCodeList(@Valid @ModelAttribute BaseSearchDto searchVO) {
-        return paged(searchVO, commonCodeService::selectCmmnClCodeList, commonCodeService::selectCmmnClCodeListTotCnt);
+        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(commonCodeService.selectCmmnClCodeList(searchVO))));
     }
 
     @Operation(summary = "분류코드 상세 조회")
@@ -104,7 +102,7 @@ public class CommonCodeApiController {
     @GetMapping("/cmmn")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#getCmmnCodeList')")
     public ResponseEntity<ApiResponse<PageResponse<CmmnCodeDto>>> getCmmnCodeList(@Valid @ModelAttribute BaseSearchDto searchVO) {
-        return paged(searchVO, commonCodeService::selectCmmnCodeList, commonCodeService::selectCmmnCodeListTotCnt);
+        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(commonCodeService.selectCmmnCodeList(searchVO))));
     }
 
     @Operation(summary = "공통코드 상세 조회")
@@ -165,7 +163,7 @@ public class CommonCodeApiController {
     @GetMapping("/detail")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#getDetailCodeList')")
     public ResponseEntity<ApiResponse<PageResponse<CmmnDetailCodeDto>>> getDetailCodeList(@Valid @ModelAttribute BaseSearchDto searchVO) {
-        return paged(searchVO, commonCodeService::selectCmmnDetailCodeList, commonCodeService::selectCmmnDetailCodeListTotCnt);
+        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(commonCodeService.selectCmmnDetailCodeList(searchVO))));
     }
 
     @Operation(summary = "상세코드 상세 조회")
@@ -210,14 +208,6 @@ public class CommonCodeApiController {
     public ResponseEntity<ApiResponse<Void>> deleteDetailCode(@PathVariable String codeId, @PathVariable String code) {
         commonCodeService.deleteCmmnDetailCode(CmmnDetailCodeDto.builder().cdId(codeId).dtlCd(code).build());
         return ResponseEntity.ok(ApiResponse.success(null));
-    }
-
-    private <T> ResponseEntity<ApiResponse<PageResponse<T>>> paged(
-            BaseSearchDto searchVO, Function<BaseSearchDto, List<T>> listQuery, ToIntFunction<BaseSearchDto> countQuery) {
-        List<T> list = listQuery.apply(searchVO);
-        int total = countQuery.applyAsInt(searchVO);
-        return ResponseEntity.ok(ApiResponse.success(
-                PageResponse.of(list, searchVO.getPageIndex(), searchVO.getPageUnit(), total)));
     }
 
     /** [ADR-0036] 상세코드 생성(201) 응답의 식별자 — 상세코드는 (코드 ID, 상세코드) 두 값으로 식별한다. */

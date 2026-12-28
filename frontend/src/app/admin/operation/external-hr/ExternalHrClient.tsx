@@ -12,9 +12,9 @@ import {
   type ExternalHr,
   type ExternalHrListItem,
 } from '@/services/foundation/operation/ExternalHrAdminService';
-import { eventService, type EventInfo } from '@/services/foundation/operation/eventService';
+import type { EventOptionPage } from './event-options';
+import { EventPickerSearch, useEventPicker } from './event-picker';
 import { operationKeys } from '@/queries/operation-keys';
-import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import type { PageResponse } from '@/types/foundation/system';
 import { useToast } from '@/app/components/ui/toast';
 import { Eye, Loader2, Pencil, Plus, RefreshCcw, ShieldCheck, Trash2 } from 'lucide-react';
@@ -149,12 +149,13 @@ export default function ExternalHrClient({
   initialPrincipalId,
 }: {
   initialPage: PageResponse<ExternalHrListItem> | null;
-  initialEvents?: EventInfo[] | null;
+  initialEvents?: EventOptionPage | null;
   initialPrincipalId?: string;
 }) {
   const queryClient = useQueryClient();
   // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(EXT_HR_READ)만으로 들어온 사람은 종전에 눌러 본 뒤에야 403 을 만났다(표시 판정일 뿐, 서버 인가는 그대로다).
   const { user, loading: permissionPending } = useAuth();
+  const canReadEvents = canPermission(user, 'EVENT_READ');
   const canReadExternalHr = canPermission(user, 'EXT_HR_READ');
   const canCreateExternalHr = canPermission(user, 'EXT_HR_CREATE');
   const canUpdateExternalHr = canPermission(user, 'EXT_HR_UPDATE');
@@ -164,7 +165,7 @@ export default function ExternalHrClient({
   const initialPrincipalMatches = (
     initialPrincipalId === undefined || (Boolean(user?.id) && initialPrincipalId === user?.id)
   ) && authPrincipalKey === initialAuthPrincipalKey;
-  const authKey = `${authPrincipalKey}:${canReadExternalHr ? '1' : '0'}:${canCreateExternalHr ? '1' : '0'}:${canUpdateExternalHr ? '1' : '0'}:${canDeleteExternalHr ? '1' : '0'}`;
+  const authKey = `${authPrincipalKey}:${canReadExternalHr ? '1' : '0'}:${canCreateExternalHr ? '1' : '0'}:${canUpdateExternalHr ? '1' : '0'}:${canDeleteExternalHr ? '1' : '0'}:${canReadEvents ? '1' : '0'}`;
   const [prevAuthPrincipalKey, setPrevAuthPrincipalKey] = useState(authPrincipalKey);
   const [prevAuthKey, setPrevAuthKey] = useState(authKey);
   // 남이 등록한 행은 그 동작의 대행 권한(EXT_HR_*_ALL)이 있어야 고치고 지운다 — 서버 인가와 같은 판정이고, 집행은 서버가 한다.
@@ -178,42 +179,8 @@ export default function ExternalHrClient({
     canUpdateExternalHr && (canUpdateAllExternalHr || isExternalHrRegistrant(item));
   const canDeleteExternalHrRow = (item: RegistrantHolder) =>
     canDeleteExternalHr && (canDeleteAllExternalHr || isExternalHrRegistrant(item));
-  const canReadEvents = canPermission(user, 'EVENT_READ');
 
-  /**
-   * 소속 행사 선택지. 행사 목록 API 를 그대로 소비한다(신규 API 없음).
-   * 행사 목록은 EVENT_READ 이고 이 화면은 EXT_HR_READ 다 — 기본 묶음은 둘을 함께 주지만 따로 줄 수 있다. 권한이 없으면
-   * 부르지 않는다(403 을 받고 '다시 불러오기'를 보이면 몇 번을 눌러도 같다). 등록 창과 필터가 그 사실을 알린다.
-   *
-   * [ADR-0036] 선택지와 아래 행사명 사전은 행사 **전량**이 있어야 맞다 — 잘리면 101번째 행사부터 등록·수정에서 고를 수
-   * 없고 목록의 '소속 행사' 열은 번호로만 보인다. 종전 `size: 200` 한 페이지는 서버 상한(100)을 넘어 이제 400 이고,
-   * 100 으로 낮추면 조용히 잘린다. 그래서 상한 크기로 끝까지 따라간다(fetchAllPages — 건수가 맞지 않으면 던진다).
-   */
-  const { data: events, isError: eventsError, refetch: refetchEvents } = useQuery({
-    queryKey: operationKeys.externalHrEventOptions,
-    staleTime: 5 * 60 * 1000,
-    queryFn: () => fetchAllPages((page, size) => eventService.getEvents({ page, size })),
-    enabled: canReadEvents,
-    initialData: (canReadEvents && initialPrincipalMatches && initialEvents) ? initialEvents : undefined,
-    // 선택지 조회의 실패는 등록 창이 직접 알린다 — 첫 조회 5xx 를 오류 경계로 올리면 목록은 멀쩡한데 화면 전체가 오류로 바뀐다.
-    throwOnError: false,
-  });
-  const eventOptions = useMemo(() => events ?? [], [events]);
-
-  /**
-   * 행사 번호 → 행사명 사전.
-   *
-   * [2026-08-28] 목록에 '소속 행사' 열을 붙이기 위한 조인이다. 새 API 는 없다 — 조인에 필요한
-   * 두 축이 이미 이 화면 안에 있다. 목록 행이 `evntSn` 을 싣고 오고(ExternalHrService 가
-   * convertToDto 에서 채운다), 행사 이름 목록은 위 쿼리가 선택지용으로 이미 들고 있다.
-   *
-   * 종전에는 목록이 성명·소속기관·연락처만 보여 줘서, **어느 행사 소속인지 화면에서 알 수
-   * 없었다** — 등록할 때는 행사를 고르게 해 놓고 목록에서는 그 값을 감춘 셈이다.
-   */
-  const eventNameBySn = useMemo(
-    () => new Map(eventOptions.map((event) => [event.evntSn, event.evntNm])),
-    [eventOptions],
-  );
+  const filterEvents = useEventPicker(authPrincipalKey, canReadEvents, initialPrincipalMatches ? initialEvents : null);
   const { toast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -232,7 +199,7 @@ export default function ExternalHrClient({
 
   // PII 화면(@PrivacyAccess): 성명 검색어와 행사 필터는 sessionStorage 에 저장하지 않고 메모리 상태로만 유지한다.
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [selectedEvntSn, setSelectedEvntSn] = useState<number | undefined>(undefined);
+  const selectedEvntSn = filterEvents.selected?.evntSn;
   const [searchKeyword, setSearchKeyword] = useState('');
   const [resetToken, setResetToken] = useState(0);
   const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
@@ -240,14 +207,8 @@ export default function ExternalHrClient({
   if (page === 1 && pendingResetFilterKey !== null) setPendingResetFilterKey(null);
   if (page === 1 && pendingStaleEventPageReset) setPendingStaleEventPageReset(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  // 삭제된 행사가 선택 필터에 남아 0건에 갇히지 않도록 행사 목록 로드 후 없는 번호는 해제하고 1쪽으로 돌린다.
-  if (
-    selectedEvntSn !== undefined
-    && events !== undefined
-    && !eventsError
-    && !eventOptions.some((ev) => ev.evntSn === selectedEvntSn)
-  ) {
-    setSelectedEvntSn(undefined);
+  if (filterEvents.removed || (!canReadEvents && selectedEvntSn !== undefined)) {
+    filterEvents.reset();
     if (page !== 1) {
       setPendingResetFilterKey(`|${searchKeyword}|${pageSize}`);
       setPendingStaleEventPageReset(true);
@@ -277,6 +238,7 @@ export default function ExternalHrClient({
    */
   const [editing, setEditing] = useState<ExternalHr | null>(null);
   // 수정 권한은 있지만 고칠 수 없는 행(남이 등록했고 대행 권한이 없다)은 조회 전용이다 — 같은 창으로 원문을 읽기만 한다.
+  const formEvents = useEventPicker(authPrincipalKey, canReadEvents && isModalOpen && !editing);
   const isViewOnly = editing !== null && !canEditExternalHrRow(editing);
   const deleteFlight = useSingleFlight<string>();
 
@@ -288,13 +250,14 @@ export default function ExternalHrClient({
     const principalChanged = prevAuthPrincipalKey !== authPrincipalKey;
     setPrevAuthPrincipalKey(authPrincipalKey);
     setPrevAuthKey(authKey);
-    if (principalChanged) {
-      setSearchKeyword('');
-      setSelectedEvntSn(undefined);
+    if (principalChanged) setSearchKeyword('');
+    if (principalChanged || !canReadEvents) {
+      filterEvents.reset();
+      formEvents.reset();
     }
     // 권한 회수·사용자/버전 변경 시 조회 기반 개인정보 수정/상세 창을 즉시 닫는다.
-    // 신규 등록 창도 주체가 바뀌거나 등록 권한을 잃으면 즉시 닫는다.
-    if (editing !== null || principalChanged || !canCreateExternalHr) {
+    // 신규 등록 창도 주체가 바뀌거나 등록·행사 조회 권한을 잃으면 즉시 닫는다.
+    if (editing !== null || principalChanged || !canCreateExternalHr || !canReadEvents) {
       setEditing(null);
       setIsModalOpen(false);
     }
@@ -345,6 +308,7 @@ export default function ExternalHrClient({
     editFetchLock.current = false;
     setLoadingEditKey(null);
     setEditing(null);
+    formEvents.reset();
     form.reset(EMPTY_FORM);
     setIsModalOpen(true);
   };
@@ -358,6 +322,11 @@ export default function ExternalHrClient({
     try {
       const detail = await externalHrAdminService.getExternalHr(item.evntSn, item.otsdHrId);
       if (editRequestSeqRef.current !== requestSeq) return;
+      formEvents.select({
+        evntSn: item.evntSn,
+        evntNm: (canReadEvents && (item.evntNm || filterEvents.options.find(ev => ev.evntSn === item.evntSn)?.evntNm))
+          || '행사 #' + item.evntSn,
+      });
       setEditing(detail);
       form.reset({
         evntSn: detail.evntSn,
@@ -496,7 +465,7 @@ export default function ExternalHrClient({
     }
   };
   const clearEvent = () => {
-    setSelectedEvntSn(undefined);
+    filterEvents.reset();
     if (page !== 1) {
       setPendingResetFilterKey(`|${searchKeyword}|${pageSize}`);
       setPage(1);
@@ -505,14 +474,14 @@ export default function ExternalHrClient({
   const handleResetAll = () => {
     setResetToken((token) => token + 1);
     setSearchKeyword('');
-    setSelectedEvntSn(undefined);
+    filterEvents.reset();
     if (page !== 1) {
       setPendingResetFilterKey(`||${pageSize}`);
       setPage(1);
     }
   };
   const selectedEventLabel = selectedEvntSn !== undefined
-    ? (eventNameBySn.get(selectedEvntSn) ?? `행사 #${selectedEvntSn}`)
+    ? (filterEvents.selected?.evntNm ?? `행사 #${selectedEvntSn}`)
     : undefined;
   const activeFilters: ActiveFilterChip[] = [
     ...(searchKeyword ? [{ id: 'keyword', label: `인사 성명: ${searchKeyword}`, onClear: clearKeyword }] : []),
@@ -622,7 +591,7 @@ export default function ExternalHrClient({
         if (item.evntSn === undefined || item.evntSn === null) {
           return <span className="text-xs text-muted-foreground">-</span>;
         }
-        const name = eventNameBySn.get(item.evntSn);
+        const name = canReadEvents && (item.evntNm || filterEvents.options.find(ev => ev.evntSn === item.evntSn)?.evntNm);
         return name
           ? <span className="break-keep text-xs font-bold text-foreground tracking-tight">{name}</span>
           : <span className="whitespace-nowrap text-xs font-bold text-muted-foreground tabular-nums">행사 #{item.evntSn}</span>;
@@ -776,12 +745,12 @@ export default function ExternalHrClient({
             className="min-w-[min(15rem,100%)] max-w-[min(26rem,100%)]"
             id="external-hr-event-filter"
             aria-label="참여 행사 필터"
-            title={selectedEvntSn ? eventNameBySn.get(selectedEvntSn) ?? undefined : undefined}
+            title={filterEvents.selected?.evntNm}
             value={selectedEvntSn ?? ''}
             onChange={(event) => {
               const raw = event.target.value;
               const nextEvnt = raw ? Number(raw) : undefined;
-              setSelectedEvntSn(nextEvnt);
+              filterEvents.select(filterEvents.options.find(ev => ev.evntSn === nextEvnt));
               if (page !== 1) {
                 setPendingResetFilterKey(`${nextEvnt ?? ''}|${searchKeyword}|${pageSize}`);
                 setPage(1);
@@ -791,13 +760,17 @@ export default function ExternalHrClient({
           >
             {/* 권한이 없으면 닫힌 선택기에서도 거를 수 없는 이유가 보이게 그 문구를 첫 선택지로 둔다. */}
             <option value="">{canReadEvents ? '전체 행사' : EVENT_FILTER_UNAVAILABLE}</option>
-            {eventsError ? <option value="" disabled>행사 목록을 불러오지 못했습니다</option> : null}
-            {eventOptions.map((ev) => (
+            {filterEvents.isError ? <option value="" disabled>행사 목록을 불러오지 못했습니다</option> : null}
+            {filterEvents.options.map((ev) => (
               <option key={ev.evntSn} value={String(ev.evntSn)}>
                 {ev.evntNm}
               </option>
             ))}
           </FilterSelect>
+          {canReadEvents ? <EventPickerSearch key={resetToken} picker={filterEvents} label="참여 행사" /> : null}
+          {canReadEvents && filterEvents.isError ? (
+            <Button type="button" variant="outline" onClick={() => void filterEvents.refetch()}>행사 목록 다시 조회</Button>
+          ) : null}
         </KeywordFilter>
       }
     >
@@ -928,32 +901,34 @@ export default function ExternalHrClient({
                       {...field}
                       value={field.value || ''}
                       disabled={editing !== null}
-                      onChange={(event) => field.onChange(event.target.value ? Number(event.target.value) : 0)}
+                      onChange={(event) => {
+                        const id = Number(event.target.value);
+                        formEvents.select(formEvents.options.find(ev => ev.evntSn === id));
+                        field.onChange(id);
+                      }}
                       className="w-full rounded-lg bg-muted text-sm disabled:opacity-60"
                     >
                       <option value="">— 행사를 선택하세요 —</option>
-                      {editing !== null && field.value && !eventNameBySn.has(field.value) ? (
-                        <option value={field.value}>행사 #{field.value}</option>
-                      ) : null}
-                      {eventOptions.map((event) => (
+                      {formEvents.options.map((event) => (
                         <option key={event.evntSn} value={event.evntSn}>
                           {event.evntNm}
                         </option>
                       ))}
                     </NativeSelect>
                   </FormControl>
+                  {!editing && canReadEvents ? <EventPickerSearch picker={formEvents} label="소속 행사" /> : null}
                   {editing !== null ? null : !canReadEvents ? (
                     // 권한이 없으면 고를 행사가 없다 — 다시 불러와도 같으니 권한을 받아야 한다고 알린다.
                     <p role="alert" className="text-xs text-destructive-emphasis">
                       행사를 볼 권한이 없어 소속 행사를 고를 수 없습니다. 관리자에게 행사 조회 권한을 요청해 주세요.
                     </p>
-                  ) : eventsError ? (
+                  ) : formEvents.isError ? (
                     // 조회 실패를 '행사 없음'으로 말하지 않는다 — 행사가 있는데 먼저 등록하라고 안내하게 된다.
                     <p role="alert" className="text-xs text-destructive-emphasis">
                       행사 목록을 불러오지 못했습니다.{' '}
-                      <button type="button" className="underline" onClick={() => void refetchEvents()}>다시 불러오기</button>
+                      <button type="button" className="underline" onClick={() => void formEvents.refetch()}>다시 불러오기</button>
                     </p>
-                  ) : events !== undefined && eventOptions.length === 0 ? (
+                  ) : !formEvents.search && formEvents.data?.total === 0 ? (
                     // 행사가 없으면 외부인사를 붙일 곳이 없다. 빈 셀렉트만 두면 이유를 알 수 없다.
                     <p className="text-xs text-muted-foreground">
                       등록된 행사가 없습니다. ‘행사 관리’에서 먼저 행사를 등록해 주세요.

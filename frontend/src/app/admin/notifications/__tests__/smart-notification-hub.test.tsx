@@ -191,6 +191,26 @@ describe('SmartNotificationHub', () => {
     unsubscribe();
   });
 
+  it('2쪽의 마지막 알림을 삭제하면 검색 조건을 유지하고 1쪽을 다시 읽는다', async () => {
+    const user = userEvent.setup();
+    let removed = false;
+    serve({
+      getNotifications: ({ query }) => ({
+        list: query?.page === 2 ? (removed ? [] : [READ]) : [UNREAD],
+        total: removed ? 20 : 21,
+      }),
+      deleteNotification: () => { removed = true; },
+    });
+    renderHub();
+    const input = await screen.findByRole('textbox', { name: '알림 검색어' });
+    await user.type(input, '요청{Enter}');
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1].query?.searchWrd).toBe('요청'));
+    await user.click(await screen.findByRole('button', { name: '다음 페이지' }));
+    await user.click(await screen.findByRole('button', { name: '공지 등록 삭제' }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1].query).toEqual({ page: 1, size: 20, searchWrd: '요청' }));
+    expect(await screen.findByText('결재 요청')).toBeVisible();
+  });
+
   it('삭제는 대상을 밝혀 확인을 받고, 거절하면 보내지 않는다', async () => {
     renderHub();
     const button = await screen.findByRole('button', { name: '공지 등록 삭제' });

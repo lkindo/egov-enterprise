@@ -7,6 +7,7 @@ import nuri.business.service.board.BoardService;
 import nuri.business.service.board.dto.BoardDto;
 import nuri.business.service.board.dto.BoardRevisionDto;
 import nuri.business.service.board.dto.BoardSaveRequest;
+import nuri.business.service.board.dto.BoardPostListFilter;
 import nuri.business.service.board.dto.BoardSearchHit;
 import nuri.business.service.user.event.UserDeletionEvent;
 import nuri.foundation.core.exception.BusinessException;
@@ -110,6 +111,20 @@ class BoardSearchAndRevisionIntegrationTest {
     private Long write(String title, String html, String from, String to, String secretYn) {
         return boards.createPost(author, new BoardSaveRequest(
                 bbsId, title, html, from, to, null, null, null, null, secretYn, "Y", null, null));
+    }
+
+    @Test
+    void periodIncludesLastMicrosecondButNotNextMidnight() {
+        var midnight = LocalDate.of(2028, 3, 1).atStartOfDay();
+        Long last = write("마지막", "본문");
+        Long first = write("다음 날", "본문");
+        jdbc.update("UPDATE tb_bbs_item SET crt_dt = ? WHERE pst_sn = ?", midnight.minusNanos(1_000), last);
+        jdbc.update("UPDATE tb_bbs_item SET crt_dt = ? WHERE pst_sn = ?", midnight, first);
+
+        var posts = boards.getBoardPosts(bbsId, "0", "", null, null, "2028-02-29", null, null,
+                null, PageRequest.of(0, 1), BoardPostListFilter.NONE);
+        assertThat(posts.getTotalElements()).isOne();
+        assertThat(posts.getContent().getFirst().pstSn()).isEqualTo(last);
     }
 
     private List<BoardSearchHit> search(String keyword) {

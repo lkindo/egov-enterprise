@@ -8,6 +8,7 @@ import com.querydsl.core.types.dsl.DateTimeExpression;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.StringExpression;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import nuri.business.service.board.dto.PostingStatus;
 import org.springframework.util.StringUtils;
 
@@ -81,8 +82,12 @@ public class BoardPredicate {
             builder.and(periodDate.goe(condition.getStartDate()));
         }
 
-        if (condition.getEndDate() != null) {
-            builder.and(periodDate.loe(condition.getEndDate()));
+        LocalDateTime end = condition.getEndDate();
+        if (end != null) {
+            // JDBC가 하루의 마지막 나노초를 다음 자정으로 반올림할 수 있다. 시각이 지정된 상한은 그대로 포함한다.
+            builder.and(end.toLocalTime().equals(LocalTime.MAX)
+                    ? periodDate.lt(end.toLocalDate().plusDays(1).atStartOfDay())
+                    : periodDate.loe(end));
         }
 
         if (StringUtils.hasText(condition.getQnaSttsCd())) {

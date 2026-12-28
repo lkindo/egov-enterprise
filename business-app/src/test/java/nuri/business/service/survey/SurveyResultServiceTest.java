@@ -916,19 +916,33 @@ class SurveyResultServiceTest {
                 new SurveyResponseSubmitDto.Answer(302L, 403L, "회의를 줄였으면 합니다", "임의 글"));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(longs = {401L, 402L})
+    void blankOtherAnswersAreAbsent(long choice) {
+        choiceAndFreeText();
+        var dto = new SurveyResponseSubmitDto(0, null, List.of(
+                new SurveyResponseSubmitDto.Answer(301L, choice, null, "  \t"),
+                new SurveyResponseSubmitDto.Answer(302L, 403L, "유효한 글", " ")));
+        try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
+            mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(java.util.Optional.of("user1"));
+            assertThat(service.submitResponse(201L, dto)).isEqualTo(2);
+        }
+        assertThat(captureBatchInsert()).allSatisfy(row -> assertThat(row.getEtcAnsCn()).isNull());
+    }
+
     @Test
     @DisplayName("[2026-11-14] 화면이 보내는 형태(기타 항목의 기타 답, 주관식의 글 답)는 그대로 저장한다")
     void screenShapedAnswersAreSaved() {
         choiceAndFreeText();
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, null, List.of(
-                new SurveyResponseSubmitDto.Answer(301L, 402L, null, "저녁"),
+                new SurveyResponseSubmitDto.Answer(301L, 402L, null, " 저녁 "),
                 new SurveyResponseSubmitDto.Answer(302L, 403L, "회의를 줄였으면 합니다", null)));
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(java.util.Optional.of("user1"));
             assertThat(service.submitResponse(201L, dto)).isEqualTo(2);
         }
         List<SurveyResult> saved = captureBatchInsert();
-        assertThat(saved.get(0).getEtcAnsCn()).isEqualTo("저녁");
+        assertThat(saved.get(0).getEtcAnsCn()).isEqualTo(" 저녁 ");
         assertThat(saved.get(0).getRspdntAnsCn()).isNull();
         assertThat(saved.get(1).getEtcAnsCn()).isNull();
         assertThat(saved.get(1).getRspdntAnsCn()).isEqualTo("회의를 줄였으면 합니다");

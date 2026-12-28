@@ -193,7 +193,8 @@ class DeptManageServiceTest {
         // [2026-11-17] 부서 행을 먼저 잠근 뒤 담당 업무함을 센다 — 업무함 배정(DeptJobBoxService)이 같은 행을 잠그므로 동시 배정과 직렬화된다.
         var order = org.mockito.Mockito.inOrder(deptManageRepository, deptJobBoxRepository);
         order.verify(deptManageRepository).findByIdForUpdate("DEPT1");
-        order.verify(deptJobBoxRepository).findByDeptId("DEPT1");
+        order.verify(deptJobBoxRepository).countByDeptId("DEPT1");
+        verify(deptJobBoxRepository, never()).findByDeptId("DEPT1");
         order.verify(deptManageRepository).deleteById("DEPT1");
     }
 
@@ -257,12 +258,13 @@ class DeptManageServiceTest {
         switch (remaining) {
             case "members" -> given(userRepository.countByOgnzId("D")).willReturn(1L);
             case "children" -> given(deptManageRepository.countByUpOgnzId("D")).willReturn(1L);
-            default -> given(deptJobBoxRepository.findByDeptId("D")).willReturn(List.of(
-                    nuri.business.domain.deptjob.DeptJobBox.builder().deptTaskBoxSn(1L).deptId("D").build(),
-                    nuri.business.domain.deptjob.DeptJobBox.builder().deptTaskBoxSn(2L).deptId("D").build()));
+            default -> given(deptJobBoxRepository.countByDeptId("D")).willReturn(2L);
         }
         BusinessException failure = assertThrows(BusinessException.class, () -> deptManageService.deleteDeptManage("D", 0));
         assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE, failure.getErrorCode());
+        if ("jobBoxes".equals(remaining)) {
+            org.assertj.core.api.Assertions.assertThat(failure.getMessage()).contains("업무함이 2개");
+        }
         verify(deptManageRepository, never()).deleteById(any());
     }
 

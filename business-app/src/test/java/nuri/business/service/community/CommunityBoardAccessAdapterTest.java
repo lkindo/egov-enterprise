@@ -32,6 +32,21 @@ class CommunityBoardAccessAdapterTest {
     private CommunityRepository communityRepository;
 
     @Test
+    void summariesUseOneLookupAndOmitMissingReferences() {
+        var ids = java.util.Set.of(10L, 11L, 12L);
+        given(communityRepository.findAllById(ids)).willReturn(java.util.List.of(
+                Community.builder().cmntySn(10L).cmntyNm("사용").useYn("Y").regSeCd("REGC01").build(),
+                Community.builder().cmntySn(11L).cmntyNm("중지").useYn("N").regSeCd("REGC01").build()));
+
+        var summaries = adapter.summaries(ids);
+        assertThat(summaries).containsOnlyKeys(10L, 11L);
+        assertThat(summaries.get(10L).inUse()).isTrue();
+        assertThat(summaries.get(11L).inUse()).isFalse();
+        org.mockito.Mockito.verify(communityRepository).findAllById(ids);
+        org.mockito.Mockito.verifyNoMoreInteractions(communityRepository);
+    }
+
+    @Test
     @DisplayName("운영 중이고 정식 등록된(useYn='Y', regSeCd='REGC01') 커뮤니티의 승인 회원만 게시판 접근이 허용된다")
     void activeCommunityApprovedMemberAllowed() {
         Community active = Community.builder().cmntySn(10L).cmntyNm("활성").regSeCd("REGC01").useYn("Y").build();

@@ -186,7 +186,7 @@ public class DeptManageService {
                     "하위 부서가 " + childCount + "개 있어 삭제할 수 없습니다. 하위 부서를 먼저 정리하세요.");
         }
         // 담당 업무함이 남은 부서를 지우면 그 업무함이 고아가 되어 '부서 전체' 열람에서 조용히 빠진다.
-        long boxCount = deptJobBoxRepository.findByDeptId(ognzId).size();
+        long boxCount = deptJobBoxRepository.countByDeptId(ognzId);
         if (boxCount > 0) {
             throw new BusinessException(
                     CommonErrorCode.RESOURCE_IN_USE,

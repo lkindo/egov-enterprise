@@ -70,7 +70,7 @@ npm run verify:alerts
 `prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba`를 사용한다.
 규칙 디렉터리를 읽기 전용으로 연결하고 네트워크 없이 `promtool check rules`, `promtool test rules`,
 `amtool check-config`를 차례로 실행한다. [합성 시계열](../../config/observability/prometheus-alert-rules.test.yml)은
-25개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계, 첫 사건 때 생기는 카운터와 재기동 직후 같은 값으로 다시 생기는 카운터를 검사한다.
+26개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계, 첫 사건 때 생기는 카운터와 재기동 직후 같은 값으로 다시 생기는 카운터를 검사한다.
 
 2026-12-22 로컬 검증은 `SUCCESS: 18 rules found`와 25개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
 ([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical` 이 울리는 동안 같은 application 의 증상 경고(`EgovDbConnectionPoolPendingHigh`·`EgovApiLatencyHigh`)만 억제하고, `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하며 경보를 메일로 보낸다. 원인이 따로인 `warning`(요청 제한·로그인 실패·첨부 무결성·내구 작업·비동기 실행기)은 장애 중에도 억제하지 않는다 — 모든 `warning` 을 억제하면 5xx 장애 동안 로그인 실패 급증 같은 보안 신호가 조용해진다.

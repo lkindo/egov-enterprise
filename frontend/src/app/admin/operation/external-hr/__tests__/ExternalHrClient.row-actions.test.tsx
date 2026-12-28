@@ -157,6 +157,21 @@ describe('ExternalHrClient 행 액션', () => {
     mocks.confirm.mockResolvedValue(true);
   });
 
+  it('선택지의 첫 쪽에 없는 행사의 소속과 이름은 수정 창에서도 유지된다', async () => {
+    const person = { ...HR, evntSn: 5001, evntNm: '마지막 행사' };
+    mocks.getEvents.mockResolvedValue({ list: [{ evntSn: 1, evntNm: '첫 행사' }], total: 5001 });
+    mocks.getExternalHrList.mockResolvedValue(pageOf(person));
+    mocks.getExternalHr.mockResolvedValue({ ...HR, evntSn: 5001 });
+    renderWithClient(<ExternalHrClient initialPage={pageOf(person)} />);
+    fireEvent.click(await screen.findByRole('button', { name: HR.otsdHrNm + ' 수정' }));
+    const scope = within(await screen.findByRole('region', { name: '외부 인사 정보 수정' }));
+    const select = scope.getByRole('combobox', { name: /소속 행사/ });
+    expect(select).toBeDisabled();
+    expect(select).toHaveValue('5001');
+    expect(select).toHaveDisplayValue('마지막 행사');
+    expect(mocks.getEvents).toHaveBeenCalledTimes(1);
+  });
+
   it('수정을 누르면 값이 채워진 수정 모달이 열리고 식별자 입력은 잠기며, 저장은 update 를 복합키로 부른다', async () => {
     renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
     fireEvent.click(await screen.findByRole('button', { name: '홍길동 수정' }));
@@ -543,6 +558,20 @@ describe('외부인사 쓰기 권한 표시', () => {
     expect(screen.queryByRole('button', { name: '홍길동 상세 보기' })).not.toBeInTheDocument();
     expect(mocks.getExternalHrList).not.toHaveBeenCalled();
     expect(mocks.getExternalHr).not.toHaveBeenCalled();
+  });
+
+  it('행사 조회 권한만 사라져도 선택한 행사가 있는 수정 창을 닫는다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const person = { ...HR, evntNm: '행사 조회 전용 이름' };
+    mocks.getExternalHrList.mockResolvedValue(pageOf(person));
+    const tree = () => <QueryClientProvider client={client}><ExternalHrClient initialPage={pageOf(person)} /></QueryClientProvider>;
+    const view = render(tree());
+    fireEvent.click(await screen.findByRole('button', { name: HR.otsdHrNm + ' 수정' }));
+    await screen.findByRole('region', { name: '외부 인사 정보 수정' });
+    auth.permissions = FULL_PERMISSIONS.filter(code => code !== 'EVENT_READ');
+    view.rerender(tree());
+    expect(screen.queryByRole('region', { name: '외부 인사 정보 수정' })).toBeNull();
+    expect(screen.queryByText('행사 조회 전용 이름')).toBeNull();
   });
 
   it('상세 개인정보 창을 연 뒤 EXT_HR_READ 가 회수되면 캐시 초기화 후에도 목록·총계·창을 즉시 비우고 재조회하지 않는다', async () => {

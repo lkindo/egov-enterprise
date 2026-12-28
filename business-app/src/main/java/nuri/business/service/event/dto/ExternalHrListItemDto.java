@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 @Schema(description = "외부인사 목록 응답 항목(민감 연락처·생년월일 마스킹)")
 public record ExternalHrListItemDto(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long evntSn,
+        @Schema(description = "행사 조회 권한이 있을 때 제공하는 소속 행사명") String evntNm,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String otsdHrId,
         String gndrCd,
         String otsdHrNm,
@@ -35,11 +36,16 @@ public record ExternalHrListItemDto(
 ) {
 
     public static ExternalHrListItemDto from(ExternalHr hr) {
+        return from(hr, null);
+    }
+
+    public static ExternalHrListItemDto from(ExternalHr hr, String evntNm) {
         if (hr == null) {
             return null;
         }
         return new ExternalHrListItemDto(
                 hr.getEvntSn(),
+                evntNm,
                 hr.getOtsdHrId(),
                 hr.getGndrCd(),
                 hr.getOtsdHrNm(),
