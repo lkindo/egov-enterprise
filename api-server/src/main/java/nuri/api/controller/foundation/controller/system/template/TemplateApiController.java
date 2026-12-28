@@ -52,6 +52,7 @@ public class TemplateApiController {
 
     /* 수정·삭제 신설 — 종전에는 등록·조회만 가능했다(감사 D11-02). */
     @Operation(summary = "템플릿 수정", description = "템플릿 정보를 수정합니다. 템플릿 ID 는 바꾸지 않습니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{tmpltId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.template.TemplateApiController#updateTmplatInfo')")
     public ResponseEntity<ApiResponse<TemplateDto>> updateTmplatInfo(

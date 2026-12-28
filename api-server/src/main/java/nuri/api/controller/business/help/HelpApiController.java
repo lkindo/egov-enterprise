@@ -57,6 +57,7 @@ public class HelpApiController {
     }
 
     @Operation(summary = "도움말 수정", description = "도움말 정보를 수정합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/hpcm/{hlpSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.help.HelpApiController#updateHpcm')")
     public ResponseEntity<ApiResponse<Void>> updateHpcm(
@@ -104,6 +105,7 @@ public class HelpApiController {
     }
 
     @Operation(summary = "온라인 매뉴얼 수정", description = "온라인 매뉴얼 정보를 수정합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/manuals/{onlnMnlSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.help.HelpApiController#updateManual')")
     public ResponseEntity<ApiResponse<Void>> updateManual(

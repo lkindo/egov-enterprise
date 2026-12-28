@@ -81,6 +81,7 @@ public class WorkReportApiController {
     }
 
     @Operation(summary = "작업보고 수정")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{rptpSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.report.WorkReportApiController#updateWorkReport')")
     public ResponseEntity<ApiResponse<Void>> updateWorkReport(@PathVariable Long rptpSn, @Valid @RequestBody WorkReportDto dto) {
