@@ -48,7 +48,7 @@ export function MeetingStartDialog({ onClose, onCreated }: { onClose: () => void
     <StandardModal isOpen onClose={requestClose} closeDisabled={pending} title="회의록 쓰기" maxWidth="lg" footer={(
       <>
         <Button type="button" variant="ghost" disabled={pending} onClick={requestClose}>취소</Button>
-        <Button type="submit" form="meeting-start-form" disabled={pending || !canPermission(user, 'MTG_CREATE')} aria-busy={pending || undefined}>{pending ? '만드는 중…' : '만들고 이어서 쓰기'}</Button>
+        <Button type="submit" form="meeting-start-form" disabled={pending || !canPermission(user, 'MTG_CREATE') || !canPermission(user, 'MTG_UPDATE')} aria-busy={pending || undefined}>{pending ? '만드는 중…' : '만들고 이어서 쓰기'}</Button>
       </>
     )}>
       <Form {...form}>

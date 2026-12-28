@@ -87,6 +87,11 @@ final class MeetingAccess {
         receivers.assertSelectable(chosen, users, READ, "참석자로", "회의록을");
     }
 
+    /** 새로 일을 맡을 사람. 쉬는 참석자는 기록으로 남길 수 있지만 새 일을 맡기지는 못한다. */
+    void assertAssignable(Collection<String> chosen, LockedUsers users) {
+        receivers.assertSelectable(chosen, users, READ, "할 일의 담당자로", "회의록을");
+    }
+
     /** 지금 회의록을 볼 수 있는 사람이 한 명이라도 있는가. 이미 적힌 참석자 가운데 계정이 쉬는 사람도 있을 수 있다. */
     boolean anyoneReads(Collection<String> people, LockedUsers users) {
         return !receivers.notifiable(people, users, READ).isEmpty();

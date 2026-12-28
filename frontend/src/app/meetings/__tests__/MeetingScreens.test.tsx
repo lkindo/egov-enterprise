@@ -80,19 +80,19 @@ describe('회의록 목록', () => {
   });
 
   it('내 할 일을 끝냈다고 적고, 부서 업무로 만든 할 일은 그 업무로 보낸다', async () => {
-    mocks.getMyTodos.mockResolvedValue(page([TODO, { ...TODO, mtgTodoSn: 12, todoNm: '공지 올리기', job: { present: true, deptTaskSn: 5, deptTaskSttsCd: '1' } }]));
+    const linked = { ...TODO, mtgTodoSn: 12, todoNm: '공지 올리기', job: { present: true, deptTaskSn: 5, deptTaskSttsCd: '1' } };
+    mocks.getMyTodos.mockImplementation(({ state }: { state: string }) => Promise.resolve(page(state === 'JOB' ? [linked] : state === 'OPEN' ? [TODO] : [])));
     mocks.completeTodo.mockResolvedValue(undefined);
     show(<MeetingsClient />);
     fireEvent.click(await screen.findByRole('button', { name: '내 할 일' }));
     fireEvent.click(await screen.findByRole('button', { name: '견적 받기 끝냄' }));
     expect(mocks.getMyTodos).toHaveBeenCalledWith({ state: 'OPEN', page: 1, size: 20 });
     await waitFor(() => expect(mocks.completeTodo).toHaveBeenCalledWith(7, 11, 2, true));
-    expect(screen.queryByRole('button', { name: /공지 올리기/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /부서 업무/ })).toHaveAttribute('href', '/smart-toolkit/dept-job/5');
-    mocks.getMyTodos.mockResolvedValue(page([]));
     fireEvent.click(screen.getByRole('button', { name: '부서 업무로 만든 일' }));
-    await waitFor(() => expect(mocks.getMyTodos).toHaveBeenLastCalledWith({ state: 'JOB', page: 1, size: 20 }));
-    expect(await screen.findByText('부서 업무로 만든 일이 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /^부서 업무/ })).toHaveAttribute('href', '/smart-toolkit/dept-job/5');
+    expect(screen.queryByRole('button', { name: /공지 올리기/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '끝낸 일' }));
+    expect(await screen.findByText('끝낸 일이 없습니다.')).toBeInTheDocument();
   });
 
   it('이어서 고칠 수 없는 사람에게는 회의록 쓰기를 주지 않는다', async () => {
@@ -131,7 +131,7 @@ describe('회의록 상세', () => {
     act(() => { fireEvent.click(confirm); fireEvent.click(confirm); });
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(7, 3));
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(mocks.ask).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('참석자 1명에게 알리고') }));
+    expect(mocks.ask).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('회의록을 볼 수 있는 참석자에게 알리고') }));
     expect(confirm).toBeDisabled();
     expect(confirm).toHaveAttribute('aria-busy', 'true');
     for (const name of ['고치기', '삭제']) expect(screen.getByRole('button', { name }), '확정하는 동안에는 다른 저장을 시작하지 않는다').toBeDisabled();

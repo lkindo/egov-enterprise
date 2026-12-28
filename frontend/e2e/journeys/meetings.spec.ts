@@ -113,6 +113,7 @@ test.describe('회의록', () => {
       const mine = attendee.page.getByRole('button', { name: '내 할 일', exact: true });
       await waitForHydration(mine);
       await mine.click();
+      await attendee.page.getByRole('button', { name: '부서 업무로 만든 일', exact: true }).click();
       await attendee.page.getByRole('row').filter({ hasText: task }).getByRole('link', { name: /^부서 업무/ }).click();
       await expect(attendee.page).toHaveURL(new RegExp(`/smart-toolkit/dept-job/${deptTaskSn}$`), { timeout: 30_000 });
       await expect(attendee.page.getByRole('heading', { name: task })).toBeVisible();

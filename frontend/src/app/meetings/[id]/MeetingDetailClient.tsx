@@ -124,7 +124,7 @@ function MeetingActions({ meeting, onEdit, onRemoved }: { meeting: Meeting; onEd
   const handleConfirm = () => confirming.run(async () => {
     if (!await confirm({
       title: '회의록 확정', confirmText: '확정',
-      message: `${hasDeliveryChannel('notification') ? `참석자 ${meeting.attendees.length}명에게 알리고 ` : ''}내용과 첨부를 고정합니다. 고치려면 사유를 적어 다시 열어야 합니다.`,
+      message: `${hasDeliveryChannel('notification') ? '회의록을 볼 수 있는 참석자에게 알리고 ' : ''}내용과 첨부를 고정합니다. 고치려면 사유를 적어 다시 열어야 합니다.`,
     })) return;
     try {
       await meetingService.confirm(meeting.mtgSn, meeting.version);

@@ -335,6 +335,8 @@ class MeetingIntegrationTest {
         assertThat(meetings.getMeeting(sn).attendees()).extracting(MeetingDto.MeetingAttendeeDto::esntlId).containsExactly(first);
         assertThatThrownBy(() -> meetings.updateMeeting(sn, draft(version(), List.of(first, outsider), null, kept)))
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThatThrownBy(() -> meetings.updateMeeting(sn, draft(version(), List.of(first), null, kept, todo(null, "새 일", first, null)))).as("쉬는 참석자에게 새 일")
+                .hasMessageContaining("할 일의 담당자로");
         assertThatThrownBy(this::confirm).hasMessageContaining("볼 수 있는 참석자가 없습니다");
         meetings.updateMeeting(sn, draft(version(), List.of(first, second), null, kept));
         confirm();

@@ -132,7 +132,7 @@ public class MeetingService {
         Long mtgSn = meeting.getMtgSn();
         writeAttendees(mtgSn, chosen);
         writeAgendas(mtgSn, input.agendas());
-        writeTodos(mtgSn, input.todos(), chosen, me);
+        access.assertAssignable(writeTodos(mtgSn, input.todos(), chosen, me), locked);
         return mtgSn;
     }
 
@@ -163,7 +163,7 @@ public class MeetingService {
             meetings.touch(meeting);
             writeAttendees(mtgSn, chosen);
             writeAgendas(mtgSn, input.agendas());
-            writeTodos(mtgSn, input.todos(), chosen, me);
+            access.assertAssignable(writeTodos(mtgSn, input.todos(), chosen, me), locked);
             meetings.flush();
             if (previous != null && !previous.equals(file)) {
                 attachmentAssignmentPolicy.releaseIfUnreferenced(previous);
@@ -254,12 +254,17 @@ public class MeetingService {
         }
     }
 
-    /** 할 일을 보낸 목록으로 맞춘다. 업무로 만든 할 일은 그 업무가 있는 동안 고치거나 빼지 못한다. */
-    private void writeTodos(Long mtgSn, List<MeetingSaveRequest.MeetingTodoInput> wanted, Set<String> chosen, String author) {
+    /**
+     * 할 일을 보낸 목록으로 맞춘다. 업무로 만든 할 일은 그 업무가 있는 동안 고치거나 빼지 못한다.
+     *
+     * @return 새로 일을 맡은 사람. 작성자는 뺀다
+     */
+    private Set<String> writeTodos(Long mtgSn, List<MeetingSaveRequest.MeetingTodoInput> wanted, Set<String> chosen, String author) {
         Map<Long, MeetingTodo> before = new HashMap<>();
         todos.findByMtgSnOrderBySortSeqAsc(mtgSn).forEach(todo -> before.put(todo.getMtgTodoSn(), todo));
         MeetingJobs jobs = MeetingJobs.of(deptJobs, before.values().stream().map(MeetingTodo::getDeptTaskSn).filter(Objects::nonNull).toList());
         List<MeetingTodo> added = new ArrayList<>();
+        Set<String> assigned = new HashSet<>();
         for (int index = 0; index < wanted.size(); index++) {
             MeetingSaveRequest.MeetingTodoInput todo = wanted.get(index);
             String field = "todos[" + index + "].";
@@ -280,6 +285,9 @@ public class MeetingService {
             if (assignee != null && !assignee.equals(author) && !chosen.contains(assignee)) {
                 throw MeetingAccess.invalid(field + "picId", "할 일은 작성자나 참석자에게만 맡길 수 있습니다.");
             }
+            if (assignee != null && !assignee.equals(author) && (kept == null || !assignee.equals(kept.getPicId()))) {
+                assigned.add(assignee);
+            }
             if (kept == null) {
                 added.add(MeetingTodo.of(mtgSn, index + 1, name, assignee, due));
             } else {
@@ -294,6 +302,7 @@ public class MeetingService {
         }
         todos.deleteAll(before.values());
         todos.saveAll(added);
+        return assigned;
     }
 
     private static Set<String> attendeesOf(MeetingSaveRequest input, String author) {
