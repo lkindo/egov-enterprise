@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseHpcmDtoResponseSchema, ApiResponseOnlineManualDtoResponseSchema, ApiResponsePageResponseHpcmDtoResponseSchema, ApiResponsePageResponseOnlineManualDtoResponseSchema, ApiResponsePageResponsePublicHpcmDtoResponseSchema, ApiResponsePageResponsePublicOnlineManualDtoResponseSchema, HpcmDtoRequestSchema, HpcmDtoResponseSchema, OnlineManualDtoRequestSchema, OnlineManualDtoResponseSchema, PageResponseHpcmDtoResponseSchema, PageResponseOnlineManualDtoResponseSchema, PageResponsePublicHpcmDtoResponseSchema, PageResponsePublicOnlineManualDtoResponseSchema } from '../generated-zod/help';
+import { ApiResponseHelpChatResponseResponseSchema, ApiResponseHpcmDtoResponseSchema, ApiResponseOnlineManualDtoResponseSchema, ApiResponsePageResponseHpcmDtoResponseSchema, ApiResponsePageResponseOnlineManualDtoResponseSchema, ApiResponsePageResponsePublicHpcmDtoResponseSchema, ApiResponsePageResponsePublicOnlineManualDtoResponseSchema, HelpChatRequestRequestSchema, HelpChatResponseResponseSchema, HpcmDtoRequestSchema, HpcmDtoResponseSchema, OnlineManualDtoRequestSchema, OnlineManualDtoResponseSchema, PageResponseHpcmDtoResponseSchema, PageResponseOnlineManualDtoResponseSchema, PageResponsePublicHpcmDtoResponseSchema, PageResponsePublicOnlineManualDtoResponseSchema } from '../generated-zod/help';
 
 export const getManualOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -193,6 +193,25 @@ export const insertHpcmOperation = /*#__PURE__*/ (() => {
   requestSchema: HpcmDtoRequestSchema.strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const askHelpChatOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "askHelpChat",
+  method: "post",
+  path: "/api/v1/help/chat",
+  requestKind: "json",
+  responseKind: "json",
+  requestRequired: true,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: null,
+  requestSchema: HelpChatRequestRequestSchema.strict(),
+  responseSchema: z.lazy(() => HelpChatResponseResponseSchema),
+  envelopeSchema: ApiResponseHelpChatResponseResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

@@ -51,5 +51,8 @@ tasks
 records
 test-uploads
 tmp
-docs
+docs/*
+!docs/01-product
+docs/01-product/*
+!docs/01-product/user-manual
 frontend

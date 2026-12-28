@@ -7,6 +7,7 @@ import java.util.Optional;
 import nuri.foundation.core.stats.StatsTimestamp;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -238,4 +239,29 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
         @Query("UPDATE Board b SET b.userId = :newUserId WHERE b.userId IN :userIds")
         int reassignAuthorByUserIdIn(@Param("userIds") List<String> userIds,
                         @Param("newUserId") String newUserId);
+
+        /**
+         * 매뉴얼 AI 채팅이 색인할 공개 FAQ 게시글 목록.
+         *
+         * <p>비밀글·논리 삭제·게시 기간 밖·비활성 게시판·커뮤니티 전용 게시판의 글을 모두 제외해
+         * 로그인한 일반 사용자가 {@code /help}에서 열람 가능한 공개 FAQ만 반환한다.
+         */
+        @Query("""
+                        SELECT b
+                        FROM Board b
+                        JOIN b.boardMaster m
+                        WHERE b.bbsId = :bbsId
+                          AND b.useYn = 'Y'
+                          AND (b.scrtYn = 'N' OR b.scrtYn IS NULL)
+                          AND (b.pstBgngYmd IS NULL OR b.pstBgngYmd = '' OR b.pstBgngYmd <= :today)
+                          AND (b.pstEndYmd IS NULL OR b.pstEndYmd = '' OR b.pstEndYmd >= :today)
+                          AND m.useYn = 'Y'
+                          AND m.cmntySn IS NULL
+                        ORDER BY CASE WHEN b.upendFixYn = 'Y' AND b.upendFixEndYmd >= :today THEN 0 ELSE 1 END ASC,
+                                 b.crtDt DESC, b.pstSn ASC
+                        """)
+        List<Board> findPublicFaqEntries(
+                        @Param("bbsId") String bbsId,
+                        @Param("today") String today,
+                        Pageable pageable);
 }
