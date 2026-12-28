@@ -281,6 +281,7 @@ public class ApprovalApiController {
                     + "원장에 기록되며 원결재자에게 알림이 갑니다. 기안자이거나 같은 차수 결재선에 있는 사람은 대신 결정할 수 없고, 기간이 "
                     + "끝났거나 맡기지 않은 사람은 403 입니다.")
     @SensitiveOperation("결재 처리(승인·반려)")
+    @nuri.api.support.ConflictResponse("이미 처리한 결재이거나 문서 버전이 다름 (code: C013)")
     @PutMapping("/{id}/confirm")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#confirm')")
     public ResponseEntity<ApiResponse<Void>> confirm(

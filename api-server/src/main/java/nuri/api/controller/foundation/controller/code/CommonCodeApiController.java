@@ -80,6 +80,7 @@ public class CommonCodeApiController {
     }
 
     @Operation(summary = "분류코드 수정")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/cl/{clCode}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#updateClCode')")
     public ResponseEntity<ApiResponse<Void>> updateClCode(@PathVariable String clCode, @Valid @RequestBody CmmnClCodeDto vo) {
@@ -141,6 +142,7 @@ public class CommonCodeApiController {
     }
 
     @Operation(summary = "공통코드 수정")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/cmmn/{codeId}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#updateCmmnCode')")
     public ResponseEntity<ApiResponse<Void>> updateCmmnCode(@PathVariable String codeId, @Valid @RequestBody CmmnCodeDto vo) {
@@ -193,6 +195,7 @@ public class CommonCodeApiController {
     }
 
     @Operation(summary = "상세코드 수정")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/detail/{codeId}/{code}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#updateDetailCode')")
     public ResponseEntity<ApiResponse<Void>> updateDetailCode(@PathVariable String codeId, @PathVariable String code, @Valid @RequestBody CmmnDetailCodeDto vo) {

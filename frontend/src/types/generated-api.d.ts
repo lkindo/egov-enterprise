@@ -19068,6 +19068,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -19256,6 +19265,15 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 프로필 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19668,6 +19686,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20281,6 +20308,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -20746,6 +20782,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -21190,6 +21235,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -21389,6 +21443,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21988,6 +22051,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -22188,6 +22260,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23172,6 +23253,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 이미 처리한 결재이거나 문서 버전이 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -23819,6 +23909,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 프로필 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -24156,6 +24255,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24661,6 +24769,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -24859,6 +24976,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25071,6 +25197,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -25269,6 +25404,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25756,6 +25900,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26312,6 +26465,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -26588,6 +26750,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -26805,6 +26976,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -26938,6 +27118,15 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 조직도에서 읽은 부서 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27290,6 +27479,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -27489,6 +27687,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27770,6 +27977,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -27968,6 +28184,15 @@ export interface operations {
             };
             /** @description 수정할 행정구역 코드가 없음(CD02), 또는 요청에 지정한 상위 행정구역 코드가 없음(C007) (code: CD02/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28407,6 +28632,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -28538,6 +28772,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28991,6 +29234,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -29206,6 +29458,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29820,6 +30081,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -30026,6 +30296,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 사용자의 그룹 배정 버전이 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -30157,6 +30436,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 그룹 버전이 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30304,6 +30592,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 권한 그룹의 권한 배정 버전이 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -30435,6 +30732,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 부서 구성원 배정 버전이 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40439,6 +40745,15 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 등록할 행사를 찾을 수 없음 (code: C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

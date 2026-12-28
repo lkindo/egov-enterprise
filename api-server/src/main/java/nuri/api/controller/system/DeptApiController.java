@@ -82,6 +82,7 @@ public class DeptApiController {
     @Operation(summary = "조직 계층 일괄 저장",
             description = "조직도 편집 결과(상위 부서·정렬 순서)를 일괄 반영합니다. 각 항목의 ognzId 는 필수이며 한 번에 최대 "
                     + DeptManageService.MAX_HIERARCHY_BATCH_SIZE + "건까지 요청할 수 있습니다.")
+    @nuri.api.support.ConflictResponse("조직도에서 읽은 부서 버전과 다름 (code: C013)")
     @PutMapping("/batch-hierarchy")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.DeptApiController#updateDeptHierarchy')")
     public ResponseEntity<ApiResponse<Void>> updateDeptHierarchy(
@@ -97,6 +98,7 @@ public class DeptApiController {
     }
 
     @Operation(summary = "부서 정보 수정", description = "기존 시스템 부서의 정보를 수정합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{deptId}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.DeptApiController#updateDept')")
     public ResponseEntity<ApiResponse<Void>> updateDept(

@@ -8,6 +8,7 @@ import { operationKeys } from '@/queries/operation-keys';
 
 const mocks = vi.hoisted(() => ({
   getEvents: vi.fn(),
+  getEvent: vi.fn(),
   createExternalHr: vi.fn(),
   getExternalHrList: vi.fn(),
   toast: vi.fn(),
@@ -82,6 +83,7 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({
 vi.mock('@/services/foundation/operation/eventService', () => ({
   eventService: {
     getEvents: (...args: unknown[]) => mocks.getEvents(...args),
+    getEvent: (id: number) => mocks.getEvent(id),
   },
 }));
 
@@ -141,6 +143,7 @@ describe('ExternalHrClient useAppForm 소비', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getExternalHrList.mockResolvedValue(EMPTY_PAGE);
+    mocks.getEvent.mockResolvedValue({ evntSn: 1, evntNm: '가을 워크숍' });
     // [2026-08-28] 행사 일련번호 자유 입력 → 선택. 선택지가 있어야 폼을 채울 수 있다.
     mocks.getEvents.mockResolvedValue({ list: [{ evntSn: 1, evntNm: '가을 워크숍' }], total: 1, totalPage: 1 });
     mocks.createExternalHr.mockResolvedValue({});
@@ -177,6 +180,40 @@ describe('ExternalHrClient useAppForm 소비', () => {
     fireEvent.change(select, { target: { value: '5001' } });
     expect(select).toHaveDisplayValue('마지막 행사');
     expect(mocks.createExternalHr).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 101])('행사 %i건 중 등록할 행사가 사라지면 그 선택만 비우고 다른 행사로 등록할 수 있다', async total => {
+    const client = createAppQueryClient();
+    mocks.getEvents.mockResolvedValue({ list: [{ evntSn: 1, evntNm: '가을 워크숍' }], total });
+    render(<QueryClientProvider client={client}><ExternalHrClient initialPage={EMPTY_PAGE} /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /인사 등록/ }));
+    await fillExternalHrForm();
+    const select = screen.getByRole('combobox', { name: /소속 행사/ });
+    const submit = screen.getByRole('button', { name: /최종 등록/ });
+    mocks.getEvents.mockResolvedValue({ list: [{ evntSn: 2, evntNm: '다음 행사' }], total });
+    if (total > 100) mocks.getEvent.mockRejectedValueOnce({ response: { status: 404 } });
+    await act(async () => { await client.invalidateQueries({ queryKey: operationKeys.externalHrEventOptions }); });
+    await waitFor(() => expect(select).toHaveValue(''));
+    expect(select).toHaveAttribute('aria-invalid', 'true');
+    expect(mocks.getEvent).toHaveBeenCalledTimes(total > 100 ? 1 : 0);
+    fireEvent.click(submit);
+    await waitFor(() => expect(select).toHaveFocus());
+    expect(mocks.createExternalHr).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: '2' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(mocks.createExternalHr).toHaveBeenCalledWith(expect.objectContaining({ evntSn: 2, otsdHrId: 'HR-001' })));
+  });
+
+  it('등록 요청 중 행사가 삭제되면 선택지를 다시 읽고 다른 입력은 보존한다', async () => {
+    renderWithClient(<ExternalHrClient initialPage={EMPTY_PAGE} />);
+    fireEvent.click(screen.getByRole('button', { name: /인사 등록/ }));
+    await fillExternalHrForm();
+    mocks.createExternalHr.mockRejectedValueOnce({ response: { status: 404 } });
+    mocks.getEvents.mockResolvedValue({ list: [], total: 0 });
+    fireEvent.click(screen.getByRole('button', { name: /최종 등록/ }));
+    expect(await screen.findByText(/등록된 행사가 없습니다/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /소속 행사/ })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /외부인사 ID/ })).toHaveValue('HR-001');
   });
 
   it('행사 목록 조회가 실패하면 "행사 없음" 대신 조회 실패와 다시 불러오기를 보인다', async () => {

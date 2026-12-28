@@ -9,7 +9,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
 import java.sql.ResultSet;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -53,6 +56,8 @@ class JdbcAttachmentReferenceResolverTest {
         final JdbcTemplate template = mock(JdbcTemplate.class);
         final List<String> sqls = new ArrayList<>();
         final List<Object[]> params = new ArrayList<>();
+        LocalDate popupStart = LocalDate.of(2000, 1, 1);
+        LocalDate popupEnd = LocalDate.of(2999, 12, 31);
 
         CapturingJdbc(long refCnt, long sharedCnt, long ownerCnt) {
             this(source -> new SourceCounts(refCnt, sharedCnt, ownerCnt));
@@ -85,8 +90,8 @@ class JdbcAttachmentReferenceResolverTest {
                         when(rs.getString("dept_id")).thenReturn(counts.sharedCnt()>0?"DEPT1":"DEPT2");
                         when(rs.getString("rflt_yn")).thenReturn(counts.sharedCnt()>0?"Y":"N");
                         when(rs.getString("ntce_yn")).thenReturn(counts.sharedCnt()>0?"Y":"N");
-                        when(rs.getObject("ntce_bgnde", LocalDate.class)).thenReturn(LocalDate.of(2000, 1, 1));
-                        when(rs.getObject("ntce_endde", LocalDate.class)).thenReturn(LocalDate.of(2999, 12, 31));
+                when(rs.getObject("ntce_bgnde", LocalDate.class)).thenReturn(popupStart);
+                when(rs.getObject("ntce_endde", LocalDate.class)).thenReturn(popupEnd);
                         RowMapper<?> mapper=invocation.getArgument(1);
                         return List.of(mapper.mapRow(rs,0));
                     });
@@ -531,6 +536,27 @@ class JdbcAttachmentReferenceResolverTest {
                 ? new SourceCounts(1, 0, 1) : SourceCounts.NONE).resolver().resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID);
         assertThat(assignee.ownerGrant()).isTrue();
         assertThat(assignee.readDenied()).as("관리자 우회를 막는 근거가 아니다").isFalse();
+    }
+
+    @Test
+    @DisplayName("팝업 첨부는 서울 기준 시작일과 종료일을 포함하고 한쪽 날짜라도 없으면 공유하지 않는다")
+    void popupRequiresBothDatesAndIncludesBoundaryDays() {
+        var jdbc = new CapturingJdbc(source -> source == AttachmentSource.POPUP
+                ? new SourceCounts(1, 1, 0) : SourceCounts.NONE);
+        var resolver = jdbc.resolver();
+        resolver.useClock(Clock.fixed(Instant.parse("2026-11-30T15:00:00Z"), ZoneOffset.UTC));
+        LocalDate today = LocalDate.of(2026, 12, 1);
+        jdbc.popupStart = jdbc.popupEnd = today;
+        assertThat(resolver.resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID).sharedGrant()).isTrue();
+        jdbc.popupStart = null;
+        assertThat(resolver.resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID).sharedGrant()).isFalse();
+        jdbc.popupStart = today;
+        jdbc.popupEnd = null;
+        assertThat(resolver.resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID).sharedGrant()).isFalse();
+        jdbc.popupStart = jdbc.popupEnd = today.minusDays(1);
+        assertThat(resolver.resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID).sharedGrant()).isFalse();
+        jdbc.popupStart = jdbc.popupEnd = today.plusDays(1);
+        assertThat(resolver.resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID).sharedGrant()).isFalse();
     }
 
     @Test

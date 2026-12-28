@@ -213,9 +213,16 @@ export function addIndependentDomain(root, source, reason, moduleSources = [], t
     packages.push({ module: match[1], ...readDomainPackage(match[2]) });
   }
   for (const spec of trees) {
-    const match = /^(business-app|business-core|api-server)=(.+)$/u.exec(spec);
-    check(match, 'Expected --from-tree business-app|business-core|api-server=DIR');
-    packages.push(...readDomainTree(match[2], match[1]));
+    const match = /^(business-app|business-core|api-server)(?::([a-z]\w*(?:\.[a-z]\w*)*))?=(.+)$/u.exec(spec);
+    check(match, 'Expected --from-tree MODULE[:PACKAGE]=DIR');
+    const [, module, scope, rootDir] = match;
+    const parts = scope?.split('.') ?? [];
+    let directory = rootDir;
+    for (const part of parts) {
+      check(lstatSync(directory).isDirectory(), 'Expected a Java source directory without links');
+      directory = resolve(directory, part);
+    }
+    packages.push(...readDomainTree(directory, module, parts));
   }
   check(packages.length, 'Specify --from, --from-module or --from-tree with Java sources');
   check(new Set(packages.map(entry => entry.pkg)).size === packages.length,
@@ -328,7 +335,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: (--from DIR | --from-module MODULE=DIR | --from-tree MODULE=DIR)...] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: (--from DIR | --from-module MODULE=DIR | --from-tree MODULE[:PACKAGE]=DIR)...] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
     for (let i = 0; i < args.length; i += 2) {
       const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]);
       const source = command === 'add-domain' && ['--from', '--from-module', '--from-tree'].includes(args[i]);

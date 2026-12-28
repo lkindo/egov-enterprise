@@ -70,6 +70,7 @@ public class AuthorizationApiController {
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AuthorizationApiController#createGroup')")
     public ApiResponse<GroupSnapshot> createGroup(@Valid @RequestBody CreateGroup request) { return ApiResponse.created(service.createGroup(request)); }
 
+    @nuri.api.support.ConflictResponse("권한 그룹 버전이 다름 (code: C013)")
     @PutMapping("/groups/{code}")
     @nuri.foundation.core.annotation.SensitiveOperation("권한 그룹 변경")
     @io.swagger.v3.oas.annotations.Operation(operationId="authzUpdateGroup", summary="권한 그룹 수정")
@@ -82,6 +83,7 @@ public class AuthorizationApiController {
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AuthorizationApiController#deleteGroup')")
     public ApiResponse<Void> deleteGroup(@PathVariable String code,@RequestParam String version) { service.deleteGroup(code,version); return ApiResponse.success(null); }
 
+    @nuri.api.support.ConflictResponse("권한 그룹의 권한 배정 버전이 다름 (code: C013)")
     @PutMapping("/groups/{code}/grants")
     @nuri.foundation.core.annotation.SensitiveOperation("그룹 기능 권한 변경")
     @io.swagger.v3.oas.annotations.Operation(operationId="authzReplaceGrants", summary="권한 그룹의 권한 일괄 교체")
@@ -93,6 +95,7 @@ public class AuthorizationApiController {
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AuthorizationApiController#memberships')")
     public ApiResponse<MembershipSnapshot> memberships(@PathVariable String userId) { return ApiResponse.success(service.memberships(userId)); }
 
+    @nuri.api.support.ConflictResponse("사용자의 그룹 배정 버전이 다름 (code: C013)")
     @PutMapping("/users/{userId}/groups")
     @nuri.foundation.core.annotation.SensitiveOperation("사용자 그룹 변경")
     @io.swagger.v3.oas.annotations.Operation(operationId="authzReplaceMemberships", summary="사용자의 권한 그룹 일괄 교체")
@@ -129,6 +132,7 @@ public class AuthorizationApiController {
         return ApiResponse.success(service.departmentMemberships(departmentId));
     }
 
+    @nuri.api.support.ConflictResponse("부서 구성원 배정 버전이 다름 (code: C013)")
     @PutMapping("/departments/{departmentId}/memberships")
     @nuri.foundation.core.annotation.SensitiveOperation("부서 구성원 그룹 변경")
     @io.swagger.v3.oas.annotations.Operation(operationId="authzUpdateDepartmentMemberships", summary="부서의 권한 그룹 변경")
