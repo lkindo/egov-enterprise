@@ -9924,6 +9924,10 @@ export interface components {
             path: string;
             /** @description 부서 설명 */
             ognzExpln?: string;
+            /** @description 검사가 돌려준 이미 있는 부서의 ID. 새 부서면 빈 글 */
+            ognzId?: string;
+            /** @description 검사가 돌려준 이미 있는 상위 부서의 ID */
+            upOgnzId?: string;
         };
         /** @description 부서 일괄 등록 요청 */
         DeptBulkRegisterRequest: {
@@ -9952,8 +9956,10 @@ export interface components {
             path: string;
             /** @description 부서 설명 */
             ognzExpln: string;
-            /** @description 이미 있는 부서인가. 등록에서 건너뛴다 */
-            existing: boolean;
+            /** @description 이미 있는 부서의 ID. 새로 만들 부서면 빈 글이며, 있으면 등록에서 건너뛴다 */
+            ognzId: string;
+            /** @description 이미 있는 상위 부서의 ID. 최상위이거나 같은 파일에서 함께 만들면 빈 글 */
+            upOgnzId: string;
             /** @description 고쳐야 하는 칸. 비어 있으면 등록할 수 있다 */
             problems: components["schemas"]["BulkProblem"][];
         };

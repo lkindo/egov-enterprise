@@ -30,6 +30,7 @@ import org.apache.poi.xssf.eventusermodel.ReadOnlySharedStringsTable;
 import org.apache.poi.xssf.eventusermodel.XSSFReader;
 import org.apache.poi.xssf.model.StylesTable;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFRelation;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.multipart.MultipartFile;
 import org.xml.sax.Attributes;
@@ -99,8 +100,13 @@ public final class XlsxImport {
     static List<BulkRow> read(byte[] content, List<Column> columns, int maxRows) {
         assertBoundedArchive(content);
         try (OPCPackage pkg = OPCPackage.open(new ByteArrayInputStream(content))) {
+            // 서식 파일(xltx)과 매크로 문서(xlsm)도 속은 같은 구조라 본문의 종류로 가른다.
+            if (pkg.getPartsByContentType(XSSFRelation.WORKBOOK.getContentType()).isEmpty()) {
+                throw unreadable();
+            }
             XSSFReader reader = new XSSFReader(pkg);
-            ReadOnlySharedStringsTable strings = new ReadOnlySharedStringsTable(pkg);
+            // 한자나 일본어의 발음 정보는 화면에 보이는 값이 아니다.
+            ReadOnlySharedStringsTable strings = new ReadOnlySharedStringsTable(pkg, false);
             StylesTable styles = reader.getStylesTable();
             XSSFReader.SheetIterator sheets = (XSSFReader.SheetIterator) reader.getSheetsData();
             if (!sheets.hasNext()) {
@@ -176,7 +182,8 @@ public final class XlsxImport {
         private final Map<String, Column> columns;
         private final int maxRows;
         private final ReadOnlySharedStringsTable strings;
-        private final StylesTable styles;
+        /** 서식을 하나도 쓰지 않은 파일에는 없다. */
+        private final @Nullable StylesTable styles;
 
         private final Map<Integer, String> headers = new HashMap<>();
         private final List<BulkRow> rows = new ArrayList<>();
@@ -196,7 +203,7 @@ public final class XlsxImport {
         private boolean inPhonetic;
         private final StringBuilder value = new StringBuilder();
 
-        SheetHandler(List<Column> columns, int maxRows, ReadOnlySharedStringsTable strings, StylesTable styles) {
+        SheetHandler(List<Column> columns, int maxRows, ReadOnlySharedStringsTable strings, @Nullable StylesTable styles) {
             this.columns = columns.stream().collect(Collectors.toMap(Column::name, column -> column,
                     (first, second) -> first, LinkedHashMap::new));
             this.maxRows = maxRows;
@@ -310,7 +317,8 @@ public final class XlsxImport {
             headerRead = true;
             Set<String> seen = new HashSet<>();
             cells.forEach((index, cell) -> {
-                String name = cell.text();
+                // 다른 프로그램이 만든 CSV 에서 옮긴 첫 칸에는 보이지 않는 글자(BOM)가 붙어 있곤 한다.
+                String name = cell.text().startsWith("\uFEFF") ? cell.text().substring(1) : cell.text();
                 if (!columns.containsKey(name)) {
                     throw invalid("알 수 없는 열이 있습니다. 서식 파일의 열 이름(" + String.join(", ", columns.keySet()) + ")만 쓸 수 있습니다.");
                 }
@@ -362,7 +370,7 @@ public final class XlsxImport {
         }
 
         private boolean isDateStyled() {
-            if (style < 0 || style >= styles.getNumCellStyles()) {
+            if (styles == null || style < 0 || style >= styles.getNumCellStyles()) {
                 return false;
             }
             XSSFCellStyle cellStyle = styles.getStyleAt(style);

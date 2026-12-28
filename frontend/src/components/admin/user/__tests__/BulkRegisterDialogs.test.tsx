@@ -90,7 +90,7 @@ describe('UserBulkRegisterDialog', () => {
 
   it('서버가 한 사람을 거절하면 멈추고 그 사람만 빼고 이어서 등록한다', async () => {
     mocks.userCheck.mockResolvedValue(Array.from({ length: 22 }, (_, index) => user(index + 2)));
-    mocks.userRegister.mockRejectedValueOnce(refusal(409, 'users[1].userId', '이미 있는 아이디입니다.')).mockResolvedValue(1);
+    mocks.userRegister.mockRejectedValueOnce(refusal(409, 'users[1].userId', '이미 있는 아이디입니다.')).mockImplementation(async (users) => users.length);
     open();
     chooseFile();
     fireEvent.click(await screen.findByRole('button', { name: '22명 등록' }));
@@ -118,6 +118,41 @@ describe('UserBulkRegisterDialog', () => {
     expect(mocks.downloadCsv.mock.calls[0]?.[0]).toHaveLength(1);
   });
 
+  it('등록했다는 수가 보낸 수와 다르면 아무의 비밀번호도 목록에 넣지 않고 목록을 다시 읽게 한다', async () => {
+    mocks.userCheck.mockResolvedValue([user(2), user(3)]);
+    mocks.userRegister.mockResolvedValue(1);
+    const { onRegistered } = open();
+    chooseFile();
+    fireEvent.click(await screen.findByRole('button', { name: '2명 등록' }));
+    await waitFor(() => expect(status()).toHaveTextContent('확인 필요 2'));
+    expect(screen.queryByRole('button', { name: '비밀번호 목록 받기' })).not.toBeInTheDocument();
+    expect(onRegistered).toHaveBeenCalledTimes(1);
+  });
+
+  it('등록하는 동안 Esc 로 닫으려 하면 다음 묶음을 보내지 않고 결과를 보인다', async () => {
+    mocks.userCheck.mockResolvedValue(Array.from({ length: 40 }, (_, index) => user(index + 2)));
+    let finishFirst: (count: number) => void = () => {};
+    mocks.userRegister.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }));
+    const { onClose } = open();
+    chooseFile();
+    fireEvent.click(await screen.findByRole('button', { name: '40명 등록' }));
+    await screen.findByRole('button', { name: '멈추기' });
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(await screen.findByRole('button', { name: '멈추는 중…' })).toBeDisabled();
+    finishFirst(20);
+    await waitFor(() => expect(status()).toHaveTextContent('등록됨 20 · 등록 전 20'));
+    expect(mocks.userRegister).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('등록하기 전에 저장할 부서와 나머지 값을 모두 보인다', async () => {
+    mocks.userCheck.mockResolvedValue([user(2, { ognzId: 'ORG_7', deptPath: '경영본부 > 인사팀', emplNo: 'A01', mblTelno: '01012345678' })]);
+    open();
+    chooseFile();
+    expect(await screen.findByText('(ORG_7)')).toBeInTheDocument();
+    expect(screen.getByText('사번 A01 · 휴대전화 01012345678')).toBeInTheDocument();
+  });
+
   it('비밀번호 목록을 받지 않고 닫으려 하면 확인을 받는다', async () => {
     mocks.userCheck.mockResolvedValue([user(2)]);
     mocks.userRegister.mockResolvedValue(1);
@@ -138,18 +173,21 @@ describe('UserBulkRegisterDialog', () => {
 });
 
 describe('DeptBulkRegisterDialog', () => {
-  const dept = (rowNo: number, path: string, change: object = {}) => ({ rowNo, path, ognzExpln: '', existing: false, problems: [], ...change });
+  const dept = (rowNo: number, path: string, change: object = {}) => ({ rowNo, path, ognzExpln: '', ognzId: '', upOgnzId: '', problems: [], ...change });
 
   it('새 부서와 이미 있는 부서를 가르고 등록하면 닫는다', async () => {
-    mocks.deptCheck.mockResolvedValue([dept(2, '경영본부', { existing: true }), dept(3, '경영본부 > 총무팀')]);
+    mocks.deptCheck.mockResolvedValue([dept(2, '경영본부', { ognzId: 'HQ' }), dept(3, '경영본부 > 총무팀', { upOgnzId: 'HQ', ognzExpln: '살림' })]);
     mocks.deptRegister.mockResolvedValue(1);
     const onClose = vi.fn();
     const onRegistered = vi.fn();
     render(<DeptBulkRegisterDialog isOpen onClose={onClose} onRegistered={onRegistered} />);
     chooseFile();
-    fireEvent.click(await screen.findByRole('button', { name: '새 부서 1개 등록' }));
+    expect(await screen.findByText('살림')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '새 부서 1개 등록' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(mocks.deptRegister).toHaveBeenCalledWith([{ path: '경영본부', ognzExpln: '' }, { path: '경영본부 > 총무팀', ognzExpln: '' }]);
+    expect(mocks.deptRegister).toHaveBeenCalledWith([
+      { path: '경영본부', ognzExpln: '', ognzId: 'HQ', upOgnzId: '' }, { path: '경영본부 > 총무팀', ognzExpln: '살림', ognzId: '', upOgnzId: 'HQ' },
+    ]);
     expect(onRegistered).toHaveBeenCalledTimes(1);
   });
 
@@ -173,7 +211,7 @@ describe('DeptBulkRegisterDialog', () => {
 
   it('고칠 행이 있거나 새 부서가 없으면 등록하지 못한다', async () => {
     mocks.deptCheck.mockResolvedValueOnce([dept(2, '없는본부 > 팀', { problems: [{ column: '부서 경로', message: '상위 부서가 없습니다.' }] }), dept(3, '신설본부')])
-      .mockResolvedValueOnce([dept(2, '경영본부', { existing: true })]);
+      .mockResolvedValueOnce([dept(2, '경영본부', { ognzId: 'HQ' })]);
     render(<DeptBulkRegisterDialog isOpen onClose={vi.fn()} onRegistered={vi.fn()} />);
     chooseFile();
     expect(await screen.findByText(/상위 부서가 없습니다/)).toBeInTheDocument();

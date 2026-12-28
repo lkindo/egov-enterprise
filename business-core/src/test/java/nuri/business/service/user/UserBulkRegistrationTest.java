@@ -142,9 +142,10 @@ class UserBulkRegistrationTest {
         assertThat(users.registerUsers(List.of(dto("kim01", "HR"), dto("lee01", null)))).isEqualTo(2);
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        var order = inOrder(passwordEncoder, authorizationAdministration, userRepository, sensitiveAudit);
+        var order = inOrder(passwordEncoder, authorizationAdministration, deptManageRepository, userRepository, sensitiveAudit);
         order.verify(passwordEncoder, times(2)).encode(PASSWORD);
         order.verify(authorizationAdministration).lockAndAuthorize("USER_CREATE");
+        order.verify(deptManageRepository).findParentLinksForUpdate();
         order.verify(userRepository).saveAndFlush(any());
         order.verify(sensitiveAudit).recordMutation(eq("ADMIN_USER_BULK_CREATE"), anyString());
         verify(userRepository, times(2)).saveAndFlush(saved.capture());
@@ -164,6 +165,7 @@ class UserBulkRegistrationTest {
         assertRejectedAt("users[0].ognzId", dto("kim01", "GONE"));
         assertRejectedAt("users[1].userId", dto("kim01", null), dto("kim01", null));
         assertRejectedAt("users[0].pswd", dto("kim01", null).toBuilder().pswd("Password1!").build());
+        assertRejectedAt("users[1]", dto("kim01", null), dto("lee01", null).toBuilder().homeAddr("화면이 보여 주지 않은 주소").build());
         verify(sensitiveAudit, never()).recordMutation(anyString(), anyString());
     }
 

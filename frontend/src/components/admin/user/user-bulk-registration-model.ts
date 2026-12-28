@@ -23,6 +23,12 @@ export function isOutcomeUnknown(error: unknown): boolean {
   return status === undefined || status >= 500;
 }
 
+/** 부서 말고 파일에 적은 나머지 값. 등록하기 전에 무엇이 저장되는지 보인다. */
+export function extraValues(row: BulkUserRow): string[] {
+  return ([['사번', row.emplNo], ['직위', row.ofcpsNm], ['이메일', row.emlAddr], ['휴대전화', row.mblTelno], ['사무실', row.officeTelno]] as const)
+    .filter(([, value]) => value).map(([label, value]) => `${label} ${value}`);
+}
+
 /** 서버가 거절한 사람과 이유. 서버는 어긋난 첫 사람을 users[2].userId 처럼 요청의 위치로 가리킨다. */
 export function rejectedRow(error: unknown, chunk: readonly BulkUserRow[]): { row: BulkUserRow; reason: string } | null {
   const [field, reason] = Object.entries(extractFieldErrors(error) ?? {})[0] ?? [];

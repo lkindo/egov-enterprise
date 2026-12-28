@@ -376,6 +376,11 @@ public class UserService extends BaseAbstractService {
                 Set<String> requestedIds = new HashSet<>();
                 for (int i = 0; i < users.size(); i++) {
                         UserDto user = users.get(i);
+                        if (!user.equals(bulkFieldsOnly(user))) {
+                                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                                "일괄 등록은 서식에 있는 항목만 받습니다. 나머지는 등록한 뒤 사용자 관리에서 고쳐 주세요.")
+                                                .forField("users[" + i + "]");
+                        }
                         if (!requestedIds.add(user.userId())) {
                                 throw new BusinessException(UserErrorCode.DUPLICATE_USER_ID).forField(bulkField(i, "userId"));
                         }
@@ -389,6 +394,10 @@ public class UserService extends BaseAbstractService {
 
                 return executeWrite(() -> {
                         authorizationAdministration.lockAndAuthorize("USER_CREATE");
+                        if (users.stream().anyMatch(user -> blankToNull(user.ognzId()) != null)) {
+                                // 부서를 확인한 뒤 저장하기 전에 지워지면 누구 때문에 실패했는지 알려 줄 수 없다. 부서 삭제도 이 행들을 먼저 잠근다.
+                                deptManageRepository.findParentLinksForUpdate();
+                        }
                         Set<String> unavailable = findUnavailableLoginIds(requestedIds);
                         List<String> registered = new ArrayList<>();
                         for (int i = 0; i < users.size(); i++) {
@@ -405,6 +414,13 @@ public class UserService extends BaseAbstractService {
                         sensitiveAudit.recordMutation("ADMIN_USER_BULK_CREATE", auditTargets(registered));
                         return registered.size();
                 });
+        }
+
+        /** 서식에 있는 항목과 비밀번호만 남긴 사본. 화면이 보여 주지 않은 값이 일괄 등록으로 저장되지 않게 견준다. */
+        private static UserDto bulkFieldsOnly(UserDto user) {
+                return UserDto.builder().userId(user.userId()).userNm(user.userNm()).pswd(user.pswd()).ognzId(user.ognzId())
+                                .emplNo(user.emplNo()).ofcpsNm(user.ofcpsNm()).emlAddr(user.emlAddr())
+                                .mblTelno(user.mblTelno()).officeTelno(user.officeTelno()).build();
         }
 
         private static String bulkField(int index, String property) {

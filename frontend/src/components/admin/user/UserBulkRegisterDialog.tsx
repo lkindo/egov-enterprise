@@ -14,7 +14,7 @@ import { useSingleFlight } from '@/hooks/use-single-flight';
 import { createTemporaryPassword } from '@/lib/auth/temporary-password';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import { BulkFileStep } from './BulkFileStep';
-import { isOutcomeUnknown, REGISTER_CHUNK, rejectedRow, type BulkUserRow } from './user-bulk-registration-model';
+import { extraValues, isOutcomeUnknown, REGISTER_CHUNK, rejectedRow, type BulkUserRow } from './user-bulk-registration-model';
 
 const PASSWORD_HEADERS = [
   { label: '아이디', key: 'userId' }, { label: '이름', key: 'userNm' }, { label: '부서', key: 'deptPath' },
@@ -37,7 +37,17 @@ const COLUMNS: Column<BulkUserRow>[] = [
   { header: '행', accessor: 'rowNo', className: 'w-16 tabular-nums' },
   { header: '아이디', accessor: (row) => row.userId || '-' },
   { header: '이름', accessor: (row) => row.userNm || '-' },
-  { header: '부서', accessor: (row) => <span className="wrap-anywhere">{row.deptPath || '없음'}</span>, className: 'min-w-[10rem]' },
+  {
+    header: '부서',
+    accessor: (row) => (
+      <span className="wrap-anywhere">
+        {row.deptPath || '없음'}
+        {row.ognzId && <span className="ml-1 text-xs text-muted-foreground">({row.ognzId})</span>}
+      </span>
+    ),
+    className: 'min-w-[10rem]',
+  },
+  { header: '그 밖의 정보', accessor: (row) => <span className="wrap-anywhere">{extraValues(row).join(' · ') || '-'}</span>, className: 'min-w-[12rem]' },
   { header: '결과', accessor: (row) => <RowResult row={row} />, className: 'min-w-[14rem]' },
 ];
 
@@ -58,6 +68,7 @@ export function UserBulkRegisterDialog({ isOpen, onClose, onRegistered }: {
   const [error, setError] = useState<string | null>(null);
   const [deliveredCount, setDeliveredCount] = useState(0);
   const stopRef = useRef(false);
+  const [stopping, setStopping] = useState(false);
   // 창이 사라진 뒤에는 다음 묶음을 보내지 않는다(화면 전환·로그아웃).
   useEffect(() => () => { stopRef.current = true; }, []);
   const busy = checkFlight.pending || registerFlight.pending;
@@ -99,22 +110,26 @@ export function UserBulkRegisterDialog({ isOpen, onClose, onRegistered }: {
   const handleRegister = () => registerFlight.run(async () => {
     const targets = rows.filter((row) => row.status === 'waiting');
     stopRef.current = false;
+    setStopping(false);
     setError(null);
-    let registered = false;
+    let changed = false;
     for (let from = 0; from < targets.length && !stopRef.current; from += REGISTER_CHUNK) {
       const chunk = targets.slice(from, from + REGISTER_CHUNK).map((row) => ({ ...row, password: createTemporaryPassword() }));
       const passwords = new Map(chunk.map((row) => [row.rowNo, row.password]));
       try {
-        await userAdminService.registerInBulk(chunk.map((row) => ({
+        const count = await userAdminService.registerInBulk(chunk.map((row) => ({
           userId: row.userId, userNm: row.userNm, ognzId: row.ognzId, emplNo: row.emplNo, ofcpsNm: row.ofcpsNm,
           emlAddr: row.emlAddr, mblTelno: row.mblTelno, officeTelno: row.officeTelno, pswd: row.password,
         })));
-        registered = true;
+        // 보낸 수와 다르면 누가 등록됐는지 알 수 없다. 등록되지 않은 사람의 비밀번호를 목록에 싣지 않게 확인 필요로 둔다.
+        if (count !== chunk.length) throw new Error('등록한 수가 보낸 수와 다릅니다.');
+        changed = true;
         setRows((current) => current.map((row) => (passwords.has(row.rowNo) ? { ...row, status: 'done', password: passwords.get(row.rowNo) } : row)));
       } catch (failure) {
         if (isOutcomeUnknown(failure)) {
+          changed = true;
           setRows((current) => current.map((row) => (passwords.has(row.rowNo) ? { ...row, status: 'unknown' } : row)));
-          setError('응답을 받지 못해 일부 사용자가 등록됐는지 알 수 없습니다. 사용자 목록에서 확인하고, 등록됐으면 비밀번호를 초기화해 주세요.');
+          setError('서버의 답을 확인하지 못해 일부 사용자가 등록됐는지 알 수 없습니다. 사용자 목록에서 확인하고, 등록됐으면 비밀번호를 초기화해 주세요.');
         } else {
           const rejected = rejectedRow(failure, chunk);
           if (rejected) setRows((current) => current.map((row) => (row.rowNo === rejected.row.rowNo ? { ...row, status: 'problem', reason: rejected.reason } : row)));
@@ -125,7 +140,7 @@ export function UserBulkRegisterDialog({ isOpen, onClose, onRegistered }: {
         break;
       }
     }
-    if (registered) onRegistered();
+    if (changed) onRegistered();
   });
 
   const handleDownloadPasswords = () => {
@@ -133,8 +148,18 @@ export function UserBulkRegisterDialog({ isOpen, onClose, onRegistered }: {
     setDeliveredCount(done.length);
   };
 
+  /** 보내던 묶음은 끝까지 기다리고 다음 묶음부터 보내지 않는다. */
+  const handleStop = () => {
+    stopRef.current = true;
+    setStopping(true);
+  };
+
   const handleClose = async () => {
-    if (checkFlight.isRunning() || registerFlight.isRunning()) return;
+    if (registerFlight.isRunning()) {
+      handleStop();
+      return;
+    }
+    if (checkFlight.isRunning()) return;
     if (undelivered && !(await confirm({
       title: '비밀번호 목록을 받지 않았습니다',
       message: '창을 닫으면 등록한 사용자의 첫 비밀번호를 다시 볼 수 없습니다. 목록 없이 닫으면 한 사람씩 비밀번호를 초기화해야 합니다.',
@@ -149,7 +174,7 @@ export function UserBulkRegisterDialog({ isOpen, onClose, onRegistered }: {
 
   return (
     <StandardModal
-      isOpen={isOpen} onClose={() => void handleClose()} closeDisabled={busy} title="사용자 엑셀 등록" maxWidth="5xl"
+      isOpen={isOpen} onClose={() => void handleClose()} closeDisabled={checkFlight.pending} title="사용자 엑셀 등록" maxWidth="5xl"
       footer={(
         <div className="flex flex-wrap justify-end gap-2">
           {done.length > 0 && (
@@ -158,7 +183,7 @@ export function UserBulkRegisterDialog({ isOpen, onClose, onRegistered }: {
             </Button>
           )}
           {registerFlight.pending
-            ? <Button type="button" variant="outline" onClick={() => { stopRef.current = true; }}>멈추기</Button>
+            ? <Button type="button" variant="outline" onClick={handleStop} disabled={stopping}>{stopping ? '멈추는 중…' : '멈추기'}</Button>
             : <Button type="button" variant="outline" onClick={() => void handleClose()} disabled={busy}>닫기</Button>}
           {(waiting.length > 0 || !started) && (
             <Button type="button" onClick={() => void handleRegister()} disabled={registerFlight.pending || checkFlight.pending || !canRegister} aria-busy={registerFlight.pending || undefined}>

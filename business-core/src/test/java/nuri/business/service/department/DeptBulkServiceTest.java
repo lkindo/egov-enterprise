@@ -64,10 +64,10 @@ class DeptBulkServiceTest {
                 row(5, "신설본부 > 기획팀"), row(6, "신설본부"), row(7, "지원팀 > 1파트"), row(8, "경영본부 > "),
                 new BulkRow(9, Map.of(), Map.of("부서 경로", "숫자 칸입니다."))));
 
-        assertThat(rows.get(0)).isEqualTo(new DeptBulkCheckRow(2, "경영본부 > 총무팀", "", false, List.of()));
-        assertThat(rows.get(1).existing()).isTrue();
+        assertThat(rows.get(0)).isEqualTo(new DeptBulkCheckRow(2, "경영본부 > 총무팀", "", "", "HQ", List.of()));
+        assertThat(rows.get(1).ognzId()).isEqualTo("HR");
         assertThat(rows.get(1).problems()).isEmpty();
-        assertThat(rows.get(2).problems()).singleElement().extracting(BulkProblem::message).asString().contains("상위 부서 '없는본부'");
+        assertThat(rows.get(2).problems()).singleElement().extracting(BulkProblem::message).asString().contains("상위 부서가 없습니다").doesNotContain("없는본부");
         assertThat(rows.get(3).problems()).as("상위가 같은 파일의 뒤 행이어도 된다").isEmpty();
         assertThat(rows.get(4).problems()).isEmpty();
         assertThat(rows.get(5).problems()).singleElement().extracting(BulkProblem::message).asString().contains("둘 이상");
@@ -81,8 +81,8 @@ class DeptBulkServiceTest {
     @Test
     @DisplayName("상위 부서를 먼저 만들고 형제의 맨 뒤에 파일 순서대로 두며 이미 있는 부서는 건드리지 않는다")
     void registersParentsFirst() {
-        int created = service.register(List.of(new Item("경영본부 > 총무팀 > 1파트", "파트"), new Item("경영본부 > 총무팀", null),
-                new Item("경영본부 > 인사팀", "바꾸려는 설명"), new Item("경영본부 > 감사팀", null)));
+        int created = service.register(List.of(item("경영본부 > 총무팀 > 1파트", "파트"), new Item("경영본부 > 총무팀", null, "", "HQ"),
+                new Item("경영본부 > 인사팀", "바꾸려는 설명", "HR", "HQ"), new Item("경영본부 > 감사팀", null, "", "HQ")));
 
         assertThat(created).isEqualTo(3);
         ArgumentCaptor<DeptManage> saved = ArgumentCaptor.forClass(DeptManage.class);
@@ -100,19 +100,48 @@ class DeptBulkServiceTest {
     @Test
     @DisplayName("하나라도 어긋나면 그 행을 가리키며 아무것도 저장하지 않는다")
     void rejectsWholeRequest() {
-        assertThatThrownBy(() -> service.register(List.of(new Item("신설본부", null), new Item("없는본부 > 팀", null))))
+        assertThatThrownBy(() -> service.register(List.of(item("신설본부", null), item("없는본부 > 팀", null))))
                 .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.getField()).isEqualTo("depts[1].path"));
-        assertThatThrownBy(() -> service.register(List.of(new Item("신설본부", null), new Item("신설본부", null))))
+        assertThatThrownBy(() -> service.register(List.of(item("신설본부", null), item("신설본부", null))))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("두 번");
-        assertThatThrownBy(() -> service.register(List.of(new Item("경영본부", null))))
+        assertThatThrownBy(() -> service.register(List.of(new Item("경영본부", null, "HQ", ""))))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("새로 만들 부서가 없습니다");
-        assertThatThrownBy(() -> service.register(List.of(new Item("신설본부", "가".repeat(4001)))))
+        assertThatThrownBy(() -> service.register(List.of(item("신설본부", "가".repeat(4001)))))
                 .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.getField()).isEqualTo("depts[0].ognzExpln"));
-        assertThatThrownBy(() -> service.register(List.of(new Item("가".repeat(201), null))))
+        assertThatThrownBy(() -> service.register(List.of(item("가".repeat(201), null))))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("200자");
-        assertThatThrownBy(() -> service.register(List.of(new Item(String.join(">", java.util.Collections.nCopies(51, "팀")), null))))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("50단계");
+        assertThatThrownBy(() -> service.register(List.of(item(String.join(">", java.util.Collections.nCopies(52, "팀")), null))))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("51단계");
+        assertThatThrownBy(() -> service.register(List.of(item(String.join(">", java.util.Collections.nCopies(20, "가".repeat(200))), null))))
+                .as("검사와 등록 요청이 같은 길이를 본다").isInstanceOf(BusinessException.class).hasMessageContaining("너무 깁니다");
         verify(departments, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("검사한 뒤 부서가 옮겨지거나 지워지거나 생겼으면 다시 만들지 않고 거절하며 사유에 경로를 싣지 않는다")
+    void rejectsWhenOrganizationChangedAfterCheck() {
+        for (Item stale : List.of(
+                new Item("옛본부", null, "GONE", ""), new Item("옛본부 > 총무팀", null, "", "GONE"),
+                new Item("경영본부 > 인사팀", null, "", "HQ"), new Item("경영본부 > 총무팀", null, "", "OTHER"))) {
+            assertThatThrownBy(() -> service.register(List.of(item("신설본부", null), stale)))
+                    .isInstanceOfSatisfying(BusinessException.class, error -> {
+                        assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.CONCURRENT_MODIFICATION);
+                        assertThat(error.getField()).isEqualTo("depts[1].path");
+                        assertThat(error.getMessage()).doesNotContain("본부");
+                    });
+        }
+        verify(departments, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("상위 경로가 둘을 가리키면 한쪽에만 있는 아래 부서도 이미 있다고 하지 않는다")
+    void ambiguousParentIsAProblem() {
+        given(departments.findAll()).willReturn(List.of(dept("T1", "지원본부", null, 1), dept("T2", "지원본부", null, 2),
+                dept("C", "인사팀", "T1", 1), dept("D1", "같은팀", "C", 1), dept("D2", "같은팀", "C", 2)));
+        List<DeptBulkCheckRow> rows = service.check(List.of(row(2, "지원본부 > 인사팀"), row(3, "지원본부")));
+        assertThat(rows.get(0).ognzId()).isEmpty();
+        assertThat(rows).allSatisfy(row -> assertThat(row.problems()).singleElement()
+                .extracting(BulkProblem::message).asString().contains("둘 이상"));
     }
 
     @Test
@@ -120,10 +149,10 @@ class DeptBulkServiceTest {
     void requiresReadPermission() {
         signIn("DEPT_CREATE");
         assertDenied(() -> service.check(List.of(row(2, "경영본부"))));
-        assertDenied(() -> service.register(List.of(new Item("신설본부", null))));
+        assertDenied(() -> service.register(List.of(item("신설본부", null))));
         signIn("DEPT_READ");
         assertDenied(() -> service.check(List.of(row(2, "경영본부"))));
-        assertDenied(() -> service.register(List.of(new Item("신설본부", null))));
+        assertDenied(() -> service.register(List.of(item("신설본부", null))));
         verifyNoInteractions(departments, authorizationAdministration);
     }
 
@@ -149,6 +178,10 @@ class DeptBulkServiceTest {
     private static void assertDenied(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class,
                 error -> assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.ACCESS_DENIED));
+    }
+
+    private static Item item(String path, String description) {
+        return new Item(path, description, "", "");
     }
 
     private static BulkRow row(int rowNo, String path) {

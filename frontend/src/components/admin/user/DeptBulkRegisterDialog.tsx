@@ -13,14 +13,24 @@ import { BulkFileStep } from './BulkFileStep';
 
 const COLUMNS: Column<DeptBulkCheckRow>[] = [
   { header: '행', accessor: 'rowNo', className: 'w-16 tabular-nums' },
-  { header: '부서 경로', accessor: (row) => <span className="wrap-anywhere">{row.path || '-'}</span>, className: 'min-w-[14rem]' },
+  {
+    header: '부서 경로',
+    accessor: (row) => (
+      <span className="wrap-anywhere">
+        {row.path || '-'}
+        {row.ognzId && <span className="ml-1 text-xs text-muted-foreground">({row.ognzId})</span>}
+      </span>
+    ),
+    className: 'min-w-[14rem]',
+  },
+  { header: '설명', accessor: (row) => <span className="line-clamp-3 whitespace-pre-line wrap-anywhere">{row.ognzExpln || '-'}</span>, className: 'min-w-[10rem]' },
   {
     header: '결과',
     accessor: (row) => {
       if (row.problems.length > 0) {
         return <ul className="space-y-1 text-destructive-emphasis">{row.problems.map((problem) => <li key={problem.column}>{problem.column}: {problem.message}</li>)}</ul>;
       }
-      return row.existing ? <Badge variant="outline">이미 있음</Badge> : <Badge>새 부서</Badge>;
+      return row.ognzId ? <Badge variant="outline">이미 있음</Badge> : <Badge>새 부서</Badge>;
     },
     className: 'min-w-[14rem]',
   },
@@ -41,7 +51,7 @@ export function DeptBulkRegisterDialog({ isOpen, onClose, onRegistered }: {
   const busy = checkFlight.pending || registerFlight.pending;
 
   const problemRows = rows.filter((row) => row.problems.length > 0);
-  const newCount = rows.filter((row) => row.problems.length === 0 && !row.existing).length;
+  const newCount = rows.filter((row) => row.problems.length === 0 && !row.ognzId).length;
 
   const reset = () => {
     setFile(null);
@@ -78,7 +88,7 @@ export function DeptBulkRegisterDialog({ isOpen, onClose, onRegistered }: {
   const handleRegister = () => registerFlight.run(async () => {
     setError(null);
     try {
-      const count = await deptAdminService.registerInBulk(rows.map((row) => ({ path: row.path, ognzExpln: row.ognzExpln })));
+      const count = await deptAdminService.registerInBulk(rows.map(({ path, ognzExpln, ognzId, upOgnzId }) => ({ path, ognzExpln, ognzId, upOgnzId })));
       toast(`부서 ${count.toLocaleString()}개를 등록했습니다.`, 'success');
       onRegistered();
       reset();

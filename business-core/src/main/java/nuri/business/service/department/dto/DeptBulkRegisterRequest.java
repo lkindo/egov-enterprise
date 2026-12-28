@@ -23,6 +23,12 @@ public record DeptBulkRegisterRequest(
             @Schema(description = "부서 경로. 이름 사이를 '>' 로 잇는다") String path,
 
             @Size(max = 4000, message = "부서 설명은 최대 4000자입니다")
-            @Schema(description = "부서 설명") String ognzExpln) {
+            @Schema(description = "부서 설명") String ognzExpln,
+
+            @Size(max = 20, message = "부서 ID 는 최대 20자입니다")
+            @Schema(description = "검사가 돌려준 이미 있는 부서의 ID. 새 부서면 빈 글") String ognzId,
+
+            @Size(max = 20, message = "상위 부서 ID 는 최대 20자입니다")
+            @Schema(description = "검사가 돌려준 이미 있는 상위 부서의 ID") String upOgnzId) {
     }
 }

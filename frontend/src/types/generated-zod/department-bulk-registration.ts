@@ -9,6 +9,8 @@ import { BulkProblemRequestSchema, BulkProblemResponseSchema, BulkProblemSchema,
 export const DeptBulkRegisterItemSchema = /*#__PURE__*/ (() => z.object({
   path: z.string().min(0).max(4000),
   ognzExpln: z.string().min(0).max(4000).optional(),
+  ognzId: z.string().min(0).max(20).optional(),
+  upOgnzId: z.string().min(0).max(20).optional(),
 }))();
 export type DeptBulkRegisterItem = z.infer<typeof DeptBulkRegisterItemSchema>;
 
@@ -32,7 +34,8 @@ export const DeptBulkCheckRowSchema = /*#__PURE__*/ (() => z.object({
   rowNo: z.number().int(),
   path: z.string(),
   ognzExpln: z.string(),
-  existing: z.boolean(),
+  ognzId: z.string(),
+  upOgnzId: z.string(),
   problems: z.array(z.lazy(() => BulkProblemSchema)),
 }))();
 export type DeptBulkCheckRow = z.infer<typeof DeptBulkCheckRowSchema>;
@@ -40,11 +43,15 @@ export type DeptBulkCheckRow = z.infer<typeof DeptBulkCheckRowSchema>;
 export const DeptBulkRegisterItemRequestSchema = /*#__PURE__*/ (() => z.object({
   path: z.string().min(0).max(4000),
   ognzExpln: z.string().min(0).max(4000).optional(),
+  ognzId: z.string().min(0).max(20).optional(),
+  upOgnzId: z.string().min(0).max(20).optional(),
 }))();
 
 export const DeptBulkRegisterItemResponseSchema = /*#__PURE__*/ (() => z.object({
   path: z.string().min(0).max(4000),
   ognzExpln: z.string().min(0).max(4000).optional().nullable(),
+  ognzId: z.string().min(0).max(20).optional().nullable(),
+  upOgnzId: z.string().min(0).max(20).optional().nullable(),
 }))();
 
 export const DeptBulkRegisterRequestRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -79,7 +86,8 @@ export const DeptBulkCheckRowRequestSchema = /*#__PURE__*/ (() => z.object({
   rowNo: z.number().int(),
   path: z.string(),
   ognzExpln: z.string(),
-  existing: z.boolean(),
+  ognzId: z.string(),
+  upOgnzId: z.string(),
   problems: z.array(z.lazy(() => BulkProblemRequestSchema.strict())),
 }))();
 
@@ -87,6 +95,7 @@ export const DeptBulkCheckRowResponseSchema = /*#__PURE__*/ (() => z.object({
   rowNo: z.number().int(),
   path: z.string(),
   ognzExpln: z.string(),
-  existing: z.boolean(),
+  ognzId: z.string(),
+  upOgnzId: z.string(),
   problems: z.array(z.lazy(() => BulkProblemResponseSchema)),
 }))();

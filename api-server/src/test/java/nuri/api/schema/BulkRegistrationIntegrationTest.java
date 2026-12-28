@@ -16,7 +16,9 @@ import nuri.business.service.department.DeptBulkService;
 import nuri.business.service.department.dto.DeptBulkRegisterRequest.Item;
 import nuri.business.service.user.UserService;
 import nuri.business.service.user.dto.UserDto;
+import nuri.business.domain.user.exception.UserErrorCode;
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,26 +49,28 @@ class BulkRegistrationIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
 
     private String suffix;
-    private String admin;
+    private List<String> registrars;
     private String adminGroup;
 
     /** 등록은 잠금 뒤 DB 의 현재 권한을 다시 본다 — 권한을 든 사용자를 실제 행으로 둔다. */
     @BeforeEach
     void signInAsRegistrar() {
         suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
-        admin = "BLA" + suffix;
+        registrars = List.of("BLA" + suffix, "BLB" + suffix);
         adminGroup = "BLG" + suffix;
-        jdbc.update(VendorTestSql.sql(jdbc, "INSERT INTO tb_user_info(esntl_id,user_id,user_nm,pswd,user_stts_cd,lck_yn,sbscrb_ymd) "
-                + "VALUES(?,?,'일괄 등록 시험 관리자','!authentication-disabled!','P','N',to_char(CURRENT_DATE,'YYYYMMDD'))"), admin, admin);
         jdbc.update(VendorTestSql.sql(jdbc, "INSERT INTO tb_authrt_info(authrt_cd,authrt_nm,authrt_crt_ymd,crt_dt,mdfcn_dt,frst_rgtr_id,last_mdfr_id) "
                 + "VALUES(?,'일괄 등록 시험',to_char(CURRENT_DATE,'YYYYMMDD'),CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'SYSTEM','SYSTEM')"), adminGroup);
         for (String permission : List.of("USER_CREATE", "DEPT_CREATE", "DEPT_READ")) {
             jdbc.update("INSERT INTO tb_authrt_grnt_map(authrt_cd,authrt_type_cd,authrt_grnt_cd,crt_dt,mdfcn_dt,frst_rgtr_id,last_mdfr_id) "
                     + "VALUES(?,'OPERATION',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'SYSTEM','SYSTEM')", adminGroup, permission);
         }
-        jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id,authrt_cd,mbr_type_cd,crt_dt,mdfcn_dt,frst_rgtr_id,last_mdfr_id) "
-                + "VALUES(?,?,'USR03',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'SYSTEM','SYSTEM')", admin, adminGroup);
-        signIn();
+        for (String registrar : registrars) {
+            jdbc.update(VendorTestSql.sql(jdbc, "INSERT INTO tb_user_info(esntl_id,user_id,user_nm,pswd,user_stts_cd,lck_yn,sbscrb_ymd) "
+                    + "VALUES(?,?,'일괄 등록 시험 관리자','!authentication-disabled!','P','N',to_char(CURRENT_DATE,'YYYYMMDD'))"), registrar, registrar);
+            jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id,authrt_cd,mbr_type_cd,crt_dt,mdfcn_dt,frst_rgtr_id,last_mdfr_id) "
+                    + "VALUES(?,?,'USR03',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'SYSTEM','SYSTEM')", registrar, adminGroup);
+        }
+        signIn(registrars.getFirst());
     }
 
     @AfterEach
@@ -78,13 +82,13 @@ class BulkRegistrationIntegrationTest {
             jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id = ?", esntlId);
             jdbc.update("DELETE FROM tb_user_info WHERE esntl_id = ?", esntlId);
         }
-        AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_sys_adt_log WHERE frst_rgtr_id = ?", admin);
+        registrars.forEach(registrar -> AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_sys_adt_log WHERE frst_rgtr_id = ?", registrar));
         jdbc.update("DELETE FROM tb_ognz_info WHERE up_ognz_id IN (SELECT ognz_id FROM tb_ognz_info WHERE ognz_nm = ?)", "본부" + suffix);
         jdbc.update("DELETE FROM tb_ognz_info WHERE ognz_nm = ?", "본부" + suffix);
-        jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id = ?", admin);
+        registrars.forEach(registrar -> jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id = ?", registrar));
         jdbc.update("DELETE FROM tb_authrt_grnt_map WHERE authrt_cd = ?", adminGroup);
         jdbc.update("DELETE FROM tb_authrt_info WHERE authrt_cd = ?", adminGroup);
-        jdbc.update("DELETE FROM tb_user_info WHERE esntl_id = ?", admin);
+        registrars.forEach(registrar -> jdbc.update("DELETE FROM tb_user_info WHERE esntl_id = ?", registrar));
     }
 
     @Test
@@ -103,45 +107,54 @@ class BulkRegistrationIntegrationTest {
     @Test
     @DisplayName("같은 아이디를 두 관리자가 동시에 등록하면 한쪽만 저장된다")
     void concurrentUsersRegisterOnce() throws Exception {
-        List<Boolean> results = race(() -> users.registerUsers(List.of(user(1, null), user(2, null))));
-        assertThat(results).containsExactlyInAnyOrder(true, false);
+        List<BusinessException> refusals = race(() -> users.registerUsers(List.of(user(1, null), user(2, null))));
+        assertThat(refusals).singleElement().satisfies(refused -> {
+            assertThat(refused.getErrorCode()).isEqualTo(UserErrorCode.DUPLICATE_USER_ID);
+            assertThat(refused.getField()).isEqualTo("users[0].userId");
+        });
         assertThat(countUsers()).isEqualTo(2);
     }
 
     @Test
     @DisplayName("같은 부서 파일을 두 관리자가 동시에 등록해도 한 벌만 생긴다")
     void concurrentDepartmentsRegisterOnce() throws Exception {
-        List<Item> items = List.of(new Item("본부" + suffix + " > 1팀", null), new Item("본부" + suffix, "설명"));
-        List<Boolean> results = race(() -> departments.register(items));
-        assertThat(results).containsExactlyInAnyOrder(true, false);
+        List<Item> items = List.of(new Item("본부" + suffix + " > 1팀", null, "", ""), new Item("본부" + suffix, "설명", "", ""));
+        List<BusinessException> refusals = race(() -> departments.register(items));
+        assertThat(refusals).singleElement().satisfies(refused -> {
+            assertThat(refused.getErrorCode()).as("검사할 때 없던 부서가 생겼다").isEqualTo(CommonErrorCode.CONCURRENT_MODIFICATION);
+            assertThat(refused.getField()).isEqualTo("depts[0].path");
+        });
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_ognz_info c JOIN tb_ognz_info p ON p.ognz_id = c.up_ognz_id"
                 + " WHERE p.ognz_nm = ? AND c.ognz_nm = '1팀'", Integer.class, "본부" + suffix)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_ognz_info WHERE ognz_nm = ?", Integer.class, "본부" + suffix)).isEqualTo(1);
     }
 
-    /** 두 스레드가 같은 일을 동시에 시작한다. 업무 거절은 false 로, 그 밖의 예외는 시험 실패로 둔다. */
-    private List<Boolean> race(Callable<Integer> registration) throws Exception {
+    /** 두 관리자가 같은 일을 동시에 시작한다. 업무 거절을 모아 돌려주고, 그 밖의 예외는 시험 실패로 둔다. */
+    private List<BusinessException> race(Callable<Integer> registration) throws Exception {
         CyclicBarrier start = new CyclicBarrier(2);
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
-            List<Future<Boolean>> futures = new ArrayList<>();
-            for (int i = 0; i < 2; i++) {
+            List<Future<BusinessException>> futures = new ArrayList<>();
+            for (String registrar : registrars) {
                 futures.add(executor.submit(() -> {
-                    signIn();
+                    signIn(registrar);
                     try {
                         start.await(10, TimeUnit.SECONDS);
                         registration.call();
-                        return true;
+                        return null;
                     } catch (BusinessException refused) {
-                        return false;
+                        return refused;
                     } finally {
                         SecurityContextHolder.clearContext();
                     }
                 }));
             }
-            List<Boolean> results = new ArrayList<>();
-            for (Future<Boolean> future : futures) results.add(future.get(30, TimeUnit.SECONDS));
-            return results;
+            List<BusinessException> refusals = new ArrayList<>();
+            for (Future<BusinessException> future : futures) {
+                BusinessException refused = future.get(30, TimeUnit.SECONDS);
+                if (refused != null) refusals.add(refused);
+            }
+            return refusals;
         } finally {
             executor.shutdownNow();
         }
@@ -155,8 +168,8 @@ class BulkRegistrationIntegrationTest {
         return UserDto.builder().userId("u" + suffix + number).userNm("일괄 등록 시험").pswd(PASSWORD).ognzId(ognzId).build();
     }
 
-    private void signIn() {
-        var principal = CustomUserDetails.builder().userId(admin).esntlId(admin).enabled(true)
+    private static void signIn(String registrar) {
+        var principal = CustomUserDetails.builder().userId(registrar).esntlId(registrar).enabled(true)
                 .permissions(List.of("USER_CREATE", "DEPT_CREATE", "DEPT_READ")).build();
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));

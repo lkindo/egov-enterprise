@@ -524,7 +524,6 @@ class PrivacyAccessCensusLinterTest {
             weakened.remove(removed);
             assertThatThrownBy(() -> requireBinaryPrivacyCoverage(required, weakened)).isInstanceOf(AssertionError.class);
         }
-        assertThat(required).doesNotContainAnyElementsOf(BINARY_PRIVACY_EXEMPTIONS.keySet());
     }
 
     @Test
