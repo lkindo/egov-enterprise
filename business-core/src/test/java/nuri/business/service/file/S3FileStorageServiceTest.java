@@ -290,6 +290,28 @@ class S3FileStorageServiceTest {
     }
 
     @Test
+    @DisplayName("목록의 다음 쪽 요청은 연속 토큰을 인코딩하고 마지막 쪽의 파일과 하위 접두까지 합친다")
+    void listsNextPageWithEncodedContinuation() {
+        var queries = new CopyOnWriteArrayList<String>();
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            queries.add(exchange.getRequestURI().getRawQuery());
+            String page = queries.size() == 1
+                    ? "<IsTruncated>true</IsTruncated><NextContinuationToken>a+/=</NextContinuationToken>"
+                        + "<Contents><Key>tenant-a/general/first.txt</Key></Contents>"
+                    : "<IsTruncated>false</IsTruncated><Contents><Key>tenant-a/general/last.txt</Key></Contents>"
+                        + "<CommonPrefixes><Prefix>tenant-a/general/sub/</Prefix></CommonPrefixes>";
+            respond(exchange, 200, ("<ListBucketResult>" + page + "</ListBucketResult>").getBytes(StandardCharsets.UTF_8));
+        });
+
+        assertThat(storage.loadAll("general").map(Path::toString).toList())
+                .containsExactly("first.txt", "last.txt", "sub");
+        assertThat(queries).hasSize(2);
+        assertThat(queries.getFirst()).doesNotContain("continuation-token");
+        assertThat(queries.getLast()).contains("continuation-token=a%2B%2F%3D", "prefix=tenant-a%2Fgeneral%2F");
+    }
+
+    @Test
     @DisplayName("저장소 밖으로 나가는 경로 조각과 전체 삭제는 받지 않고, 설정이 비면 만들지 않는다")
     void rejectsUnsafeKeysBulkDeleteAndEmptySettings() {
         assertThat(storage.exists("a.txt", "general/../secret")).as("존재 확인은 던지지 않고 없음이다").isFalse();

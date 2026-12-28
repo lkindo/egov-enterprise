@@ -22,30 +22,28 @@ class OperationOpenApiDocumentationTest {
   @Autowired private tools.jackson.databind.ObjectMapper objectMapper;
 
   @Test
-  @DisplayName("외부인사 중복 등록의 409 오류 봉투를 OpenAPI에 문서화한다")
-  void externalHrDuplicateConflict_isDocumented() throws Exception {
+  @DisplayName("외부인사 등록 시 없는 행사·중복과 수정 시 버전 충돌을 문서화한다")
+  void externalHrWriteResponsesAreDocumented() throws Exception {
     String content = mockMvc.perform(get("/v3/api-docs")
         .contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
         .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-    tools.jackson.databind.JsonNode document = objectMapper.readTree(content);
-    tools.jackson.databind.JsonNode responses = document
-        .path("paths").path("/api/v1/admin/operation/external-hr").path("post")
-        .path("responses");
+    var document = objectMapper.readTree(content);
+    var paths = document.path("paths");
+    String endpoint = "/api/v1/admin/operation/external-hr";
+    var responses = paths.path(endpoint).at("/post/responses");
     String responseSchemaName = "ApiResponse" + ExternalHrDto.class.getSimpleName();
-    tools.jackson.databind.JsonNode success = responses.path("201");
-    tools.jackson.databind.JsonNode conflict = responses.path("409");
-
-    assertThat(success.path("content").path("application/json")
-        .path("schema").path("$ref").asString())
-        .isEqualTo("#/components/schemas/" + responseSchemaName);
-    assertThat(document.path("components").path("schemas")
-        .path(responseSchemaName).isObject()).isTrue();
-    assertThat(conflict.isObject()).isTrue();
-    assertThat(conflict.path("description").asString()).contains("중복");
-    assertThat(conflict.path("content").path("application/json")
-        .path("schema").path("$ref").asString())
-        .isEqualTo("#/components/schemas/ApiResponseVoid");
+    String schema = "/content/application~1json/schema/$ref";
+    assertThat(responses.path("201").at(schema).asString()).isEqualTo("#/components/schemas/" + responseSchemaName);
+    assertThat(document.at("/components/schemas/" + responseSchemaName).isObject()).isTrue();
+    var stale = paths.path(endpoint + "/{evntSn}/{otsdHrId}").at("/put/responses/409");
+    assertThat(responses.at("/409/description").asString()).contains("중복");
+    assertThat(responses.at("/404/description").asString()).contains("C007");
+    assertThat(stale.path("description").asString()).contains("C013");
+    for (var error : java.util.List.of(responses.path("409"), responses.path("404"), stale)) {
+      assertThat(error.isObject()).isTrue();
+      assertThat(error.at(schema).asString()).isEqualTo("#/components/schemas/ApiResponseVoid");
+    }
   }
 
 }

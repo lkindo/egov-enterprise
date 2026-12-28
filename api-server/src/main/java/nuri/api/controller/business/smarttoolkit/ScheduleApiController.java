@@ -149,6 +149,7 @@ public class ScheduleApiController {
     }
 
     @Operation(summary = "일정 수정", description = "기존 일정을 수정합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{schdlSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#updateSchedule')")
     public ResponseEntity<ApiResponse<Void>> updateSchedule(@PathVariable Long schdlSn, @Valid @RequestBody ScheduleDto dto) {

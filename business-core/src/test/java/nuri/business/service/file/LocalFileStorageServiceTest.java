@@ -566,6 +566,40 @@ class LocalFileStorageServiceTest {
     }
 
     @Test
+    @DisplayName("정리 후보를 찾은 뒤 중단 신호를 받으면 조회·삭제를 멈추고 다음 실행에서 다시 처리한다")
+    void orphanScanStopsBeforeFirstCandidate() throws IOException {
+        Path directory = Files.createDirectories(tempDir.resolve(".deletions"));
+        Path candidate = Files.createFile(directory.resolve(UUID.randomUUID() + ".done.tmp"));
+        var cutoff = java.time.Instant.parse("2026-11-30T05:00:00Z");
+        Files.setLastModifiedTime(candidate, java.nio.file.attribute.FileTime.from(cutoff.minusSeconds(1)));
+        var running = new java.util.concurrent.atomic.AtomicBoolean(true);
+
+        assertThat(storageService.purgeExpiredOrphanArtifacts(cutoff, id -> {
+            throw new AssertionError("중단한 뒤 작업을 조회함");
+        }, () -> running.getAndSet(false))).isZero();
+        assertThat(candidate).exists();
+        assertThat(storageService.purgeExpiredOrphanArtifacts(cutoff, id -> false, () -> true)).isOne();
+        assertThat(candidate).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("격리 객체나 보존 기한 경계의 영수증이 있는 작업은 오래된 잠금도 보존한다")
+    void orphanLockRemainsWithSibling() throws IOException {
+        Path directory = Files.createDirectories(tempDir.resolve(".deletions"));
+        var cutoff = java.time.Instant.parse("2026-11-30T05:00:00Z");
+        for (String suffix : java.util.List.of(".object", ".done.tmp", ".done")) {
+            UUID id = UUID.randomUUID();
+            Path lock = Files.createFile(directory.resolve(id + ".lock"));
+            Path sibling = Files.createFile(directory.resolve(id + suffix));
+            Files.setLastModifiedTime(lock, java.nio.file.attribute.FileTime.from(cutoff.minusSeconds(1)));
+            Files.setLastModifiedTime(sibling, java.nio.file.attribute.FileTime.from(cutoff));
+            assertThat(storageService.purgeExpiredOrphanArtifacts(cutoff, unused -> false, () -> true)).isZero();
+            assertThat(lock).exists();
+            assertThat(sibling).exists();
+        }
+    }
+
+    @Test
     @DisplayName("고아 아티팩트 정리는 보존기간 경과 미참조 .done/.done.tmp/.lock 만 지우고 .anchor·DB추적·격리·잠금중 파일은 보존하며 중단 신호를 따른다")
     void purgeExpiredOrphanArtifacts_PurgesOnlyUnreferencedExpiredArtifacts() throws IOException {
         java.time.Instant now = java.time.Instant.parse("2026-11-30T05:00:00Z");

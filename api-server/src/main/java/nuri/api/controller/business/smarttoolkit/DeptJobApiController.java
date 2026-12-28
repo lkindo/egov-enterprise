@@ -90,6 +90,7 @@ public class DeptJobApiController {
     }
 
     @Operation(summary = "부서 업무함 수정", description = "기존 부서 업무함 정보를 수정합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/boxes/{deptTaskBoxSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#updateDeptJobBox')")
     public ResponseEntity<ApiResponse<Void>> updateDeptJobBox(
@@ -218,6 +219,7 @@ public class DeptJobApiController {
     }
 
     @Operation(summary = "부서 업무 수정", description = "부서 업무를 수정합니다. 담당자 본인 또는 관리자만 가능합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{deptTaskSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#updateDeptJob')")
     public ResponseEntity<ApiResponse<Void>> updateDeptJob(

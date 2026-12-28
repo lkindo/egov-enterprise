@@ -57,6 +57,7 @@ public class BannerApiController {
     }
 
     @Operation(summary = "배너 정보 수정", description = "기존 배너 정보를 수정합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{bnrSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.banner.BannerApiController#updateBanner')")
     public ResponseEntity<ApiResponse<Void>> updateBanner(
