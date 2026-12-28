@@ -122,7 +122,7 @@ test.describe('권한 변경과 충돌 제어', () => {
     async function replaceGroups(request: APIRequestContext, headers: Headers, userId: string, groups: string[]) {
         const before = await membership(request, headers, userId);
         const response = await request.put(`${AUTHORIZATION}/users/${userId}/groups`, {
-            headers, data: { assignments: groups.map((code) => ({ code, endYmd: null })), reason: 'E2E 권한 준비', version: before.version, complete: true },
+            headers, data: { assignments: groups.map((code) => ({ code, endYmd: '' })), reason: 'E2E 권한 준비', version: before.version, complete: true },
         });
         expect(response.status(), '임시 사용자 그룹 배정 변경').toBe(200);
         return membership(request, headers, userId);

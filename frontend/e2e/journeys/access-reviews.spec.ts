@@ -28,7 +28,7 @@ test.describe('정기 점검', () => {
         cleanups.push(person.dispose);
         const groups = `${auth}/users/${person.esntlId}/groups`;
         await writeData(adminRequest, groups, {
-          assignments: ['ROLE_USER', code].map((group) => ({ code: group, endYmd: null })), reason: 'E2E 권한 준비', version: (await readData(adminRequest, groups)).version, complete: true,
+          assignments: ['ROLE_USER', code].map((group) => ({ code: group, endYmd: '' })), reason: 'E2E 권한 준비', version: (await readData(adminRequest, groups)).version, complete: true,
         }, 'PUT');
         return { ...person, assigned: async () => (await readData(adminRequest, groups)).groups as string[] };
       };

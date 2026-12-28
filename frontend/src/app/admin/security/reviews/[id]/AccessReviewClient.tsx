@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Download } from 'lucide-react';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
@@ -27,7 +28,6 @@ import {
 import { DECISION_LABELS, groupLabel, isSettled, REVIEW_TYPE_LABELS, remainingTargets, ReviewStatusBadge, targetName } from '../access-review-text';
 import { decidedMessage, ReviewTextDialog, type ReviewTextTask } from './ReviewTextDialog';
 
-const PAGE_SIZE = 50;
 const moment = (value: string | null | undefined) => (value ? toSeoulDisplayDateTime(value).slice(0, 16) : '기록 없음');
 
 function DecisionCell({ target }: { target: AccessReviewTarget }) {
@@ -79,6 +79,7 @@ export default function AccessReviewClient({ id }: { id: number }) {
   const [onlyRemaining, setOnlyRemaining] = useState(true);
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState(50);
   /** 글을 받는 창. 연 때의 점검을 함께 둔다 — 그사이 바뀐 점검에 옛 선택을 저장하지 않는다. */
   const [opened, setOpened] = useState<{ task: ReviewTextTask; review: AccessReviewDetail } | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -88,14 +89,14 @@ export default function AccessReviewClient({ id }: { id: number }) {
   const open = review?.summary.status === 'DOING';
   const pending = open && onlyRemaining;
   // 버전이 바뀌면 줄도 새로 읽는다. 앞 버전의 줄을 보고 고른 판정이 새 버전으로 저장되지 않게 한다.
-  const targetsKey = [...accessReviewKeys.targets(id), review?.version, pending, keyword] as const;
+  const targetsKey = [...accessReviewKeys.targets(id), review?.version, pending, keyword, size] as const;
   const targets = useQuery({
-    queryKey: [...targetsKey, page],
-    queryFn: () => accessReviewService.getTargets(id, { pending, ...(keyword ? { keyword } : {}), page, size: PAGE_SIZE }),
+    queryKey: [...accessReviewKeys.targets(id), review?.version, pending, keyword, size, page],
+    queryFn: () => accessReviewService.getTargets(id, { pending, ...(keyword ? { keyword } : {}), page, size }),
     enabled: review !== undefined,
     throwOnError: false,
   });
-  const recovering = useQueryPageClamp({ query: targets, page, size: PAGE_SIZE, keyForPage: (next) => [...targetsKey, next] as const, onPageChange: setPage });
+  const recovering = useQueryPageClamp({ query: targets, page, size, keyForPage: (next) => [...targetsKey, next] as const, onPageChange: setPage });
 
   if (detail.isError && (!review || getHttpStatus(detail.error) === 404 || getHttpStatus(detail.error) === 403)) {
     const missing = getHttpStatus(detail.error) === 404;
@@ -230,7 +231,7 @@ export default function AccessReviewClient({ id }: { id: number }) {
         loading={targets.isPending || recovering}
         error={targets.isError ? targets.error : null}
         onRetry={() => { void targets.refetch(); }}
-        emptyMessage={keyword ? '찾는 줄이 없습니다.' : pending && summary.targets > 0 ? '남은 줄이 없습니다. 점검을 완료할 수 있습니다.' : privacy ? '이 기간에 개인정보를 조회한 기록이 없습니다.' : '점검할 줄이 없습니다.'}
+        emptyMessage={emptyResultMessage(keyword, pending && summary.targets > 0 ? '남은 줄이 없습니다. 점검을 완료할 수 있습니다.' : privacy ? '이 기간에 개인정보를 조회한 기록이 없습니다.' : '점검할 줄이 없습니다.')}
         enableSelection={canChange && !targets.isPlaceholderData}
         selectionLabel={(item) => `${targetName(item)}${item.groupCode ? ` ${groupLabel(item.groupName, item.groupCode)}` : ''} 선택`}
         selectionScope={`${review.version}/${pending}`}
@@ -241,7 +242,10 @@ export default function AccessReviewClient({ id }: { id: number }) {
           { label: '유지', disabled: deciding.pending, onClick: (items) => decide('KEEP', items) },
           ...(canRevoke ? [{ label: '회수', variant: 'destructive' as const, disabled: deciding.pending, onClick: (items: AccessReviewTarget[]) => decide('REVOKE', items) }] : []),
         ]}
-        pagination={{ currentPage: page, totalPages: Math.ceil(total / PAGE_SIZE), onPageChange: setPage }}
+        pagination={{
+          currentPage: page, totalPages: Math.ceil(total / size), onPageChange: setPage,
+          pageSize: size, onPageSizeChange: (next) => { setSize(next); setPage(1); },
+        }}
       />
 
       <Button type="button" variant="ghost" onClick={returnToList}><ArrowLeft size={16} aria-hidden="true" /> 목록으로</Button>

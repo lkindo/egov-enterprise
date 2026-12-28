@@ -290,7 +290,7 @@ test.describe('계정과 권한의 변경 결과', () => {
     for (const other of people.slice(1)) {
       const path2 = auth + '/users/' + other.esntlId + '/groups',
         snap = await readData(adminApi, path2);
-      await writeData(adminApi, path2, { assignments: [...snap.groups, code].map((group: string) => ({ code: group, endYmd: null })), reason: 'E2E 권한 준비', complete: true, version: snap.version }, 'PUT');
+      await writeData(adminApi, path2, { assignments: [...snap.groups, code].map((group: string) => ({ code: group, endYmd: '' })), reason: 'E2E 권한 준비', complete: true, version: snap.version }, 'PUT');
     }
     await openScreen(page, '/admin/security/authority');
     await textbox(page, '그룹 검색').fill(code);

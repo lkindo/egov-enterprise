@@ -200,7 +200,7 @@ const test = baseTest.extend<{ subject: AuditActor; auditor: AuditActor }>({
                 const membership = await data<{ version: string; groups: string[] }>(
                     await fixtureRequest.get(membershipUrl, { headers: administrator }), '감사 열람 관리자 배정 조회');
                 const assigned = await fixtureRequest.put(membershipUrl, {
-                    headers: administrator, data: { assignments: [...membership.groups, groupCode].map((code) => ({ code, endYmd: null })), reason: 'E2E 권한 준비', version: membership.version, complete: true },
+                    headers: administrator, data: { assignments: [...membership.groups, groupCode].map((code) => ({ code, endYmd: '' })), reason: 'E2E 권한 준비', version: membership.version, complete: true },
                 });
                 expect(assigned.status(), '감사 열람 관리자에게 그룹 배정').toBe(200);
                 const me = await data<{ permissions: string[] }>(
