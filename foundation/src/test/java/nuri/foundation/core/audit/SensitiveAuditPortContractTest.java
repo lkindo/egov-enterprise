@@ -20,9 +20,15 @@ class SensitiveAuditPortContractTest {
         assertThat(SensitiveAuditPort.Context.class.getRecordComponents())
                 .extracting(RecordComponent::getName)
                 .containsExactly("requestId", "operation", "actorLoginId", "actorEsntlId",
-                        "clientIp", "description", "targetId");
+                        "clientIp", "description", "targetId", "download");
+        // 내려받기 여부는 참·거짓뿐이라 내용을 실을 수 없다.
         assertThat(SensitiveAuditPort.Context.class.getRecordComponents())
+                .filteredOn(component -> !component.getName().equals("download"))
                 .<Class<?>>extracting(RecordComponent::getType).containsOnly(String.class);
+        assertThat(SensitiveAuditPort.Context.class.getRecordComponents())
+                .filteredOn(component -> component.getName().equals("download"))
+                .singleElement().extracting(RecordComponent::getType).isEqualTo(boolean.class);
+        assertThat(context.download()).isFalse();
         assertThat(context.actorLoginId()).isEqualTo("operator-login");
         assertThat(context.actorEsntlId()).isEqualTo("SUBJECT_1");
         assertThat(context.targetId()).isEqualTo("attachment-42/1");

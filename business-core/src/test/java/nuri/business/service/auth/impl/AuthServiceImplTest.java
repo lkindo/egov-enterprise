@@ -1164,6 +1164,81 @@ class AuthServiceImplTest {
         }
     }
 
+    @Nested
+    @DisplayName("통합로그인으로 확인한 사람")
+    class ExternalIdentity {
+
+        private nuri.business.domain.user.entity.User account(String locked, java.time.LocalDateTime lockedAt) {
+            var user = nuri.business.domain.user.entity.User.builder().esntlId(ESNTL_ID).userId(LOGIN_ID).userNm("테스트").pswd("x").lckYn(locked).build();
+            org.springframework.test.util.ReflectionTestUtils.setField(user, "lckLastPnttm", lockedAt);
+            given(userRepository.findByEsntlIdForUpdate(ESNTL_ID)).willReturn(Optional.of(user));
+            return user;
+        }
+
+        @Test
+        @DisplayName("사용자 행을 잠그고 다시 읽은 뒤 정책을 보고 세션을 연다")
+        void opensASession() {
+            var user = account("N", null);
+            TokenResponse issued = authService.loginWithExternalIdentity(ESNTL_ID, CLIENT_IP);
+            assertThat(issued.getAccessToken()).isEqualTo("access-token");
+            var order = org.mockito.Mockito.inOrder(userRepository, userDetailsService, loginPolicyManageService, mfaService, logService);
+            order.verify(userRepository).findByEsntlIdForUpdate(ESNTL_ID);
+            order.verify(userRepository).refreshForUpdate(user);
+            order.verify(userDetailsService).loadUserByUsername(ESNTL_ID);
+            order.verify(loginPolicyManageService).validateLoginPolicy(LOGIN_ID, CLIENT_IP);
+            order.verify(mfaService).beginLogin(any(), eq(false));
+            order.verify(logService).logLogin(LOGIN_ID, CLIENT_IP, "OIDC", "N", null);
+        }
+
+        @Test
+        @DisplayName("2단계 인증을 쓰면 토큰 대신 도전을 준다")
+        void asksForTheSecondStep() {
+            account("N", null);
+            given(loginPolicyRepository.findById(LOGIN_ID)).willReturn(Optional.of(otpEnabledPolicy()));
+            given(mfaService.beginLogin(any(), eq(true))).willReturn(new nuri.business.service.auth.mfa.MfaResults.Challenge("VERIFY", "challenge-token", Instant.now()));
+            TokenResponse issued = authService.loginWithExternalIdentity(ESNTL_ID, CLIENT_IP);
+            assertThat(issued.getAccessToken()).isNull();
+            verify(refreshTokenRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("잠긴 계정과 막힌 정책과 없는 계정은 거부하고 사유를 기록에만 남긴다")
+        void recordsWhyItWasRefused() {
+            account("Y", java.time.LocalDateTime.now().minusMinutes(1));
+            assertThatThrownBy(() -> authService.loginWithExternalIdentity(ESNTL_ID, CLIENT_IP)).isInstanceOf(LoginRejectedException.class);
+            verify(logService).logLogin(LOGIN_ID, CLIENT_IP, "OIDC", "Y", LoginFailureReason.LOCKED.code());
+            verify(userDetailsService, never()).loadUserByUsername(any());
+
+            account("Y", java.time.LocalDateTime.now().minusMinutes(16));
+            assertThat(authService.loginWithExternalIdentity(ESNTL_ID, CLIENT_IP).getAccessToken()).isEqualTo("access-token");
+
+            org.mockito.BDDMockito.willThrow(new BusinessException(nuri.foundation.core.exception.CommonErrorCode.LOGIN_POLICY_IP_MISMATCH))
+                    .given(loginPolicyManageService).validateLoginPolicy(LOGIN_ID, CLIENT_IP);
+            assertThatThrownBy(() -> authService.loginWithExternalIdentity(ESNTL_ID, CLIENT_IP)).isInstanceOf(LoginRejectedException.class);
+            verify(logService).logLogin(LOGIN_ID, CLIENT_IP, "OIDC", "Y", LoginFailureReason.POLICY_IP.code());
+
+            given(userRepository.findByEsntlIdForUpdate(ESNTL_ID)).willReturn(Optional.empty());
+            assertThatThrownBy(() -> authService.loginWithExternalIdentity(ESNTL_ID, CLIENT_IP)).isInstanceOf(LoginRejectedException.class);
+            verify(logService).logLogin(null, CLIENT_IP, "OIDC", "Y", LoginFailureReason.OTHER.code());
+        }
+
+        @Test
+        @DisplayName("로그인으로 세션차수를 하나 올리고 그 차수의 토큰을 준다")
+        void advancesTheSessionCycle() {
+            account("N", null);
+            given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
+                    .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4).build());
+            given(transactionManager.getTransaction(any())).willReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+            given(userRepository.advanceSessionCycleForLogin(eq(ESNTL_ID), eq(4), any())).willReturn(1);
+            given(jwtTokenProvider.createAccessToken(eq(ESNTL_ID), any(), any(), any(), eq(5))).willReturn("cycle-access");
+            given(jwtTokenProvider.createRefreshToken(eq(ESNTL_ID), any(), any(), eq(5))).willReturn("cycle-refresh");
+            TokenResponse issued = authService.loginWithExternalIdentity(ESNTL_ID, CLIENT_IP);
+            assertThat(issued.getAccessToken()).isEqualTo("cycle-access");
+            assertThat(issued.getRefreshToken()).isEqualTo("cycle-refresh");
+            verify(userRepository, never()).advanceSessionCycleForReissue(any(), any(Integer.class));
+        }
+    }
+
     // ── 픽스처 ────────────────────────────────────────────────────────────────
 
     private static CustomUserDetails principal(List<String> groups, List<String> permissions,

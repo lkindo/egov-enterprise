@@ -439,6 +439,91 @@ class AuthorizationAdministrationServiceTest {
         assertThat(db.writesTo("tb_user_info")).hasSize(1);
     }
 
+    private static AuthorizationAdministrationService.ReviewedAssignment reviewed(String user, String group, long history) {
+        return new AuthorizationAdministrationService.ReviewedAssignment(user, group, history);
+    }
+
+    /** 점검이 담은 배정만 거둔다. 이미 없는 배정은 돌려주고, 그사이 다시 배정한 것이 섞이면 아무것도 거두지 않는다. */
+    @Test
+    void reviewRevocationRemovesOnlyTheReviewedAssignments() {
+        db.expired.add(new Object[]{"U_2", "G_C", "20260101"});
+        var absent = service.revokeReviewed(7, List.of(reviewed("U_1", "G_A", 0), reviewed("U_1", "G_C", 0), reviewed("U_2", "G_B", 0)), " 더 쓰지 않음 ");
+        assertThat(absent).containsExactly(reviewed("U_1", "G_C", 0));
+        assertThat(db.writesTo("tb_authrt_user_map")).extracting(Write::values).containsExactly(
+                List.of("U_2", "G_C"), List.of("U_1", "G_A"), List.of("U_2", "G_B"));
+        // 끝난 배정을 지우며 이미 세션을 끊은 사람은 다시 끊지 않는다.
+        assertThat(db.writesTo("tb_user_info")).hasSize(2);
+        assertThat(db.audits().stream().skip(1)).allSatisfy(write -> assertThat(write.values()).contains("정기 점검 7: 더 쓰지 않음"));
+        assertThat(db.managerQueries).isEqualTo(2);
+
+        db.writes.clear();
+        var refused = assertThrows(BusinessException.class, () -> service.revokeReviewed(7, List.of(reviewed("U_1", "G_B", 0), reviewed("U_2", "G_B", 99)), "더 쓰지 않음"));
+        assertThat(refused.getErrorCode()).isEqualTo(CommonErrorCode.CONCURRENT_MODIFICATION);
+        assertThat(refused).hasMessageContaining("User two").hasMessageNotContaining("User one");
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.revokeReviewed(7, List.of(reviewed("U_1", "G_B", 0)), " 짧 "));
+        assertThat(db.writes).isEmpty();
+        authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_ASSIGN"));
+        error(CommonErrorCode.ACCESS_DENIED, () -> service.revokeReviewed(7, List.of(), "더 쓰지 않음"));
+    }
+
+    @Test
+    void reviewRevocationKeepsTheLastManagerAndAsksForBothAdministrationPermissions() {
+        db.groups.put("G_A", new GroupData("Team A", null, List.of(new Grant("OPERATION", "AUTHRT_GRANT"))));
+        service.revokeReviewed(7, List.of(reviewed("U_1", "G_A", 0)), "더 쓰지 않음");
+        assertThat(db.reauthorizationRequests).extracting(request -> request.get(1)).containsExactly("AUTHRT_ASSIGN", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        db.managerCounts.clear(); db.managerCounts.addAll(List.of(managers(1), managers(0)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.revokeReviewed(7, List.of(reviewed("U_1", "G_B", 0)), "더 쓰지 않음"));
+    }
+
+    @Test
+    void changedAssignmentsAreThoseNoLongerHeldAsReviewed() {
+        assertThat(service.changedAssignments(List.of(reviewed("U_1", "G_A", 0), reviewed("U_1", "G_C", 0), reviewed("U_2", "G_B", 5))))
+                .containsExactlyInAnyOrder(reviewed("U_1", "G_C", 0), reviewed("U_2", "G_B", 5));
+        assertThat(service.changedAssignments(List.of())).isEmpty();
+        assertThat(AuthorizationAdministrationService.sensitiveAdministrationPermissions()).contains("AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        authenticate("operator_login", "OPERATOR_ID", Set.of("ACS_CHCK_READ"));
+        error(CommonErrorCode.ACCESS_DENIED, () -> service.changedAssignments(List.of()));
+    }
+
+    @Test
+    void scheduledCleanupRemovesExpiredAssignmentsOnly() {
+        assertThat(service.removeExpiredMemberships(10)).isZero();
+        assertThat(db.calls).noneMatch(sql -> sql.contains("FOR UPDATE"));
+        db.expired.add(new Object[]{"U_1", "G_A", "20260101"});
+        db.expired.add(new Object[]{"U_1", "G_B", "20260102"});
+        assertThat(service.removeExpiredMemberships(10)).isEqualTo(2);
+        assertThat(db.calls).anyMatch(sql -> sql.contains("FOR UPDATE"));
+        assertThat(db.writesTo("tb_user_info")).hasSize(1);
+        assertThat(db.audits()).hasSize(2).allSatisfy(write -> assertThat(write.values()).contains("SYSTEM"));
+        assertThat(db.audits().getFirst().values()).contains("권한 종료일 지남: 2026-01-01까지");
+    }
+
+    @Test
+    void endDatesAreTodayOrLaterAndOnlyForAdditions() {
+        String today = AuthorizationTerm.today();
+        String yesterday = LocalDate.parse(today, DateTimeFormatter.BASIC_ISO_DATE).minusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
+        String version = service.departmentMemberships("D_1").version();
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", yesterday, "시험 사유", version, true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_A", "REMOVE", today, "시험 사유", version, true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of(), List.of("U_1"), today, "시험 사유", true)));
+        assertThat(db.writes).isEmpty();
+        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", today, "시험 사유", version, true));
+        assertThat(db.writesTo("tb_authrt_user_map")).singleElement().satisfies(write ->
+                assertThat(write.values()).containsExactly("U_1", "G_C", "operator_login", "operator_login", today));
+    }
+
+    @Test
+    void reasonsAreTwoToTwoHundredCharactersWithoutPadding() {
+        String version = service.departmentMemberships("D_1").version();
+        for (String reason : Arrays.asList(null, " 짧 ", "가".repeat(201))) {
+            error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", null, reason, version, true)));
+        }
+        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", null, " " + "가".repeat(200) + " ", version, true));
+        assertThat(db.audits()).singleElement().satisfies(write -> assertThat(write.values()).contains("가".repeat(200)));
+        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_2"), "G_C", "ADD", null, "두자", service.departmentMemberships("D_1").version(), true));
+        assertThat(db.audits()).hasSize(2);
+    }
+
     @Test
     void departmentChangeRejectsPartialDuplicateOutsideAndStaleRostersWithoutWrites() {
         String version = service.departmentMemberships("D_1").version();
@@ -1294,6 +1379,10 @@ class AuthorizationAdministrationServiceTest {
                     rows = expired.stream().filter(row -> sql.contains("authrt_cd=?") ? row[1].equals(parameters.getFirst())
                             : !sql.contains("IN (") || parameters.contains(row[0])).toList();
                     if (sql.contains("LIMIT 1 ")) rows = rows.stream().limit(1).toList();
+                } else if (sql.startsWith("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd,coalesce((SELECT max(h.authrt_chg_hstry_sn)")) {
+                    assertThat(sql).contains("m.authrt_end_ymd IS NULL OR m.authrt_end_ymd>=?");
+                    rows = parameters.stream().skip(1).map(String.class::cast).flatMap(user -> memberships.getOrDefault(user, List.of()).stream()
+                            .map(group -> new Object[]{user, group, 0L})).toList();
                 } else if (sql.startsWith("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd,m.authrt_end_ymd FROM tb_authrt_user_map m")) {
                     assertThat(sql).contains("m.authrt_end_ymd IS NULL OR m.authrt_end_ymd>=?");
                     rows = users.entrySet().stream().filter(entry -> entry.getValue().get(2).equals(parameters.getFirst()))

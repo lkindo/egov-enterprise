@@ -322,6 +322,8 @@ class OidcProviderTest {
         rejected(Kind.UNAVAILABLE, () -> login(claims -> { }));
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(1_800));
         tokenDelayMillis = 0;
+        // 느린 기계에서 짧은 제한을 넘기면 답의 내용과 상관없이 실패한다. 답을 가르는 확인은 넉넉한 제한으로 한다.
+        provider = provider(Duration.ofSeconds(5));
         tokenStatus = 400;
         rejected(Kind.REJECTED, () -> login(claims -> { }));
         tokenStatus = 500;
