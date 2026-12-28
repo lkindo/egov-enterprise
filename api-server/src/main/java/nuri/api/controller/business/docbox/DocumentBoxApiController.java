@@ -1,6 +1,7 @@
 package nuri.api.controller.business.docbox;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -60,7 +62,7 @@ public class DocumentBoxApiController {
     }
 
     @Operation(summary = "폴더 이름 바꾸기", description = "맨 위 폴더는 바꾸지 못합니다.")
-    @ConflictResponse("맨 위 폴더이거나 사용하지 않는 문서함임 (code: C014)")
+    @ConflictResponse("읽은 버전과 다름 (code: C013), 맨 위 폴더이거나 사용하지 않는 문서함임 (code: C014)")
     @PutMapping("/{docBoxSn}/folders/{docFldrSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxApiController#renameDocumentFolder')")
     public ResponseEntity<ApiResponse<Void>> renameDocumentFolder(@PathVariable Long docBoxSn, @PathVariable Long docFldrSn,
@@ -70,11 +72,12 @@ public class DocumentBoxApiController {
     }
 
     @Operation(summary = "폴더 지우기", description = "안에 문서와 폴더가 없을 때만 지웁니다. 여기서 휴지통으로 간 문서는 맨 위 폴더로 옮겨 둡니다.")
-    @ConflictResponse("폴더 안에 문서나 폴더가 있음, 맨 위 폴더임, 사용하지 않는 문서함임 (code: C014)")
+    @ConflictResponse("읽은 버전과 다름 (code: C013), 폴더 안에 문서나 폴더가 있음, 맨 위 폴더임, 사용하지 않는 문서함임 (code: C014)")
     @DeleteMapping("/{docBoxSn}/folders/{docFldrSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxApiController#deleteDocumentFolder')")
-    public ResponseEntity<ApiResponse<Void>> deleteDocumentFolder(@PathVariable Long docBoxSn, @PathVariable Long docFldrSn) {
-        folders.deleteDocumentFolder(docBoxSn, docFldrSn);
+    public ResponseEntity<ApiResponse<Void>> deleteDocumentFolder(@PathVariable Long docBoxSn, @PathVariable Long docFldrSn,
+            @Parameter(description = "화면이 읽은 버전") @RequestParam Integer version) {
+        folders.deleteDocumentFolder(docBoxSn, docFldrSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

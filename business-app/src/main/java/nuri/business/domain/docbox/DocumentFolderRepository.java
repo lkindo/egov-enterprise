@@ -10,10 +10,10 @@ import org.springframework.data.repository.query.Param;
 public interface DocumentFolderRepository extends JpaRepository<DocumentFolder, Long> {
 
     /** @param documents 휴지통에 있는 문서는 세지 않는다 */
-    record Row(Long docFldrSn, Long upDocFldrSn, String fldrNm, int fldrDpth, long documents) {
+    record Row(Long docFldrSn, Integer version, Long upDocFldrSn, String fldrNm, int fldrDpth, long documents) {
     }
 
-    @Query("SELECT new nuri.business.domain.docbox.DocumentFolderRepository$Row(f.docFldrSn, f.upDocFldrSn, f.fldrNm, f.fldrDpth, "
+    @Query("SELECT new nuri.business.domain.docbox.DocumentFolderRepository$Row(f.docFldrSn, f.version, f.upDocFldrSn, f.fldrNm, f.fldrDpth, "
             + "(SELECT count(d) FROM StoredDocument d WHERE d.docFldrSn = f.docFldrSn AND d.delDt IS NULL)) FROM DocumentFolder f "
             + "WHERE f.docBoxSn = :docBoxSn ORDER BY f.fldrDpth ASC, f.fldrNm ASC, f.docFldrSn ASC")
     List<Row> findRows(@Param("docBoxSn") Long docBoxSn);

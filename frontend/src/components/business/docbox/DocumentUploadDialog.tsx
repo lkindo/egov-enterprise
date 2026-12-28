@@ -15,29 +15,36 @@ import { useAppForm } from '@/hooks/useAppForm';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
 import { failureMessage } from '@/lib/safe-error-log';
-import { documentService, refreshDocuments } from '@/services/business/docbox/documentService';
+import { documentService, refreshDocuments, type DocumentFolder } from '@/services/business/docbox/documentService';
 import { DocumentCreateRequestSchema } from '@/types/generated-zod';
 import { DocumentFileField } from './DocumentFileField';
+import { DocumentFolderField, FOLDER_GONE, folderPresent } from './DocumentFolderField';
 
-const LABELS = { file: '파일', docTtl: '제목', docCn: '설명' };
+const LABELS = { docFldrSn: '올릴 폴더', file: '파일', docTtl: '제목', docCn: '설명' };
 export const pickedFile = z.custom<File>((value) => value instanceof File, '올릴 파일을 골라 주세요.');
 export const documentTitle = DocumentCreateRequestSchema.shape.docTtl.trim().min(1, '제목을 입력하세요.').max(200, '제목은 200자까지 입력할 수 있습니다.');
 export const documentNote = z.string().trim().max(1000, '설명은 1,000자까지 입력할 수 있습니다.');
-export const documentUploadSchema = DocumentCreateRequestSchema.pick({ docTtl: true }).extend({ file: pickedFile, docTtl: documentTitle, docCn: documentNote });
+export const documentUploadSchema = DocumentCreateRequestSchema.pick({ docFldrSn: true, docTtl: true }).extend({
+  docFldrSn: DocumentCreateRequestSchema.shape.docFldrSn.positive('올릴 폴더를 고르세요.'), file: pickedFile, docTtl: documentTitle, docCn: documentNote,
+});
 type UploadValues = z.infer<typeof documentUploadSchema>;
 
-/** 지금 보고 있는 폴더에 새 문서를 올린다. */
-export function DocumentUploadDialog({ docFldrSn, folderName, onClose }: { docFldrSn: number; folderName: string; onClose: () => void }) {
+/** 새 문서를 올린다. 보고 있던 폴더를 골라 두고, 그사이 그 폴더가 지워졌으면 고른 파일을 든 채 다시 고르게 한다. */
+export function DocumentUploadDialog({ initialFolder, folders, onClose }: { initialFolder: number; folders: DocumentFolder[]; onClose: () => void }) {
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const defaultValues = useMemo(() => ({ docTtl: '', docCn: '' }), []);
+  const defaultValues = useMemo(() => ({ docFldrSn: initialFolder, docTtl: '', docCn: '' }), [initialFolder]);
   const form = useAppForm<typeof documentUploadSchema, UploadValues>(documentUploadSchema, { defaultValues }, { labels: LABELS });
   const pending = form.formState.isSubmitting;
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
   useUnsavedChanges({ dirty: form.formState.isDirty, pending });
 
-  const handleSubmit = async ({ file, docTtl, docCn }: UploadValues) => {
+  const handleSubmit = async ({ docFldrSn, file, docTtl, docCn }: UploadValues) => {
+    if (!folderPresent(folders, docFldrSn)) {
+      form.setError('docFldrSn', { message: FOLDER_GONE }, { shouldFocus: true });
+      return;
+    }
     try {
       await documentService.upload({ docFldrSn, docTtl, ...(docCn ? { docCn } : {}) }, file);
       toast('문서를 올렸습니다.', 'success');
@@ -60,7 +67,7 @@ export function DocumentUploadDialog({ docFldrSn, folderName, onClose }: { docFl
         <form id="document-upload-form" noValidate onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
           <fieldset disabled={pending} className="min-w-0 space-y-[var(--form-gap)] text-left">
             <FormErrorSummary labels={LABELS} onNavigate={form.focusError} />
-            <p className="text-sm text-muted-foreground wrap-anywhere">{`올릴 곳: ${folderName}`}</p>
+            <DocumentFolderField label={LABELS.docFldrSn} folders={folders} />
             <DocumentFileField disabled={pending} onPick={(file) => {
               // 제목을 아직 적지 않았으면 파일 이름에서 확장자를 뗀 것으로 채운다.
               if (!form.getValues('docTtl').trim()) form.setValue('docTtl', file.name.replace(/\.[^.]+$/, '').slice(0, 200), { shouldDirty: true, shouldValidate: form.formState.isSubmitted });

@@ -5,7 +5,7 @@
     "lengthFields": 313,
     "enumFields": 43,
     "nestedValidationFields": 17,
-    "requiredFields": 184,
+    "requiredFields": 185,
     "readOnlyFields": 47,
     "calendarDateFields": 29
   },
@@ -2790,6 +2790,11 @@
     {
       "dto": "nuri.business.service.docbox.dto.DocumentRequests$DocumentFolderRenameRequest",
       "fields": [
+        {
+          "field": "version",
+          "constraint": "NotNull",
+          "groups": []
+        },
         {
           "field": "fldrNm",
           "constraint": "NotBlank",

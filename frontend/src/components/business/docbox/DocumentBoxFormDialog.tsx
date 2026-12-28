@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
+import { UserPicker } from '@/app/components/ui/user-picker';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormDescription, FormErrorSummary, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -19,7 +20,7 @@ import { failureMessage } from '@/lib/safe-error-log';
 import { documentService, refreshDocuments, type ManagedDocumentBoxDetail } from '@/services/business/docbox/documentService';
 import { DocumentBoxSaveRequestSchema } from '@/types/generated-zod';
 import { DocumentBoxRemoveButton } from './DocumentBoxRemoveButton';
-import { DocumentBoxTargets, type TargetValue } from './DocumentBoxTargets';
+import { DocumentBoxTargets, withTarget, type TargetValue } from './DocumentBoxTargets';
 import { targetName } from './document-text';
 
 const MB = 1024 * 1024;
@@ -49,13 +50,16 @@ export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentB
     useYn: box?.useYn === 'N' ? 'N' : 'Y',
   }), [box]);
   const form = useAppForm(documentBoxSchema, { defaultValues }, { labels: LABELS });
+  const [picking, setPicking] = useState(false);
   const pending = form.formState.isSubmitting;
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
   useUnsavedChanges({ dirty: form.formState.isDirty, pending });
 
   const handleSubmit = async ({ limitMb, targets, docBoxExpln, ...values }: BoxValues) => {
     const body = {
-      ...values, ...(docBoxExpln ? { docBoxExpln } : {}), limSz: Number(limitMb) * MB,
+      ...values, ...(docBoxExpln ? { docBoxExpln } : {}), 
+      // 화면은 MB 로 보이므로 건드리지 않은 한도는 읽은 값을 그대로 보낸다. 다시 셈하면 API 로 정한 한도가 이름만 고쳐도 바뀐다.
+      limSz: box && limitMb === defaultValues.limitMb ? box.limSz : Number(limitMb) * MB,
       targets: targets.map(({ trgtSeCd, targetId, writes }) => ({ trgtSeCd, writes, ...(targetId ? { targetId } : {}) })),
     };
     try {
@@ -99,7 +103,7 @@ export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentB
             )} />
             <FormField control={form.control} name="targets" required render={({ field }) => (
               <FormItem>
-                <DocumentBoxTargets value={field.value} disabled={pending} limit={TARGET_LIMIT} onChange={field.onChange} />
+                <DocumentBoxTargets value={field.value} disabled={pending} limit={TARGET_LIMIT} onChange={field.onChange} onPickPerson={() => setPicking(true)} />
                 <FormDescription>폴더나 문서마다 따로 정할 수 없으므로 볼 사람이 다르면 문서함을 나누세요. 자기에게 새로 열리도록 바꾸는 일은 다른 관리자가 해야 합니다.</FormDescription>
                 <FormMessage />
               </FormItem>
@@ -128,6 +132,11 @@ export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentB
           </fieldset>
         </form>
       </Form>
+      <UserPicker isOpen={picking} onClose={() => setPicking(false)} title="볼 사람 검색" onSelect={({ esntlId, userNm, deptNm }) => {
+        if (!esntlId) return;
+        const person: TargetValue = { trgtSeCd: 'USER', targetId: esntlId, name: targetName({ trgtSeCd: 'USER', name: userNm, ognzNm: deptNm }), writes: false };
+        form.setValue('targets', withTarget(form.getValues('targets'), person, TARGET_LIMIT), { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+      }} />
     </StandardModal>
   );
 }

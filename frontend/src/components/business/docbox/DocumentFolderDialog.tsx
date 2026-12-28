@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -16,7 +16,7 @@ import { documentService, refreshDocuments, type DocumentFolder } from '@/servic
 import { DocumentFolderRenameRequestSchema } from '@/types/generated-zod';
 
 const LABELS = { fldrNm: '폴더 이름' };
-export const documentFolderSchema = DocumentFolderRenameRequestSchema.extend({
+export const documentFolderSchema = DocumentFolderRenameRequestSchema.omit({ version: true }).extend({
   fldrNm: DocumentFolderRenameRequestSchema.shape.fldrNm.trim().min(1, '폴더 이름을 입력하세요.').max(100, '폴더 이름은 100자까지 입력할 수 있습니다.'),
 });
 
@@ -25,7 +25,9 @@ export function DocumentFolderDialog({ docBoxSn, parent, renaming, onClose }: { 
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const defaultValues = useMemo(() => ({ fldrNm: renaming?.fldrNm ?? '' }), [renaming]);
+  // 창을 연 때의 폴더에만 적용한다. 그사이 다른 사람이 바꾼 이름을 보지 않고 덮으면 안 된다.
+  const [target] = useState(renaming);
+  const defaultValues = useMemo(() => ({ fldrNm: target?.fldrNm ?? '' }), [target]);
   const form = useAppForm(documentFolderSchema, { defaultValues }, { labels: LABELS });
   const pending = form.formState.isSubmitting;
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
@@ -33,7 +35,7 @@ export function DocumentFolderDialog({ docBoxSn, parent, renaming, onClose }: { 
 
   const handleSubmit = async ({ fldrNm }: { fldrNm: string }) => {
     try {
-      if (renaming) await documentService.renameFolder(docBoxSn, renaming.docFldrSn, fldrNm);
+      if (target) await documentService.renameFolder(docBoxSn, target, fldrNm);
       else await documentService.createFolder(docBoxSn, parent.docFldrSn, fldrNm);
       toast(renaming ? '폴더 이름을 바꿨습니다.' : '폴더를 만들었습니다.', 'success');
       onClose();

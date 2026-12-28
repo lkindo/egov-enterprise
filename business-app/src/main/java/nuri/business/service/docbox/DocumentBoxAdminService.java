@@ -34,16 +34,18 @@ import nuri.foundation.core.util.EntityVersions;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 문서함의 관리(ADR-0088). 문서의 제목과 내용은 보이지 않고 쓰는 양과 건수만 보인다.
  *
  * <p>대상을 바꿔 자기에게 새로 열리는 변경은 하지 못한다. 관리 권한만으로 남의 부서 문서를 보게 되기 때문이다. 새 문서함에는 아직 문서가 없으므로 막지
- * 않는다. 사용자(번호 순) → 부서(번호 순) → 문서함 순으로 잠근다.</p>
+ * 않는다. 사용자(번호 순) → 부서(번호 순) → 문서함 순으로 잠근다. 조회는 이름·버전과 대상을 같은 시점으로 읽고, 쓰기는 문서함을 기다린 뒤 방금 끝난 저장을
+ * 보아야 하므로 READ COMMITTED 다.</p>
  */
 @Service
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class DocumentBoxAdminService {
 
     private final DocumentBoxRepository boxes;
@@ -98,7 +100,7 @@ public class DocumentBoxAdminService {
                 }).toList());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long createDocumentBox(DocumentBoxSaveRequest input) {
         SecurityUtil.assertPermission("DOC_BOX_CREATE");
         Map<Key, Boolean> wanted = targetsOf(input);
@@ -111,7 +113,7 @@ public class DocumentBoxAdminService {
         return box.getDocBoxSn();
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void updateDocumentBox(Long docBoxSn, DocumentBoxSaveRequest input) {
         SecurityUtil.assertPermission("DOC_BOX_UPDATE");
         String me = DocumentAccess.currentUser();
@@ -154,7 +156,7 @@ public class DocumentBoxAdminService {
     }
 
     /** 문서와 휴지통이 모두 비었을 때만 지운다. 남아 있으면 사용 안 함으로 바꾸게 한다. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteDocumentBox(Long docBoxSn, Integer version) {
         SecurityUtil.assertPermission("DOC_BOX_DELETE");
         DocumentBox box = boxes.findByIdForUpdate(Objects.requireNonNull(docBoxSn)).orElseThrow(DocumentBoxAdminService::missing);

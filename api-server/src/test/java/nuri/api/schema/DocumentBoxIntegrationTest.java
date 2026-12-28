@@ -60,6 +60,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -221,7 +222,7 @@ class DocumentBoxIntegrationTest {
     }
 
     @Test
-    @DisplayName("상세·목록·문서함은 한 시점의 자료로 읽는다")
+    @DisplayName("상세·목록·문서함과 관리 상세는 한 시점의 자료로 읽는다")
     void readsAtOnePointInTime() {
         Long sn = upload("안내", 10);
         List<Integer> levels = new ArrayList<>();
@@ -236,6 +237,15 @@ class DocumentBoxIntegrationTest {
         documents.getDocuments(box, null, false, null, PAGE);
         documents.getDocumentBox(box);
         documents.getDocumentBoxes();
+        SecurityContextHolder.setContext(new SecurityContextImpl(authentication(manager, MANAGER)) {
+            @Override
+            public Authentication getAuthentication() {
+                levels.add(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel());
+                return super.getAuthentication();
+            }
+        });
+        boxes.getDocumentBox(box);
+        boxes.getDocumentBoxes(PAGE);
         // 판정과 자료를 따로 읽으면 방금 대상에서 빠진 사람이 그 뒤에 올린 문서를 받는다.
         assertThat(levels).isNotEmpty().containsOnly(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
@@ -315,6 +325,23 @@ class DocumentBoxIntegrationTest {
         long accepted = versions.getFirst().fileSz();
         assertThat(ownFiles()).as("거절된 올리기는 첨부 행을 남기지 않는다").isEqualTo(2);
         assertThat(storedOnDisk()).as("거절된 올리기는 저장소에 파일을 남기지 않는다").contains(accepted).doesNotContain(43 - accepted);
+        assertThatThrownBy(() -> version(sn, 0, MB)).as("충돌과 한도 초과가 겹치면 언제 보아도 충돌이다").hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+    }
+
+    @Test
+    @DisplayName("올리는 사이 대상에서 빠지거나 폴더가 지워지면 저장하지 않고 파일도 남기지 않는다")
+    void uploadsLookAgainAfterWaiting() throws Exception {
+        Long folder = folder(root, "계약");
+        assertCode(whileFirstIsSaving("tb_doc_box_info", () -> {
+            signIn(writer, MEMBER);
+            folders.deleteDocumentFolder(box, folder, 0);
+        }, () -> uploadTo(folder, "늦은 것", 23)), CommonErrorCode.INVALID_INPUT_VALUE);
+        assertCode(whileFirstIsSaving("tb_doc_box_info", () -> {
+            signIn(manager, MANAGER);
+            boxes.updateDocumentBox(box, input(0, "영업", MB, "Y", dept(legal, true)));
+        }, () -> upload("늦은 것", 24)), CommonErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(ownFiles()).isZero();
+        assertThat(storedOnDisk()).doesNotContain(23L, 24L);
     }
 
     @Test
@@ -383,6 +410,30 @@ class DocumentBoxIntegrationTest {
     }
 
     @Test
+    @DisplayName("자동 비우기는 한 문서를 지우지 못해도 나머지를 지우고, 다음 실행이 그 문서를 다시 지운다")
+    void oneFailureDoesNotStopTheRest() {
+        Long stuck = upload("막힌 것", 10);
+        Long next = upload("다음 것", 10);
+        documents.discardDocument(stuck, 0);
+        documents.discardDocument(next, 0);
+        jdbc.update("UPDATE tb_kpng_doc_info SET del_dt = ? WHERE kpng_doc_sn IN (?, ?)", ServiceTime.now().minusDays(31), stuck, next);
+        SecurityContextHolder.clearContext();
+        DocumentTrashScheduler scheduler = new DocumentTrashScheduler(stored, purges, schedulerLock);
+        String stuckFile = jdbc.queryForObject("SELECT CAST(file_detail_id AS varchar(36)) FROM tb_file_detail WHERE atch_file_sn = ?", String.class, fileOf(stuck, 1));
+        VendorTestSql.failingTrigger(jdbc, "docbox_purge_failure", "BEFORE INSERT", "tb_sys_job", "NEW.job_mng_no = '" + stuckFile + "'", "시험이 막은 삭제");
+        try {
+            scheduler.emptyTrash();
+        } finally {
+            VendorTestSql.dropFailingTrigger(jdbc, "docbox_purge_failure", "tb_sys_job");
+        }
+        assertThat(jdbc.queryForList("SELECT kpng_doc_sn FROM tb_kpng_doc_info WHERE doc_box_sn = ?", Long.class, box)).containsExactly(stuck);
+        assertThat(fileOf(stuck, 1)).as("지우지 못한 문서의 파일은 남는다").isNotNull();
+        assertThat(deletionsQueued()).isEqualTo(1);
+        scheduler.emptyTrash();
+        assertThat(ownFiles()).isZero();
+    }
+
+    @Test
     @DisplayName("폴더는 3단계까지 이름이 겹치지 않게 만들고, 비어야 지우며, 거기서 버린 문서는 맨 위 폴더로 되돌아온다")
     void foldersKeepAPlaceForDiscardedDocuments() {
         Long year = folder(root, "2026");
@@ -391,14 +442,17 @@ class DocumentBoxIntegrationTest {
         assertThatThrownBy(() -> folder(month, "넷째")).hasMessageContaining("3단계");
         assertThatThrownBy(() -> folder(root, "2026")).hasMessageContaining("같은 이름");
         folder(year, "2026");
-        assertThatThrownBy(() -> folders.renameDocumentFolder(box, root, new DocumentFolderRenameRequest("x"))).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
-        folders.renameDocumentFolder(box, month, new DocumentFolderRenameRequest("십이월"));
+        assertThatThrownBy(() -> folders.renameDocumentFolder(box, root, new DocumentFolderRenameRequest(0, "x"))).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
+        folders.renameDocumentFolder(box, month, new DocumentFolderRenameRequest(0, "십이월"));
+        assertThatThrownBy(() -> folders.renameDocumentFolder(box, month, new DocumentFolderRenameRequest(0, "섣달"))).as("다른 창이 바꾼 이름을 덮지 않는다")
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        assertThatThrownBy(() -> folders.deleteDocumentFolder(box, month, 0)).as("이름이 바뀐 줄 모르고 지우지 않는다").hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
 
         Long sn = uploadTo(month, "보고", 10);
-        assertThatThrownBy(() -> folders.deleteDocumentFolder(box, month)).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
-        assertThatThrownBy(() -> folders.deleteDocumentFolder(box, year)).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
+        assertThatThrownBy(() -> folders.deleteDocumentFolder(box, month, 1)).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
+        assertThatThrownBy(() -> folders.deleteDocumentFolder(box, year, 0)).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
         documents.discardDocument(sn, 0);
-        folders.deleteDocumentFolder(box, month);
+        folders.deleteDocumentFolder(box, month, 1);
         restore(sn, 2);
         assertThat(documents.getDocument(sn).docFldrSn()).isEqualTo(root);
         documents.updateDocument(sn, new DocumentUpdateRequest(3, quarter, "4분기 보고", " "));
@@ -452,7 +506,8 @@ class DocumentBoxIntegrationTest {
             signIn(loner, MEMBER);
             version(sn, 0, 20);
         });
-        assertThat(outcome).as("지워진 사람의 올리기").isNotNull();
+        assertThat(outcome).as("서로 기다리다 멈추지 않고, 지워진 사람을 가리키는 버전만 거절된다").isInstanceOfAny(DataIntegrityViolationException.class, BusinessException.class);
+        assertThat(ownFiles()).as("거절된 올리기는 첨부 행을 남기지 않는다").isEqualTo(1);
         signIn(reader, MEMBER);
         assertThat(documents.getDocument(sn).versions()).extracting(DocumentDto.DocumentVersionDto::verSeq, DocumentDto.DocumentVersionDto::uploaderNm).containsExactly(tuple(1, null));
 

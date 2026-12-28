@@ -25,12 +25,13 @@ public interface DocumentBoxRepository extends JpaRepository<DocumentBox, Long>,
     record Row(Long docBoxSn, String docBoxNm, String docBoxExpln, String useYn, Long limSz, Long usedSz, long documents, long writes) {
     }
 
+    /** @param docBoxSn 비우면 볼 수 있는 문서함 모두 */
     @Query("SELECT new nuri.business.domain.docbox.DocumentBoxRepository$Row(b.docBoxSn, b.docBoxNm, b.docBoxExpln, b.useYn, b.limSz, " + USED + ", "
             + "(SELECT count(d) FROM StoredDocument d WHERE d.docBoxSn = b.docBoxSn AND d.delDt IS NULL), "
             + "(SELECT count(t) FROM DocumentBoxTarget t WHERE t.docBoxSn = b.docBoxSn AND t.authrtSeCd = 'WRITE' AND " + DocumentBoxTargetRepository.MINE + ")) "
-            + "FROM DocumentBox b WHERE EXISTS (SELECT 1 FROM DocumentBoxTarget t WHERE t.docBoxSn = b.docBoxSn AND " + DocumentBoxTargetRepository.MINE + ") "
+            + "FROM DocumentBox b WHERE (:docBoxSn IS NULL OR b.docBoxSn = :docBoxSn) AND EXISTS (SELECT 1 FROM DocumentBoxTarget t WHERE t.docBoxSn = b.docBoxSn AND " + DocumentBoxTargetRepository.MINE + ") "
             + "ORDER BY b.docBoxNm ASC, b.docBoxSn ASC")
-    List<Row> findReadable(@Param("me") String me);
+    List<Row> findReadable(@Param("me") String me, @Param("docBoxSn") Long docBoxSn);
 
     /** @param documents 휴지통에 있는 문서까지의 수 */
     record AdminRow(Long docBoxSn, String docBoxNm, String useYn, Long limSz, Long usedSz, long documents, long targets) {

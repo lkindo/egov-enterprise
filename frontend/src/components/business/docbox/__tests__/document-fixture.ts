@@ -3,9 +3,9 @@ import type { DocumentBoxView, DocumentDetail, DocumentSummary, ManagedDocumentB
 export const boxView = (overrides: Partial<DocumentBoxView['box']> = {}): DocumentBoxView => ({
   box: { docBoxSn: 3, docBoxNm: '영업', docBoxExpln: '계약 자료', useYn: 'Y', limSz: 1024 ** 3, usedSz: 5 * 1024 ** 2, documents: 2, writable: true, ...overrides },
   folders: [
-    { docFldrSn: 30, upDocFldrSn: undefined, fldrNm: '맨 위', fldrDpth: 0, documents: 1 },
-    { docFldrSn: 31, upDocFldrSn: 30, fldrNm: '2026', fldrDpth: 1, documents: 0 },
-    { docFldrSn: 32, upDocFldrSn: 31, fldrNm: '계약', fldrDpth: 2, documents: 1 },
+    { docFldrSn: 30, version: 0, upDocFldrSn: undefined, fldrNm: '맨 위', fldrDpth: 0, documents: 1 },
+    { docFldrSn: 31, version: 2, upDocFldrSn: 30, fldrNm: '2026', fldrDpth: 1, documents: 0 },
+    { docFldrSn: 32, version: 0, upDocFldrSn: 31, fldrNm: '계약', fldrDpth: 2, documents: 1 },
   ],
 });
 

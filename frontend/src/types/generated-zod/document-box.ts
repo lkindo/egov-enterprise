@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema } from './_shared';
 
 export const DocumentFolderRenameRequestSchema = /*#__PURE__*/ (() => z.object({
+  version: z.number().int().min(0),
   fldrNm: z.string().min(0).max(100),
 }))();
 export type DocumentFolderRenameRequest = z.infer<typeof DocumentFolderRenameRequestSchema>;
@@ -59,6 +60,7 @@ export type DocumentBoxViewDto = z.infer<typeof DocumentBoxViewDtoSchema>;
 
 export const DocumentFolderDtoSchema = /*#__PURE__*/ (() => z.object({
   docFldrSn: z.number().int().optional(),
+  version: z.number().int().optional(),
   upDocFldrSn: z.number().int().optional(),
   fldrNm: z.string().optional(),
   fldrDpth: z.number().int().optional(),
@@ -67,10 +69,12 @@ export const DocumentFolderDtoSchema = /*#__PURE__*/ (() => z.object({
 export type DocumentFolderDto = z.infer<typeof DocumentFolderDtoSchema>;
 
 export const DocumentFolderRenameRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  version: z.number().int().min(0),
   fldrNm: z.string().min(0).max(100),
 }))();
 
 export const DocumentFolderRenameRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  version: z.number().int().min(0),
   fldrNm: z.string().min(0).max(100),
 }))();
 
@@ -158,6 +162,7 @@ export const DocumentBoxViewDtoResponseSchema = /*#__PURE__*/ (() => z.object({
 
 export const DocumentFolderDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   docFldrSn: z.number().int().optional(),
+  version: z.number().int().optional(),
   upDocFldrSn: z.number().int().optional(),
   fldrNm: z.string().optional(),
   fldrDpth: z.number().int().optional(),
@@ -166,6 +171,7 @@ export const DocumentFolderDtoRequestSchema = /*#__PURE__*/ (() => z.object({
 
 export const DocumentFolderDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   docFldrSn: z.number().int().optional().nullable(),
+  version: z.number().int().optional().nullable(),
   upDocFldrSn: z.number().int().optional().nullable(),
   fldrNm: z.string().optional().nullable(),
   fldrDpth: z.number().int().optional().nullable(),

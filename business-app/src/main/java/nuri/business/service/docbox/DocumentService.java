@@ -58,14 +58,14 @@ public class DocumentService {
     }
 
     public List<DocumentBoxDto> getDocumentBoxes() {
-        return boxes.findReadable(DocumentAccess.currentUser()).stream().map(DocumentService::describe).toList();
+        return boxes.findReadable(DocumentAccess.currentUser(), null).stream().map(DocumentService::describe).toList();
     }
 
     public DocumentBoxViewDto getDocumentBox(Long docBoxSn) {
-        DocumentBoxRepository.Row box = boxes.findReadable(DocumentAccess.currentUser()).stream()
-                .filter(row -> row.docBoxSn().equals(docBoxSn)).findFirst().orElseThrow(DocumentAccess::missing);
+        DocumentBoxRepository.Row box = boxes.findReadable(DocumentAccess.currentUser(), Objects.requireNonNull(docBoxSn)).stream().findFirst()
+                .orElseThrow(DocumentAccess::missing);
         return new DocumentBoxViewDto(describe(box), folders.findRows(docBoxSn).stream()
-                .map(row -> new DocumentFolderDto(row.docFldrSn(), row.upDocFldrSn(), row.fldrNm(), row.fldrDpth(), row.documents())).toList());
+                .map(row -> new DocumentFolderDto(row.docFldrSn(), row.version(), row.upDocFldrSn(), row.fldrNm(), row.fldrDpth(), row.documents())).toList());
     }
 
     /**

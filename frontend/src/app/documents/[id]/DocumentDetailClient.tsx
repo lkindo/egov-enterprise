@@ -12,7 +12,7 @@ import { DocumentTrashButtons } from '@/components/business/docbox/DocumentTrash
 import { DocumentUnavailable } from '@/components/business/docbox/DocumentUnavailable';
 import { DocumentVersionDialog } from '@/components/business/docbox/DocumentVersionDialog';
 import { DocumentVersions } from '@/components/business/docbox/DocumentVersions';
-import { documentMoment, folderPathName } from '@/components/business/docbox/document-text';
+import { documentMoment, folderPathName, MAX_VERSIONS, VERSION_LIMIT } from '@/components/business/docbox/document-text';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSingleFlight } from '@/hooks/use-single-flight';
@@ -21,8 +21,6 @@ import { useReturnToList } from '@/lib/navigation/use-return-to-list';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 import { documentKeys, documentService, refreshDocuments, type DocumentDetail } from '@/services/business/docbox/documentService';
-
-const MAX_VERSIONS = 50;
 
 /** 문서 하나와 그 버전. */
 export default function DocumentDetailClient({ kpngDocSn }: { kpngDocSn: number }) {
@@ -62,7 +60,7 @@ function LoadedDocument({ document, onLeave, onPurged }: { document: DocumentDet
         <h1 className="text-xl font-bold wrap-anywhere">{document.docTtl}</h1>
         {document.delDt ? (
           <div className="space-y-3 rounded-md border border-warning/40 bg-warning/10 p-4 text-sm">
-            <p>{`휴지통에 있는 문서입니다. ${documentMoment(document.purgeDt)}이 지나면 모든 버전의 파일까지 저절로 지워집니다. 휴지통에 있는 동안에는 내려받을 수 없습니다.`}</p>
+            <p>{`휴지통에 있는 문서입니다. ${documentMoment(document.purgeDt)}까지 두었다가 다음 새벽에 모든 버전의 파일까지 지웁니다. 휴지통에 있는 동안에는 내려받을 수 없습니다.`}</p>
             {document.writable && <DocumentTrashButtons document={document} onPurged={onPurged} />}
           </div>
         ) : document.writable && <DocumentActions document={document} folders={folders} />}
@@ -106,7 +104,7 @@ function DocumentActions({ document, folders }: { document: DocumentDetail; fold
       {canUpdate && <Button type="button" size="sm" disabled={full || discarding.pending} aria-describedby={full ? 'document-version-limit' : undefined} onClick={() => setOpened('version')}><Upload size={16} aria-hidden="true" /> 새 버전 올리기</Button>}
       {canUpdate && <Button type="button" size="sm" variant="outline" disabled={folders.length === 0 || discarding.pending} onClick={() => setOpened('edit')}>고치기</Button>}
       {canPermission(user, 'DOC_DELETE') && <Button type="button" size="sm" variant="outline" disabled={discarding.pending} aria-busy={discarding.pending || undefined} onClick={() => { void handleDiscard(); }}>지우기</Button>}
-      {canUpdate && full && <p id="document-version-limit" className="text-sm text-muted-foreground">{`버전은 ${MAX_VERSIONS}개까지 올릴 수 있습니다. 새 문서로 올려 주세요.`}</p>}
+      {canUpdate && full && <p id="document-version-limit" className="text-sm text-muted-foreground">{VERSION_LIMIT}</p>}
       {opened === 'version' && <DocumentVersionDialog document={document} onClose={() => setOpened(null)} />}
       {opened === 'edit' && <DocumentEditDialog document={document} folders={folders} onClose={() => setOpened(null)} />}
     </div>

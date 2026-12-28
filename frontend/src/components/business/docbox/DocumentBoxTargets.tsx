@@ -4,7 +4,6 @@ import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { UserPlus, X } from 'lucide-react';
 import { flattenDepartments } from '@/app/components/ui/recipient-department-source';
-import { UserPicker } from '@/app/components/ui/user-picker';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useAuth } from '@/contexts/AuthContext';
@@ -15,11 +14,25 @@ import { targetName } from './document-text';
 
 export interface TargetValue { trgtSeCd: DocumentBoxTarget['trgtSeCd']; targetId: string; name: string; writes: boolean }
 
+/** 이미 있는 대상이거나 가득 찼으면 그대로다. */
+export function withTarget(value: TargetValue[], target: TargetValue, limit: number): TargetValue[] {
+  const present = value.some((other) => other.trgtSeCd === target.trgtSeCd && other.targetId === target.targetId);
+  return present || value.length >= limit ? value : [...value, target];
+}
+
+/** 이름과 부서가 같은 사람이나 부서가 둘이면 번호를 붙여 가른다. */
+const targetLabels = (value: TargetValue[]) => value.map((target) => (
+  value.filter((other) => other.name === target.name).length > 1 ? `${target.name} [${target.targetId}]` : target.name
+));
+
 /** 문서함을 볼 부서와 사람. 전 직원에게는 읽기만 열 수 있다. 하위 부서는 저절로 들지 않으므로 따로 넣는다. */
-export function DocumentBoxTargets({ value, disabled, limit, onChange }: { value: TargetValue[]; disabled: boolean; limit: number; onChange: (next: TargetValue[]) => void }) {
+export function DocumentBoxTargets({ value, disabled, limit, onChange, onPickPerson }: {
+  value: TargetValue[]; disabled: boolean; limit: number; onChange: (next: TargetValue[]) => void;
+  /** 사람 검색 창을 연다. 검색 창에도 폼이 있어 저장 폼 안에서 그리면 검색이 저장까지 부른다. */
+  onPickPerson: () => void;
+}) {
   const { user } = useAuth();
   const id = useId();
-  const [picking, setPicking] = useState(false);
   const [department, setDepartment] = useState('');
   const canReadDepartments = canPermission(user, 'DEPT_READ');
   const departments = useQuery({
@@ -31,7 +44,8 @@ export function DocumentBoxTargets({ value, disabled, limit, onChange }: { value
   });
   const full = value.length >= limit;
   const has = (trgtSeCd: TargetValue['trgtSeCd'], targetId: string) => value.some((target) => target.trgtSeCd === trgtSeCd && target.targetId === targetId);
-  const add = (target: TargetValue) => { if (!full && !has(target.trgtSeCd, target.targetId)) onChange([...value, target]); };
+  const add = (target: TargetValue) => onChange(withTarget(value, target, limit));
+  const labels = targetLabels(value);
   const options = flattenDepartments(departments.data ?? []).filter((option) => !has('DEPT', option.id));
   const chosen = options.find((option) => option.id === department);
 
@@ -42,16 +56,16 @@ export function DocumentBoxTargets({ value, disabled, limit, onChange }: { value
         <ul aria-label="볼 대상 목록" className="divide-y divide-border rounded-md border border-border">
           {value.map((target, index) => (
             <li key={`${target.trgtSeCd}-${target.targetId}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-              <span className="min-w-0 wrap-anywhere">{target.name}</span>
+              <span className="min-w-0 wrap-anywhere">{labels[index]}</span>
               <span className="flex items-center gap-1">
                 {target.trgtSeCd === 'ALL' ? <span className="px-2 text-muted-foreground">읽기</span> : (
-                  <NativeSelect aria-label={`${target.name} 할 수 있는 일`} className="w-36" value={target.writes ? 'WRITE' : 'READ'} disabled={disabled}
+                  <NativeSelect aria-label={`${labels[index]} 할 수 있는 일`} className="w-36" value={target.writes ? 'WRITE' : 'READ'} disabled={disabled}
                     onChange={(event) => onChange(value.map((other, at) => (at === index ? { ...other, writes: event.target.value === 'WRITE' } : other)))}>
                     <option value="READ">읽기</option>
                     <option value="WRITE">읽고 올리기</option>
                   </NativeSelect>
                 )}
-                <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`${target.name} 빼기`} disabled={disabled} onClick={() => onChange(value.filter((_, at) => at !== index))}><X size={14} aria-hidden="true" /></Button>
+                <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`${labels[index]} 빼기`} disabled={disabled} onClick={() => onChange(value.filter((_, at) => at !== index))}><X size={14} aria-hidden="true" /></Button>
               </span>
             </li>
           ))}
@@ -70,13 +84,11 @@ export function DocumentBoxTargets({ value, disabled, limit, onChange }: { value
             <Button type="button" variant="outline" size="sm" disabled={disabled || full || !chosen} onClick={() => { if (chosen) add({ trgtSeCd: 'DEPT', targetId: chosen.id, name: chosen.name, writes: true }); setDepartment(''); }}>부서 추가</Button>
           </div>
         )}
-        <Button type="button" variant="outline" size="sm" disabled={disabled || full} onClick={() => setPicking(true)}><UserPlus size={14} aria-hidden="true" /> 사람 추가</Button>
+        <Button type="button" variant="outline" size="sm" disabled={disabled || full} onClick={onPickPerson}><UserPlus size={14} aria-hidden="true" /> 사람 추가</Button>
         {!has('ALL', '') && <Button type="button" variant="outline" size="sm" disabled={disabled || full} onClick={() => add({ trgtSeCd: 'ALL', targetId: '', name: targetName({ trgtSeCd: 'ALL' }), writes: false })}>전 직원에게 읽기 열기</Button>}
       </div>
       {!canReadDepartments && <p className="text-xs text-muted-foreground">부서를 넣으려면 부서 조회 권한이 필요합니다.</p>}
       {departments.isError && <p role="alert" className="text-xs text-destructive-emphasis">부서 목록을 불러오지 못했습니다. <button type="button" className="underline underline-offset-4" onClick={() => { void departments.refetch(); }}>다시 불러오기</button></p>}
-      <UserPicker isOpen={picking} onClose={() => setPicking(false)} title="볼 사람 검색"
-        onSelect={({ esntlId, userNm, deptNm }) => { if (esntlId) add({ trgtSeCd: 'USER', targetId: esntlId, name: targetName({ trgtSeCd: 'USER', name: userNm, ognzNm: deptNm }), writes: false }); }} />
     </fieldset>
   );
 }

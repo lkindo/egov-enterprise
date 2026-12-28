@@ -8570,6 +8570,11 @@ export interface components {
         };
         /** @description 폴더 이름 바꾸기 요청 */
         DocumentFolderRenameRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
             /** @description 폴더명 */
             fldrNm: string;
         };
@@ -13890,6 +13895,11 @@ export interface components {
              * @description 문서폴더일련번호
              */
             docFldrSn?: number;
+            /**
+             * Format: int32
+             * @description 버전. 이름을 바꾸거나 지울 때 함께 보낸다
+             */
+            version?: number;
             /**
              * Format: int64
              * @description 상위문서폴더일련번호. 맨 위 폴더만 비어 있다
@@ -21769,7 +21779,10 @@ export interface operations {
     };
     deleteDocumentFolder: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 화면이 읽은 버전 */
+                version: number;
+            };
             header?: never;
             path: {
                 docBoxSn: number;

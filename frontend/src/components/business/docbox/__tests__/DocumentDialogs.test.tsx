@@ -48,7 +48,8 @@ beforeEach(() => {
 
 describe('문서 올리기', () => {
   it('파일을 골라야 올리고, 비운 제목은 파일 이름으로 채우며, 거절되면 고른 파일을 든 채 다시 올린다', async () => {
-    show(<DocumentUploadDialog docFldrSn={32} folderName="맨 위 폴더 › 계약" onClose={onClose} />);
+    show(<DocumentUploadDialog initialFolder={32} folders={boxView().folders} onClose={onClose} />);
+    expect(screen.getByRole('combobox', { name: /올릴 폴더/ })).toHaveDisplayValue('맨 위 폴더 › 2026 › 계약');
     fireEvent.click(button('올리기'));
     expect((await screen.findAllByText(/올릴 파일을 골라 주세요/)).length).toBeGreaterThan(0);
     expect(mocks.upload).not.toHaveBeenCalled();
@@ -70,9 +71,35 @@ describe('문서 올리기', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mocks.upload).toHaveBeenLastCalledWith({ docFldrSn: 32, docTtl: '새 계약서' }, file);
   });
+
+  it('그사이 폴더가 지워졌으면 고른 파일을 든 채 다른 폴더를 고르게 한다', async () => {
+    const { folders } = boxView();
+    const view = show(<DocumentUploadDialog initialFolder={32} folders={folders} onClose={onClose} />);
+    const file = pdf();
+    pick(file);
+    view.rerender(<DocumentUploadDialog initialFolder={32} folders={folders.slice(0, 2)} onClose={onClose} />);
+    expect(screen.getByRole('combobox', { name: /올릴 폴더/ })).toHaveDisplayValue('폴더를 다시 고르세요');
+    fireEvent.click(button('올리기'));
+    expect((await screen.findAllByText(/그사이 지워진 폴더입니다/)).length).toBeGreaterThan(0);
+    expect(mocks.upload).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('combobox', { name: /올릴 폴더/ }), { target: { value: '31' } });
+    mocks.upload.mockResolvedValue(1);
+    fireEvent.click(button('올리기'));
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith({ docFldrSn: 31, docTtl: '새 계약서' }, file));
+  });
 });
 
 describe('새 버전 올리기', () => {
+  it('다른 사람이 마지막 버전을 올렸으면 이어서 올리게 하지 않는다', () => {
+    const opened = documentDetail({ verSeq: 49 });
+    const view = show(<DocumentVersionDialog document={opened} onClose={onClose} />);
+    view.rerender(<DocumentVersionDialog document={{ ...opened, version: 2, verSeq: 50 }} onClose={onClose} />);
+    expect(screen.getByText(/버전은 50개까지 올릴 수 있습니다/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '확인했으니 이어서 올리기' })).not.toBeInTheDocument();
+    expect(button('올리기')).toBeDisabled();
+  });
+
+
   it('그사이 다른 사람이 올렸으면 누가 언제 올렸는지 보이고, 확인한 뒤 고른 파일을 그대로 이어서 올린다', async () => {
     const opened = documentDetail();
     const view = show(<DocumentVersionDialog document={opened} onClose={onClose} />);
@@ -143,7 +170,7 @@ describe('문서와 폴더 고치기', () => {
     show(<DocumentFolderDialog docBoxSn={3} parent={root!} renaming={year} onClose={onClose} />);
     write(/폴더 이름/, '2026년');
     fireEvent.click(button('이름 바꾸기'));
-    await waitFor(() => expect(mocks.renameFolder).toHaveBeenCalledWith(3, 31, '2026년'));
+    await waitFor(() => expect(mocks.renameFolder).toHaveBeenCalledWith(3, expect.objectContaining({ docFldrSn: 31, version: 2 }), '2026년'));
   });
 });
 
@@ -187,6 +214,23 @@ describe('문서함 관리', () => {
       version: 4, limSz: 2 * 1024 ** 3, targets: [{ trgtSeCd: 'DEPT', targetId: 'D1', writes: true }, { trgtSeCd: 'USER', targetId: 'USR_9', writes: true }],
     })));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('건드리지 않은 한도는 MB 로 떨어지지 않아도 읽은 값 그대로 보낸다', async () => {
+    mocks.updateBox.mockResolvedValue(undefined);
+    show(<DocumentBoxFormDialog box={managedBox({ limSz: 1_572_864 })} onClose={onClose} />);
+    write(/문서함 이름/, '영업 자료');
+    fireEvent.click(button('수정 저장'));
+    await waitFor(() => expect(mocks.updateBox).toHaveBeenCalledWith(3, expect.objectContaining({ docBoxNm: '영업 자료', limSz: 1_572_864 })));
+  });
+
+  it('이름과 부서가 같은 두 사람은 번호로 가른다', () => {
+    const same = (targetId: string) => ({ trgtSeCd: 'USER' as const, targetId, name: '김영업', ognzNm: '영업부', writes: true });
+    show(<DocumentBoxFormDialog box={managedBox({ targets: [same('USR_1'), same('USR_2')] })} onClose={onClose} />);
+    for (const id of ['USR_1', 'USR_2']) {
+      expect(button(`김영업 (영업부) [${id}] 빼기`)).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: `김영업 (영업부) [${id}] 할 수 있는 일` })).toBeInTheDocument();
+    }
   });
 
   it('문서함 삭제는 한 번만 보내고, 문서가 남아 거절되면 까닭을 보인 채 창을 남긴다', async () => {

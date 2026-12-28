@@ -142,6 +142,9 @@
     },
     {
       "type": "nuri.business.service.survey.dto.SurveyResultDto"
+    },
+    {
+      "type": "nuri.business.service.docbox.dto.DocumentBoxAdminDetailDto"
     }
   ]
 }

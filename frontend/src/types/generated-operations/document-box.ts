@@ -37,7 +37,7 @@ export const deleteDocumentFolderOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: z.object({ "docBoxSn": z.number().int(), "docFldrSn": z.number().int() }).strict(),
-  querySchema: null,
+  querySchema: z.object({ "version": z.number().int() }).strict(),
   requestSchema: null,
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,

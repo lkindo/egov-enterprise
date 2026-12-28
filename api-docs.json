@@ -4097,6 +4097,16 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "화면이 읽은 버전",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -51120,6 +51130,12 @@
         "type": "object",
         "description": "폴더 이름 바꾸기 요청",
         "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전",
+            "minimum": 0
+          },
           "fldrNm": {
             "type": "string",
             "description": "폴더명",
@@ -51128,7 +51144,8 @@
           }
         },
         "required": [
-          "fldrNm"
+          "fldrNm",
+          "version"
         ]
       },
       "DeptJobSaveRequest": {
@@ -63622,6 +63639,11 @@
             "type": "integer",
             "format": "int64",
             "description": "문서폴더일련번호"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "버전. 이름을 바꾸거나 지울 때 함께 보낸다"
           },
           "upDocFldrSn": {
             "type": "integer",

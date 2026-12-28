@@ -15,7 +15,7 @@ public record DocumentDto(
         @Schema(description = "문서내용. 문서를 설명하는 글") String docCn,
         @Schema(description = "버전순서. 마지막 버전") int verSeq,
         @Schema(description = "휴지통으로 옮긴 때") LocalDateTime delDt,
-        @Schema(description = "저절로 지워지는 때. 휴지통에 있을 때만 싣는다") LocalDateTime purgeDt,
+        @Schema(description = "휴지통에 두는 기한. 지나면 다음 새벽에 지운다. 휴지통에 있을 때만 싣는다") LocalDateTime purgeDt,
         @Schema(description = "내가 쓰기 대상이고 문서함이 사용 중인가") boolean writable,
         @Schema(description = "올린 버전. 최근 것부터") List<DocumentVersionDto> versions) {
 

@@ -136,6 +136,7 @@ CREATE TABLE tb_doc_fldr (
     up_doc_fldr_sn bigint,
     fldr_nm varchar(300) NOT NULL,
     fldr_dpth integer NOT NULL,
+    version integer NOT NULL DEFAULT 0,
     frst_rgtr_id varchar(20),
     crt_dt timestamp without time zone NOT NULL,
     last_mdfr_id varchar(20),
@@ -145,7 +146,8 @@ CREATE TABLE tb_doc_fldr (
     CONSTRAINT fk_tb_doc_fldr_tb_doc_box_info FOREIGN KEY (doc_box_sn) REFERENCES tb_doc_box_info (doc_box_sn),
     CONSTRAINT fk_tb_doc_fldr_up_doc_fldr_sn FOREIGN KEY (up_doc_fldr_sn) REFERENCES tb_doc_fldr (doc_fldr_sn),
     CONSTRAINT ck_tb_doc_fldr_fldr_nm CHECK (btrim(fldr_nm) <> ''),
-    CONSTRAINT ck_tb_doc_fldr_fldr_dpth CHECK (fldr_dpth BETWEEN 0 AND 3 AND (fldr_dpth = 0) = (up_doc_fldr_sn IS NULL))
+    CONSTRAINT ck_tb_doc_fldr_fldr_dpth CHECK ((fldr_dpth = 0 AND up_doc_fldr_sn IS NULL) OR (fldr_dpth BETWEEN 1 AND 3 AND up_doc_fldr_sn IS NOT NULL)),
+    CONSTRAINT ck_tb_doc_fldr_version CHECK (version >= 0)
 );
 
 CREATE TABLE tb_kpng_doc_info (
@@ -227,6 +229,7 @@ COMMENT ON COLUMN tb_doc_fldr.doc_box_sn IS '문서함일련번호';
 COMMENT ON COLUMN tb_doc_fldr.up_doc_fldr_sn IS '상위문서폴더일련번호 (맨 위 폴더만 비어 있다)';
 COMMENT ON COLUMN tb_doc_fldr.fldr_nm IS '폴더명 (한 폴더 안에서 겹치지 않는다)';
 COMMENT ON COLUMN tb_doc_fldr.fldr_dpth IS '폴더깊이 (맨 위가 0, 가장 깊은 폴더가 3)';
+COMMENT ON COLUMN tb_doc_fldr.version IS '버전 (낙관적 잠금)';
 COMMENT ON COLUMN tb_doc_fldr.frst_rgtr_id IS '최초등록자ID (공통 감사 loginId)';
 COMMENT ON COLUMN tb_doc_fldr.crt_dt IS '생성일시';
 COMMENT ON COLUMN tb_doc_fldr.last_mdfr_id IS '최종수정자ID (공통 감사 loginId)';

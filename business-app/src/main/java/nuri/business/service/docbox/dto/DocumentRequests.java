@@ -51,6 +51,7 @@ public final class DocumentRequests {
 
     @Schema(description = "폴더 이름 바꾸기 요청")
     public record DocumentFolderRenameRequest(
+            @Schema(description = "화면이 읽은 버전") @NotNull @Min(0) Integer version,
             @Schema(description = "폴더명") @NotBlank(message = "폴더 이름을 입력해 주세요.")
             @Size(max = 100, message = "폴더 이름은 100자까지 입력할 수 있습니다.") String fldrNm) {
     }

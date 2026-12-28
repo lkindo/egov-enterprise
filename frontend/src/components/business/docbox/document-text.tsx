@@ -34,6 +34,10 @@ export function folderPath(folders: readonly DocumentFolder[], folder: DocumentF
   return path;
 }
 
+/** 한 문서에 올릴 수 있는 버전 수. */
+export const MAX_VERSIONS = 50;
+export const VERSION_LIMIT = `버전은 ${MAX_VERSIONS}개까지 올릴 수 있습니다. 새 문서로 올려 주세요.`;
+
 export const folderName = (folder: DocumentFolder) => (folder.upDocFldrSn == null ? ROOT_FOLDER : folder.fldrNm);
 
 export const folderPathName = (folders: readonly DocumentFolder[], folder: DocumentFolder) => folderPath(folders, folder).map(folderName).join(' › ');

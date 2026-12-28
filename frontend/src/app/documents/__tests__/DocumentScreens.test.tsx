@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { boxView, documentDetail, failure, summary } from '@/components/business/docbox/__tests__/document-fixture';
 import type * as DocumentServiceModule from '@/services/business/docbox/documentService';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import DocumentDetailClient from '../[id]/DocumentDetailClient';
 import DocumentBoxClient from '../boxes/[id]/DocumentBoxClient';
 import DocumentBoxesClient from '../DocumentBoxesClient';
@@ -114,12 +115,36 @@ describe('문서함의 폴더와 문서', () => {
     reject(failure(409, '폴더 안에 문서나 폴더가 있습니다.'));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('폴더 안에'), 'error'));
     expect(mocks.removeFolder).toHaveBeenCalledTimes(1);
-    expect(mocks.removeFolder).toHaveBeenCalledWith(3, 31);
+    expect(mocks.removeFolder).toHaveBeenCalledWith(3, expect.objectContaining({ docFldrSn: 31, version: 2 }));
     await waitFor(() => expect(button).toBeEnabled());
 
     mocks.removeFolder.mockResolvedValue(undefined);
     fireEvent.click(button);
     await waitFor(() => expect(within(screen.getByRole('navigation', { name: '폴더 위치' })).getByText('맨 위 폴더')).toHaveAttribute('aria-current', 'location'));
+  });
+
+  it('폴더나 휴지통을 바꾸는 동안 앞 목록에 되돌리기나 영구 삭제를 붙이지 않는다', async () => {
+    let arrive!: (value: unknown) => void;
+    mocks.search.mockImplementation(({ trash }: { trash: boolean }) => (trash ? new Promise((resolve) => { arrive = resolve; }) : Promise.resolve(page([summary()]))));
+    // 앱 전체의 설정은 새 자료가 올 때까지 앞쪽을 남긴다.
+    render(<QueryClientProvider client={createAppQueryClient()}><DocumentBoxClient docBoxSn={3} /></QueryClientProvider>);
+    await screen.findByRole('link', { name: '계약서' });
+    press('휴지통');
+    await waitFor(() => expect(mocks.search).toHaveBeenLastCalledWith(expect.objectContaining({ trash: true })));
+    expect(screen.queryByRole('link', { name: '계약서' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /영구 삭제/ })).not.toBeInTheDocument();
+    arrive(page([summary({ docTtl: '버린 것', delDt: '2026-12-28T10:00:00' })]));
+    expect(await screen.findByRole('button', { name: '버린 것 영구 삭제' })).toBeInTheDocument();
+  });
+
+  it('찾는 동안에는 어디에 넣을지 보이지 않으므로 폴더 만들기와 올리기를 감춘다', async () => {
+    show(<DocumentBoxClient docBoxSn={3} />);
+    await screen.findByRole('link', { name: '계약서' });
+    expect(screen.getByRole('button', { name: '문서 올리기' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: /문서 찾기/ }), { target: { value: '서' } });
+    fireEvent.submit(screen.getByRole('search'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '문서 올리기' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: '폴더 만들기' })).not.toBeInTheDocument();
   });
 
   it('휴지통에서 되돌리기와 영구 삭제는 읽은 버전으로 한 번씩만 보낸다', async () => {
@@ -195,7 +220,7 @@ describe('문서 상세', () => {
     mocks.get.mockResolvedValue(documentDetail({ delDt: '2026-12-28T10:00:00', purgeDt: '2027-01-27T10:00:00', versions: [{ verSeq: 1, orgnlFileNm: '계약서.pdf', fileSz: 1 }] }));
     mocks.purge.mockResolvedValue(undefined);
     show(<DocumentDetailClient kpngDocSn={9} />);
-    expect(await screen.findByText(/2027-01-27 10:00이 지나면/)).toBeInTheDocument();
+    expect(await screen.findByText(/2027-01-27 10:00까지 두었다가/)).toBeInTheDocument();
     for (const name of ['새 버전 올리기', '고치기', '지우기', /내려받기/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     press('계약서 영구 삭제');
     await waitFor(() => expect(mocks.leave).toHaveBeenCalled());

@@ -77,15 +77,17 @@ class DocumentBoxApiControllerTest extends ControllerTestSupport {
 
     @Test
     @WithMockCustomUser
-    @DisplayName("문서를 바꾸는 요청은 모두 읽은 버전을 함께 보낸다")
+    @DisplayName("문서와 폴더와 문서함을 바꾸는 요청은 모두 읽은 버전을 함께 보낸다")
     void changesNeedTheVersion() throws Exception {
         mockMvc.perform(put("/api/v1/documents/9").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"docFldrSn\":1,\"docTtl\":\"계약서\"}")).andExpect(status().isBadRequest());
         mockMvc.perform(patch("/api/v1/documents/9/restore").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
         mockMvc.perform(delete("/api/v1/documents/9").with(csrf())).andExpect(status().isBadRequest());
         mockMvc.perform(delete("/api/v1/documents/9/permanent").with(csrf())).andExpect(status().isBadRequest());
         mockMvc.perform(delete("/api/v1/admin/operation/document-boxes/1").with(csrf())).andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/v1/document-boxes/1/folders/2").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"fldrNm\":\"계약\"}")).andExpect(status().isBadRequest());
+        mockMvc.perform(delete("/api/v1/document-boxes/1/folders/2").with(csrf())).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/documents").param("keyword", "가".repeat(201))).andExpect(status().isBadRequest());
-        verifyNoInteractions(documents, purges, boxes);
+        verifyNoInteractions(documents, purges, boxes, folders);
     }
 
     @ParameterizedTest

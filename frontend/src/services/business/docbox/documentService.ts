@@ -12,7 +12,7 @@ import {
 type Schemas = components['schemas'];
 type With<T, Keys extends keyof T> = Omit<T, Keys> & Required<Pick<T, Keys>>;
 export type DocumentBox = With<Schemas['DocumentBoxDto'], 'docBoxSn' | 'docBoxNm' | 'useYn' | 'limSz' | 'usedSz' | 'documents' | 'writable'>;
-export type DocumentFolder = With<Schemas['DocumentFolderDto'], 'docFldrSn' | 'fldrNm' | 'fldrDpth' | 'documents'>;
+export type DocumentFolder = With<Schemas['DocumentFolderDto'], 'docFldrSn' | 'version' | 'fldrNm' | 'fldrDpth' | 'documents'>;
 export interface DocumentBoxView { box: DocumentBox; folders: DocumentFolder[] }
 export type DocumentSummary = With<Schemas['DocumentSummaryDto'], 'kpngDocSn' | 'version' | 'docTtl' | 'docBoxSn' | 'docBoxNm' | 'docFldrSn' | 'verSeq' | 'orgnlFileNm' | 'fileSz'>;
 export type DocumentVersion = With<Schemas['DocumentVersionDto'], 'verSeq' | 'orgnlFileNm' | 'fileSz'>;
@@ -38,11 +38,11 @@ export const documentService = {
   async createFolder(docBoxSn: number, upDocFldrSn: number, fldrNm: string) {
     return executeGeneratedOperation(createDocumentFolderOperation, { path: { docBoxSn }, body: { upDocFldrSn, fldrNm } }) as Promise<number>;
   },
-  async renameFolder(docBoxSn: number, docFldrSn: number, fldrNm: string) {
-    await executeGeneratedOperation(renameDocumentFolderOperation, { path: { docBoxSn, docFldrSn }, body: { fldrNm } });
+  async renameFolder(docBoxSn: number, folder: Pick<DocumentFolder, 'docFldrSn' | 'version'>, fldrNm: string) {
+    await executeGeneratedOperation(renameDocumentFolderOperation, { path: { docBoxSn, docFldrSn: folder.docFldrSn }, body: { version: folder.version, fldrNm } });
   },
-  async removeFolder(docBoxSn: number, docFldrSn: number) {
-    await executeGeneratedOperation(deleteDocumentFolderOperation, { path: { docBoxSn, docFldrSn } });
+  async removeFolder(docBoxSn: number, folder: Pick<DocumentFolder, 'docFldrSn' | 'version'>) {
+    await executeGeneratedOperation(deleteDocumentFolderOperation, { path: { docBoxSn, docFldrSn: folder.docFldrSn }, query: { version: folder.version } });
   },
   async search(query: DocumentSearch) {
     return executeGeneratedOperation(getDocumentsOperation, { query }) as Promise<Page<DocumentSummary>>;

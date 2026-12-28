@@ -19,7 +19,7 @@ import { DocumentVersionRequestSchema } from '@/types/generated-zod';
 import { DocumentDownloadButton } from './DocumentDownloadButton';
 import { DocumentFileField } from './DocumentFileField';
 import { pickedFile } from './DocumentUploadDialog';
-import { documentMoment, uploaderName } from './document-text';
+import { documentMoment, MAX_VERSIONS, uploaderName, VERSION_LIMIT } from './document-text';
 
 const LABELS = { file: '파일', chgCn: '바뀐 점' };
 export const documentVersionSchema = DocumentVersionRequestSchema.omit({ version: true }).extend({
@@ -58,6 +58,7 @@ export function DocumentVersionDialog({ document, onClose }: { document: Documen
   };
 
   const [latest] = document.versions;
+  const full = document.verSeq >= MAX_VERSIONS;
   const newer = latest && latest.verSeq > base.verSeq ? latest : undefined;
   return (
     <StandardModal isOpen onClose={requestClose} closeDisabled={pending} title="새 버전 올리기" maxWidth="lg" footer={(
@@ -75,9 +76,10 @@ export function DocumentVersionDialog({ document, onClose }: { document: Documen
                 <p className="wrap-anywhere">{newer
                   ? `그사이 ${uploaderName(newer.uploaderNm)}님이 ${documentMoment(newer.uploadedDt)}에 새 버전(${newer.verSeq})을 올렸습니다. 그 내용이 고른 파일에 없을 수 있으니 확인해 주세요.`
                   : '그사이 문서의 제목이나 폴더가 바뀌었습니다. 확인한 뒤 이어서 올려 주세요.'}</p>
+                {full && <p>{`${VERSION_LIMIT} 고른 파일은 이 창을 닫은 뒤 다시 골라 주세요.`}</p>}
                 <div className="flex flex-wrap gap-2">
                   {newer && <DocumentDownloadButton atchFileSn={newer.atchFileSn} fileName={newer.orgnlFileNm} label={`버전 ${newer.verSeq}`} />}
-                  <Button type="button" variant="outline" size="sm" onClick={() => setBase(document)}>확인했으니 이어서 올리기</Button>
+                  {!full && <Button type="button" variant="outline" size="sm" onClick={() => setBase(document)}>확인했으니 이어서 올리기</Button>}
                 </div>
               </div>
             )}

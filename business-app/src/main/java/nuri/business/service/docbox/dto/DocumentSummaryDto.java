@@ -19,5 +19,5 @@ public record DocumentSummaryDto(
         @Schema(description = "마지막 버전을 올린 사람. 계정이 지워졌으면 비어 있다") String uploaderNm,
         @Schema(description = "마지막 버전을 올린 때") LocalDateTime uploadedDt,
         @Schema(description = "휴지통으로 옮긴 때") LocalDateTime delDt,
-        @Schema(description = "저절로 지워지는 때. 휴지통에 있을 때만 싣는다") LocalDateTime purgeDt) {
+        @Schema(description = "휴지통에 두는 기한. 지나면 다음 새벽에 지운다. 휴지통에 있을 때만 싣는다") LocalDateTime purgeDt) {
 }

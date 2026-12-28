@@ -16,7 +16,7 @@ import { DocumentTrashButtons } from '@/components/business/docbox/DocumentTrash
 import { DocumentUploadDialog } from '@/components/business/docbox/DocumentUploadDialog';
 import { DocumentUnavailable } from '@/components/business/docbox/DocumentUnavailable';
 import { documentColumns } from '@/components/business/docbox/document-columns';
-import { BoxUsage, documentMoment, fileSize, folderName, folderPath, folderPathName, ROOT_FOLDER } from '@/components/business/docbox/document-text';
+import { BoxUsage, documentMoment, fileSize, folderName, folderPath, ROOT_FOLDER } from '@/components/business/docbox/document-text';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSingleFlight } from '@/hooks/use-single-flight';
@@ -24,7 +24,7 @@ import { canPermission } from '@/lib/auth/permissions';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { useReturnToList } from '@/lib/navigation/use-return-to-list';
-import { getHttpStatus } from '@/lib/query/list-query-defaults';
+import { getHttpStatus, keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 import { documentKeys, documentService, refreshDocuments, type DocumentBoxView, type DocumentFolder, type DocumentSummary } from '@/services/business/docbox/documentService';
 
@@ -38,7 +38,7 @@ const TRASH_COLUMNS: Column<DocumentSummary>[] = [
   { header: '제목', className: 'min-w-[12rem]', accessor: (item) => <Link href={`/documents/${item.kpngDocSn}`} className="font-medium text-foreground underline-offset-4 hover:underline wrap-anywhere">{item.docTtl}</Link> },
   { header: '크기', className: 'w-24 text-right', accessor: (item) => <span className="tabular-nums">{fileSize(item.fileSz)}</span> },
   { header: '지운 때', className: 'w-36', accessor: (item) => <span className="tabular-nums">{documentMoment(item.delDt)}</span> },
-  { header: '저절로 지워지는 때', className: 'w-40', accessor: (item) => <span className="tabular-nums">{documentMoment(item.purgeDt)}</span> },
+  { header: '두는 기한', className: 'w-36', accessor: (item) => <span className="tabular-nums">{documentMoment(item.purgeDt)}</span> },
   { header: '관리', className: 'w-56 text-right', accessor: (item) => <DocumentTrashButtons document={item} /> },
 ];
 
@@ -64,7 +64,7 @@ function LoadedBox({ view }: { view: DocumentBoxView }) {
   const { box, folders } = view;
   const { user } = useAuth();
   const [state, setState] = useSessionListState(`docbox:box:${box.docBoxSn}`, LIST_DEFAULTS);
-  const [uploading, setUploading] = useState<DocumentFolder | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [creating, setCreating] = useState<DocumentFolder | null>(null);
   const root = folders[0];
   // 보던 폴더가 지워졌으면 맨 위로 돌아간다.
@@ -73,16 +73,21 @@ function LoadedBox({ view }: { view: DocumentBoxView }) {
   const { keyword, page, size } = state;
   const everywhere = trash || keyword !== '';
   const docFldrSn = everywhere ? undefined : current?.docFldrSn;
+  const queryClient = useQueryClient();
+  const scope = [...documentKeys.list, box.docBoxSn, trash, docFldrSn ?? null, keyword] as const;
   const documents = useQuery({
     queryKey: [...documentKeys.list, box.docBoxSn, trash, docFldrSn ?? null, keyword, size, page],
     queryFn: () => documentService.search({ docBoxSn: box.docBoxSn, ...(docFldrSn === undefined ? {} : { docFldrSn }), trash, ...(keyword ? { keyword } : {}), page, size }),
     staleTime: 0,
     refetchOnWindowFocus: true,
     throwOnError: false,
+    // 앞쪽을 남기는 것은 쪽을 넘길 때만이다. 폴더나 휴지통을 바꾼 사이 앞 목록을 남기면 다른 곳의 문서에 되돌리기나 영구 삭제가 붙는다.
+    placeholderData: (previous, query) => (query && String(query.queryKey.slice(0, -2)) === String(scope) ? keepCachedPreviousPageData(queryClient, previous, query) : undefined),
   });
   const recovering = useQueryPageClamp({ query: documents, page, size, keyForPage: (next) => [...documentKeys.list, box.docBoxSn, trash, docFldrSn ?? null, keyword, size, next] as const, onPageChange: (next) => setState({ page: next }) });
   const total = documents.data?.total ?? 0;
-  const canCreate = box.writable && !trash && canPermission(user, 'DOC_CREATE');
+  // 어디에 넣을지가 화면에 보일 때만 만든다. 찾는 동안에는 폴더 자리가 보이지 않는다.
+  const canCreate = box.writable && !everywhere && canPermission(user, 'DOC_CREATE');
 
   return (
     <WorkListPage
@@ -92,7 +97,7 @@ function LoadedBox({ view }: { view: DocumentBoxView }) {
       actions={canCreate && current && (
         <>
           {current.fldrDpth < MAX_DEPTH && <Button type="button" size="sm" variant="outline" onClick={() => setCreating(current)}><FolderPlus size={16} aria-hidden="true" /> 폴더 만들기</Button>}
-          <Button type="button" size="sm" onClick={() => setUploading(current)}><Upload size={16} aria-hidden="true" /> 문서 올리기</Button>
+          <Button type="button" size="sm" onClick={() => setUploading(true)}><Upload size={16} aria-hidden="true" /> 문서 올리기</Button>
         </>
       )}
       navigation={box.writable && (
@@ -126,7 +131,7 @@ function LoadedBox({ view }: { view: DocumentBoxView }) {
           pageSize: size, onPageSizeChange: (next) => setState({ size: next, page: 1 }),
         }}
       />
-      {uploading && <DocumentUploadDialog docFldrSn={uploading.docFldrSn} folderName={folderPathName(folders, uploading)} onClose={() => setUploading(null)} />}
+      {uploading && current && <DocumentUploadDialog initialFolder={current.docFldrSn} folders={folders} onClose={() => setUploading(false)} />}
       {creating && <DocumentFolderDialog docBoxSn={box.docBoxSn} parent={creating} onClose={() => setCreating(null)} />}
     </WorkListPage>
   );
@@ -146,7 +151,7 @@ function FolderPath({ box, writable, folders, current, onOpen }: { box: number; 
   const handleRemove = () => removing.run(async () => {
     if (!parent || !await confirm({ title: '폴더 삭제', message: `‘${current.fldrNm}’ 폴더를 지웁니다. 이 폴더에서 휴지통으로 간 문서는 맨 위 폴더로 되돌아옵니다.`, confirmText: '삭제', variant: 'destructive' })) return;
     try {
-      await documentService.removeFolder(box, current.docFldrSn);
+      await documentService.removeFolder(box, current);
       toast('폴더를 지웠습니다.', 'success');
       onOpen(parent);
     } catch (error) {

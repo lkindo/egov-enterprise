@@ -2253,6 +2253,10 @@
   },
   {
     "table_name": "tb_doc_fldr",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_doc_fldr",
     "column_name": "frst_rgtr_id"
   },
   {

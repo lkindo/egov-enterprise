@@ -27,7 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 /**
  * 문서와 새 버전 올리기(ADR-0088).
  *
- * <p>짧은 조회로 올릴 수 있는지 먼저 보고, 트랜잭션 밖에서 파일을 저장한 뒤, 첨부·문서·버전을 한 트랜잭션에서 확정한다. 파일을 저장하는 동안 DB 연결과
+ * <p>짧은 조회로 올릴 수 있는지 먼저 보고(확정할 때와 같은 순서로 — 다르면 같은 충돌이 때에 따라 한도 초과로 답한다), 트랜잭션 밖에서 파일을 저장한 뒤, 첨부·문서·버전을 한 트랜잭션에서 확정한다. 파일을 저장하는 동안 DB 연결과
  * 문서함의 잠금을 쥐지 않는다. 자격·한도·버전은 문서함을 잠근 뒤 다시 본다.</p>
  */
 @Service
@@ -62,7 +62,7 @@ public class DocumentUploadService {
         String me = DocumentAccess.currentUser();
         Long docBoxSn = reading.execute(status -> {
             Long found = folders.findDocBoxSn(input.docFldrSn()).orElseThrow(DocumentAccess::missing);
-            assertAcceptable(found, file);
+            access.assertRoom(writable(found), file.getSize());
             return found;
         });
         return store(file, stored -> {
@@ -82,8 +82,9 @@ public class DocumentUploadService {
         String me = DocumentAccess.currentUser();
         Long docBoxSn = reading.execute(status -> {
             Long found = documents.findDocBoxSn(Objects.requireNonNull(kpngDocSn)).orElseThrow(DocumentAccess::missing);
-            assertAcceptable(found, file);
+            DocumentBox box = writable(found);
             extendable(kpngDocSn, input.version());
+            access.assertRoom(box, file.getSize());
             return found;
         });
         return store(file, stored -> {
@@ -95,11 +96,10 @@ public class DocumentUploadService {
         });
     }
 
-    /** 저장소에 쓰기 전에 거절할 것을 거른다. 이미 한도를 넘는 파일을 디스크에 남기지 않는다. */
-    private void assertAcceptable(Long docBoxSn, MultipartFile file) {
+    private DocumentBox writable(Long docBoxSn) {
         DocumentBox box = boxes.findById(docBoxSn).orElseThrow(DocumentAccess::missing);
         access.assertWritable(box);
-        access.assertRoom(box, file.getSize());
+        return box;
     }
 
     private StoredDocument extendable(Long kpngDocSn, Integer version) {

@@ -8,7 +8,6 @@ import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormErrorSummary, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
@@ -18,11 +17,13 @@ import { canPermission } from '@/lib/auth/permissions';
 import { failureMessage } from '@/lib/safe-error-log';
 import { documentService, refreshDocuments, type DocumentDetail, type DocumentFolder } from '@/services/business/docbox/documentService';
 import { DocumentUpdateRequestSchema } from '@/types/generated-zod';
+import { DocumentFolderField, FOLDER_GONE, folderPresent } from './DocumentFolderField';
 import { documentNote, documentTitle } from './DocumentUploadDialog';
-import { folderOptions } from './document-text';
 
 const LABELS = { docTtl: '제목', docCn: '설명', docFldrSn: '폴더' };
-export const documentEditSchema = DocumentUpdateRequestSchema.omit({ version: true }).extend({ docTtl: documentTitle, docCn: documentNote });
+export const documentEditSchema = DocumentUpdateRequestSchema.omit({ version: true }).extend({
+  docTtl: documentTitle, docCn: documentNote, docFldrSn: DocumentUpdateRequestSchema.shape.docFldrSn.positive('폴더를 고르세요.'),
+});
 type EditValues = z.infer<typeof documentEditSchema>;
 
 /** 제목과 설명을 고치고 같은 문서함의 다른 폴더로 옮긴다. 버전은 늘지 않는다. */
@@ -39,6 +40,10 @@ export function DocumentEditDialog({ document, folders, onClose }: { document: D
   useUnsavedChanges({ dirty: form.formState.isDirty, pending });
 
   const handleSubmit = async (values: EditValues) => {
+    if (!folderPresent(folders, values.docFldrSn)) {
+      form.setError('docFldrSn', { message: FOLDER_GONE }, { shouldFocus: true });
+      return;
+    }
     try {
       await documentService.update(opened.kpngDocSn, { ...values, version: opened.version });
       toast('문서를 고쳤습니다.', 'success');
@@ -77,17 +82,7 @@ export function DocumentEditDialog({ document, folders, onClose }: { document: D
                   <FormMessage />
                 </FormItem>
               )} />
-              <FormField control={form.control} name="docFldrSn" required render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{LABELS.docFldrSn}</FormLabel>
-                  <FormControl>
-                    <NativeSelect {...field} onChange={(event) => field.onChange(Number(event.target.value))}>
-                      {folderOptions(folders).map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-                    </NativeSelect>
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )} />
+              <DocumentFolderField label={LABELS.docFldrSn} folders={folders} />
             </fieldset>
           </div>
         </form>
