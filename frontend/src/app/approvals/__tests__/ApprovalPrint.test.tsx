@@ -1,4 +1,5 @@
-import { act, renderHook, screen, waitFor, within, render } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,13 +23,15 @@ const DOCUMENT = {
 const data = (document: unknown): ApprovalPrintData => ({ document: document as never, files: [{ name: '견적서.pdf', size: '12 KB' }], printedBy: '이기안', printedAt: '2026-12-28 15:00:00' });
 const paper = () => within(window.document.querySelector<HTMLElement>('[data-print-document]')!);
 
-function setup(shown: unknown = DOCUMENT) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return renderHook((props: { shown: unknown }) => {
-    const print = useApprovalPrint({ queryClient, toast: mocks.toast, authScopeKey: 'u/v1', shown: props.shown as never, printedBy: '이기안' });
-    return { ...print, view: print.printData ? render(<ApprovalPrintDocument data={print.printData} />) : null };
-  }, { initialProps: { shown } });
+/** 화면과 같이 훅과 인쇄본을 한 컴포넌트에서 그린다. */
+function Screen({ shown, scope }: { shown: unknown; scope: string }) {
+  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  const { print, printData } = useApprovalPrint({ queryClient, toast: mocks.toast, authScopeKey: scope, shown: shown as never, printedBy: '이기안' });
+  return <><button type="button" onClick={() => { void print(); }}>인쇄</button>{printData && <ApprovalPrintDocument data={printData} />}</>;
 }
+const onScreen = (shown: unknown = DOCUMENT, scope = 'u/v1') => <Screen shown={shown} scope={scope} />;
+const printed = () => window.document.querySelector('[data-print-document]');
+const pressPrint = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: '인쇄' })); });
 
 describe('결재 문서 인쇄', () => {
   beforeEach(() => {
@@ -49,28 +52,54 @@ describe('결재 문서 인쇄', () => {
     expect(paper().getByText('승인 완료')).toBeInTheDocument();
   });
 
-  it('상세와 첨부를 다시 읽은 뒤에만 인쇄하고, 다른 문서로 옮기면 비운다', async () => {
-    const { result, rerender } = setup();
-    await act(async () => { await result.current.print(); });
-    expect(mocks.getDetail).toHaveBeenCalledWith(88);
+  it('첨부와 상세를 다시 읽은 뒤에 한 번 인쇄하고, 돌아와 화면을 만지면 인쇄본을 지운다', async () => {
+    const order: string[] = [];
+    mocks.getFileList.mockImplementation(async () => { order.push('files'); return [{ fileSn: 1, orignlFileNm: '견적서.pdf', fileMg: 12288 }]; });
+    mocks.getDetail.mockImplementation(async () => { order.push('detail'); return DOCUMENT; });
+    mocks.print.mockImplementation(() => { order.push(printed()?.textContent?.includes('견적서.pdf (12 KB)') ? 'print' : 'empty'); });
+    render(onScreen());
+    await pressPrint();
+    expect(order, '문서를 마지막에 확인해 첨부를 읽는 사이의 변경도 알아챈다').toEqual(['files', 'detail', 'print']);
     expect(mocks.getFileList).toHaveBeenCalledWith(5, { suppressErrorToast: true });
-    expect(result.current.printData?.files).toEqual([{ name: '견적서.pdf', size: '12 KB' }]);
-    rerender({ shown: { ...(DOCUMENT as object), ifmlAtrzSn: 89 } });
-    expect(result.current.printData).toBeNull();
+    act(() => { window.dispatchEvent(new Event('afterprint')); });
+    expect(printed(), '끝났다는 신호는 뽑기 전에 오기도 한다').not.toBeNull();
+    fireEvent.keyDown(window.document.body, { key: 'Control' });
+    expect(printed(), 'Ctrl+P 는 옛 인쇄본을 뽑지 않는다').toBeNull();
+    await pressPrint();
+    expect(mocks.print).toHaveBeenCalledTimes(2);
   });
 
-  it('그사이 문서가 바뀌었거나 첨부 목록을 읽지 못하면 인쇄하지 않는다', async () => {
-    mocks.getDetail.mockResolvedValueOnce({ ...(DOCUMENT as object), aprvYn: 'C', version: 8 });
-    const { result } = setup();
-    await act(async () => { await result.current.print(); });
-    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('그사이 문서가 바뀌었습니다'), 'info');
-    expect(mocks.getFileList).not.toHaveBeenCalled();
+  it('다른 문서로 옮겼다 돌아오거나 권한이 바뀌면 앞서 만든 인쇄본은 되살아나지 않는다', async () => {
+    const { rerender } = render(onScreen());
+    await pressPrint();
+    expect(printed()).not.toBeNull();
+    rerender(onScreen({ ...(DOCUMENT as object), ifmlAtrzSn: 89 }));
+    expect(printed()).toBeNull();
+    rerender(onScreen());
+    expect(printed()).toBeNull();
+    await pressPrint();
+    rerender(onScreen(DOCUMENT, 'u/v2'));
+    expect(printed()).toBeNull();
+  });
 
-    mocks.getFileList.mockRejectedValueOnce(new Error('Network Error'));
-    await act(async () => { await result.current.print(); });
-    await waitFor(() => expect(mocks.toast).toHaveBeenLastCalledWith(expect.any(String), 'error'));
-    expect(mocks.print).not.toHaveBeenCalled();
-    expect(result.current.printData).toBeNull();
-    expect(screen.queryByText('노트북 구매')).not.toBeInTheDocument();
+  it('그사이 문서가 바뀌었거나 읽지 못하면 인쇄하지 않고, 앞서 만든 인쇄본도 남기지 않는다', async () => {
+    render(onScreen());
+    await pressPrint();
+    expect(mocks.print).toHaveBeenCalledTimes(1);
+
+    mocks.getDetail.mockResolvedValueOnce({ ...(DOCUMENT as object), aprvYn: 'C', version: 8 });
+    await pressPrint();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('그사이 문서가 바뀌었습니다'), 'info');
+    expect(printed()).toBeNull();
+
+    for (const failing of [mocks.getFileList, mocks.getDetail]) {
+      await pressPrint();
+      expect(printed()).not.toBeNull();
+      failing.mockRejectedValueOnce(new Error('Network Error'));
+      await pressPrint();
+      expect(mocks.toast).toHaveBeenLastCalledWith(expect.any(String), 'error');
+      expect(printed()).toBeNull();
+    }
+    expect(mocks.print).toHaveBeenCalledTimes(3);
   });
 });

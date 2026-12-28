@@ -380,6 +380,7 @@ test.describe('Enterprise Workflow & Productivity', () => {
         await page.getByRole('option', { name: taskName }).click();
         await dialog.locator('#approval-draft-form').click();
         await page.getByRole('option', { name: '구매 신청', exact: true }).click();
+        await dialog.getByLabel('필요한 날 (필수)').fill(screenDate(14));
         await dialog.getByLabel('1번째 줄 품목').fill('노트북');
         await dialog.getByLabel('1번째 줄 단가').fill('1500000');
         // 빠뜨린 칸은 그 칸에서 알린다.
@@ -392,6 +393,7 @@ test.describe('Enterprise Workflow & Productivity', () => {
         await dialog.getByLabel('2번째 줄 단가').fill('20000');
         await expect(dialog.getByText('합계 3,060,000원', { exact: true })).toBeVisible();
         await dialog.getByRole('button', { name: '다음', exact: true }).click();
+        await expect(dialog.getByRole('heading', { name: '결재선 지정' })).toBeVisible();
         await dialog.getByRole('button', { name: '1단계 결재자 선택', exact: true }).click();
         const picker = dialog.getByRole('group', { name: '1단계 결재자 고르기' });
         const me: { userNm?: string } = (await (await request.get(`${API_BASE}/users/me`, { headers: drafter.authorization })).json()).data;

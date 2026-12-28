@@ -33,8 +33,8 @@ public class ApprovalForms {
 
     /** 저장 열(내용V4000)의 길이. */
     static final int MAX_CONTENT = 4000;
-    /** 임시저장에서 받는 값 하나의 최대 길이 — 덜 채운 값도 받으므로 형식 대신 길이만 본다. */
-    private static final int MAX_DRAFT_VALUE = 1000;
+    /** 표가 아닌 값 하나의 최대 길이. 임시저장은 덜 채운 값도 받으므로 형식 대신 길이만 본다. */
+    private static final int MAX_PLAIN_VALUE = 1000;
     private static final int MAX_NUMBER_LENGTH = 20;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -98,8 +98,6 @@ public class ApprovalForms {
             String value = given.get(field.key());
             if (value != null && field.type() == ApprovalFormField.Type.TABLE) {
                 tables.put(field.key(), ApprovalFormTables.partial(JSON, field, value));
-            } else if (value != null && value.length() > MAX_DRAFT_VALUE) {
-                throw ApprovalFormValues.invalid(field.key(), "입력한 내용이 너무 깁니다.");
             }
         }
         return write(form.definition(), given, tables);
@@ -166,15 +164,20 @@ public class ApprovalForms {
         return new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, message).forField("formSeCd");
     }
 
-    /** 빈 값은 보내지 않은 것과 같다. 모르는 항목과 두 번 보낸 항목은 거절한다. */
+    /** 빈 값은 보내지 않은 것과 같다. 모르는 항목, 두 번 보낸 항목, 표가 아닌데 너무 긴 값은 거절한다(길이는 앞뒤 공백까지 센다). */
     private static Map<String, String> byKey(ApprovalFormDefinition definition, List<ApprovalFormValueRequest> values) {
         Map<String, String> given = new LinkedHashMap<>();
         Set<String> sent = new HashSet<>();
         for (ApprovalFormValueRequest value : values == null ? List.<ApprovalFormValueRequest>of() : values) {
-            if (definition.field(value.key()).isEmpty() || !sent.add(value.key())) {
+            ApprovalFormField field = definition.field(value.key()).orElse(null);
+            if (field == null || !sent.add(value.key())) {
                 throw invalidForm("입력 양식의 항목이 바뀌었습니다. 양식을 다시 골라 주세요.");
             }
-            String text = value.value() == null ? "" : value.value().strip();
+            String raw = value.value() == null ? "" : value.value();
+            if (field.type() != ApprovalFormField.Type.TABLE && raw.length() > MAX_PLAIN_VALUE) {
+                throw ApprovalFormValues.invalid(field.key(), "입력한 내용이 너무 깁니다.");
+            }
+            String text = raw.strip();
             if (!text.isEmpty()) {
                 given.put(value.key(), text);
             }

@@ -42,7 +42,8 @@ export function ApprovalFormFields({
   fieldProps: (name: string) => ValidationFieldProps;
   renderFieldError: (name: string) => ReactNode;
   onFormChange: (code: string) => void;
-  onValueChange: (key: string, value: string) => void;
+  /** `cell` 은 표에서 고친 칸 하나(줄 번호.열 키)다. */
+  onValueChange: (key: string, value: string, cell?: string) => void;
 }) {
   const selected = forms.find((form) => form.code === formCode);
   if (formsError) {
@@ -94,7 +95,7 @@ export function ApprovalFormFields({
                   <legend className="text-sm font-semibold">{field.label} ({field.required ? '필수' : '선택'})</legend>
                   {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
                   <ApprovalFormTableInput field={field} name={name} value={value} fieldProps={fieldProps} renderFieldError={renderFieldError}
-                    onChange={(next) => onValueChange(key, next)} />
+                    onChange={(next, cell) => onValueChange(key, next, cell)} />
                   {renderFieldError(name)}
                 </fieldset>
               );

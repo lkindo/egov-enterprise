@@ -85,10 +85,12 @@ function plainValue(field: ApprovalFormField, raw: string | undefined) {
   return field.type === 'NUMBER' ? plainNumber(value) : value;
 }
 
-/** 요청에 싣는 값 — 정의의 순서대로, 빈 값은 뺀다. */
-export function toFormValueRequests(definition: ApprovalFormDefinition | undefined, values: ApprovalFormValues) {
+/** 요청에 싣는 값 — 정의의 순서대로, 빈 값은 뺀다. 임시저장은 늘려 둔 빈 줄도 그대로 보낸다. */
+export function toFormValueRequests(definition: ApprovalFormDefinition | undefined, values: ApprovalFormValues, { keepBlankRows = false } = {}) {
   return (definition?.fields ?? []).flatMap((field) => {
-    const value = plainValue(field, values[field.key ?? '']);
+    const raw = values[field.key ?? ''];
+    const rows = keepBlankRows && field.type === 'TABLE' ? plainRows(field, raw) : [];
+    const value = rows.length > 1 ? JSON.stringify(rows) : plainValue(field, raw);
     return field.key && value ? [{ key: field.key, value }] : [];
   });
 }

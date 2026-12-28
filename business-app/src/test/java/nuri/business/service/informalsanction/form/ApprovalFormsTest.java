@@ -254,8 +254,12 @@ class ApprovalFormsTest {
         assertThat(items.text()).isEqualTo("2줄");
         assertThatThrownBy(() -> forms.partial("PURCHASE", values("items", "[{\"item\":\"" + "가".repeat(51) + "\"}]")))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getField()).isEqualTo("formValues.items.0.item"));
-        assertThatThrownBy(() -> forms.partial("PURCHASE", values("vendor", "가".repeat(1001))))
-                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getField()).isEqualTo("formValues.vendor"));
+        for (String tooLong : List.of("가".repeat(1001), " ".repeat(1000) + "가")) {
+            assertThatThrownBy(() -> forms.partial("PURCHASE", values("vendor", tooLong)))
+                    .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getField()).isEqualTo("formValues.vendor"));
+        }
+        assertThat(ApprovalFormDto.of("PURCHASE", forms.partial("PURCHASE", values("items", "[{},{},{}]"))).items().getFirst().table().rows())
+                .as("늘려 둔 빈 줄").hasSize(3);
     }
 
     @Test

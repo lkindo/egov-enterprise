@@ -114,23 +114,29 @@ describe('결재 입력 양식', () => {
     await chooseForm('PURCHASE');
     next();
     expect(await screen.findByRole('alert')).toHaveTextContent('품목 항목을 한 줄 이상 입력해 주세요.');
+    expect(screen.getByLabelText('1번째 줄 품목 (필수)')).toHaveAttribute('aria-invalid', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: '줄 추가 (1/3)' }));
-    fill('2번째 줄 품목', '모니터'); fill('2번째 줄 수량', '0'); fill('2번째 줄 단가', '350,000');
+    fill('2번째 줄 품목 (필수)', '모니터'); fill('2번째 줄 수량 (필수)', '0'); fill('2번째 줄 단가 (원) (필수)', '350,000');
     next();
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('2번째 줄의 수량 항목은 1 이상 99,999 이하의 정수로 입력해 주세요.');
     expect(alert).not.toHaveTextContent('1번째 줄');
-    expect(screen.getByLabelText('2번째 줄 수량')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('2번째 줄 수량 (필수)')).toHaveAttribute('aria-invalid', 'true');
 
-    // 줄을 지우면 줄 번호가 밀리므로 앞서 붙은 칸 오류도 함께 지운다.
-    fill('2번째 줄 수량', '2');
+    // 한 칸을 고치면 그 칸의 오류만 지운다.
+    fill('2번째 줄 단가 (원) (필수)', 'x'); next();
+    await waitFor(() => expect(screen.getByLabelText('2번째 줄 단가 (원) (필수)')).toHaveAttribute('aria-invalid', 'true'));
+    fill('2번째 줄 수량 (필수)', '2');
+    expect(screen.getByLabelText('2번째 줄 수량 (필수)')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByLabelText('2번째 줄 단가 (원) (필수)')).toHaveAttribute('aria-invalid', 'true');
+    fill('2번째 줄 단가 (원) (필수)', '350,000');
     expect(screen.getByText('합계 700,000원')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '줄 추가 (2/3)' }));
-    fill('3번째 줄 품목', '케이블'); fill('3번째 줄 수량', '3'); fill('3번째 줄 단가', '1000');
+    fill('3번째 줄 품목 (필수)', '케이블'); fill('3번째 줄 수량 (필수)', '3'); fill('3번째 줄 단가 (원) (필수)', '1000');
     expect(screen.getByRole('button', { name: '줄 추가 (3/3)' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '1번째 줄 삭제' }));
-    expect(screen.getByLabelText('1번째 줄 품목')).toHaveValue('모니터');
+    expect(screen.getByLabelText('1번째 줄 품목 (필수)')).toHaveValue('모니터');
     expect(screen.getByText('합계 703,000원')).toBeInTheDocument();
 
     next(); await screen.findByRole('heading', { name: '결재선 지정' });
@@ -154,6 +160,19 @@ describe('결재 입력 양식', () => {
     expect(JSON.parse(restored.items!)).toEqual([{ item: '의자', qty: '2', price: '100' }, { item: '', qty: '둘', price: '' }]);
     expect(previewTable(field, restored.items)).toMatchObject({ rows: [['의자', '2', '100', '200'], ['', '둘', '', '']], total: undefined });
     expect(toFormValueRequests(PURCHASE as never, { items: '[{},{"qty":" "}]' })).toEqual([]);
+    expect(toFormValueRequests(PURCHASE as never, { items: '[{},{},{}]' }, { keepBlankRows: true }), '임시저장은 늘려 둔 빈 줄을 남긴다')
+      .toEqual([{ key: 'items', value: expect.any(String) }]);
+  });
+
+  it('임시저장은 늘려 둔 빈 줄까지 보낸다', async () => {
+    open({ template: document() as never });
+    await chooseForm('PURCHASE');
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (1/3)' }));
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (2/3)' }));
+    fireEvent.click(screen.getByRole('button', { name: '기안 임시저장' }));
+    await waitFor(() => expect(mocks.createTemporaryDraft).toHaveBeenCalledTimes(1));
+    const [sent] = mocks.createTemporaryDraft.mock.calls[0]![0].formValues;
+    expect(JSON.parse(sent.value)).toHaveLength(3);
   });
 
   it('재상신은 앞 문서의 값을 채우고, 글로 바꾸면 양식을 뺀다고 말한다', async () => {

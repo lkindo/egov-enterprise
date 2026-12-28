@@ -443,10 +443,11 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     leftFormValues.current.set(formCode, formValues);
     setFormCode(code); setFormValues(leftFormValues.current.get(code) ?? {});
   };
-  /** 고친 항목의 오류를 지운다. 표는 줄을 지우면 줄 번호가 밀리므로 그 표의 칸 오류를 함께 지운다. */
-  const clearFormErrors = (key: string) => {
+  /** 고친 항목의 오류를 지운다. 표에서 한 칸만 고쳤으면 그 칸과 표 전체의 오류만, 줄을 지웠으면 줄 번호가 밀리므로 그 표의 모든 칸 오류를 지운다. */
+  const clearFormErrors = (key: string, cell?: string) => {
     const name = formFieldName(key);
-    Object.keys(contentValidation.errors).filter(error => error === name || error.startsWith(`${name}.`)).forEach(contentValidation.clearError);
+    Object.keys(contentValidation.errors).filter(error => error === name || (cell ? error === `${name}.${cell}` : error.startsWith(`${name}.`)))
+      .forEach(contentValidation.clearError);
   };
   const stopOnUnresolvedForm = () => {
     if (!formUnresolved) return false;
@@ -486,7 +487,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     const payload = {
       temporaryDraftSn: temporaryDraft?.temporaryDraftSn,
       request: {
-        taskSeCd: effectiveTask, docTtl, docCn, ...formRequest,
+        taskSeCd: effectiveTask, docTtl, docCn, ...formRequest, formValues: toFormValueRequests(selectedForm, formValues, { keepBlankRows: true }),
         stages: savedStages.map(stage => ({ kind: stage.kind, approverIds: stage.users.map(person => person.esntlId ?? '') })),
         ...(refereeIds.length > 0 ? { references: refereeIds } : {}),
         ...(temporaryDraft ? { version: temporaryDraft.version } : {}),
@@ -840,7 +841,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
                   fieldProps={contentValidation.fieldProps}
                   renderFieldError={fieldError}
                   onFormChange={changeForm}
-                  onValueChange={(key, value) => { touch(); clearFormErrors(key); setFormValues(current => ({ ...current, [key]: value })); }}
+                  onValueChange={(key, value, cell) => { touch(); clearFormErrors(key, cell); setFormValues(current => ({ ...current, [key]: value })); }}
                 />
               }
               fieldProps={contentValidation.fieldProps}

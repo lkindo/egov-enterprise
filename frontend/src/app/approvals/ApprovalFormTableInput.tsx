@@ -20,14 +20,17 @@ export function ApprovalFormTableInput({ field, name, value, fieldProps, renderF
   value: string;
   fieldProps: (name: string) => ValidationFieldProps;
   renderFieldError: (name: string) => ReactNode;
-  onChange: (value: string) => void;
+  /** `cell` 은 고친 칸 하나(줄 번호.열 키)다. 줄을 늘리거나 지웠으면 없다. */
+  onChange: (value: string, cell?: string) => void;
 }) {
   const saved = tableRows(value);
   const rows = saved.length > 0 ? saved : [EMPTY_ROW];
   const maxRows = field.maxRows ?? 1;
   const product = field.columns?.find((column) => column.type === 'PRODUCT');
   const total = previewTable(field, value).total;
-  const save = (next: readonly TableRow[]) => onChange(JSON.stringify(next));
+  const save = (next: readonly TableRow[], cell?: string) => onChange(JSON.stringify(next), cell);
+  const firstKey = inputColumns(field)[0]?.key;
+  const tableInvalid = fieldProps(name)['aria-invalid'];
   return (
     <div className="space-y-3">
       <ol aria-label={`${field.label ?? ''} 목록`} className="space-y-3">
@@ -36,17 +39,22 @@ export function ApprovalFormTableInput({ field, name, value, fieldProps, renderF
             {inputColumns(field).map((column) => {
               const key = column.key ?? '';
               const cellName = `${name}.${index}.${key}`;
+              const caption = `${column.label ?? ''}${column.unit ? ` (${column.unit})` : ''} (${column.required ? '필수' : '선택'})`;
+              // 표 전체의 오류(한 줄도 없음, 줄이 너무 많음)는 늘 누를 수 있는 첫 칸으로 옮겨 준다. 줄 추가 단추는 가득 차면 초점을 받지 못한다.
+              const holdsTableError = index === 0 && key === firstKey;
               return (
                 <div key={key} className={column.type === 'TEXT' ? 'min-w-0 space-y-1 sm:col-span-3' : 'min-w-0 space-y-1 sm:col-span-2'}>
                   <label className="block space-y-1 text-xs font-semibold">
-                    <span>{column.label}{column.unit ? ` (${column.unit})` : ''} ({column.required ? '필수' : '선택'})</span>
+                    <span>{caption}</span>
                     <Input
                       {...fieldProps(cellName)}
-                      aria-label={`${index + 1}번째 줄 ${column.label ?? ''}`}
+                      {...(holdsTableError && tableInvalid ? fieldProps(name) : {})}
+                      aria-label={`${index + 1}번째 줄 ${caption}`}
+                      aria-required={column.required || undefined}
                       inputMode={column.type === 'NUMBER' ? 'numeric' : undefined}
                       maxLength={column.type === 'NUMBER' ? 20 : column.maxLength ?? undefined}
                       value={row[key] ?? ''}
-                      onChange={(event) => save(rows.map((current, position) => (position === index ? { ...current, [key]: event.target.value } : current)))}
+                      onChange={(event) => save(rows.map((current, position) => (position === index ? { ...current, [key]: event.target.value } : current)), `${index}.${key}`)}
                     />
                   </label>
                   {renderFieldError(cellName)}
@@ -71,7 +79,7 @@ export function ApprovalFormTableInput({ field, name, value, fieldProps, renderF
         ))}
       </ol>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="outline" size="sm" {...fieldProps(name)} disabled={rows.length >= maxRows} onClick={() => save([...rows, EMPTY_ROW])}>
+        <Button type="button" variant="outline" size="sm" disabled={rows.length >= maxRows} onClick={() => save([...rows, EMPTY_ROW])}>
           <Plus aria-hidden="true" /> 줄 추가 ({rows.length}/{maxRows})
         </Button>
         {product && <p className="text-sm font-semibold tabular-nums">합계 {total === undefined ? '-' : tableCellText({ number: true, unit: product.unit }, total)}</p>}
