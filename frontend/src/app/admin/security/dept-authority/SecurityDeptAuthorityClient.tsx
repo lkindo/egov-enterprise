@@ -122,7 +122,7 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, readF
       const approved = await confirm({ title: '부서 사용자 그룹 변경', message: action === 'ADD' ? `선택한 ${selectedUsers.size}명에게 ${groupName} 그룹을 추가합니다. 다른 그룹은 유지됩니다.` : `선택한 ${selectedUsers.size}명에게서 ${groupName} 그룹을 회수합니다. 다른 그룹은 유지됩니다.`, confirmText: action === 'REMOVE' ? '권한 회수' : '그룹 배정', variant: action === 'REMOVE' ? 'destructive' : 'default' });
       if (!approved) return;
       const updated = await authorizationAdminService.updateDepartmentMemberships(baseline.departmentId, validated);
-      setBaseline(updated); setSelectedUsers(new Set()); setReason('');
+      setBaseline(updated); setSelectedUsers(new Set()); setEndDate(''); setReason('');
       toast('선택한 사용자의 권한 그룹을 변경했습니다.', 'success');
       notifyAuthorizationChanged();
       await onRefresh();
@@ -138,13 +138,13 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, readF
   };
   return (
     <section ref={sectionRef} aria-label="부서 구성원 그룹 배정" className="space-y-4 rounded-lg border border-border bg-card p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">전체 구성원 {baseline.users.length}명</h2><Button type="button" variant="outline" disabled={pending || refreshing} onClick={() => { setBaseline(snapshot); setSelectedUsers(new Set()); }}>선택 취소 · 최신 명부 적용</Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">전체 구성원 {baseline.users.length}명</h2><Button type="button" variant="outline" disabled={pending || refreshing} onClick={() => { setBaseline(snapshot); setSelectedUsers(new Set()); setEndDate(''); setReason(''); }}>선택 취소 · 최신 명부 적용</Button></div>
       {!currentBaseline && <p role="status">구성원이나 배정 정보가 변경되었습니다. 최신 명부를 적용한 뒤 다시 선택하세요.</p>}
       {readFailed && <p role="status">명부를 다시 불러오지 못해 적용을 잠갔습니다. 위의 &apos;새로 조회&apos;로 다시 시도하세요.</p>}
       {!complete && <p role="alert">전체 명부를 확인하지 못해 변경할 수 없습니다.</p>}
       <FormErrorSummary errors={validation.errors} labels={labels} onNavigate={validation.focusError} />
       <div className="flex flex-wrap gap-4">
-        <label className="space-y-1 text-sm">권한 그룹<NativeSelect className="block" aria-label="권한 그룹" {...validation.fieldProps('groupCode')} value={groupCode} disabled={!writable} onChange={(event) => { setGroupCode(event.target.value); validation.clearError('groupCode'); }}><option value="">그룹 선택</option>{groups.filter((group) => action === 'REMOVE' || group.code !== 'ROLE_ANONYMOUS').map((group) => <option key={group.code} value={group.code}>{group.name}</option>)}</NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('groupCode')} /></label>
+        <label className="space-y-1 text-sm">권한 그룹<NativeSelect className="block" aria-label="권한 그룹" {...validation.fieldProps('groupCode')} value={groupCode} disabled={!writable} onChange={(event) => { setGroupCode(event.target.value); validation.clearError('groupCode'); }}><option value="">그룹 선택</option>{groups.filter((group) => action === 'REMOVE' || group.code !== 'ROLE_ANONYMOUS').map((group) => <option key={group.code} value={group.code}>{group.name}({group.code})</option>)}</NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('groupCode')} /></label>
         <label className="space-y-1 text-sm">변경 방식<NativeSelect className="block" aria-label="변경 방식" {...validation.fieldProps('action')} value={action} disabled={!writable} onChange={(event) => { setAction(event.target.value as 'ADD' | 'REMOVE'); if (groupCode === 'ROLE_ANONYMOUS') setGroupCode(''); }}><option value="ADD">그룹 추가</option><option value="REMOVE">그룹 회수</option></NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('action')} /></label>
       </div>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">

@@ -98,7 +98,7 @@ public class AccessReviewTarget extends BaseEntity {
     private String actnCn;
 
     /**
-     * 판정을 적는다.
+     * 판정을 적는다. 앞 판정에 적은 조치는 지운다 — 다른 사유로 다시 확인할 일에 앞의 조치가 남으면 확인하지 않고도 점검이 끝난다.
      *
      * @param changed 유지로 판정할 때 배정이 이미 시작한 때와 달랐는가
      * @param self 판정하는 사람의 줄인가. 한 번 적히면 다른 사람이 다시 판정해도 지우지 않는다
@@ -109,6 +109,7 @@ public class AccessReviewTarget extends BaseEntity {
         this.jgmtUserId = deciderId;
         this.jgmtDt = at;
         this.chgYn = changed ? "Y" : "N";
+        this.actnCn = null;
         if (self) {
             this.onslfYn = "Y";
         }

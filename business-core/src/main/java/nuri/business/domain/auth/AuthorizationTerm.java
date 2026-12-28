@@ -1,5 +1,7 @@
 package nuri.business.domain.auth;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import nuri.foundation.core.util.ServiceTime;
 
@@ -15,6 +17,10 @@ public final class AuthorizationTerm {
 
     /** 오늘(yyyyMMdd). 종료일이 이 값보다 앞서면 끝난 배정이다. */
     public static String today() {
-        return ServiceTime.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        return today(ServiceTime.clock());
+    }
+
+    static String today(Clock clock) {
+        return LocalDate.ofInstant(clock.instant(), ServiceTime.ZONE).format(DateTimeFormatter.BASIC_ISO_DATE);
     }
 }

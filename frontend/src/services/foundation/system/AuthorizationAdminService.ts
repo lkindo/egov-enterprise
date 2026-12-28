@@ -88,7 +88,7 @@ class AuthorizationAdminService extends ApiService {
     return value;
   }
   /** 사용자의 배정 전체를 바꾼다. 그룹마다 종료일을 함께 보낸다 — 빠뜨린 그룹은 회수되고, 종료일 null 은 끝나는 날이 없다는 뜻이다. */
-  saveUserGroups(userId: string, body: { assignments: { code: string; endYmd: string | null }[]; reason: string; version: string; complete: true }) {
+  saveUserGroups(userId: string, body: { assignments: { code: string; endYmd: string }[]; reason: string; version: string; complete: true }) {
     if (!body.version || body.complete !== true) throw new Error('사용자의 전체 그룹을 다시 조회해 주세요.');
     return this.executeGenerated(authzReplaceMembershipsOperation, { path: { userId }, body });
   }

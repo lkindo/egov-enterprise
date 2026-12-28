@@ -749,7 +749,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     fillReason();
     await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
     expect(mocks.getMemberships).toHaveBeenCalledWith('ESNTL_A');
-    expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', { assignments: assignedTo(['CONTENT', 'SURVEY']).assignments, reason: REASON, version: 'member-v1', complete: true });
+    expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', { assignments: [{ code: 'CONTENT', endYmd: '' }, { code: 'SURVEY', endYmd: '' }], reason: REASON, version: 'member-v1', complete: true });
   });
 
   it('사용자 검색 페이지가 바뀌어도 현재 사용자의 전체 그룹 선택을 지우지 않는다', async () => {
@@ -761,7 +761,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
     fillReason();
     await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
-    expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', expect.objectContaining({ assignments: assignedTo(['CONTENT', 'SURVEY']).assignments }));
+    expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', expect.objectContaining({ assignments: [{ code: 'CONTENT', endYmd: '' }, { code: 'SURVEY', endYmd: '' }] }));
   });
 
   it('사용자 검색 결과의 선택 항목은 주색 안쪽 고리·연한 주색 면·굵기로 가르고, 미선택 항목에는 그 단서가 없다', async () => {

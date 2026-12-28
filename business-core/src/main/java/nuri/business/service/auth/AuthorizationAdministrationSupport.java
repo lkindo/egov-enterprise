@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -57,11 +58,11 @@ final class AuthorizationAdministrationSupport {
     }
 
     static DepartmentSnapshot buildDepartmentSnapshot(String departmentId, List<UserChoice> users,
-            Map<String, List<String>> groupsByUser, Map<String, Long> lastByUser) {
+            Map<String, SortedMap<String, String>> assignmentsByUser, Map<String, Long> lastByUser) {
         var members = users.stream().map(user -> {
-            var groups = groupsByUser.getOrDefault(user.id(), List.of());
-            String version = membershipVersion(user.id(), groups, lastByUser.getOrDefault(user.id(), 0L));
-            return new DepartmentMember(user.id(), user.userId(), user.userNm(), groups, version, true);
+            var assignments = assignmentsByUser.getOrDefault(user.id(), Collections.emptySortedMap());
+            String version = membershipVersion(user.id(), assignments, lastByUser.getOrDefault(user.id(), 0L));
+            return new DepartmentMember(user.id(), user.userId(), user.userNm(), List.copyOf(assignments.keySet()), version, true);
         }).toList();
         String digest = AuthorizationSnapshotService.digest(
                 PermissionCodes.CATALOG_VERSION + "\n" + departmentId + "\n" + members);
@@ -69,11 +70,11 @@ final class AuthorizationAdministrationSupport {
     }
 
     /**
-     * 사용자의 그룹 배정 버전. 종료일만 바꿔도 이력이 남아 버전이 달라진다. 단건({@link AuthorizationAdministrationService#readMemberships})과
+     * 사용자의 그룹 배정 버전. 종료일만 달라도 버전이 다르다. 단건({@link AuthorizationAdministrationService#readMemberships})과
      * 부서 일괄({@link AuthorizationAdministrationService#readDepartment})이 같은 값을 만든다.
      */
-    static String membershipVersion(String userId, List<String> groups, Long last) {
-        return versionDigest(userId, groups.toString(), last);
+    static String membershipVersion(String userId, SortedMap<String, String> assignments, Long last) {
+        return versionDigest(userId, assignments.toString(), last);
     }
 
     static String versionDigest(String target, String state, Long last) {

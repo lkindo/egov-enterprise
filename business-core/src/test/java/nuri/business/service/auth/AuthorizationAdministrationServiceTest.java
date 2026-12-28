@@ -101,6 +101,27 @@ class AuthorizationAdministrationServiceTest {
         assertThat(db.calls).isEmpty();
     }
 
+    /** 옛 종료일과 최신 이력 번호가 함께 읽혀도 버전이 달라야 그대로 저장한 화면이 새 종료일을 지우지 못한다. */
+    @Test
+    void membershipVersionCoversEndDates() {
+        var open = new java.util.TreeMap<String, String>();
+        open.put("G_A", null);
+        var dated = new java.util.TreeMap<>(Map.of("G_A", "20270101"));
+        assertThat(AuthorizationAdministrationSupport.membershipVersion("U_1", open, 7L))
+                .isNotEqualTo(AuthorizationAdministrationSupport.membershipVersion("U_1", dated, 7L));
+    }
+
+    @Test
+    void assignmentWithoutTheEndDatePropertyIsRejected() {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            assertThat(validator.validate(json.readValue("{\"code\":\"G_A\"}", GroupAssignmentRequest.class)))
+                    .extracting(violation -> violation.getPropertyPath().toString()).containsExactly("endYmd");
+            assertThat(validator.validate(json.readValue("{\"code\":\"G_A\",\"endYmd\":\"\"}", GroupAssignmentRequest.class))).isEmpty();
+        }
+    }
+
     @Test
     void completeSnapshotsExposeMappedFieldsAndChangeVersionWhenAuditSequenceChanges() {
         var group = service.group("G_A");
@@ -1259,10 +1280,11 @@ class AuthorizationAdministrationServiceTest {
                     rows = expired.stream().filter(row -> sql.contains("authrt_cd=?") ? row[1].equals(parameters.getFirst())
                             : !sql.contains("IN (") || parameters.contains(row[0])).toList();
                     if (sql.contains("LIMIT 1 ")) rows = rows.stream().limit(1).toList();
-                } else if (sql.startsWith("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd FROM tb_authrt_user_map m")) {
+                } else if (sql.startsWith("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd,m.authrt_end_ymd FROM tb_authrt_user_map m")) {
+                    assertThat(sql).contains("m.authrt_end_ymd IS NULL OR m.authrt_end_ymd>=?");
                     rows = users.entrySet().stream().filter(entry -> entry.getValue().get(2).equals(parameters.getFirst()))
                             .flatMap(entry -> memberships.getOrDefault(entry.getKey(), List.of()).stream().sorted()
-                                    .map(group -> new Object[]{entry.getKey(), group})).toList();
+                                    .map(group -> new Object[]{entry.getKey(), group, endDates.get(entry.getKey() + "/" + group)})).toList();
                 } else if (sql.startsWith("SELECT h.scrty_dcsn_trgt_id,max(h.authrt_chg_hstry_sn) FROM tb_authrt_chg_hstry h")) {
                     rows = users.entrySet().stream().filter(entry -> entry.getValue().get(2).equals(parameters.getFirst()))
                             .map(entry -> new Object[]{entry.getKey(), lastAudit(row -> entry.getKey().equals(row.user()))}).toList();

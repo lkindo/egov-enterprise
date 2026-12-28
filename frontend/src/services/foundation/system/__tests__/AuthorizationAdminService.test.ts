@@ -19,7 +19,7 @@ describe('AuthorizationAdminService', () => {
     await expect(authorizationAdminService.getMemberships('ESNTL_A')).rejects.toThrow('일치하지 않습니다');
   });
   it('복수 그룹 교체는 정확한 esntlId와 version을 생성 operation으로 전달한다', async () => {
-    const body = { assignments: [{ code: 'CONTENT', endYmd: null }, { code: 'SURVEY', endYmd: '20271231' }], reason: '담당 업무 변경', version: 'v1', complete: true as const };
+    const body = { assignments: [{ code: 'CONTENT', endYmd: '' }, { code: 'SURVEY', endYmd: '20271231' }], reason: '담당 업무 변경', version: 'v1', complete: true as const };
     await authorizationAdminService.saveUserGroups('ESNTL_A', body);
     expect(executeGeneratedOperation).toHaveBeenCalledWith(expect.objectContaining({ id: 'authzReplaceMemberships' }), { path: { userId: 'ESNTL_A' }, body });
   });

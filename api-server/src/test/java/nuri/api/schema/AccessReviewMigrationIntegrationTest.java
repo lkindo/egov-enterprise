@@ -29,7 +29,7 @@ class AccessReviewMigrationIntegrationTest extends SharedPostgresMigrationTestSu
     @Test
     @DisplayName("메뉴 표시만 더하고 새 권한은 배정하지 않으며, 지난 조회 기록은 구분 전으로 두고, 제약이 어긋난 값을 막는다")
     void addsTheMenuWithoutGrantingAnyoneAndGuardsTheNewTables() throws Exception {
-        AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.187")));
+        AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.186")));
         Set<String> before;
         try (var connection = openConnection(); var statement = connection.createStatement()) {
             statement.executeUpdate("INSERT INTO tb_authrt_info (authrt_cd, authrt_nm, crt_dt, mdfcn_dt)"

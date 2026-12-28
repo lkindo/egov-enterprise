@@ -61,7 +61,7 @@ describe('정기 점검', () => {
   });
 
   it('볼 수 있는 종류만 시작할 수 있고, 민감한 그룹을 먼저 골라 둔다', async () => {
-    mocks.getScope.mockResolvedValue({ groups: [{ code: 'ROLE_ADMIN', name: '관리자', members: 2, sensitive: true }, { code: 'ROLE_USER', name: '일반', members: 90, sensitive: false }],
+    mocks.getScope.mockResolvedValue({ groups: [{ code: 'ROLE_ADMIN', name: '관리자', members: 2, sensitive: true }, { code: 'ROLE_USER', name: '일반', members: 90, sensitive: true }],
       departments: [{ id: 'D1', name: '운영팀' }] });
     mocks.startAuthorization.mockResolvedValue(review());
     show(<AccessReviewsClient />);
@@ -151,6 +151,36 @@ describe('정기 점검', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
     expect(within(dialog).getByLabelText(/취소 사유/)).toHaveValue('범위를 잘못 고름');
     await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it('창을 연 뒤 다른 사람이 점검을 바꾸면 글은 남기고 옛 선택으로 저장하지 않는다', async () => {
+    mocks.decide.mockRejectedValue(Object.assign(new Error('conflict'), { response: { status: 409, data: { message: '다른 사람이 먼저 저장했습니다.' } } }));
+    await open();
+    await select('사용자1');
+    fireEvent.click(screen.getByRole('button', { name: /^회수/ }));
+    const dialog = await screen.findByRole('dialog', { name: '권한 회수' });
+    expect(within(dialog).getByText('사용자1(user1) · 관리자(ROLE_ADMIN)')).toBeInTheDocument();
+    fill('회수하는 사유', '인사 이동');
+    mocks.get.mockResolvedValue(review({}, { version: 5 }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '지금 회수' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('창을 연 뒤에 점검이 바뀌어');
+    expect(mocks.decide).toHaveBeenCalledWith(7, expect.objectContaining({ version: 3, targetIds: [1] }));
+    expect(within(dialog).getByLabelText(/회수하는 사유/)).toHaveValue('인사 이동');
+    expect(within(dialog).getByRole('button', { name: '지금 회수' })).toBeDisabled();
+    fireEvent.submit(document.getElementById('access-review-text-form')!);
+    await waitFor(() => expect(mocks.getTargets.mock.calls.length).toBeGreaterThan(1));
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it('서버가 준 칸 오류를 창의 칸에 보인다', async () => {
+    mocks.cancel.mockRejectedValue(Object.assign(new Error('bad'), { response: { status: 400, data: { errors: [{ field: 'reason', message: '취소 사유를 확인해 주세요.' }] } } }));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: '점검 취소' }));
+    const dialog = await screen.findByRole('dialog', { name: '점검 취소' });
+    fill('취소 사유', '범위를 잘못 고름');
+    fireEvent.click(within(dialog).getByRole('button', { name: '점검 취소' }));
+    await waitFor(() => expect(within(dialog).getByLabelText(/취소 사유/)).toHaveAttribute('aria-invalid', 'true'));
+    expect(within(dialog).getAllByText('취소 사유를 확인해 주세요.').length).toBeGreaterThan(0);
   });
 
   it('ReviewTextDialog 는 짧은 글을 보내지 않고, 저장하는 동안 다시 보내지 않는다', async () => {

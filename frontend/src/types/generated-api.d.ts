@@ -9207,8 +9207,8 @@ export interface components {
         };
         GroupAssignmentRequest: {
             code: string;
-            /** @description 권한종료일자(yyyyMMdd). 이 날까지 유효하고 비우면 끝나는 날이 없습니다 */
-            endYmd?: string | null;
+            /** @description 권한종료일자(yyyyMMdd). 이 날까지 유효하고 빈 문자열이면 끝나는 날이 없습니다. 빼고 보내면 거절합니다 */
+            endYmd: string;
         };
         ReplaceGroups: {
             assignments: components["schemas"]["GroupAssignmentRequest"][];

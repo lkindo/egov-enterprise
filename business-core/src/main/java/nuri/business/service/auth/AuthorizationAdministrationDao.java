@@ -189,12 +189,15 @@ final class AuthorizationAdministrationDao {
                 (rs,n) -> new UserChoice(rs.getString(1),rs.getString(2),rs.getString(3),departmentId),departmentId);
     }
 
-    /** 부서 사용자의 배정(사용자 → 그룹), 사용자·그룹 순. */
-    List<Map.Entry<String,String>> findDepartmentMemberships(String departmentId) {
-        return jdbc.query("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd FROM tb_authrt_user_map m"
+    /** 끝나지 않은 배정 한 행. */
+    record CurrentAssignment(String userId, String group, String endYmd) {}
+
+    /** 부서 사용자의 배정, 사용자·그룹 순. */
+    List<CurrentAssignment> findDepartmentMemberships(String departmentId) {
+        return jdbc.query("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd,m.authrt_end_ymd FROM tb_authrt_user_map m"
                 + " JOIN tb_user_info u ON u.esntl_id=m.scrty_dcsn_trgt_id WHERE u.ognz_id=? AND " + ACTIVE
                 + " ORDER BY m.scrty_dcsn_trgt_id,m.authrt_cd",
-                (rs,n) -> Map.entry(rs.getString(1),rs.getString(2)),departmentId,AuthorizationTerm.today());
+                (rs,n) -> new CurrentAssignment(rs.getString(1),rs.getString(2),rs.getString(3)),departmentId,AuthorizationTerm.today());
     }
 
     /**

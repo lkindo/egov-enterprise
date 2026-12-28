@@ -232,9 +232,8 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse confirmMfaEnrollment(String challenge, String code, String clientIp) {
         try {
-            // 로그인 도전이면 아직 인증된 주체가 없다. 주체가 있으면 로그인한 사람이 계정 메뉴에서 등록하는 것이다.
-            boolean signIn = SecurityUtil.getCurrentEsntlId().isEmpty();
-            return completeMfa(mfaService.confirmEnrollment(challenge, code, clientIp), clientIp, signIn);
+            // 계정 메뉴에서 시작한 등록도 앞 세션을 이미 끊었고 비밀번호와 인증앱 코드를 확인해 새 세션을 연다. 로그인으로 센다.
+            return completeMfa(mfaService.confirmEnrollment(challenge, code, clientIp), clientIp, true);
         } catch (MfaRejectedException rejected) {
             recordMfaCodeFailure(rejected, clientIp);
             throw rejected;

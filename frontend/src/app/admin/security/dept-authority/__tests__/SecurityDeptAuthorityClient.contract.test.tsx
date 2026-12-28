@@ -62,7 +62,7 @@ describe('department multi-group assignment', () => {
     mocks.getGroups.mockResolvedValue([{ code: 'CONTENT', name: '콘텐츠', version: 'g1' }, { code: 'SURVEY_HQ', name: '설문', version: 'g2' }, { code: 'SURVEY_BR', name: '설문', version: 'g4' }]);
     await setup();
     const groupSelect = screen.getByRole('combobox', { name: '권한 그룹' });
-    expect(within(groupSelect).getAllByRole('option').map((option) => option.textContent)).toEqual(['그룹 선택', '콘텐츠', '설문', '설문']);
+    expect(within(groupSelect).getAllByRole('option').map((option) => option.textContent)).toEqual(['그룹 선택', '콘텐츠(CONTENT)', '설문(SURVEY_HQ)', '설문(SURVEY_BR)']);
     await userEvent.selectOptions(groupSelect, 'SURVEY_BR');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가 · login-a/ }));
     fillReason();
@@ -167,9 +167,9 @@ describe('department multi-group assignment', () => {
   });
   it('공개 메뉴 그룹은 ADD 대상에서 제외하고 기존 잘못된 배정의 REMOVE는 허용한다', async () => {
     await setup();
-    expect(screen.queryByRole('option', { name: '공개 메뉴' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '공개 메뉴(ROLE_ANONYMOUS)' })).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '변경 방식' }), 'REMOVE');
-    expect(screen.getByRole('option', { name: '공개 메뉴' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '공개 메뉴(ROLE_ANONYMOUS)' })).toBeInTheDocument();
   });
   it('조회 전용 사용자에게 배정 동작을 제공하지 않는다', async () => {
     mocks.permissions = ['AUTHRT_READ'];

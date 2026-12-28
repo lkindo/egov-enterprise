@@ -107,6 +107,8 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                 grantsByGroup.getOrDefault(group.code(),List.of()),lastByGroup.getOrDefault(group.code(),0L))).toList();
     }
 
+    /** 배정과 마지막 이력 번호를 한 시점으로 읽는다. 따로 읽으면 옛 종료일이 최신 버전과 함께 나가, 그대로 저장한 화면이 새 종료일을 지운다. */
+    @Transactional(isolation=Isolation.REPEATABLE_READ, readOnly=true)
     public MembershipSnapshot memberships(String userId) {
         SecurityUtil.assertPermission("AUTHRT_READ");
         return readMemberships(userId);
@@ -117,7 +119,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         var groups = List.copyOf(assignments.keySet());
         return new MembershipSnapshot(userId,groups,
                 assignments.entrySet().stream().map(entry -> new AssignedGroup(entry.getKey(),entry.getValue())).toList(),
-                membershipVersion(userId,groups,membershipLastChange(userId)),true);
+                membershipVersion(userId,assignments,membershipLastChange(userId)),true);
     }
 
     /** 사용자의 끝나지 않은 배정(그룹 → 종료일, 코드 순). 버전이 필요 없는 경로는 이력을 읽지 않는다. 없는 사용자는 404 다. */
@@ -149,23 +151,26 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     @Transactional(isolation=Isolation.REPEATABLE_READ, readOnly=true)
     public DepartmentSnapshot departmentMemberships(String departmentId) {
         SecurityUtil.assertPermission("AUTHRT_READ");
-        return readDepartment(departmentId);
+        return readDepartment(departmentId).snapshot();
     }
 
-    private DepartmentSnapshot readDepartment(String departmentId) {
+    /** 부서 명부와 사람마다의 배정(그룹 → 종료일). 바꾸는 저장이 이 배정을 다시 쓴다. */
+    private record DepartmentRoster(DepartmentSnapshot snapshot, Map<String,SortedMap<String,String>> assignments) {}
+
+    private DepartmentRoster readDepartment(String departmentId) {
         if (dao.countDepartment(departmentId)==0) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
         var users=dao.findDepartmentUsers(departmentId);
-        Map<String,List<String>> groupsByUser = new HashMap<>();
+        Map<String,SortedMap<String,String>> assignmentsByUser = new HashMap<>();
         Map<String,Long> lastByUser = new HashMap<>();
         if (!users.isEmpty()) {
             dao.findDepartmentMemberships(departmentId)
-                    .forEach(row -> groupsByUser.computeIfAbsent(row.getKey(), ignored -> new ArrayList<>()).add(row.getValue()));
+                    .forEach(row -> assignmentsByUser.computeIfAbsent(row.userId(), ignored -> new TreeMap<>()).put(row.group(),row.endYmd()));
             dao.findDepartmentLastChanges(departmentId)
                     .forEach(row -> lastByUser.put(row.getKey(),row.getValue()));
         }
-        return buildDepartmentSnapshot(departmentId,users,groupsByUser,lastByUser);
+        return new DepartmentRoster(buildDepartmentSnapshot(departmentId,users,assignmentsByUser,lastByUser),assignmentsByUser);
     }
 
     /** A complete roster version protects a selected-user delta; other groups are preserved. */
@@ -175,20 +180,20 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         if (!request.complete() || request.userIds()==null || request.userIds().isEmpty()
                 || !Set.of("ADD","REMOVE").contains(Objects.toString(request.action(),""))) invalid("전체 부서 배정을 조회한 뒤 대상을 선택해 주세요.");
         String reason=requireReason(request.reason());
+        lockAndAuthorize("AUTHRT_ASSIGN");
         String endYmd=requireEndDate(request.endYmd());
         if (endYmd!=null && "REMOVE".equals(request.action())) invalid("회수할 때는 종료일을 정할 수 없습니다.");
-        lockAndAuthorize("AUTHRT_ASSIGN");
-        var before=readDepartment(departmentId); requireVersion(before.version(),request.version());
+        var before=readDepartment(departmentId); requireVersion(before.snapshot().version(),request.version());
         requireGroup(request.groupCode());
         if ("ADD".equals(request.action()) && "ROLE_ANONYMOUS".equals(request.groupCode())) invalid("공개 메뉴용 그룹은 로그인 사용자에게 배정할 수 없습니다.");
         var selected=new TreeSet<>(request.userIds());
         if (selected.size()!=request.userIds().size()) invalid("중복된 사용자입니다.");
-        var roster=new HashSet<String>(); before.users().forEach(member -> roster.add(member.userId()));
+        var roster=new HashSet<String>(); before.snapshot().users().forEach(member -> roster.add(member.userId()));
         if (!roster.containsAll(selected)) invalid("선택 사용자가 현재 부서에 속하지 않습니다.");
         removeExpired(dao.findExpiredOf(selected));
         ManagerCounts managers=managerCounts(); String requestId=UUID.randomUUID().toString();
         for (String userId: selected) {
-            var assigned=memberAssignments(userId);
+            var assigned=before.assignments().getOrDefault(userId,Collections.emptySortedMap());
             var desired=new TreeMap<>(assigned);
             // 이미 배정된 사람의 종료일은 바꾸지 않는다 — 여러 사람을 한 번에 더하는 화면은 저마다의 종료일을 보여 주지 않는다.
             if ("REMOVE".equals(request.action())) desired.remove(request.groupCode());
@@ -196,7 +201,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
             applyMemberships(requestId,userId,assigned,desired,reason);
         }
         protectLastManager(managers);
-        return readDepartment(departmentId);
+        return readDepartment(departmentId).snapshot();
     }
 
     /** 그룹 자신의 마지막 이력 번호 — 조건은 {@link AuthorizationAdministrationDao#GROUP_HISTORY} 다. */
@@ -405,7 +410,10 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         return text;
     }
 
-    /** 새로 적는 종료일. 비었으면 null(끝나는 날 없음)이다. 이미 지난 날은 저장하자마자 끝난 배정이 되므로 받지 않는다. */
+    /**
+     * 새로 적는 종료일. 비었으면 null(끝나는 날 없음)이다. 이미 지난 날은 저장하자마자 끝난 배정이 되므로 받지 않는다. 권한 잠금을 얻은 뒤에 부른다 —
+     * 기다리는 사이 자정을 넘길 수 있다.
+     */
     private static String requireEndDate(String endYmd) {
         String date = Ymd.compact(endYmd);
         if (date == null || date.isEmpty()) return null;
@@ -455,7 +463,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                 && Objects.equals(before.get(group),desired.get(group)));
         if (changedGroups.stream().anyMatch(group -> readGrants(group).stream()
                 .anyMatch(AuthorizationAdministrationService::isSensitiveAdministrationGrant))) authorizeProtectedAdministration();
-        for (String group: before.keySet()) if (!desired.containsKey(group)) removeMembership(request,userId,group,reason);
+        removeMemberships(request,userId,before.keySet().stream().filter(group -> !desired.containsKey(group)).toList(),reason);
         for (var assignment: desired.entrySet()) {
             String group = assignment.getKey(), endYmd = assignment.getValue();
             if (!before.containsKey(group)) addMembership(request,userId,group,endYmd,reason);
@@ -466,12 +474,15 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         }
     }
 
-    private void removeMembership(String request, String userId, String group, String reason) {
-        dao.deleteMembership(userId,group);
+    private void removeMemberships(String request, String userId, Collection<String> groups, String reason) {
+        if (groups.isEmpty()) return;
+        for (String group: groups) {
+            dao.deleteMembership(userId,group);
+            audit(request,"USER_GROUP","REMOVE",group,userId,null,"membership",group,null,reason);
+        }
         // [V2_153] 그룹 회수는 그 전에 발급된 세션을 끊는다(세션차수 증가 → 옛 토큰 401). 권한은 요청마다 다시 읽지만, 회수 전에
-        //   받아 둔 화면·연결이 회수된 권한으로 계속 일하지 않게 다시 로그인하게 한다.
+        //   받아 둔 화면·연결이 회수된 권한으로 계속 일하지 않게 다시 로그인하게 한다. 여러 그룹을 함께 거둬도 한 번만 끊는다.
         dao.bumpUserSession(userId);
-        audit(request,"USER_GROUP","REMOVE",group,userId,null,"membership",group,null,reason);
     }
 
     private void addMembership(String request, String userId, String group, String endYmd, String reason) {
@@ -502,9 +513,9 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         if (add.isEmpty() && remove.isEmpty()) invalid("추가하거나 회수할 사용자를 선택해 주세요.");
         if (add.stream().anyMatch(remove::contains)) invalid("같은 사용자를 추가와 회수에 함께 지정할 수 없습니다.");
         String reason = requireReason(request.reason());
+        lockAndAuthorize("AUTHRT_ASSIGN");
         String endYmd = requireEndDate(request.endYmd());
         if (endYmd != null && add.isEmpty()) invalid("종료일은 구성원을 추가할 때만 정할 수 있습니다.");
-        lockAndAuthorize("AUTHRT_ASSIGN");
         var group = readGroup(code);
         if (!add.isEmpty() && "ROLE_ANONYMOUS".equals(code)) invalid("공개 메뉴용 그룹은 로그인 사용자에게 배정할 수 없습니다.");
         var targets = new TreeSet<String>(add); targets.addAll(remove);
@@ -529,7 +540,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         var removed = new ArrayList<UserChoice>();
         for (String userId: targets) {
             if (add.contains(userId)) { addMembership(requestId,userId,code,endYmd,reason); added.add(users.get(userId)); }
-            else { removeMembership(requestId,userId,code,reason); removed.add(users.get(userId)); }
+            else { removeMemberships(requestId,userId,List.of(code),reason); removed.add(users.get(userId)); }
         }
         protectLastManager(managers);
         long memberCount = Objects.requireNonNull(dao.countGroupAssignments(code));
@@ -589,7 +600,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                 .anyMatch(AuthorizationAdministrationService::isSensitiveAdministrationGrant))) authorizeProtectedAdministration();
         ManagerCounts managers = managerCounts();
         String requestId = UUID.randomUUID().toString();
-        revokedByUser.forEach((userId,groups) -> groups.forEach(group -> removeMembership(requestId,userId,group,reason)));
+        revokedByUser.forEach((userId,groups) -> removeMemberships(requestId,userId,groups,reason));
         protectLastManager(managers);
         return absent;
     }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -39,11 +39,14 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, re
   /** 고른 그룹과 저마다의 종료일(날짜 칸의 값, 없으면 빈 글). */
   const [selection, setSelection] = useState(() => assignedEndDates(snapshot));
   const [reason, setReason] = useState('');
+  /** 종료일을 고쳐야 하는 그룹. */
+  const [badEndDate, setBadEndDate] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const pendingRef = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
+  const problemId = useId();
   const currentBaseline = baseline.version === snapshot.version;
   const complete = baseline.complete === true && baseline.version.length > 0 && baseline.groups.every((code) => groups.some((group) => group.code === code));
   const writable = canPermission(user, 'AUTHRT_ASSIGN') && currentBaseline && complete && !pending && !refreshing && !readFailed && !saved;
@@ -58,11 +61,16 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, re
     if (!writable || !dirty || !reasonReady || pendingRef.current) return;
     const partial = partialDateInput(sectionRef.current);
     if (partial) { toast(PARTIAL_END_DATE, 'error'); partial.focus(); return; }
-    const assignments: { code: string; endYmd: string | null }[] = [];
+    setBadEndDate(null);
+    const assignments: { code: string; endYmd: string }[] = [];
     for (const code of [...selection.keys()].sort()) {
       const endYmd = endDateFromInput(selection.get(code) ?? '');
-      if (endYmd === undefined) { toast(END_DATE_PROBLEM, 'error'); return; }
-      assignments.push({ code, endYmd });
+      if (endYmd === undefined) {
+        setBadEndDate(code);
+        [...(sectionRef.current?.querySelectorAll<HTMLInputElement>('[data-end-date-group]') ?? [])].find((input) => input.dataset.endDateGroup === code)?.focus();
+        return;
+      }
+      assignments.push({ code, endYmd: endYmd ?? '' });
     }
     pendingRef.current = true;
     setPending(true);
@@ -82,7 +90,7 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, re
   };
   const reload = () => {
     if (pending || refreshing) return;
-    setBaseline(snapshot); setSelection(assignedEndDates(snapshot)); setReason(''); setSaved(false);
+    setBaseline(snapshot); setSelection(assignedEndDates(snapshot)); setReason(''); setBadEndDate(null); setSaved(false);
   };
   return (
     <section ref={sectionRef} aria-label="사용자 권한 그룹 배정" className="space-y-4 rounded-lg border border-border bg-card p-5">
@@ -94,8 +102,12 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, re
       <ul aria-label="배정 가능한 권한 그룹" className="space-y-3">
         {groups.filter((group) => group.code !== 'ROLE_ANONYMOUS' || baseline.groups.includes(group.code)).map((group) => <li key={group.code} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><label className="flex items-center gap-3"><Checkbox checked={selection.has(group.code)} disabled={!writable || (group.code === 'ROLE_ANONYMOUS' && !selection.has(group.code))}
           onCheckedChange={() => { if (!writable || (group.code === 'ROLE_ANONYMOUS' && !selection.has(group.code))) return; setSelection((previous) => { const next = new Map(previous); if (next.has(group.code)) next.delete(group.code); else next.set(group.code, before.get(group.code) ?? ''); return next; }); }} /><span>{group.name}<span className="ml-2 text-xs text-muted-foreground">{group.code}</span></span></label>
-          {selection.has(group.code) && group.code !== 'ROLE_ANONYMOUS' && <AuthorizationEndDateField aria-label={`${group.name} 종료일`} disabled={!writable} value={selection.get(group.code) ?? ''}
-            onValueChange={(end) => setSelection((previous) => (previous.has(group.code) ? new Map(previous).set(group.code, end) : previous))} />}</li>)}
+          {selection.has(group.code) && group.code !== 'ROLE_ANONYMOUS' && <div>
+            <AuthorizationEndDateField aria-label={`${group.name}(${group.code}) 종료일`} data-end-date-group={group.code} disabled={!writable} value={selection.get(group.code) ?? ''}
+              aria-invalid={badEndDate === group.code || undefined} aria-describedby={badEndDate === group.code ? `${problemId}-end-date` : undefined}
+              onValueChange={(end) => { setBadEndDate(null); setSelection((previous) => (previous.has(group.code) ? new Map(previous).set(group.code, end) : previous)); }} />
+            {badEndDate === group.code && <p id={`${problemId}-end-date`} role="alert" className="text-sm text-destructive-emphasis">{END_DATE_PROBLEM}</p>}
+          </div>}</li>)}
       </ul>
       {baseline.groups.includes('ROLE_ANONYMOUS') && <p className="text-sm text-muted-foreground">공개 메뉴 그룹은 로그인 사용자에게 새로 배정할 수 없습니다. 기존 배정은 해제할 수 있습니다.</p>}
       {dirty && <p role="status" className="text-sm text-muted-foreground">저장 시 그룹 추가 {added}개 · 회수 {removed}개 · 종료일 변경 {extended}개. 다른 그룹도 같은 기능을 제공하면 해당 기능권한은 유지됩니다.</p>}

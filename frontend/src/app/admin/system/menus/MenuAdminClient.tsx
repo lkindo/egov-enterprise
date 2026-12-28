@@ -248,6 +248,8 @@ export default function MenuAdminClient({
     hasBaseline: Boolean(baseline), hasChanges, reloadPending, canUpdate, canCreate, canDelete, canGrant,
     reasonReady: hasAuthorizationReason(grantReason),
   });
+  // 배정 변경을 되돌리거나 초안을 버리면 그 일의 사유도 버린다. 남겨 두면 다음 변경의 이력에 앞의 사유가 적힌다.
+  if (!reasonNeeded && grantReason) setGrantReason('');
 
   // 거부된 저장의 문구는 변경이 남아 있는 동안만 보인다. 그 뒤 초안이 바뀌었으면 '마지막 저장 시도' 로 말한다.
   const shownSaveError = saveError && hasChanges ? saveError : null;

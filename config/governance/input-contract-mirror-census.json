@@ -2495,6 +2495,11 @@
           "field": "code",
           "constraint": "NotBlank",
           "groups": []
+        },
+        {
+          "field": "endYmd",
+          "constraint": "NotNull",
+          "groups": []
         }
       ]
     }

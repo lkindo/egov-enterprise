@@ -121,6 +121,19 @@ class AccessReviewIntegrationTest {
     }
 
     @Test
+    @DisplayName("한 사람의 여러 그룹을 함께 거둬도 세션은 한 번만 끊고, 이력은 그룹마다 남긴다")
+    void revokingSeveralGroupsEndsTheSessionOnce() {
+        AccessReviewDetail review = startAuthorization(group, other);
+        int cycle = sessionCycle(first);
+
+        service.decide(id(review), new DecideAccessReview(review.version(), idsOf(review, first), AccessReviewDecision.REVOKE, "인사 이동"));
+
+        assertThat(groupsOf(first)).isEmpty();
+        assertThat(sessionCycle(first)).isEqualTo(cycle + 1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry WHERE scrty_dcsn_trgt_id = ? AND chg_type_cd = 'REMOVE'", Integer.class, first)).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("시작한 뒤 다시 배정한 사람이 있으면 아무도 거두지 않고, 유지로 판정하면 바뀐 사실이 남는다")
     void reassignedMembersAreNotRevoked() {
         AccessReviewDetail review = startAuthorization(group);
@@ -236,7 +249,11 @@ class AccessReviewIntegrationTest {
         AccessReviewDetail flagged = service.decide(id(review), new DecideAccessReview(checked.version(), mine, AccessReviewDecision.CHECK, "늦은 시각의 조회가 많음"));
         assertCode(() -> service.complete(id(review), new CompleteAccessReview(flagged.version(), "확인")), CommonErrorCode.INVALID_INPUT_VALUE);
         AccessReviewDetail acted = service.recordAction(id(review), mine.getFirst(), new RecordAccessReviewAction(flagged.version(), "본인에게 물어 야간 장애 대응임을 확인"));
-        assertThat(service.complete(id(review), new CompleteAccessReview(acted.version(), "확인할 것 1건, 정상")).summary().status()).isEqualTo(AccessReviewStatus.DONE);
+        AccessReviewDetail cleared = service.decide(id(review), new DecideAccessReview(acted.version(), mine, AccessReviewDecision.CLEAR, "소명을 받음"));
+        AccessReviewDetail doubted = service.decide(id(review), new DecideAccessReview(cleared.version(), mine, AccessReviewDecision.CHECK, "내려받은 까닭도 물어야 함"));
+        assertCode(() -> service.complete(id(review), new CompleteAccessReview(doubted.version(), "확인")), CommonErrorCode.INVALID_INPUT_VALUE);
+        AccessReviewDetail answered = service.recordAction(id(review), mine.getFirst(), new RecordAccessReviewAction(doubted.version(), "점검용 명단이었음을 확인"));
+        assertThat(service.complete(id(review), new CompleteAccessReview(answered.version(), "확인할 것 1건, 정상")).summary().status()).isEqualTo(AccessReviewStatus.DONE);
         assertThat(service.evidence(id(review)).intact()).isTrue();
     }
 

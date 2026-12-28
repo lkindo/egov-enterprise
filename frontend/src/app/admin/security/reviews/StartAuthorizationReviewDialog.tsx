@@ -18,6 +18,7 @@ import { todayStorageYmd } from '@/lib/format-date';
 import { failureMessage } from '@/lib/safe-error-log';
 import { accessReviewKeys, accessReviewService, type AccessReviewDetail, type AccessReviewScope } from '@/services/foundation/system/AccessReviewAdminService';
 import { StartAuthorizationReviewSchema } from '@/types/generated-zod';
+import { groupLabel } from './access-review-text';
 
 const LABELS = { name: '점검 이름', groupCodes: '점검할 그룹', departmentId: '부서' };
 
@@ -37,7 +38,8 @@ const defaultName = () => {
 function ReviewForm({ scope, onClose, onStarted }: DialogProps & { scope: AccessReviewScope }) {
   const { toast } = useToast();
   const defaultValues = useMemo<FormValues>(() => ({
-    name: defaultName(), groupCodes: scope.groups.filter((group) => group.sensitive).map((group) => group.code), departmentId: '',
+    // 모든 사용자가 가진 기본 그룹은 민감한 권한이 들어 있어도 직접 고를 때만 넣는다. 사람 수만큼 줄이 생긴다.
+    name: defaultName(), groupCodes: scope.groups.filter((group) => group.sensitive && group.code !== 'ROLE_USER').map((group) => group.code), departmentId: '',
   }), [scope]);
   const form = useAppForm(authorizationReviewFormSchema, { defaultValues }, { labels: LABELS });
   const pending = form.formState.isSubmitting;
@@ -86,7 +88,7 @@ function ReviewForm({ scope, onClose, onStarted }: DialogProps & { scope: Access
                           {index === 0
                             ? <FormControl><Checkbox checked={chosen.includes(group.code)} disabled={pending} onCheckedChange={(checked) => setGroup(group.code, checked === true)} /></FormControl>
                             : <Checkbox checked={chosen.includes(group.code)} disabled={pending} onCheckedChange={(checked) => setGroup(group.code, checked === true)} />}
-                          <span className="min-w-0 wrap-anywhere">{group.name} <span className="text-muted-foreground">{group.members}명</span></span>
+                          <span className="min-w-0 wrap-anywhere">{groupLabel(group.name, group.code)} <span className="text-muted-foreground">{group.members}명</span></span>
                           {group.sensitive && <Badge variant="warning-soft" size="sm">민감</Badge>}
                         </label>
                       </li>

@@ -17,5 +17,8 @@ export const remainingTargets = ({ counts }: AccessReviewSummary) => counts.unde
 /** 이름 뒤에 로그인 ID 를 붙인다. 지워진 계정은 로그인 ID 만 남아 있다. */
 export const targetName = (target: AccessReviewTarget) => (target.userName ? `${target.userName}(${target.loginId})` : `지워진 계정(${target.loginId})`);
 
+/** 그룹 이름은 겹칠 수 있어 코드를 늘 함께 적는다. */
+export const groupLabel = (name: string | null | undefined, code: string | null | undefined) => (name ? `${name}(${code})` : code ?? '');
+
 /** 회수했거나 이미 배정이 없던 줄. 판정을 바꿀 수 없다. */
 export const isSettled = (target: AccessReviewTarget) => target.decision === 'REVOKE' || target.decision === 'GONE';

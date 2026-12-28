@@ -186,7 +186,7 @@ public class AccessReviewApiController {
         rows.add(new Object[]{"본인 판정", counts.self()});
         rows.add(new Object[]{"종합 의견", review.opinion()});
         rows.add(new Object[]{"확인값(SHA-256)", review.hash()});
-        rows.add(new Object[]{"확인값 대조", evidence.intact() ? "완료한 때와 같습니다." : "다릅니다. 완료한 뒤 점검 기록이 바뀌었습니다."});
+        rows.add(new Object[]{"확인값 대조", evidence.intact() ? "점검 기록에 적어 둔 값과 같습니다. 감사 원장에 남은 값과는 따로 견주어 주세요." : "다릅니다. 완료한 뒤 점검 기록이 바뀌었습니다."});
         if (privacy) {
             rows.add(new Object[]{"읽는 법", "개인정보를 담은 응답을 준비한 때의 기록입니다. 상대가 받았는지는 알 수 없고 거절된 시도는 들어 있지 않습니다. "
                     + "업무 시간 밖은 토·일요일과 평일 20시~다음 날 7시(한국 시간)이며 공휴일은 가리지 못합니다."});

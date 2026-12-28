@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { z } from 'zod';
+import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormDescription, FormErrorSummary, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -11,7 +12,7 @@ import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import {
   accessReviewService, type AccessReviewDecision, type AccessReviewDetail, type AccessReviewTarget,
 } from '@/services/foundation/system/AccessReviewAdminService';
-import { DECISION_LABELS, targetName } from '../access-review-text';
+import { DECISION_LABELS, groupLabel, targetName } from '../access-review-text';
 
 /** 글 하나를 적어야 할 수 있는 일. */
 export type ReviewTextTask =
@@ -22,17 +23,29 @@ export type ReviewTextTask =
 
 export const decidedMessage = (count: number, decision: AccessReviewDecision) => `${count}줄을 ‘${DECISION_LABELS[decision]}’로 판정했습니다.`;
 
-const describeTargets = (targets: readonly AccessReviewTarget[]) => {
-  const names = [...new Set(targets.map(targetName))];
-  return `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` 외 ${names.length - 3}명` : ''} · ${targets.length}줄`;
-};
+const SHOWN_TARGETS = 10;
+
+/** 고른 줄. 권한 점검이면 누구의 어느 그룹인지 함께 적는다. */
+function ChosenTargets({ targets }: { targets: readonly AccessReviewTarget[] }) {
+  return (
+    <>
+      <p>{`고른 줄 ${targets.length}개`}</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5 font-normal">
+        {targets.slice(0, SHOWN_TARGETS).map((target) => (
+          <li key={target.id}>{targetName(target)}{target.groupCode && ` · ${groupLabel(target.groupName, target.groupCode)}`}</li>
+        ))}
+        {targets.length > SHOWN_TARGETS && <li>{`그 밖에 ${targets.length - SHOWN_TARGETS}줄`}</li>}
+      </ul>
+    </>
+  );
+}
 
 /** 창의 글과 저장한 뒤의 알림. */
 function textOf(review: AccessReviewDetail, task: ReviewTextTask) {
   switch (task.kind) {
     case 'decide':
       return {
-        subject: describeTargets(task.targets), maxLength: 200, done: decidedMessage(task.targets.length, task.decision),
+        subject: <ChosenTargets targets={task.targets} />, maxLength: 200, done: decidedMessage(task.targets.length, task.decision),
         ...(task.decision === 'REVOKE' ? {
           title: '권한 회수', label: '회수하는 사유', action: '지금 회수', destructive: true,
           guide: '실제 권한을 바로 거두고 권한 변경 이력에 남깁니다. 그 사람은 다시 로그인해야 합니다. 회수한 판정은 바꿀 수 없습니다.',
@@ -77,9 +90,20 @@ export const reviewTextSchema = (label: string, maxLength: number) => z.strictOb
   text: z.string().trim().min(2, `${label} 항목을 2자 이상 적어 주세요.`).max(maxLength, `${label} 항목은 ${maxLength.toLocaleString('ko-KR')}자까지 적을 수 있습니다.`),
 });
 
-/** 글 하나를 적어 점검을 바꾸는 창 — 판정 사유, 조치, 종합 의견, 취소 사유. */
-export function ReviewTextDialog({ review, task, onClose, onSaved, onFailed }: {
-  review: AccessReviewDetail; task: ReviewTextTask; onClose: () => void;
+/** 서버는 요청의 칸 이름(reason·action·opinion)으로 오류를 준다. 이 창의 칸은 하나다. */
+const onTheOnlyField = (error: unknown) => {
+  const message = Object.values(extractFieldErrors(error) ?? {})[0];
+  return message ? { fieldErrors: { text: message } } : error;
+};
+
+/**
+ * 글 하나를 적어 점검을 바꾸는 창 — 판정 사유, 조치, 종합 의견, 취소 사유.
+ *
+ * @param review 창을 연 때의 점검. 저장은 이 버전으로 한다
+ * @param stale 그 뒤로 점검이 바뀌었는가. 쓴 글은 남기되 저장을 막고 대상을 다시 고르게 한다
+ */
+export function ReviewTextDialog({ review, task, stale, onClose, onSaved, onFailed }: {
+  review: AccessReviewDetail; task: ReviewTextTask; stale: boolean; onClose: () => void;
   onSaved: (review: AccessReviewDetail, message: string) => void; onFailed: (error: unknown) => void;
 }) {
   const { title, subject, label, guide, action, maxLength, destructive, done } = textOf(review, task);
@@ -89,10 +113,11 @@ export function ReviewTextDialog({ review, task, onClose, onSaved, onFailed }: {
   const pending = form.formState.isSubmitting;
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
   const handleSubmit = async ({ text }: { text: string }) => {
+    if (stale) return;
     try {
       onSaved(await saveTask(review, task, text), done);
     } catch (error) {
-      form.applyServerErrors(error);
+      form.applyServerErrors(onTheOnlyField(error));
       onFailed(error);
     }
   };
@@ -100,7 +125,7 @@ export function ReviewTextDialog({ review, task, onClose, onSaved, onFailed }: {
     <StandardModal isOpen onClose={requestClose} closeDisabled={pending} title={title} maxWidth="md" footer={(
       <>
         <Button type="button" variant="ghost" disabled={pending} onClick={requestClose}>돌아가기</Button>
-        <Button type="submit" form="access-review-text-form" variant={destructive ? 'destructive' : 'default'} disabled={pending} aria-busy={pending || undefined}>
+        <Button type="submit" form="access-review-text-form" variant={destructive ? 'destructive' : 'default'} disabled={pending || stale} aria-busy={pending || undefined}>
           {pending ? '저장 중…' : action}
         </Button>
       </>
@@ -108,6 +133,11 @@ export function ReviewTextDialog({ review, task, onClose, onSaved, onFailed }: {
       <Form {...form}>
         <form id="access-review-text-form" noValidate className="space-y-4 text-left text-sm" onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
           <FormErrorSummary labels={labels} onNavigate={form.focusError} />
+          {stale && (
+            <p role="alert" className="rounded-md border border-warning/40 bg-warning/15 px-3 py-2">
+              창을 연 뒤에 점검이 바뀌어 이대로는 저장할 수 없습니다. 쓴 글을 복사해 두고 창을 닫은 다음, 새로 불러온 줄을 확인하고 다시 해 주세요.
+            </p>
+          )}
           <div className="font-semibold wrap-anywhere">{subject}</div>
           <fieldset disabled={pending} className="min-w-0">
             <FormField control={form.control} name="text" required render={({ field }) => (

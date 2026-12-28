@@ -24,7 +24,7 @@ import {
   acceptAccessReview, accessReviewKeys, accessReviewService,
   type AccessReviewDecision, type AccessReviewDetail, type AccessReviewTarget,
 } from '@/services/foundation/system/AccessReviewAdminService';
-import { DECISION_LABELS, isSettled, REVIEW_TYPE_LABELS, remainingTargets, ReviewStatusBadge, targetName } from '../access-review-text';
+import { DECISION_LABELS, groupLabel, isSettled, REVIEW_TYPE_LABELS, remainingTargets, ReviewStatusBadge, targetName } from '../access-review-text';
 import { decidedMessage, ReviewTextDialog, type ReviewTextTask } from './ReviewTextDialog';
 
 const PAGE_SIZE = 50;
@@ -63,7 +63,7 @@ const columnsFor = (privacy: boolean): Column<AccessReviewTarget>[] => [
     { header: '업무 시간 밖', className: 'w-28 text-right', accessor: (item) => <span className="tabular-nums">{item.outOfHours}</span> },
     { header: '구분 전', className: 'w-24 text-right', accessor: (item) => <span className="tabular-nums">{item.unclassified}</span> },
   ] satisfies Column<AccessReviewTarget>[] : [
-    { header: '그룹', className: 'min-w-[8rem] wrap-anywhere', accessor: (item) => item.groupName },
+    { header: '그룹', className: 'min-w-[8rem] wrap-anywhere', accessor: (item) => groupLabel(item.groupName, item.groupCode) },
     { header: '종료일', className: 'w-28', accessor: (item) => <span className="tabular-nums">{item.endYmd ? toDisplayYmd(item.endYmd) : '없음'}</span> },
     { header: '마지막 로그인', className: 'w-40', accessor: (item) => <span className="tabular-nums">{moment(item.lastLoginAt)}</span> },
   ] satisfies Column<AccessReviewTarget>[]),
@@ -79,14 +79,16 @@ export default function AccessReviewClient({ id }: { id: number }) {
   const [onlyRemaining, setOnlyRemaining] = useState(true);
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
-  const [task, setTask] = useState<ReviewTextTask | null>(null);
+  /** 글을 받는 창. 연 때의 점검을 함께 둔다 — 그사이 바뀐 점검에 옛 선택을 저장하지 않는다. */
+  const [opened, setOpened] = useState<{ task: ReviewTextTask; review: AccessReviewDetail } | null>(null);
   const [exporting, setExporting] = useState(false);
   const deciding = useSingleFlight();
   const detail = useQuery({ queryKey: accessReviewKeys.detail(id), queryFn: () => accessReviewService.get(id), throwOnError: false });
   const review = detail.data;
   const open = review?.summary.status === 'DOING';
   const pending = open && onlyRemaining;
-  const targetsKey = [...accessReviewKeys.targets(id), pending, keyword] as const;
+  // 버전이 바뀌면 줄도 새로 읽는다. 앞 버전의 줄을 보고 고른 판정이 새 버전으로 저장되지 않게 한다.
+  const targetsKey = [...accessReviewKeys.targets(id), review?.version, pending, keyword] as const;
   const targets = useQuery({
     queryKey: [...targetsKey, page],
     queryFn: () => accessReviewService.getTargets(id, { pending, ...(keyword ? { keyword } : {}), page, size: PAGE_SIZE }),
@@ -128,7 +130,7 @@ export default function AccessReviewClient({ id }: { id: number }) {
   const handleSaved = (next: AccessReviewDetail, message: string) => {
     acceptAccessReview(queryClient, next);
     toast(message, 'success');
-    setTask(null);
+    setOpened(null);
   };
   /** 화면을 다시 읽어 앞선 사람의 저장을 보인다. */
   const handleFailed = (error: unknown) => {
@@ -137,6 +139,7 @@ export default function AccessReviewClient({ id }: { id: number }) {
     void queryClient.invalidateQueries({ queryKey: accessReviewKeys.targets(id) });
   };
 
+  const openTask = (task: ReviewTextTask) => setOpened({ task, review });
   const decide = (decision: AccessReviewDecision, chosen: AccessReviewTarget[]) => {
     const selected = chosen.filter((target) => !isSettled(target));
     if (selected.length === 0) {
@@ -145,7 +148,7 @@ export default function AccessReviewClient({ id }: { id: number }) {
     }
     const changing = selected.some((target) => target.decision);
     if (changing || (decision !== 'KEEP' && decision !== 'CLEAR')) {
-      setTask({ kind: 'decide', decision, targets: selected });
+      openTask({ kind: 'decide', decision, targets: selected });
       return;
     }
     void deciding.run(async () => {
@@ -181,8 +184,8 @@ export default function AccessReviewClient({ id }: { id: number }) {
       totalCount={targets.data === undefined ? undefined : total}
       actions={(
         <>
-          {canChange && <Button type="button" size="sm" disabled={remaining > 0} aria-describedby={remaining > 0 ? 'access-review-remaining' : undefined} onClick={() => setTask({ kind: 'complete' })}>점검 완료</Button>}
-          {canChange && <Button type="button" size="sm" variant="outline" onClick={() => setTask({ kind: 'cancel' })}>점검 취소</Button>}
+          {canChange && <Button type="button" size="sm" disabled={remaining > 0} aria-describedby={remaining > 0 ? 'access-review-remaining' : undefined} onClick={() => openTask({ kind: 'complete' })}>점검 완료</Button>}
+          {canChange && <Button type="button" size="sm" variant="outline" onClick={() => openTask({ kind: 'cancel' })}>점검 취소</Button>}
           {canExport && <Button type="button" size="sm" variant="outline" onClick={() => setExporting(true)}><Download size={16} aria-hidden="true" /> 증적 받기</Button>}
         </>
       )}
@@ -220,7 +223,7 @@ export default function AccessReviewClient({ id }: { id: number }) {
       <StandardDataTable
         accessibleLabel="점검할 줄"
         columns={[...columnsFor(privacy), ...(canChange && privacy ? [{ header: '조치', className: 'w-24 text-right', accessor: (item) => item.decision === 'CHECK' && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setTask({ kind: 'action', target: item })}><span className="sr-only">{targetName(item)}</span> {item.action ? '조치 수정' : '조치 적기'}</Button>
+          <Button type="button" variant="ghost" size="sm" disabled={targets.isPlaceholderData} onClick={() => openTask({ kind: 'action', target: item })}><span className="sr-only">{targetName(item)}</span> {item.action ? '조치 수정' : '조치 적기'}</Button>
         ) } satisfies Column<AccessReviewTarget>] : [])]}
         data={targets.data?.list ?? []}
         keyField="id"
@@ -228,8 +231,8 @@ export default function AccessReviewClient({ id }: { id: number }) {
         error={targets.isError ? targets.error : null}
         onRetry={() => { void targets.refetch(); }}
         emptyMessage={keyword ? '찾는 줄이 없습니다.' : pending && summary.targets > 0 ? '남은 줄이 없습니다. 점검을 완료할 수 있습니다.' : privacy ? '이 기간에 개인정보를 조회한 기록이 없습니다.' : '점검할 줄이 없습니다.'}
-        enableSelection={canChange}
-        selectionLabel={(item) => `${targetName(item)}${item.groupName ? ` ${item.groupName}` : ''} 선택`}
+        enableSelection={canChange && !targets.isPlaceholderData}
+        selectionLabel={(item) => `${targetName(item)}${item.groupCode ? ` ${groupLabel(item.groupName, item.groupCode)}` : ''} 선택`}
         selectionScope={`${review.version}/${pending}`}
         bulkActions={!canChange ? [] : privacy ? [
           { label: '이상 없음', disabled: deciding.pending, onClick: (items) => decide('CLEAR', items) },
@@ -243,7 +246,7 @@ export default function AccessReviewClient({ id }: { id: number }) {
 
       <Button type="button" variant="ghost" onClick={returnToList}><ArrowLeft size={16} aria-hidden="true" /> 목록으로</Button>
 
-      {task && <ReviewTextDialog review={review} task={task} onClose={() => setTask(null)} onSaved={handleSaved} onFailed={handleFailed} />}
+      {opened && <ReviewTextDialog {...opened} stale={opened.review.version !== review.version} onClose={() => setOpened(null)} onSaved={handleSaved} onFailed={handleFailed} />}
       <LogExportReasonDialog isOpen={exporting} onClose={() => setExporting(false)} title="점검 증적 받기"
         description="점검 결과와 모든 줄을 xlsx 파일로 내려받습니다. 받는 사유는 감사 원장에 남습니다."
         onConfirm={async (reason) => { saveBlob(await accessReviewService.exportEvidence(id, reason), `access-review-${id}.xlsx`); }} />

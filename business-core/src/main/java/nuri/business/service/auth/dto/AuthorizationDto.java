@@ -1,8 +1,8 @@
 package nuri.business.service.auth.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
-import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Set;
 import nuri.foundation.core.validation.Ymd;
@@ -65,8 +65,9 @@ public final class AuthorizationDto {
                                 @NotBlank @Size(max=64) String version, @AssertTrue boolean complete) {}
     /** 저장할 배정 하나. */
     public record GroupAssignmentRequest(@NotBlank @Size(max=20) @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String code,
-                                         @Pattern(regexp=Ymd.OPTIONAL_PATTERN) @Schema(description="권한종료일자(yyyyMMdd). 이 날까지 유효하고 비우면 끝나는 날이 없습니다", nullable=true, types={"string","null"}) String endYmd) {}
-    /** 그룹 코드 목록이 아니라 종료일과의 짝을 받는다 — 종료일을 모르는 호출자의 저장이 종료일을 말없이 지우지 못한다. */
+                                         @NotNull @Pattern(regexp=Ymd.OPTIONAL_PATTERN)
+                                         @Schema(description="권한종료일자(yyyyMMdd). 이 날까지 유효하고 빈 문자열이면 끝나는 날이 없습니다. 빼고 보내면 거절합니다", requiredMode=Schema.RequiredMode.REQUIRED) String endYmd) {}
+    /** 그룹 코드 목록이 아니라 종료일과의 짝을 받는다. 종료일을 빼고 보내면 받지 않는다 — 종료일을 모르는 호출자의 저장이 종료일을 말없이 지우지 못한다. */
     public record ReplaceGroups(@NotNull @Size(max=100) @Schema(requiredMode=Schema.RequiredMode.REQUIRED) List<@NotNull @Valid GroupAssignmentRequest> assignments,
                                 @NotBlank @Size(min=2, max=200) @Schema(description="바꾸는 사유. 변경 이력에 남습니다", requiredMode=Schema.RequiredMode.REQUIRED) String reason,
                                 @NotBlank @Size(max=64) String version, @AssertTrue boolean complete) {}
