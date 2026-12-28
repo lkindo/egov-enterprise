@@ -157,6 +157,7 @@ export const UserListItemDtoSchema = /*#__PURE__*/ (() => z.object({
   userSttsCd: z.string().optional(),
   lckYn: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  lastLoginAt: z.iso.datetime({ offset: true, local: true }).optional(),
   groups: z.array(z.string()),
   permissions: z.array(z.string()),
   authorizationVersion: z.string(),
@@ -440,6 +441,7 @@ export const UserListItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   userSttsCd: z.string().optional(),
   lckYn: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  lastLoginAt: z.iso.datetime({ offset: true, local: true }).optional(),
 }))();
 
 export const UserListItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -456,6 +458,7 @@ export const UserListItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   userSttsCd: z.string().optional().nullable(),
   lckYn: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  lastLoginAt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   groups: z.array(z.string().optional().nullable()),
   permissions: z.array(z.string().optional().nullable()),
   authorizationVersion: z.string(),

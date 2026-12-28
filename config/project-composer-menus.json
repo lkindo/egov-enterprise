@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "ad67f16e9255e7f68daa4d88850520b86a420498c1ee70247f809d1985e4fb0a",
+  "sourceMigrationHash": "31974375e40a7ccb6c7a26717ffb6111141ca18ba0373f7b1275cee096a311d7",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -811,6 +811,16 @@
       "modern_route": "/admin/operation/request-desks",
       "use_yn": "Y",
       "del_yn": "N"
+    },
+    {
+      "menu_sn": 9040410,
+      "up_menu_sn": 9020100,
+      "menu_ordr": 6,
+      "menu_nm": "정기 점검",
+      "menu_expln": "권한 배정과 개인정보 조회 기록의 정기 점검과 증적",
+      "modern_route": "/admin/security/reviews",
+      "use_yn": "Y",
+      "del_yn": "N"
     }
   ],
   "navigation": [
@@ -1129,6 +1139,10 @@
     {
       "authrt_cd": "ROLE_ADMIN",
       "menu_sn": 9040409
+    },
+    {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 9040410
     },
     {
       "authrt_cd": "ROLE_USER",

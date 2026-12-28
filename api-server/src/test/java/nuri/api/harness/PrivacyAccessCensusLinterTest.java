@@ -119,6 +119,7 @@ class PrivacyAccessCensusLinterTest {
                 entry -> profile.retainsType(entry.typeName()));
 
         Set<String> actual = new TreeSet<>();
+        Set<String> markedDownloads = new TreeSet<>();
         Set<String> sensitiveGetHandlers = new TreeSet<>();
         Set<String> scannedControllers = new TreeSet<>();
         Set<Class<?>> fieldDerivedSensitiveTypes = scanFieldDerivedSensitiveDtos(loader);
@@ -143,6 +144,7 @@ class PrivacyAccessCensusLinterTest {
                             .as("%s 의 조회 항목 서술은 비어 있을 수 없다", handler)
                             .isNotBlank();
                     actual.add(handler);
+                    if (annotation.download()) markedDownloads.add(handler);
                 }
                 if (isGetHandler(m)
                         && (containsType(m.getGenericReturnType(), expected.sensitiveTypes())
@@ -186,6 +188,8 @@ class PrivacyAccessCensusLinterTest {
         Set<String> binarySensitive = requiredSensitiveBinaryHandlers(ResponseContractLinterTest.binaryAllowedHandlers(),
                 profile::retainsSource);
         requireBinaryPrivacyCoverage(binarySensitive, actual);
+        assertThat(markedDownloads).as("파일을 돌려주는 개인정보 접근만 download = true 여야 기록에서 조회와 내려받기가 갈린다")
+                .isEqualTo(binarySensitive);
         sensitiveGetHandlers.addAll(binarySensitive);
 
         Set<String> expectedSensitiveGetHandlers = new TreeSet<>(expected.handlers());
@@ -516,8 +520,8 @@ class PrivacyAccessCensusLinterTest {
     @Test
     void binaryAnnotationRemovalRemainsRedEvenWhenPrivacyRegistryIsEdited() {
         Set<String> required = requiredSensitiveBinaryHandlers(ResponseContractLinterTest.binaryAllowedHandlers(), ignored -> true);
-        // [2026-10-20] 7 = 첨부 다운로드 1 + 로그 내보내기 5 + 민감 작업 감사 원장 내보내기 1(사유 필수). 설문 통계 반출은 면제다.
-        assertThat(required).hasSize(7).contains("nuri.api.controller.business.file.FileApiController#downloadFile",
+        // 8 = 첨부 다운로드 1 + 로그 내보내기 5 + 민감 작업 감사 원장 내보내기 1 + 정기 점검 증적 1. 설문 통계 반출은 면제다.
+        assertThat(required).hasSize(8).contains("nuri.api.controller.business.file.FileApiController#downloadFile",
                 "nuri.api.controller.foundation.controller.system.log.AuditJournalApiController#exportAuditJournal");
         for (String removed : required) {
             Set<String> weakened = new HashSet<>(required);

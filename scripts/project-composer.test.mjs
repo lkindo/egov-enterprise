@@ -34,7 +34,7 @@ test('the plan explains degraded integrations by missing feature and lists permi
     ['core>notification', 'mail>notification', 'schedule>notification', 'mail>addressbook']);
   assert.ok(plan.degradationNotes.every(group => !/을\(를\)/.test(group.heading)));
   assert.deepEqual(plan.blockers, [], 'degradation never blocks generation');
-  assert.deepEqual(plan.unassignedPermissions.map(row => `${row.code}:${row.owner}`), ['ADT_LOG_READ:core', 'DWORK_READ:core', 'DWORK_RETRY:core', 'MFA_RECOVER:core']);
+  assert.deepEqual(plan.unassignedPermissions.map(row => `${row.code}:${row.owner}`), ['ACS_CHCK_READ:core', 'ACS_CHCK_UPDATE:core', 'ADT_LOG_READ:core', 'DWORK_READ:core', 'DWORK_RETRY:core', 'MFA_RECOVER:core']);
   const recovery = plan.unassignedPermissions.find(row => row.code === 'MFA_RECOVER');
   assert.equal(recovery.protected, true);
   assert.match(recovery.howToAssign, /'계정 복구' 묶음.+보호 권한/);

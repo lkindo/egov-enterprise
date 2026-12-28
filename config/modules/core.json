@@ -14,6 +14,8 @@
       "meta_standard_terms",
       "meta_standard_words",
       "revinfo",
+      "tb_acs_chck_info",
+      "tb_acs_chck_trgt",
       "tb_admdst_cd",
       "tb_auth_cert_dmnd",
       "tb_auth_otp_cert",
@@ -67,14 +69,14 @@
     "commonCodeGroups": []
   },
   "databaseSnapshot": {
-    "source": "isolated PostgreSQL 17/public; repository migrations through V2_184 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, board-post-revision, password-change-history, department-task-comment, bookable-resource, reservation, report-receiver and user-absence-period sequences are table-owned",
-    "checkedAt": "2026-12-25T16:00:00.000Z",
-    "physicalTableCountExcludingFlyway": 116,
-    "physicalSequenceCount": 77,
+    "source": "isolated PostgreSQL 17/public; repository migrations through V2_189 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, board-post-revision, password-change-history, department-task-comment, bookable-resource, reservation, report-receiver, user-absence-period, access-review and access-review-target sequences are table-owned",
+    "checkedAt": "2026-12-28T08:30:00.000Z",
+    "physicalTableCountExcludingFlyway": 118,
+    "physicalSequenceCount": 79,
     "physicalStandaloneSequenceCount": 6,
     "metaRows": {
       "meta_standard_words": 3388,
-      "meta_standard_terms": 13373,
+      "meta_standard_terms": 13381,
       "meta_standard_domains": 133
     }
   },
@@ -325,6 +327,18 @@
     ]
   },
   "unassignedPermissions": [
+    {
+      "code": "ACS_CHCK_READ",
+      "bundle": "access-review",
+      "protected": true,
+      "effect": "권한 배정의 정기 점검과 그 결과, 증적을 봅니다. 개인정보 조회 기록의 점검은 개인정보 로그 조회 권한도 함께 있어야 보입니다."
+    },
+    {
+      "code": "ACS_CHCK_UPDATE",
+      "bundle": "access-review",
+      "protected": true,
+      "effect": "정기 점검을 시작하고 판정하고 완료합니다. 점검에서 권한을 회수하려면 권한 조회와 권한 그룹 배정 권한도 함께 있어야 합니다."
+    },
     {
       "code": "ADT_LOG_READ",
       "bundle": "log-audit-viewer",

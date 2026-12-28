@@ -10,6 +10,8 @@ import { authorizationAdminService } from '@/services/foundation/system/Authoriz
 import { authorizationKeys } from '@/queries/authorization-keys';
 import { invalidateAuthorizationQueries } from '../authority/components/group-member-queries';
 import { authorizationDepartmentChangeSchema, type AuthorizationDepartmentSnapshot, type AuthorizationGroupSummary } from '@/lib/auth/authorization-management-contract';
+import { END_DATE_PROBLEM, endDateFromInput, PARTIAL_END_DATE, partialDateInput } from '@/lib/auth/authorization-term';
+import { AuthorizationEndDateField, AuthorizationReasonField } from '@/components/admin/authorization/AuthorizationChangeFields';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { FormErrorSummary } from '@/components/ui/form';
 import { MasterDetailLayout } from '@/app/components/patterns/master-detail-page';
@@ -89,11 +91,14 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, readF
   const { toast } = useToast();
   const confirm = useConfirm();
   const [baseline, setBaseline] = useState(snapshot);
-  const labels = { groupCode: '권한 그룹', action: '변경 방식', userIds: '대상 사용자' };
+  const labels = { groupCode: '권한 그룹', action: '변경 방식', userIds: '대상 사용자', reason: '바꾸는 사유', endYmd: '종료일' };
   const validation = useManualFormValidation(authorizationDepartmentChangeSchema, { labels });
   const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
   const [groupCode, setGroupCode] = useState('');
   const [action, setAction] = useState<'ADD' | 'REMOVE'>('ADD');
+  const [endDate, setEndDate] = useState('');
+  const [reason, setReason] = useState('');
+  const sectionRef = useRef<HTMLElement>(null);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const currentBaseline = baseline.version === snapshot.version;
@@ -102,7 +107,11 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, readF
   const validSelection = selectedUsers.size > 0 && [...selectedUsers].every((id) => baseline.users.some((member) => member.userId === id)) && groups.some((group) => group.code === groupCode) && !(action === 'ADD' && groupCode === 'ROLE_ANONYMOUS');
   const save = async () => {
     if (!writable || !validSelection || pendingRef.current) return;
-    const validated = validation.validate({ userIds: [...selectedUsers].sort(), groupCode, action, version: baseline.version, complete: true });
+    const partial = partialDateInput(sectionRef.current);
+    if (partial) { toast(PARTIAL_END_DATE, 'error'); partial.focus(); return; }
+    const endYmd = action === 'ADD' ? endDateFromInput(endDate) : null;
+    if (endYmd === undefined) { validation.setFormErrors({ endYmd: END_DATE_PROBLEM }); return; }
+    const validated = validation.validate({ userIds: [...selectedUsers].sort(), groupCode, action, endYmd, reason, version: baseline.version, complete: true });
     if (!validated) return;
     pendingRef.current = true;
     setPending(true);
@@ -113,7 +122,7 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, readF
       const approved = await confirm({ title: '부서 사용자 그룹 변경', message: action === 'ADD' ? `선택한 ${selectedUsers.size}명에게 ${groupName} 그룹을 추가합니다. 다른 그룹은 유지됩니다.` : `선택한 ${selectedUsers.size}명에게서 ${groupName} 그룹을 회수합니다. 다른 그룹은 유지됩니다.`, confirmText: action === 'REMOVE' ? '권한 회수' : '그룹 배정', variant: action === 'REMOVE' ? 'destructive' : 'default' });
       if (!approved) return;
       const updated = await authorizationAdminService.updateDepartmentMemberships(baseline.departmentId, validated);
-      setBaseline(updated); setSelectedUsers(new Set());
+      setBaseline(updated); setSelectedUsers(new Set()); setReason('');
       toast('선택한 사용자의 권한 그룹을 변경했습니다.', 'success');
       notifyAuthorizationChanged();
       await onRefresh();
@@ -128,7 +137,7 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, readF
     finally { pendingRef.current = false; setPending(false); }
   };
   return (
-    <section aria-label="부서 구성원 그룹 배정" className="space-y-4 rounded-lg border border-border bg-card p-5">
+    <section ref={sectionRef} aria-label="부서 구성원 그룹 배정" className="space-y-4 rounded-lg border border-border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">전체 구성원 {baseline.users.length}명</h2><Button type="button" variant="outline" disabled={pending || refreshing} onClick={() => { setBaseline(snapshot); setSelectedUsers(new Set()); }}>선택 취소 · 최신 명부 적용</Button></div>
       {!currentBaseline && <p role="status">구성원이나 배정 정보가 변경되었습니다. 최신 명부를 적용한 뒤 다시 선택하세요.</p>}
       {readFailed && <p role="status">명부를 다시 불러오지 못해 적용을 잠갔습니다. 위의 &apos;새로 조회&apos;로 다시 시도하세요.</p>}
@@ -138,7 +147,12 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, readF
         <label className="space-y-1 text-sm">권한 그룹<NativeSelect className="block" aria-label="권한 그룹" {...validation.fieldProps('groupCode')} value={groupCode} disabled={!writable} onChange={(event) => { setGroupCode(event.target.value); validation.clearError('groupCode'); }}><option value="">그룹 선택</option>{groups.filter((group) => action === 'REMOVE' || group.code !== 'ROLE_ANONYMOUS').map((group) => <option key={group.code} value={group.code}>{group.name}</option>)}</NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('groupCode')} /></label>
         <label className="space-y-1 text-sm">변경 방식<NativeSelect className="block" aria-label="변경 방식" {...validation.fieldProps('action')} value={action} disabled={!writable} onChange={(event) => { setAction(event.target.value as 'ADD' | 'REMOVE'); if (groupCode === 'ROLE_ANONYMOUS') setGroupCode(''); }}><option value="ADD">그룹 추가</option><option value="REMOVE">그룹 회수</option></NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('action')} /></label>
       </div>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        {action === 'ADD' && <div><AuthorizationEndDateField {...validation.fieldProps('endYmd')} value={endDate} disabled={!writable} onValueChange={(value) => { setEndDate(value); validation.clearError('endYmd'); }} /><p className="text-sm text-destructive-emphasis" {...validation.messageProps('endYmd')} /></div>}
+        <div className="flex-[1_1_18rem]"><AuthorizationReasonField {...validation.fieldProps('reason')} value={reason} disabled={!writable} onValueChange={(value) => { setReason(value); validation.clearError('reason'); }} /><p className="text-sm text-destructive-emphasis" {...validation.messageProps('reason')} /></div>
+      </div>
       <p className="text-sm text-muted-foreground">{action === 'ADD' ? '선택한 사용자에게 지정한 그룹만 추가합니다.' : '선택한 사용자에게서 지정한 그룹만 회수합니다.'} 다른 그룹 배정은 유지됩니다.</p>
+      {action === 'ADD' && <p className="text-sm text-muted-foreground">종료일은 새로 추가하는 사람에게만 적용하고, 비우면 끝나는 날이 없습니다. 이미 이 그룹에 있는 사람의 종료일은 바뀌지 않습니다.</p>}
       <Button type="button" variant="outline" {...validation.fieldProps('userIds')} disabled={!writable} onClick={() => setSelectedUsers(new Set(baseline.users.map((member) => member.userId)))}>전체 구성원 선택</Button>
       <p className="text-sm text-destructive-emphasis" {...validation.messageProps('userIds')} />
       <ul aria-label="부서 전체 구성원" className="max-h-96 space-y-3 overflow-auto">{baseline.users.map((member) => <li key={member.userId}><label className="flex items-center gap-3"><Checkbox checked={selectedUsers.has(member.userId)} disabled={!writable} onCheckedChange={() => { if (!writable) return; setSelectedUsers((previous) => { const next = new Set(previous); if (next.has(member.userId)) next.delete(member.userId); else next.add(member.userId); return next; }); }} /><span>{member.userName || member.loginId || member.userId}{member.userName && member.loginId ? ` · ${member.loginId}` : ''}<span className="block text-xs text-muted-foreground">현재 그룹: {member.groups.map((code) => groups.find((group) => group.code === code)?.name ?? code).join(', ') || '없음'}</span></span></label></li>)}</ul>

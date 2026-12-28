@@ -7,11 +7,20 @@ import {
   CreateGroupRequestSchema, ChangeDepartmentGroupsRequestSchema,
   DepartmentChoiceResponseSchema, DepartmentSnapshotResponseSchema, DepartmentMemberResponseSchema,
   GrantMatrixResponseSchema, ChangeGroupMembersRequestSchema, GroupMembersChangeResponseSchema,
-  CopyGroupRequestSchema,
+  CopyGroupRequestSchema, AssignedGroupResponseSchema, GroupMemberResponseSchema, PageResponseGroupMemberResponseSchema,
 } from '@/types/generated-zod';
 
 const identifier = z.string().min(1);
 const uniqueStrings = z.array(identifier).refine((values) => new Set(values).size === values.length);
+
+export const AUTHORIZATION_REASON_MIN = 2;
+export const AUTHORIZATION_REASON_MAX = 200;
+export const AUTHORIZATION_REASON_REQUIRED = `바꾸는 사유를 ${AUTHORIZATION_REASON_MIN}자 이상 적어 주세요.`;
+/** 권한을 바꾸는 사유. 서버와 같이 앞뒤 공백을 뺀 글의 길이를 본다. */
+export const authorizationReasonSchema = z.string().trim()
+  .min(AUTHORIZATION_REASON_MIN, AUTHORIZATION_REASON_REQUIRED)
+  .max(AUTHORIZATION_REASON_MAX, `사유는 ${AUTHORIZATION_REASON_MAX}자까지 쓸 수 있습니다.`);
+export const hasAuthorizationReason = (value: string) => authorizationReasonSchema.safeParse(value).success;
 export const grantSchema = GrantResponseSchema.extend({ type: z.enum(['OPERATION', 'NAVIGATION']), code: identifier });
 export type AuthorizationGrant = z.infer<typeof grantSchema>;
 export function grantKey(grant: AuthorizationGrant): string { return `${grant.type}:${grant.code}`; }
@@ -32,7 +41,9 @@ export const authorizationGroupSnapshotSchema = GroupSnapshotResponseSchema.exte
 });
 export const authorizationMembershipSchema = MembershipSnapshotResponseSchema.extend({
   userId: identifier, groups: uniqueStrings, version: identifier, complete: z.literal(true),
-});
+  assignments: z.array(AssignedGroupResponseSchema.extend({ code: identifier })),
+}).refine((value) => value.assignments.length === value.groups.length
+  && value.assignments.every((assignment) => value.groups.includes(assignment.code)));
 export const authorizationDepartmentsSchema = z.array(DepartmentChoiceResponseSchema.extend({ id: identifier, name: identifier }))
   .refine((values) => new Set(values.map((value) => value.id)).size === values.length);
 export const authorizationDepartmentSnapshotSchema = DepartmentSnapshotResponseSchema.extend({
@@ -41,11 +52,19 @@ export const authorizationDepartmentSnapshotSchema = DepartmentSnapshotResponseS
     .refine((values) => new Set(values.map((value) => value.userId)).size === values.length),
 });
 export type AuthorizationDepartmentSnapshot = z.infer<typeof authorizationDepartmentSnapshotSchema>;
-/** 사용자 선택지(id = esntlId, userId = 로그인 ID). 사용자 검색·그룹 구성원·구성원 일괄 변경 응답이 같은 모양이다. */
+/** 사용자 선택지(id = esntlId, userId = 로그인 ID). 사용자 검색·구성원 일괄 변경 응답이 같은 모양이다. */
 export const authorizationUserChoiceSchema = UserChoiceResponseSchema.extend({ id: identifier, userId: identifier, userNm: identifier });
 export type AuthorizationUserChoice = z.infer<typeof authorizationUserChoiceSchema>;
 export const authorizationUsersPageSchema = PageResponseUserChoiceResponseSchema.extend({
   list: z.array(authorizationUserChoiceSchema),
+  total: z.number().int().nonnegative(), page: z.number().int().positive(),
+  size: z.number().int().positive(), totalPage: z.number().int().nonnegative(),
+});
+/** 그룹의 구성원 한 사람 — 배정의 종료일과 마지막 로그인이 함께 온다. */
+export const authorizationGroupMemberSchema = GroupMemberResponseSchema.extend({ id: identifier, userId: identifier, userNm: identifier });
+export type AuthorizationGroupMember = z.infer<typeof authorizationGroupMemberSchema>;
+export const authorizationGroupMembersPageSchema = PageResponseGroupMemberResponseSchema.extend({
+  list: z.array(authorizationGroupMemberSchema),
   total: z.number().int().nonnegative(), page: z.number().int().positive(),
   size: z.number().int().positive(), totalPage: z.number().int().nonnegative(),
 });
@@ -79,6 +98,7 @@ export const authorizationDepartmentChangeSchema = ChangeDepartmentGroupsRequest
   userIds: ChangeDepartmentGroupsRequestSchema.shape.userIds.min(1, '대상 사용자를 선택하세요.'),
   groupCode: ChangeDepartmentGroupsRequestSchema.shape.groupCode.min(1, '권한 그룹을 선택하세요.'),
   action: z.enum(['ADD', 'REMOVE']),
+  reason: authorizationReasonSchema,
   version: ChangeDepartmentGroupsRequestSchema.shape.version.min(1), complete: z.literal(true),
 });
 
@@ -103,6 +123,7 @@ const memberIdList = z.array(
 export const authorizationGroupMembersRequestSchema = ChangeGroupMembersRequestSchema.extend({
   add: memberIdList,
   remove: memberIdList,
+  reason: authorizationReasonSchema,
   complete: z.literal(true, { error: '구성원 목록을 다시 조회한 뒤 저장해 주세요.' }),
 })
   .refine((value) => value.add.length + value.remove.length > 0, '추가하거나 회수할 사용자를 선택해 주세요.')

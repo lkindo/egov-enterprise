@@ -610,7 +610,7 @@ async function createMenuManagementDisplay(request: APIRequestContext) {
     const replaceGrants = async (grants: GrantEntry[]) => {
         const group = await read<{ version: string }>(`${AUTHORIZATION}/groups/${groupCode}`, '명령 센터 전용 그룹 조회');
         const response = await request.put(`${AUTHORIZATION}/groups/${groupCode}/grants`, {
-            headers: administrator, data: { grants, version: group.version, complete: true },
+            headers: administrator, data: { grants, reason: 'E2E 권한 준비', version: group.version, complete: true },
         });
         expect(response.status(), '명령 센터 전용 그룹 권한 변경').toBe(200);
     };
@@ -646,7 +646,7 @@ async function createMenuManagementDisplay(request: APIRequestContext) {
         const membershipUrl = `${AUTHORIZATION}/users/${esntlId}/groups`;
         const membership = await read<{ groups: string[]; version: string }>(membershipUrl, '명령 센터 사용자 배정 조회');
         const assigned = await request.put(membershipUrl, {
-            headers: administrator, data: { groups: [...membership.groups, groupCode], version: membership.version, complete: true },
+            headers: administrator, data: { assignments: [...membership.groups, groupCode].map((code) => ({ code, endYmd: null })), reason: 'E2E 권한 준비', version: membership.version, complete: true },
         });
         expect(assigned.status(), '명령 센터 사용자에게 전용 그룹 배정(추가는 세션을 끊지 않는다)').toBe(200);
         return () => replaceGrants(grants.filter(grant => grant.type !== 'NAVIGATION' || grant.code !== leaf.code));
@@ -892,7 +892,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
             const snapshot = (await membership.json()).data as { version: string };
             const reissue = page.waitForResponse(response => reissueAt.test(response.url()) && response.request().method() === 'POST');
             expect((await request.put(membershipUrl, { headers: administrator, data: {
-                groups: ['ROLE_USER'], version: snapshot.version, complete: true,
+                assignments: [{ code: 'ROLE_USER', endYmd: null }], reason: 'E2E 권한 준비', version: snapshot.version, complete: true,
             } })).status(), '관리자 그룹 회수').toBe(200);
             expect((await request.get('/api/v1/auth/me', { headers: fixture.authorization })).status(), '회수 전에 받은 access token 은 끊긴다').toBe(401);
             const loginUrl = /\/login(?:\?|$)/;

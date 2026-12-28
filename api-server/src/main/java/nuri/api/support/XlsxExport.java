@@ -119,6 +119,10 @@ public final class XlsxExport {
         };
     }
 
+    /** 한 파일에 담을 시트 하나. */
+    public record SheetContent<T>(String name, String[] headers, List<T> rows, RowWriter<T> writer) {
+    }
+
     /**
      * 확보된 행을 xlsx 첨부 응답으로 만든다.
      *
@@ -128,7 +132,13 @@ public final class XlsxExport {
     public static <T> ResponseEntity<StreamingResponseBody> attachment(
             String fileName, String sheetName, String[] headers, List<T> rows, RowWriter<T> writer) {
 
-        StreamingResponseBody body = out -> writeXlsx(out, sheetName, headers, rows, writer);
+        return attachment(fileName, List.of(new SheetContent<>(sheetName, headers, rows, writer)));
+    }
+
+    /** 시트 여럿을 한 파일에 담는다. 차례가 파일의 시트 차례다. */
+    public static ResponseEntity<StreamingResponseBody> attachment(String fileName, List<SheetContent<?>> sheets) {
+
+        StreamingResponseBody body = out -> writeXlsx(out, sheets);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"")
                 .contentType(MediaType.parseMediaType(XLSX_MEDIA_TYPE))
@@ -136,25 +146,28 @@ public final class XlsxExport {
     }
 
     /** try-with-resources 가 SXSSF 임시 파일까지 정리한다. */
-    private static <T> void writeXlsx(
-            OutputStream out, String sheetName, String[] headers, List<T> rows, RowWriter<T> writer)
-            throws IOException {
-
+    private static void writeXlsx(OutputStream out, List<SheetContent<?>> sheets) throws IOException {
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(SXSSF_ROW_WINDOW)) {
             Map<Short, CellStyle> quotePrefixedStyles = new HashMap<>();
-            Sheet sheet = workbook.createSheet(sheetName);
-            Row headerRow = sheet.createRow(0);
-            for (int i = 0; i < headers.length; i++) {
-                headerRow.createCell(i).setCellValue(headers[i]);
-            }
-            protectFormulaCells(workbook, headerRow, quotePrefixedStyles);
-            int rowIndex = 1;
-            for (T item : rows) {
-                Row row = sheet.createRow(rowIndex++);
-                writer.write(row, item);
-                protectFormulaCells(workbook, row, quotePrefixedStyles);
+            for (SheetContent<?> sheet : sheets) {
+                writeSheet(workbook, sheet, quotePrefixedStyles);
             }
             workbook.write(out);
+        }
+    }
+
+    private static <T> void writeSheet(SXSSFWorkbook workbook, SheetContent<T> content, Map<Short, CellStyle> quotePrefixedStyles) {
+        Sheet sheet = workbook.createSheet(content.name());
+        Row headerRow = sheet.createRow(0);
+        for (int i = 0; i < content.headers().length; i++) {
+            headerRow.createCell(i).setCellValue(content.headers()[i]);
+        }
+        protectFormulaCells(workbook, headerRow, quotePrefixedStyles);
+        int rowIndex = 1;
+        for (T item : content.rows()) {
+            Row row = sheet.createRow(rowIndex++);
+            content.writer().write(row, item);
+            protectFormulaCells(workbook, row, quotePrefixedStyles);
         }
     }
 

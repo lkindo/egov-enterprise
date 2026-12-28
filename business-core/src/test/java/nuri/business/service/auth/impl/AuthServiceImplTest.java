@@ -163,7 +163,7 @@ class AuthServiceImplTest {
                     .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4).build());
             var status = new org.springframework.transaction.support.SimpleTransactionStatus();
             given(transactionManager.getTransaction(any())).willReturn(status);
-            given(userRepository.advanceSessionCycleForLogin(ESNTL_ID, 4)).willReturn(0);
+            given(userRepository.advanceSessionCycleForLogin(eq(ESNTL_ID), eq(4), any())).willReturn(0);
 
             assertThatThrownBy(() -> authService.login(loginRequest(null), CLIENT_IP))
                     .isInstanceOf(org.springframework.security.authentication.CredentialsExpiredException.class);
@@ -179,7 +179,7 @@ class AuthServiceImplTest {
                     .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4).build());
             var status = new org.springframework.transaction.support.SimpleTransactionStatus();
             given(transactionManager.getTransaction(any())).willReturn(status);
-            given(userRepository.advanceSessionCycleForLogin(ESNTL_ID, 4)).willReturn(1);
+            given(userRepository.advanceSessionCycleForLogin(eq(ESNTL_ID), eq(4), any())).willReturn(1);
             given(jwtTokenProvider.createRefreshToken(eq(ESNTL_ID), any(), any(), eq(5))).willReturn(java.util.UUID.randomUUID().toString());
             var failure = new org.springframework.dao.DataAccessResourceFailureException("unavailable");
             given(refreshTokenRepository.save(any(RefreshToken.class))).willThrow(failure);

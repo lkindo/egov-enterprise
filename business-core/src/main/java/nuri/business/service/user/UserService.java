@@ -3,6 +3,7 @@ package nuri.business.service.user;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -217,6 +218,14 @@ public class UserService extends BaseAbstractService {
                 return page.map(user -> user.withAuthorization(snapshots.get(user.esntlId())));
         }
 
+
+        /** 사용자마다의 마지막 로그인 시각(내부 키 → 시각). 기록이 없는 사람은 없다. 사용자 목록만 부른다 — 본인 조회와 검색이 쓰는 응답에는 싣지 않는다. */
+        public Map<String,LocalDateTime> getLastLoginTimes(Collection<String> esntlIds) {
+                SecurityUtil.assertPermission("USER_READ");
+                if (esntlIds.isEmpty()) return Map.of();
+                return userRepository.findLastLoginTimes(esntlIds).stream()
+                                .collect(Collectors.toMap(row -> (String) row[0], row -> (LocalDateTime) row[1]));
+        }
 
         /** 담당자 검색이 요구하는 최소 검색어 길이. 1자("김")면 사실상 전 직원 목록이라 2자를 요구한다. */
         public static final int PIC_SEARCH_MIN_KEYWORD_LENGTH = 2;

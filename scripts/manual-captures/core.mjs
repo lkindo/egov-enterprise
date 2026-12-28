@@ -178,6 +178,7 @@ async function seedCoreData(apiUrl, credentials) {
         { type: 'OPERATION', code: 'DWORK_RETRY' },
       ],
       version: auditGroupSnap.version,
+      reason: '사용자 설명서 화면 준비',
       complete: true,
     },
   });
@@ -185,7 +186,7 @@ async function seedCoreData(apiUrl, credentials) {
   if (!adminEsntlId) throw fail('관리자 esntlId 를 받지 못했습니다.');
   await api.call('PATCH', `/admin/authorization/groups/${customAuthCode}/members`, {
     token: adminToken,
-    body: { add: [adminEsntlId], remove: [], complete: true },
+    body: { add: [adminEsntlId], remove: [], reason: '사용자 설명서 화면 준비', complete: true },
   });
 
   // 8) 로그인 보안 정책 1건 — 반드시 합성 계정(manual_lee)에만 지정해 TEST1·webmaster 로그인을 방해하지 않는다.

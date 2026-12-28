@@ -36,7 +36,7 @@ public class AuthorizationApiController {
     @GetMapping("/groups/{code}/members")
     @io.swagger.v3.oas.annotations.Operation(operationId="authzGroupMembers", summary="그룹에 배정된 사용자")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AuthorizationApiController#groupMembers')")
-    public ApiResponse<PageResponse<UserChoice>> groupMembers(@PathVariable String code,
+    public ApiResponse<PageResponse<GroupMember>> groupMembers(@PathVariable String code,
             @org.springframework.data.web.PageableDefault(size=20) @nuri.api.support.UnsortedPageable org.springframework.data.domain.Pageable page) {
         return ApiResponse.success(PageResponse.of(service.groupMembers(code,page.getPageNumber(),page.getPageSize())));
     }

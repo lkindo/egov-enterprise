@@ -197,6 +197,7 @@ nuri:
       # 개인정보 접근 로그(법정 기준에 맞춰 2년 유지, 상향 가능·하한 가드 적용).
       privacy-months: 24        # 개인정보 접근 증적 2년
       sensitive-months: 24      # 응답 전 준비·민감 작업 시도/결과 증적
+      review-months: 36         # 완료·취소한 정기 점검(36보다 짧으면 지우지 않는다)
       # 테이블당 한 회차 청크(1,000건) 상한. 하루 유입 건수 / 1,000 보다 커야 밀리지 않는다. 상한 도달 시 WARN.
       max-batches-per-run: ${LOG_RETENTION_MAX_BATCHES_PER_RUN:1000}
 

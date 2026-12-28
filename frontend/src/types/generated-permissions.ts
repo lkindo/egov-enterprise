@@ -232,6 +232,8 @@ export const PERMISSION_CODES = [
   "WORK_RPT_UPDATE_ALL",
   "DWORK_READ",
   "DWORK_RETRY",
+  "ACS_CHCK_READ",
+  "ACS_CHCK_UPDATE",
   "ADT_LOG_READ",
   "FAQ_EDIT",
   "MFA_RECOVER",
@@ -254,7 +256,7 @@ export const PERMISSION_CODES = [
   "DMND_CNTER_UPDATE"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "e1fd4045f668b80a5c61562ad3f5588f473095fac619c45e43a498aa249ff63f";
+export const PERMISSION_CATALOG_VERSION = "4dc9ad85aeac907921bc1109a5f3660b36e8123f0f3fc408c31161ffd0d4d9f8";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -342,6 +344,12 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   ],
   "/admin/security/login-policy": [
     "LOGIN_POL_READ"
+  ],
+  "/admin/security/reviews": [
+    "ACS_CHCK_READ"
+  ],
+  "/admin/security/reviews/[id]": [
+    "ACS_CHCK_READ"
   ],
   "/admin/security/role": [
     "AUTHRT_READ"

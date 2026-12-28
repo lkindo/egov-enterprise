@@ -15,6 +15,7 @@ const catalog = {
   navigation: [{ code: 'MENU_1', name: '게시판', parentCode: null, route: null, useYn: 'Y' }], catalogVersion: 'c1',
 };
 const snapshot = { code: 'CONTENT', name: '콘텐츠 담당', description: null, grants: [{ type: 'OPERATION', code: 'BOARD_READ' }], version: 'v1', complete: true };
+const member = (groups: string[]) => ({ userId: 'ESNTL_A', groups, assignments: groups.map((code) => ({ code, endYmd: null })), version: 'v1', complete: true });
 
 describe('authorization management complete snapshots', () => {
   it('전체 목록·고유 선택과 version을 확인한 응답을 허용한다', () => {
@@ -45,14 +46,16 @@ describe('authorization management complete snapshots', () => {
     expect(authorizationCatalogSchema.safeParse({ ...catalog, operations: [...catalog.operations, catalog.operations[0]] }).success).toBe(false);
   });
   it.each([
-    { userId: 'ESNTL_A', groups: ['CONTENT'], version: 'v1', complete: false },
-    { userId: 'ESNTL_A', groups: ['CONTENT', 'CONTENT'], version: 'v1', complete: true },
-    { userId: 'ESNTL_A', groups: ['CONTENT'], version: '', complete: true },
+    { ...member(['CONTENT']), complete: false },
+    member(['CONTENT', 'CONTENT']),
+    { ...member(['CONTENT']), version: '' },
+    { ...member(['CONTENT']), assignments: [] },
+    { ...member(['CONTENT']), assignments: [{ code: 'SURVEY', endYmd: null }] },
   ])('부분·중복·version 없는 사용자 배정을 거부한다 %#', (value) => {
     expect(authorizationMembershipSchema.safeParse(value).success).toBe(false);
   });
   it('사용자의 전체 그룹이 0개인 명시적 회수를 허용한다', () => {
-    expect(authorizationMembershipSchema.parse({ userId: 'ESNTL_A', groups: [], version: 'v1', complete: true }).groups).toEqual([]);
+    expect(authorizationMembershipSchema.parse(member([])).groups).toEqual([]);
   });
   it('그룹 코드와 필수 이름을 생성 계약에서 검증한다', () => {
     expect(authorizationGroupFormSchema.safeParse({ code: 'CONTENT', name: '콘텐츠 운영', description: '' }).success).toBe(true);
@@ -71,8 +74,8 @@ describe('authorization management — 2단계 계약', () => {
   });
 
   it('구성원 일괄 변경 요청은 서버 400 과 같은 문구로 전송 전에 막는다', () => {
-    const message = (value: unknown) => {
-      const result = authorizationGroupMembersRequestSchema.safeParse(value);
+    const message = (value: object) => {
+      const result = authorizationGroupMembersRequestSchema.safeParse({ reason: '담당 업무 변경', ...value });
       return result.success ? null : result.error.issues[0]?.message;
     };
     expect(message({ add: ['E1'], remove: ['E2'], complete: true })).toBeNull();
@@ -92,6 +95,7 @@ describe('authorization management — 2단계 계약', () => {
     expect(message({ add: [], remove: users(501), complete: true })).toBe('한 번에 추가하거나 회수할 수 있는 사용자는 각각 500명까지입니다.');
     expect(message({ add: ['E'.repeat(20)], remove: [], complete: true })).toBeNull();
     expect(message({ add: ['E'.repeat(21)], remove: [], complete: true })).toBe('사용자를 다시 선택해 주세요.');
+    expect(message({ add: ['E1'], remove: [], complete: true, reason: ' ' })).toBe('바꾸는 사유를 2자 이상 적어 주세요.');
   });
 
   it('구성원 요청의 상한은 생성 계약(서버 @Size)과 같다 — 생성 계약이 바뀌면 이 계약도 함께 바꾼다', () => {

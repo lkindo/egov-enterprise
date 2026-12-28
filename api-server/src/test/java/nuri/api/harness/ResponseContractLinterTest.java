@@ -116,6 +116,8 @@ class ResponseContractLinterTest {
      *       목록과 같은 조건, 같은 {@code XlsxExport} 행 상한, 사유 필수(감사 경계가 핸들러 전에 사유와 시도를 원장에 남긴다).</li>
      *   <li>{@code SurveySubmissionApiController#exportStats} — 설문 결과 통계 xlsx 반출(2026-09-26 DIP B5 F6).
      *       화면 통계와 같은 문항 × 항목 행이며 응답자 이름·기타 답은 싣지 않는다. 같은 {@code XlsxExport} 규칙.</li>
+     *   <li>{@code AccessReviewApiController#exportAccessReview} — 완료한 정기 점검의 증적 xlsx. 화면에서 본 점검 한 건을 그대로 담고,
+     *       사유가 필수이며 받을 때 해시값을 다시 대조한다(ADR-0084).</li>
      *   <li>{@code UserBulkApiController#downloadTemplate} · {@code DeptBulkApiController#downloadTemplate} — 일괄 등록 서식 xlsx.
      *       열 이름과 적는 법만 있는 고정 파일이다(ADR-0082).</li>
      * </ul>
@@ -134,6 +136,7 @@ class ResponseContractLinterTest {
             LOG_CONTROLLER_DIR + "WebLogApiController.java#exportWebLogs",
             LOG_CONTROLLER_DIR + "PrivacyLogApiController.java#exportPrivacyLogs",
             LOG_CONTROLLER_DIR + "AuditJournalApiController.java#exportAuditJournal",
+            "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AccessReviewApiController.java#exportAccessReview",
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java#exportStats",
             "api-server/src/main/java/nuri/api/controller/system/UserBulkApiController.java#downloadTemplate",
             "api-server/src/main/java/nuri/api/controller/system/DeptBulkApiController.java#downloadTemplate");
@@ -348,6 +351,8 @@ class ResponseContractLinterTest {
             CONTROLLER_PREFIX + "foundation/controller/code/CommonCodeApiController.java#createClCode",
             CONTROLLER_PREFIX + "foundation/controller/code/CommonCodeApiController.java#createCmmnCode",
             CONTROLLER_PREFIX + "foundation/controller/code/CommonCodeApiController.java#createDetailCode",
+            CONTROLLER_PREFIX + "foundation/controller/system/AccessReviewApiController.java#startAuthorizationReview",
+            CONTROLLER_PREFIX + "foundation/controller/system/AccessReviewApiController.java#startPrivacyReview",
             CONTROLLER_PREFIX + "foundation/controller/system/AuthorizationApiController.java#copyGroup",
             CONTROLLER_PREFIX + "foundation/controller/system/AuthorizationApiController.java#createGroup",
             CONTROLLER_PREFIX + "foundation/controller/system/GroupApiController.java#createGroup",

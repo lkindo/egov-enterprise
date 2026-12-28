@@ -35,7 +35,12 @@ public interface MfaCredentialRepository extends JpaRepository<MfaCredential, Lo
               JOIN AuthorityGrant g ON g.authrtCd = m.authrtId
               LEFT JOIN MfaCredential c ON c.subject = u.esntlId
              WHERE u.userSttsCd = 'P' AND g.authrtTypeCd = 'OPERATION' AND g.authrtGrntCd IN :permissions
+               AND (m.authrtEndYmd IS NULL OR m.authrtEndYmd >= :today)
              GROUP BY u.esntlId
             """)
-    List<Object[]> findEnrollmentOfUsableAccountsHolding(@Param("permissions") Collection<String> permissions);
+    List<Object[]> findEnrollmentOfUsableAccountsHolding(@Param("permissions") Collection<String> permissions, @Param("today") String today);
+
+    default List<Object[]> findEnrollmentOfUsableAccountsHolding(Collection<String> permissions) {
+        return findEnrollmentOfUsableAccountsHolding(permissions, nuri.business.domain.auth.AuthorizationTerm.today());
+    }
 }

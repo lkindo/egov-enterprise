@@ -58,6 +58,13 @@ beforeEach(() => {
   });
 });
 
+const REASON = '담당 업무 변경';
+/** 저장할 변경이 있을 때만 나타나는 사유 칸을 채운다. */
+const fillReason = () => {
+  const field = screen.queryByRole('textbox', { name: '바꾸는 사유' });
+  if (field) fireEvent.change(field, { target: { value: REASON } });
+};
+
 describe('GroupMemberAddDialog — 구성원 추가', () => {
   it('사용자 검색에서 이미 구성원이거나 구성원 여부를 모르는 사람은 고를 수 없고, 부서 명부에서도 여러 명을 고른다', async () => {
     const { dialog } = renderDialog();
@@ -79,8 +86,9 @@ describe('GroupMemberAddDialog — 구성원 추가', () => {
     await userEvent.click(dialog.getByRole('button', { name: '사용자 마 · login-e 고르기 취소' }));
     expect(dialog.getByText('고른 사람 2명')).toBeInTheDocument();
     expect(mocks.getDepartmentMemberships).toHaveBeenCalledWith('D2');
+    fillReason();
     await userEvent.click(dialog.getByRole('button', { name: '2명 추가' }));
-    await waitFor(() => expect(updateGroupMembers).toHaveBeenCalledWith('CONTENT', { add: ['ESNTL_C', 'ESNTL_D'], remove: [], complete: true }));
+    await waitFor(() => expect(updateGroupMembers).toHaveBeenCalledWith('CONTENT', { add: ['ESNTL_C', 'ESNTL_D'], remove: [], endYmd: null, reason: REASON, complete: true }));
   });
 
   it('addSelected 는 고른 사람을 한 번만 보내고, 보내는 동안 잠그며, 실패하면 알리고 대화상자와 선택을 남긴다', async () => {
@@ -89,9 +97,10 @@ describe('GroupMemberAddDialog — 구성원 추가', () => {
     const { dialog, onClose } = renderDialog();
     await chooseSearchResult(dialog, '사용자 다 · login-c');
     const add = dialog.getByRole('button', { name: '1명 추가' });
+    fillReason();
     act(() => { fireEvent.click(add); fireEvent.click(add); });
     expect(updateGroupMembers).toHaveBeenCalledTimes(1);
-    expect(updateGroupMembers).toHaveBeenCalledWith('CONTENT', { add: ['ESNTL_C'], remove: [], complete: true });
+    expect(updateGroupMembers).toHaveBeenCalledWith('CONTENT', { add: ['ESNTL_C'], remove: [], endYmd: null, reason: REASON, complete: true });
     expect(add).toBeDisabled();
     expect(add).toHaveAttribute('aria-busy', 'true');
     act(() => rejectWrite(conflict('다른 곳에서 구성원이 바뀌었습니다(이미 구성원인 사용자 사용자 다(login-c)). 구성원 목록을 다시 불러온 뒤 저장해 주세요.')));
@@ -104,6 +113,7 @@ describe('GroupMemberAddDialog — 구성원 추가', () => {
   it('추가에 성공하면 결과를 알리고 구성원 관련 조회를 다시 읽고 닫는다', async () => {
     const { dialog, onClose, invalidate } = renderDialog();
     await chooseSearchResult(dialog, '사용자 다 · login-c');
+    fillReason();
     await userEvent.click(dialog.getByRole('button', { name: '1명 추가' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(mocks.toast).toHaveBeenCalledWith('구성원 1명을 추가했습니다. 지금 구성원은 3명입니다.', 'success');

@@ -24,6 +24,13 @@ async function setup() {
   await screen.findByRole('region', { name: '부서 구성원 그룹 배정' });
   return { client, unmount };
 }
+const REASON = '담당 업무 변경';
+/** 저장할 변경이 있을 때만 나타나는 사유 칸을 채운다. */
+const fillReason = () => {
+  const field = screen.queryByRole('textbox', { name: '바꾸는 사유' });
+  if (field) fireEvent.change(field, { target: { value: REASON } });
+};
+
 describe('department multi-group assignment', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -44,8 +51,9 @@ describe('department multi-group assignment', () => {
     await setup();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가 · login-a/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
-    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'SURVEY', action: 'ADD', version: 'd1', complete: true });
+    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'SURVEY', action: 'ADD', endYmd: null, reason: REASON, version: 'd1', complete: true });
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('다른 그룹은 유지됩니다') }));
     // 확인창은 선택지에 보이는 그룹 이름으로 말하고, 서버가 그룹을 식별하는 코드를 함께 적는다.
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 (SURVEY) 그룹을 추가합니다.') }));
@@ -57,18 +65,20 @@ describe('department multi-group assignment', () => {
     expect(within(groupSelect).getAllByRole('option').map((option) => option.textContent)).toEqual(['그룹 선택', '콘텐츠', '설문', '설문']);
     await userEvent.selectOptions(groupSelect, 'SURVEY_BR');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가 · login-a/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 (SURVEY_BR) 그룹을 추가합니다.') }));
-    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'SURVEY_BR', action: 'ADD', version: 'd1', complete: true });
+    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'SURVEY_BR', action: 'ADD', endYmd: null, reason: REASON, version: 'd1', complete: true });
   });
   it('이름이 다른 그룹의 코드 표기로 끝나도 확인문은 고른 그룹의 코드를 붙인다', async () => {
     mocks.getGroups.mockResolvedValue([{ code: 'HQ', name: '설문', version: 'g1' }, { code: 'LAB', name: '설문 (HQ)', version: 'g2' }]);
     await setup();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'LAB');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가 · login-a/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 (HQ) (LAB) 그룹을 추가합니다.') }));
-    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'LAB', action: 'ADD', version: 'd1', complete: true });
+    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'LAB', action: 'ADD', endYmd: null, reason: REASON, version: 'd1', complete: true });
   });
   it('회수는 REMOVE delta로 전송하고 전체 구성원 선택도 명시적으로 수행한다', async () => {
     await setup();
@@ -76,8 +86,9 @@ describe('department multi-group assignment', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'CONTENT');
     await userEvent.click(screen.getByRole('button', { name: '전체 구성원 선택' }));
     expect(screen.getByText(/선택한 사용자에게서 지정한 그룹만 회수합니다\./)).toBeInTheDocument();
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 2명에게 적용' }));
-    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A', 'ESNTL_B'], groupCode: 'CONTENT', action: 'REMOVE', version: 'd1', complete: true });
+    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A', 'ESNTL_B'], groupCode: 'CONTENT', action: 'REMOVE', endYmd: null, reason: REASON, version: 'd1', complete: true });
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 2명에게서 콘텐츠 (CONTENT) 그룹을 회수합니다.') }));
   });
   it('부서가 없거나 검색어와 맞는 부서가 없으면 빈 목록 안내를 보인다', async () => {
@@ -173,6 +184,7 @@ describe('department multi-group assignment', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
     const submit = screen.getByRole('button', { name: '선택한 1명에게 적용' });
+    fillReason();
     act(() => { fireEvent.click(submit); fireEvent.click(submit); });
     await waitFor(() => expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1));
     expect(submit).toHaveAttribute('aria-busy', 'true');
@@ -188,6 +200,7 @@ describe('department multi-group assignment', () => {
     mocks.getDepartmentMemberships.mockResolvedValue({ ...snapshot, version: 'd3' });
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
 
     await waitFor(() => expect(screen.getByText('구성원이나 배정 정보가 변경되었습니다. 최신 명부를 적용한 뒤 다시 선택하세요.')).toBeInTheDocument());
@@ -201,6 +214,7 @@ describe('department multi-group assignment', () => {
     mocks.getDepartmentMemberships.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
 
     const readFailed = "명부를 다시 불러오지 못해 적용을 잠갔습니다. 위의 '새로 조회'로 다시 시도하세요.";
@@ -245,6 +259,7 @@ describe('department multi-group assignment', () => {
     await waitFor(() => expect(otherDepartmentRead).toHaveBeenCalledTimes(1));
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
     await waitFor(() => expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1));
 

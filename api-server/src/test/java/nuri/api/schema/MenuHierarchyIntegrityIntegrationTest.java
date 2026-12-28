@@ -107,7 +107,7 @@ class MenuHierarchyIntegrityIntegrationTest {
         String version = service.getMenuStructure().version();
         String renamed = fixtureId + "-renamed";
         var request = new MenuStructureSave(version, List.of(), List.of(),
-                List.of(new MenuProperties(id(0), renamed, null, null, "Y")), List.of(), List.of());
+                List.of(new MenuProperties(id(0), renamed, null, null, "Y")), List.of(), List.of(), null);
         try {
             // fixtureId is generated here as MH + twelve hexadecimal UUID characters, not request input.
             VendorTestSql.failingTrigger(jdbc, "tr_test_menu_structure_audit_failure", "BEFORE INSERT", "tb_sys_adt_log",
@@ -198,7 +198,7 @@ class MenuHierarchyIntegrityIntegrationTest {
         String applicationName = fixtureId + "-grants";
         var transaction = new TransactionTemplate(transactionManager);
         var request = new MenuStructureSave(version, List.of(), List.of(new MenuPlacement(ref(1), ref(0), 1)), List.of(), List.of(),
-                List.of(new MenuGroupGrantChange(group, before.version(), List.of(ref(0)), List.of(), List.of())));
+                List.of(new MenuGroupGrantChange(group, before.version(), List.of(ref(0)), List.of(), List.of())), null);
         try (var executor = Executors.newSingleThreadExecutor()) {
             transaction.executeWithoutResult(status -> {
                 service.saveMenuStructure(request);
@@ -208,7 +208,7 @@ class MenuHierarchyIntegrityIntegrationTest {
                     try {
                         transaction.executeWithoutResult(other -> {
                             VendorTestSql.nameSession(jdbc, applicationName);
-                            administration.replaceGrants(group, new ReplaceGrants(before.grants(), before.version(), true));
+                            administration.replaceGrants(group, new ReplaceGrants(before.grants(), "시험 사유", before.version(), true));
                         });
                         return null;
                     } catch (BusinessException rejected) {
@@ -229,7 +229,7 @@ class MenuHierarchyIntegrityIntegrationTest {
         // 옛 그룹 버전으로 다시 저장하면 메뉴를 바꾸기 전에 거부되고 메뉴도 그대로다.
         String after = service.getMenuStructure().version();
         assertThatThrownBy(() -> service.saveMenuStructure(new MenuStructureSave(after, List.of(), List.of(new MenuPlacement(ref(2), ref(0), 2)),
-                List.of(), List.of(), List.of(new MenuGroupGrantChange(group, before.version(), List.of(ref(2)), List.of(), List.of())))))
+                List.of(), List.of(), List.of(new MenuGroupGrantChange(group, before.version(), List.of(ref(2)), List.of(), List.of())), null)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
         assertThat(parent(id(2))).isNull();
     }
@@ -244,7 +244,7 @@ class MenuHierarchyIntegrityIntegrationTest {
                         new MenuCreation("new-2", fixtureId + "-child", "/admin/structure-test", "구조 저장 시험", "N")),
                 List.of(new MenuPlacement("new-2", "new-1", 1), new MenuPlacement("new-1", null, 99),
                         new MenuPlacement(ref(3), "new-2", 1)),
-                List.of(new MenuProperties(id(0), fixtureId + "-renamed", "", "설명", "N")), List.of(), List.of()));
+                List.of(new MenuProperties(id(0), fixtureId + "-renamed", "", "설명", "N")), List.of(), List.of(), null));
         Long root = jdbc.queryForObject("SELECT menu_sn FROM tb_menu_info WHERE menu_nm=?", Long.class, fixtureId + "-root");
         Long child = jdbc.queryForObject("SELECT menu_sn FROM tb_menu_info WHERE menu_nm=?", Long.class, fixtureId + "-child");
         assertThat(parent(child)).isEqualTo(root);
@@ -265,7 +265,7 @@ class MenuHierarchyIntegrityIntegrationTest {
         String current = created.version();
         assertThatThrownBy(() -> service.saveMenuStructure(new MenuStructureSave(current, List.of(),
                 List.of(new MenuPlacement(ref(2), ref(3), 1), new MenuPlacement(ref(1), null, 5)),
-                List.of(), List.of(), List.of())))
+                List.of(), List.of(), List.of(), null)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
                 .hasMessageContaining("3단계까지만");
         assertThat(parent(id(2))).isNull();
@@ -273,7 +273,7 @@ class MenuHierarchyIntegrityIntegrationTest {
 
         // 하위를 빼낸 뒤 새 메뉴 둘을 한 번에 지우면 그 메뉴 표시도 함께 회수된다.
         service.saveMenuStructure(new MenuStructureSave(current, List.of(), List.of(new MenuPlacement(ref(3), null, 4)),
-                List.of(), List.of(child, root), List.of()));
+                List.of(), List.of(child, root), List.of(), null));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_menu_info WHERE menu_sn IN (?,?)", Long.class, root, child)).isZero();
         assertThat(parent(id(3))).isNull();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='NAVIGATION' AND authrt_grnt_cd IN (?,?)",
@@ -293,7 +293,7 @@ class MenuHierarchyIntegrityIntegrationTest {
         try (var executor = Executors.newSingleThreadExecutor()) {
             transaction.executeWithoutResult(status -> {
                 service.saveMenuStructure(new MenuStructureSave(version, List.of(new MenuCreation("new-1", fixtureId + "-late", null, null, "Y")),
-                        List.of(new MenuPlacement("new-1", ref(0), 1)), List.of(), List.of(), List.of()));
+                        List.of(new MenuPlacement("new-1", ref(0), 1)), List.of(), List.of(), List.of(), null));
                 Integer blockerPid = VendorTestSql.sessionId(jdbc);
                 contender.set(executor.submit(() -> {
                     authenticateActor(actor, "MENU_CREATE", "MENU_DELETE", "MENU_UPDATE", "MENU_READ");
@@ -301,7 +301,7 @@ class MenuHierarchyIntegrityIntegrationTest {
                         transaction.executeWithoutResult(other -> {
                             VendorTestSql.nameSession(jdbc, applicationName);
                             service.saveMenuStructure(new MenuStructureSave(version, List.of(), List.of(), List.of(),
-                                    List.of(id(0)), List.of()));
+                                    List.of(id(0)), List.of(), null));
                         });
                         return null;
                     } catch (BusinessException rejected) {
@@ -330,7 +330,7 @@ class MenuHierarchyIntegrityIntegrationTest {
         authenticateActor(actor, "MENU_CREATE", "MENU_UPDATE", "MENU_READ");
         service.saveMenuStructure(new MenuStructureSave(service.getMenuStructure().version(),
                 List.of(new MenuCreation("new-1", fixtureId + "-folder", null, null, "Y")),
-                List.of(new MenuPlacement("new-1", null, 98), new MenuPlacement(ref(1), "new-1", 1)), List.of(), List.of(), List.of()));
+                List.of(new MenuPlacement("new-1", null, 98), new MenuPlacement(ref(1), "new-1", 1)), List.of(), List.of(), List.of(), null));
         Long folder = jdbc.queryForObject("SELECT menu_sn FROM tb_menu_info WHERE menu_nm=?", Long.class, fixtureId + "-folder");
         assertThat(parent(id(1))).isEqualTo(folder);
         assertThat(adminNavigation(folder, id(1))).containsExactlyInAnyOrder(folder.toString(), ref(1));
@@ -342,7 +342,7 @@ class MenuHierarchyIntegrityIntegrationTest {
                 List.of(new MenuCreation("new-1", fixtureId + "-folder2", null, null, "Y"),
                         new MenuCreation("new-2", fixtureId + "-child2", null, null, "Y")),
                 List.of(new MenuPlacement("new-1", null, 99), new MenuPlacement("new-2", "new-1", 1)), List.of(), List.of(),
-                List.of(new MenuGroupGrantChange("ROLE_ADMIN", adminVersion, List.of("new-2"), List.of(), List.of()))));
+                List.of(new MenuGroupGrantChange("ROLE_ADMIN", adminVersion, List.of("new-2"), List.of(), List.of())), null));
         Long folder2 = jdbc.queryForObject("SELECT menu_sn FROM tb_menu_info WHERE menu_nm=?", Long.class, fixtureId + "-folder2");
         Long child2 = jdbc.queryForObject("SELECT menu_sn FROM tb_menu_info WHERE menu_nm=?", Long.class, fixtureId + "-child2");
         assertThat(adminNavigation(folder2, child2)).containsExactlyInAnyOrder(folder2.toString(), child2.toString());
@@ -353,7 +353,7 @@ class MenuHierarchyIntegrityIntegrationTest {
     void clearedRouteStaysEmpty() {
         jdbc.update("UPDATE tb_menu_info SET modern_route='/admin/route-to-clear' WHERE menu_sn=?", id(0));
         service.saveMenuStructure(new MenuStructureSave(service.getMenuStructure().version(), List.of(), List.of(),
-                List.of(new MenuProperties(id(0), fixtureId + "0", "", null, "Y")), List.of(), List.of()));
+                List.of(new MenuProperties(id(0), fixtureId + "0", "", null, "Y")), List.of(), List.of(), null));
         // [2026-10-05] 빈 문자열은 관리자가 비운 경로다 — V2_126 의 경로 보강은 NULL 만 채웠다.
         assertThat(menuRow(id(0))).containsEntry("modern_route", VendorTestSql.storedEmptyText(jdbc));
     }
@@ -399,7 +399,7 @@ class MenuHierarchyIntegrityIntegrationTest {
     }
 
     private static MenuStructureSave placements(String version, MenuPlacement... placements) {
-        return new MenuStructureSave(version, List.of(), List.of(placements), List.of(), List.of(), List.of());
+        return new MenuStructureSave(version, List.of(), List.of(placements), List.of(), List.of(), List.of(), null);
     }
 
     private Map<String, Object> menuRow(long menuId) {

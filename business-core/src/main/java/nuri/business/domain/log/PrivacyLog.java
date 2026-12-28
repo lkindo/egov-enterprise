@@ -50,8 +50,12 @@ public class PrivacyLog extends BaseEntity {
     @Column(name = "trpr_id", length = 20)
     private String trprId;
 
+    /** 다운로드여부. Y 는 파일로 내려받음, N 은 화면 조회다. 구분을 적기 전의 기록은 비어 있다. */
+    @Column(length = 1)
+    private String dwnldYn;
+
     private PrivacyLog(Long prvcLogSn, String dmndId, LocalDateTime inqDt, String srvcNm, String inqInfo,
-            String dmndUserId, String dmndUserIpAddr, String trprId) {
+            String dmndUserId, String dmndUserIpAddr, String trprId, String dwnldYn) {
         this.prvcLogSn = prvcLogSn;
         this.dmndId = dmndId;
         this.inqDt = inqDt;
@@ -60,11 +64,12 @@ public class PrivacyLog extends BaseEntity {
         this.dmndUserId = dmndUserId;
         this.dmndUserIpAddr = dmndUserIpAddr;
         this.trprId = trprId;
+        this.dwnldYn = dwnldYn;
     }
 
     @Builder
     public static PrivacyLog create(Long prvcLogSn, String dmndId, LocalDateTime inqDt, String srvcNm, String inqInfo,
-            String dmndUserId, String dmndUserIpAddr, String trprId) {
-        return new PrivacyLog(prvcLogSn, dmndId, inqDt, srvcNm, inqInfo, dmndUserId, dmndUserIpAddr, trprId);
+            String dmndUserId, String dmndUserIpAddr, String trprId, String dwnldYn) {
+        return new PrivacyLog(prvcLogSn, dmndId, inqDt, srvcNm, inqInfo, dmndUserId, dmndUserIpAddr, trprId, dwnldYn);
     }
 }

@@ -333,6 +333,12 @@ export const BoardMasterCommunitySchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type BoardMasterCommunity = z.infer<typeof BoardMasterCommunitySchema>;
 
+export const DepartmentChoiceSchema = /*#__PURE__*/ (() => z.object({
+  id: z.string(),
+  name: z.string(),
+}))();
+export type DepartmentChoice = z.infer<typeof DepartmentChoiceSchema>;
+
 export const ApiResponseVoidRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -915,4 +921,14 @@ export const BoardMasterCommunityResponseSchema = /*#__PURE__*/ (() => z.object(
   cmntySn: z.number().int(),
   cmntyNm: z.string().nullable(),
   inUse: z.boolean().nullable(),
+}))();
+
+export const DepartmentChoiceRequestSchema = /*#__PURE__*/ (() => z.object({
+  id: z.string(),
+  name: z.string(),
+}))();
+
+export const DepartmentChoiceResponseSchema = /*#__PURE__*/ (() => z.object({
+  id: z.string(),
+  name: z.string(),
 }))();

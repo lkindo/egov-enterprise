@@ -3678,6 +3678,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/access-reviews/privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 개인정보 조회 점검 시작
+         * @description 기간의 조회 기록을 조회한 사람마다 합쳐 담습니다. 어제까지, 한 번에 3개월까지입니다.
+         */
+        post: operations["startPrivacyReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access-reviews/authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 권한 점검 시작
+         * @description 고른 그룹의 지금 배정을 사본으로 담습니다. 5,000줄까지입니다.
+         */
+        post: operations["startAuthorizationReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/address-books": {
         parameters: {
             query?: never;
@@ -4162,6 +4202,87 @@ export interface paths {
         head?: never;
         /** 그룹 구성원 일괄 추가·회수 */
         patch: operations["authzChangeGroupMembers"];
+        trace?: never;
+    };
+    "/api/v1/admin/access-reviews/{id}/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 정기 점검의 줄
+         * @description 점검을 시작한 때의 사본입니다.
+         */
+        get: operations["accessReviewTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 정기 점검 판정
+         * @description 고른 줄을 같은 판정으로 적습니다. 회수(REVOKE)는 실제 배정을 거두며 한 줄이라도 거둘 수 없으면 모두 저장하지 않습니다.
+         */
+        patch: operations["decideAccessReview"];
+        trace?: never;
+    };
+    "/api/v1/admin/access-reviews/{id}/targets/{targetId}/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 확인 필요에 대한 조치 기록 */
+        patch: operations["recordAccessReviewAction"];
+        trace?: never;
+    };
+    "/api/v1/admin/access-reviews/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 정기 점검 완료
+         * @description 모든 줄을 판정하고 확인 필요마다 조치를 적어야 합니다. 완료하면 더 바꿀 수 없습니다.
+         */
+        patch: operations["completeAccessReview"];
+        trace?: never;
+    };
+    "/api/v1/admin/access-reviews/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 정기 점검 취소
+         * @description 이미 거둔 권한은 되돌리지 않습니다.
+         */
+        patch: operations["cancelAccessReview"];
         trace?: never;
     };
     "/api/v1/work-requests/mine": {
@@ -6940,6 +7061,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/access-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 정기 점검 목록
+         * @description 최근에 시작한 순입니다. 개인정보 조회 점검은 개인정보 조회 기록을 볼 수 있는 사람에게만 나옵니다.
+         */
+        get: operations["accessReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access-reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 정기 점검 상세 */
+        get: operations["accessReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access-reviews/{id}/evidence.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 정기 점검 증적 받기
+         * @description 완료한 점검만 받을 수 있습니다. 받는 사유가 감사 원장에 남습니다.
+         */
+        get: operations["exportAccessReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access-reviews/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 권한 점검에서 고를 그룹과 부서 */
+        get: operations["accessReviewScope"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access-reviews/last-completions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 종류마다 마지막으로 완료한 점검의 때 */
+        get: operations["accessReviewLastCompletions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/address-books/user-selections": {
         parameters: {
             query?: never;
@@ -8295,6 +8507,8 @@ export interface components {
             properties: components["schemas"]["MenuProperties"][];
             deletions: number[];
             grants: components["schemas"]["MenuGroupGrantChange"][];
+            /** @description 바꾸는 사유. 그룹에 기능 권한을 함께 주면 필요합니다 */
+            reason?: string | null;
         };
         ApiResponseMenuStructure: {
             success?: boolean;
@@ -8991,8 +9205,15 @@ export interface components {
              */
             version?: number;
         };
+        GroupAssignmentRequest: {
+            code: string;
+            /** @description 권한종료일자(yyyyMMdd). 이 날까지 유효하고 비우면 끝나는 날이 없습니다 */
+            endYmd?: string | null;
+        };
         ReplaceGroups: {
-            groups: string[];
+            assignments: components["schemas"]["GroupAssignmentRequest"][];
+            /** @description 바꾸는 사유. 변경 이력에 남습니다 */
+            reason: string;
             version: string;
             complete?: boolean;
         };
@@ -9027,6 +9248,8 @@ export interface components {
         };
         ReplaceGrants: {
             grants: components["schemas"]["Grant"][];
+            /** @description 바꾸는 사유. 변경 이력에 남습니다 */
+            reason: string;
             version: string;
             complete?: boolean;
         };
@@ -9034,6 +9257,10 @@ export interface components {
             userIds: string[];
             groupCode: string;
             action: string;
+            /** @description 권한종료일자(yyyyMMdd). 이 날까지 유효하고 비우면 끝나는 날이 없습니다 */
+            endYmd?: string | null;
+            /** @description 바꾸는 사유. 변경 이력에 남습니다 */
+            reason: string;
             version: string;
             complete?: boolean;
         };
@@ -10322,6 +10549,91 @@ export interface components {
             description?: string | null;
             sourceVersion: string;
         };
+        StartPrivacyReview: {
+            name: string;
+            /** @description 기간의 첫날(yyyyMMdd) */
+            fromYmd: string;
+            /** @description 기간의 마지막 날(yyyyMMdd). 어제까지 고를 수 있다 */
+            toYmd: string;
+        };
+        AccessReviewCounts: {
+            /**
+             * Format: int64
+             * @description 판정하지 않은 줄
+             */
+            undecided: number;
+            /** Format: int64 */
+            keep: number;
+            /** Format: int64 */
+            revoke: number;
+            /**
+             * Format: int64
+             * @description 회수로 판정했을 때 이미 배정이 없던 줄
+             */
+            gone: number;
+            /** Format: int64 */
+            clear: number;
+            /** Format: int64 */
+            check: number;
+            /**
+             * Format: int64
+             * @description 확인 필요로 두고 조치를 적지 않은 줄
+             */
+            withoutAction: number;
+            /**
+             * Format: int64
+             * @description 자기 줄을 스스로 판정한 적이 있는 줄
+             */
+            self: number;
+        };
+        AccessReviewDetail: {
+            summary: components["schemas"]["AccessReviewSummary"];
+            opinion: string | null;
+            cancelReason: string | null;
+            /** @description 완료할 때 모든 줄로 계산한 확인값(SHA-256). 감사 원장에도 같은 값이 있다 */
+            hash: string | null;
+            /** Format: int32 */
+            version: number;
+        };
+        AccessReviewSummary: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @enum {string} */
+            type: "AUTHRT" | "PRIVACY";
+            /** @enum {string} */
+            status: "DOING" | "DONE" | "RTRCN";
+            /** @description 무엇을 점검하는지. 시작한 때의 그룹·부서 이름이나 기간이다 */
+            scope: string;
+            /** Format: int32 */
+            targets: number;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            /** @description 시작한 사람. 완료한 점검은 완료한 사람이다 */
+            manager: string;
+            counts: components["schemas"]["AccessReviewCounts"];
+        };
+        ApiResponseAccessReviewDetail: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["AccessReviewDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        StartAuthorizationReview: {
+            name: string;
+            groupCodes: string[];
+            /** @description 이 부서 사람만 점검한다. 비우면 모든 부서다 */
+            departmentId?: string | null;
+        };
         /** @description 업무 요청을 다른 창구로 넘기는 요청 */
         WorkRequestTransferRequest: {
             /**
@@ -10461,6 +10773,10 @@ export interface components {
         ChangeGroupMembers: {
             add: string[];
             remove: string[];
+            /** @description 권한종료일자(yyyyMMdd). 추가하는 사람 모두에게 적용하며 이 날까지 유효하고 비우면 끝나는 날이 없습니다 */
+            endYmd?: string | null;
+            /** @description 바꾸는 사유. 변경 이력에 남습니다 */
+            reason: string;
             complete?: boolean;
         };
         ApiResponseGroupMembersChange: {
@@ -10486,6 +10802,38 @@ export interface components {
             userId: string;
             userNm: string;
             departmentId: string | null;
+        };
+        DecideAccessReview: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 점검의 버전
+             */
+            version: number;
+            targetIds: number[];
+            /**
+             * @description 권한 점검은 KEEP·REVOKE, 개인정보 조회 점검은 CLEAR·CHECK 다
+             * @enum {string}
+             */
+            decision: "KEEP" | "REVOKE" | "GONE" | "CLEAR" | "CHECK";
+            /** @description REVOKE·CHECK 이거나 이미 판정한 줄을 바꾸면 필요합니다 */
+            reason?: string | null;
+        };
+        RecordAccessReviewAction: {
+            /** Format: int32 */
+            version: number;
+            /** @description 누구에게 무엇을 확인했고 어떻게 했는지 */
+            action: string;
+        };
+        CompleteAccessReview: {
+            /** Format: int32 */
+            version: number;
+            /** @description 종합 의견 */
+            opinion: string;
+        };
+        CancelAccessReview: {
+            /** Format: int32 */
+            version: number;
+            reason: string;
         };
         ApiResponseWorkRequestDto: {
             success?: boolean;
@@ -13859,6 +14207,11 @@ export interface components {
             lckYn?: string;
             /** Format: date-time */
             crtDt?: string;
+            /**
+             * Format: date-time
+             * @description 마지막으로 로그인한 시각. 기록이 없으면 없다. 본인 조회와 사용자 검색에는 없다.
+             */
+            lastLoginAt?: string;
             readonly groups: string[];
             readonly permissions: string[];
             readonly authorizationVersion: string;
@@ -16480,9 +16833,16 @@ export interface components {
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
         };
+        AssignedGroup: {
+            code: string;
+            /** @description 권한종료일자(yyyyMMdd). 이 날까지 유효하고 null 이면 끝나는 날이 없습니다 */
+            endYmd: string | null;
+        };
         MembershipSnapshot: {
             userId: string;
             groups: string[];
+            /** @description 배정마다의 종료일. groups 와 같은 그룹이 같은 순서로 있습니다 */
+            assignments: components["schemas"]["AssignedGroup"][];
             version: string;
             complete: boolean;
         };
@@ -16562,6 +16922,54 @@ export interface components {
             description?: string;
             version?: string;
         };
+        ApiResponsePageResponseGroupMember: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseGroupMember"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        GroupMember: {
+            id: string;
+            userId: string;
+            userNm: string;
+            departmentId: string | null;
+            /** @description 권한종료일자(yyyyMMdd). 이 날까지 유효하고 null 이면 끝나는 날이 없습니다 */
+            endYmd: string | null;
+            /**
+             * Format: date-time
+             * @description 마지막으로 로그인한 시각. 기록이 없으면 null 입니다
+             */
+            lastLoginAt: string | null;
+        };
+        PageResponseGroupMember: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["GroupMember"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
         ApiResponseGrantMatrix: {
             success?: boolean;
             /** Format: int32 */
@@ -16621,6 +17029,166 @@ export interface components {
             domain: string;
             action: string;
             name: string;
+        };
+        ApiResponsePageResponseAccessReviewSummary: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseAccessReviewSummary"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseAccessReviewSummary: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["AccessReviewSummary"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        AccessReviewTargetRow: {
+            /** Format: int64 */
+            id: number;
+            loginId: string;
+            /** @description 시작한 때의 이름. 지워진 계정이면 null 이다 */
+            userName: string | null;
+            departmentName: string | null;
+            /** @description 시작한 때의 계정 상태 코드 */
+            userStatus: string | null;
+            /** Format: date-time */
+            lastLoginAt: string | null;
+            groupCode: string | null;
+            groupName: string | null;
+            endYmd: string | null;
+            /**
+             * Format: int32
+             * @description 화면으로 조회한 건수
+             */
+            views: number | null;
+            /**
+             * Format: int32
+             * @description 파일로 내려받은 건수
+             */
+            downloads: number | null;
+            /**
+             * Format: int32
+             * @description 조회인지 내려받기인지 적기 전의 기록 건수
+             */
+            unclassified: number | null;
+            /**
+             * Format: int32
+             * @description 모든 건 가운데 업무 시간 밖(토·일요일, 평일 20시~7시)의 건수
+             */
+            outOfHours: number | null;
+            /** @enum {string|null} */
+            decision: "KEEP" | "REVOKE" | "GONE" | "CLEAR" | "CHECK" | null;
+            reason: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** @description 판정한 사람의 로그인 ID */
+            decidedBy: string | null;
+            /** @description 자기 줄을 스스로 판정한 적이 있는가 */
+            self: boolean;
+            /** @description 유지로 판정할 때 이미 시작한 때와 배정이 달랐는가 */
+            changed: boolean;
+            action: string | null;
+        };
+        ApiResponsePageResponseAccessReviewTargetRow: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseAccessReviewTargetRow"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseAccessReviewTargetRow: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["AccessReviewTargetRow"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        AccessReviewGroupChoice: {
+            code: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description 지금 배정된 사람 수
+             */
+            members: number;
+            /** @description 권한·감사처럼 민감한 관리 권한이 든 그룹인가 */
+            sensitive: boolean;
+        };
+        AccessReviewScope: {
+            groups: components["schemas"]["AccessReviewGroupChoice"][];
+            departments: components["schemas"]["DepartmentChoice"][];
+        };
+        ApiResponseAccessReviewScope: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["AccessReviewScope"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        AccessReviewLastCompletion: {
+            /** @enum {string} */
+            type: "AUTHRT" | "PRIVACY";
+            /** Format: date-time */
+            completedAt: string | null;
+        };
+        ApiResponseListAccessReviewLastCompletion: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["AccessReviewLastCompletion"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
         };
         ApiResponsePageResponseAddressBookDto: {
             success?: boolean;
@@ -37358,6 +37926,126 @@ export interface operations {
             };
         };
     };
+    startPrivacyReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartPrivacyReview"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAccessReviewDetail"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    startAuthorizationReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartAuthorizationReview"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAccessReviewDetail"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getAddressBooks: {
         parameters: {
             query?: {
@@ -39226,7 +39914,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponsePageResponseUserChoice"];
+                    "application/json": components["schemas"]["ApiResponsePageResponseGroupMember"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -39329,6 +40017,404 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    accessReviewTargets: {
+        parameters: {
+            query?: {
+                /** @description 참이면 판정하지 않았거나 조치를 적지 않은 줄만 */
+                pending?: boolean;
+                decision?: "KEEP" | "REVOKE" | "GONE" | "CLEAR" | "CHECK";
+                /** @description 이름·로그인 ID·부서·그룹 이름의 일부 */
+                keyword?: string;
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseAccessReviewTargetRow"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    decideAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideAccessReview"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAccessReviewDetail"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 끝난 점검임 (code: C014), 점검을 시작한 뒤 바뀐 배정을 회수하려 함 (code: C013), 이미 회수한 줄임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    recordAccessReviewAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAccessReviewAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAccessReviewDetail"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 끝난 점검임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    completeAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteAccessReview"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAccessReviewDetail"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 끝난 점검임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    cancelAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelAccessReview"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAccessReviewDetail"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 끝난 점검임 (code: C014) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -48970,6 +50056,318 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseCatalog"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    accessReviews: {
+        parameters: {
+            query?: {
+                type?: "AUTHRT" | "PRIVACY";
+                status?: "DOING" | "DONE" | "RTRCN";
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseAccessReviewSummary"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    accessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAccessReviewDetail"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    exportAccessReview: {
+        parameters: {
+            query: {
+                /** @description 받는 사유(2~200자) */
+                reason: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description xlsx 바이너리 스트림 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    accessReviewScope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAccessReviewScope"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    accessReviewLastCompletions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListAccessReviewLastCompletion"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

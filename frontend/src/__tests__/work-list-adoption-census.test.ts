@@ -55,6 +55,8 @@ const ADOPTER_SCREENS = [
   'src/app/admin/security/dept-authority/SecurityDeptAuthorityClient.tsx',
   'src/app/admin/security/group/SecurityGroupClient.tsx',
   'src/app/admin/security/login-policy/LoginPolicyAdminClient.tsx',
+  'src/app/admin/security/reviews/AccessReviewsClient.tsx',
+  'src/app/admin/security/reviews/[id]/AccessReviewClient.tsx',
   'src/app/admin/survey/manage/SurveyManageClient.tsx',
   'src/app/admin/survey/polls/OnlinePollAdminClient.tsx',
   'src/app/admin/system/banner/BannerAdminClient.tsx',

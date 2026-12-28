@@ -2378,6 +2378,20 @@
       "defaultGroups": []
     },
     {
+      "code": "ACS_CHCK_READ",
+      "domain": "ACS_CHCK",
+      "action": "READ",
+      "name": "정기 점검 · 조회",
+      "defaultGroups": []
+    },
+    {
+      "code": "ACS_CHCK_UPDATE",
+      "domain": "ACS_CHCK",
+      "action": "UPDATE",
+      "name": "정기 점검 · 수정",
+      "defaultGroups": []
+    },
+    {
       "code": "ADT_LOG_READ",
       "domain": "ADT_LOG",
       "action": "READ",
@@ -2651,6 +2665,12 @@
     ],
     "/admin/security/login-policy": [
       "LOGIN_POL_READ"
+    ],
+    "/admin/security/reviews": [
+      "ACS_CHCK_READ"
+    ],
+    "/admin/security/reviews/[id]": [
+      "ACS_CHCK_READ"
     ],
     "/admin/security/role": [
       "AUTHRT_READ"

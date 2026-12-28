@@ -37,6 +37,8 @@ export interface LogExportReasonDialogProps {
   onClose: () => void;
   title: string;
   totalCount?: number;
+  /** 무엇을 내려받는지 알리는 문장. 없으면 지금 조건의 로그 전체라고 알린다. */
+  description?: string;
   onConfirm: (reason: string) => void | Promise<void>;
 }
 
@@ -48,6 +50,7 @@ export function LogExportReasonDialog({
   onClose,
   title,
   totalCount,
+  description,
   onConfirm,
 }: LogExportReasonDialogProps) {
   const reasonId = useId();
@@ -85,7 +88,7 @@ export function LogExportReasonDialog({
     } catch (failure) {
       const fieldErrors = extractFieldErrors(failure);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      setSubmitError(`${failureMessage(failure, '로그를 내보내지 못했습니다.')} 입력한 사유는 유지됩니다.`);
+      setSubmitError(`${failureMessage(failure, description ? '파일을 내려받지 못했습니다.' : '로그를 내보내지 못했습니다.')} 입력한 사유는 유지됩니다.`);
     } finally {
       pendingRef.current = false;
       setSubmitting(false);
@@ -117,10 +120,9 @@ export function LogExportReasonDialog({
         <FormErrorSummary errors={validation.errors} labels={EXPORT_LABELS} onNavigate={validation.focusError} />
         {submitError ? <p role="alert" className="text-sm text-destructive-emphasis">{submitError}</p> : null}
         <p className="text-sm text-muted-foreground">
-          {typeof totalCount === 'number'
+          {description ?? `${typeof totalCount === 'number'
             ? `지금 조건에 맞는 ${totalCount.toLocaleString('ko-KR')}건을 xlsx 파일로 내려받습니다.`
-            : '지금 조건에 맞는 전체 결과를 xlsx 파일로 내려받습니다.'}
-          {' '}내보내기와 그 사유는 감사 원장에 남습니다.
+            : '지금 조건에 맞는 전체 결과를 xlsx 파일로 내려받습니다.'} 내보내기와 그 사유는 감사 원장에 남습니다.`}
         </p>
         <div className="space-y-1">
           <label htmlFor={reasonId} className="text-sm font-medium">내보내기 사유</label>

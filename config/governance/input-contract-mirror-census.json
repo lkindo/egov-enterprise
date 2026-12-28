@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "description": "입력 계약 미러(InputContractMirrorLinterTest)의 표적 원장. 요청 DTO 의 길이·enum·필수·읽기 전용·중첩 검증·달력 날짜 제약을 엔티티 저장 계약·api-docs.json 과 대조할 표적을 동결한다. 타입은 이진 이름(중첩은 $)이다. 생성물에서는 참조 타입 소스가 모두 남은 표적만 검사하며, scripts/census-ownership-contract.test.mjs 가 그 생존을 기능 소유로 계산해 생성기 제거 계획과 대조한다. expected 는 원장 전체(생성물에서도 프로필과 무관)에 적용하는 표적 하한이다 — 길이·필수·읽기 전용·달력 날짜는 바인딩의 필드 수 합, enum·중첩 검증은 바인딩 수다. 표적을 걷어 하한 아래로 내려가려면 같은 변경에서 expected 를 내린다.",
   "expected": {
-    "lengthFields": 288,
+    "lengthFields": 296,
     "enumFields": 42,
-    "nestedValidationFields": 13,
-    "requiredFields": 139,
+    "nestedValidationFields": 14,
+    "requiredFields": 158,
     "readOnlyFields": 47,
-    "calendarDateFields": 22
+    "calendarDateFields": 27
   },
   "lengthBindings": [
     {
@@ -795,6 +795,76 @@
         "dmndCnterNm",
         "dmndCnterExpln"
       ]
+    },
+    {
+      "entity": "nuri.business.domain.auth.AccessReview",
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$StartAuthorizationReview",
+      "fields": [
+        "name"
+      ],
+      "entityFields": {
+        "name": "chckNm"
+      }
+    },
+    {
+      "entity": "nuri.business.domain.auth.AccessReview",
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$StartPrivacyReview",
+      "fields": [
+        "name"
+      ],
+      "entityFields": {
+        "name": "chckNm"
+      }
+    },
+    {
+      "entity": "nuri.business.domain.auth.AccessReviewTarget",
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$DecideAccessReview",
+      "fields": [
+        "reason"
+      ],
+      "entityFields": {
+        "reason": "jgmtCn"
+      }
+    },
+    {
+      "entity": "nuri.business.domain.auth.AccessReviewTarget",
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$RecordAccessReviewAction",
+      "fields": [
+        "action"
+      ],
+      "entityFields": {
+        "action": "actnCn"
+      }
+    },
+    {
+      "entity": "nuri.business.domain.auth.AccessReview",
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$CompleteAccessReview",
+      "fields": [
+        "opinion"
+      ],
+      "entityFields": {
+        "opinion": "snthsJgmtCn"
+      }
+    },
+    {
+      "entity": "nuri.business.domain.auth.AccessReview",
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$CancelAccessReview",
+      "fields": [
+        "reason"
+      ],
+      "entityFields": {
+        "reason": "rtrcnRsn"
+      }
+    },
+    {
+      "entity": "nuri.business.domain.auth.UserAuthority",
+      "dto": "nuri.business.service.auth.dto.AuthorizationDto$GroupAssignmentRequest",
+      "fields": [
+        "code"
+      ],
+      "entityFields": {
+        "code": "authrtId"
+      }
     }
   ],
   "enumBindings": [
@@ -1217,6 +1287,11 @@
       "parent": "nuri.business.service.mail.dto.SentMailDto",
       "field": "recipients",
       "item": "nuri.business.service.mail.dto.MailRecipientDto"
+    },
+    {
+      "parent": "nuri.business.service.auth.dto.AuthorizationDto$ReplaceGroups",
+      "field": "assignments",
+      "item": "nuri.business.service.auth.dto.AuthorizationDto$GroupAssignmentRequest"
     }
   ],
   "requiredBindings": [
@@ -2072,8 +2147,16 @@
     {
       "dto": "nuri.business.service.survey.dto.SurveyResponseSubmitDto",
       "fields": [
-        { "field": "srvyVersion", "constraint": "NotNull", "groups": [] },
-        { "field": "answers", "constraint": "NotEmpty", "groups": [] }
+        {
+          "field": "srvyVersion",
+          "constraint": "NotNull",
+          "groups": []
+        },
+        {
+          "field": "answers",
+          "constraint": "NotEmpty",
+          "groups": []
+        }
       ]
     },
     {
@@ -2301,6 +2384,116 @@
         {
           "field": "useYn",
           "constraint": "NotNull",
+          "groups": []
+        }
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$StartAuthorizationReview",
+      "fields": [
+        {
+          "field": "name",
+          "constraint": "NotBlank",
+          "groups": []
+        },
+        {
+          "field": "groupCodes",
+          "constraint": "NotEmpty",
+          "groups": []
+        }
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$StartPrivacyReview",
+      "fields": [
+        {
+          "field": "name",
+          "constraint": "NotBlank",
+          "groups": []
+        },
+        {
+          "field": "fromYmd",
+          "constraint": "NotBlank",
+          "groups": []
+        },
+        {
+          "field": "toYmd",
+          "constraint": "NotBlank",
+          "groups": []
+        }
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$DecideAccessReview",
+      "fields": [
+        {
+          "field": "version",
+          "constraint": "NotNull",
+          "groups": []
+        },
+        {
+          "field": "targetIds",
+          "constraint": "NotEmpty",
+          "groups": []
+        },
+        {
+          "field": "decision",
+          "constraint": "NotNull",
+          "groups": []
+        }
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$RecordAccessReviewAction",
+      "fields": [
+        {
+          "field": "version",
+          "constraint": "NotNull",
+          "groups": []
+        },
+        {
+          "field": "action",
+          "constraint": "NotBlank",
+          "groups": []
+        }
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$CompleteAccessReview",
+      "fields": [
+        {
+          "field": "version",
+          "constraint": "NotNull",
+          "groups": []
+        },
+        {
+          "field": "opinion",
+          "constraint": "NotBlank",
+          "groups": []
+        }
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$CancelAccessReview",
+      "fields": [
+        {
+          "field": "version",
+          "constraint": "NotNull",
+          "groups": []
+        },
+        {
+          "field": "reason",
+          "constraint": "NotBlank",
+          "groups": []
+        }
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AuthorizationDto$GroupAssignmentRequest",
+      "fields": [
+        {
+          "field": "code",
+          "constraint": "NotBlank",
           "groups": []
         }
       ]
@@ -2540,6 +2733,31 @@
       "dto": "nuri.business.service.workrequest.dto.WorkRequestUpdateRequest",
       "fields": [
         "hopeYmd"
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AccessReviewDto$StartPrivacyReview",
+      "fields": [
+        "fromYmd",
+        "toYmd"
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AuthorizationDto$GroupAssignmentRequest",
+      "fields": [
+        "endYmd"
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AuthorizationDto$ChangeGroupMembers",
+      "fields": [
+        "endYmd"
+      ]
+    },
+    {
+      "dto": "nuri.business.service.auth.dto.AuthorizationDto$ChangeDepartmentGroups",
+      "fields": [
+        "endYmd"
       ]
     }
   ]

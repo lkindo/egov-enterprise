@@ -3,13 +3,13 @@
   "authority": "frontend-form-validation-census",
   "generatedAt": "2026-08-26",
   "expected": {
-    "nativeFormOccurrences": 89,
-    "nativeFormFiles": 83,
+    "nativeFormOccurrences": 92,
+    "nativeFormFiles": 86,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 28,
     "secondaryActionBoundaries": 116,
-    "candidateCount": 233
+    "candidateCount": 236
   },
   "entries": [
     {
@@ -1090,6 +1090,60 @@
       "testEvidence": [
         "frontend/src/app/admin/security/login-policy/__tests__/MfaSitePolicyCard.test.tsx",
         "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/security/reviews/StartAuthorizationReviewDialog.tsx#ReviewForm[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/security/reviews/StartAuthorizationReviewDialog.tsx",
+      "owner": "ReviewForm",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:authorizationReviewFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/app/admin/security/reviews/__tests__/AccessReviews.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/security/reviews/StartPrivacyReviewDialog.tsx#StartPrivacyReviewDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/security/reviews/StartPrivacyReviewDialog.tsx",
+      "owner": "StartPrivacyReviewDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:privacyReviewFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/app/admin/security/reviews/__tests__/AccessReviews.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/security/reviews/[id]/ReviewTextDialog.tsx#ReviewTextDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/security/reviews/[id]/ReviewTextDialog.tsx",
+      "owner": "ReviewTextDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:reviewTextSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/app/admin/security/reviews/__tests__/AccessReviews.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
       ]
     },
     {
@@ -2823,7 +2877,7 @@
         "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.test.tsx"
       ],
       "structuredPayloads": [
-        "{ grants: selectedGrants(selection, catalog), version: baseline.version, complete: true }",
+        "{ grants: selectedGrants(selection, catalog), reason: reason.trim(), version: baseline.version, complete: true }",
         "baseline.code"
       ],
       "stateInvariant": "Only a complete, current revision may replace the full selection; filtering preserves hidden assignments and unknown grants block saving."
@@ -2848,7 +2902,7 @@
         "frontend/src/app/admin/security/authority/__tests__/AuthorizationGroupMembers.test.tsx"
       ],
       "structuredPayloads": [
-        "{ add: [], remove: targets.map((member) => member.id), complete: true }",
+        "{ add: [], remove: targets.map((member) => member.id), reason: reason.trim(), complete: true }",
         "code"
       ],
       "stateInvariant": "Revoking removes only the chosen esntlIds from this group after confirmation; other group assignments stay and a concurrent membership change is rejected by name and reloaded."
@@ -2873,7 +2927,7 @@
         "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.test.tsx"
       ],
       "structuredPayloads": [
-        "{ groups: [...selection].sort(), version: baseline.version, complete: true }",
+        "{ assignments, reason: reason.trim(), version: baseline.version, complete: true }",
         "baseline.userId"
       ],
       "stateInvariant": "Only a complete, current revision may replace the full selection; filtering preserves hidden assignments and unknown grants block saving."
@@ -2898,7 +2952,7 @@
         "frontend/src/app/admin/security/authority/__tests__/GroupMemberAddDialog.test.tsx"
       ],
       "structuredPayloads": [
-        "{ add: [...selected.keys()], remove: [], complete: true }",
+        "{ add: [...selected.keys()], remove: [], endYmd, reason: reason.trim(), complete: true }",
         "code"
       ],
       "stateInvariant": "Adding sends only chosen non-member esntlIds (members and unknown memberships are not selectable); other group assignments stay and a concurrent change is rejected by name and reloaded."

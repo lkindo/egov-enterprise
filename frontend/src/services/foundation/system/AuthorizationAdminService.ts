@@ -12,7 +12,7 @@ import {
   authorizationCatalogSchema, authorizationGroupsSchema, authorizationGroupSnapshotSchema,
   authorizationMembershipSchema, authorizationUsersPageSchema, authorizationHistoryPageSchema,
   authorizationDepartmentsSchema, authorizationDepartmentSnapshotSchema,
-  authorizationGrantMatrixSchema, authorizationGroupMembersRequestSchema, authorizationGroupMembersChangeSchema,
+  authorizationGrantMatrixSchema, authorizationGroupMembersRequestSchema, authorizationGroupMembersChangeSchema, authorizationGroupMembersPageSchema,
   type AuthorizationGrant, type AuthorizationGroupFormValues, type AuthorizationGroupSnapshot,
   type AuthorizationGrantMatrix, type AuthorizationGroupMembersChange, type AuthorizationGroupMembersRequest,
   type AuthorizationGroupCopyValues,
@@ -67,7 +67,7 @@ class AuthorizationAdminService extends ApiService {
    * 그룹 전체 권한 교체. 빈 version·미완료 요청은 전송 전에(동기로) 막는다. 저장 뒤 스냅샷을 돌려준다 — 그 name·description 이
    * 기본 정보 폼 기준선과 같으면 폼이 version 을 이어받을 수 있다.
    */
-  saveGroupGrants(code: string, body: { grants: AuthorizationGrant[]; version: string; complete: true }): Promise<AuthorizationGroupSnapshot> {
+  saveGroupGrants(code: string, body: { grants: AuthorizationGrant[]; reason: string; version: string; complete: true }): Promise<AuthorizationGroupSnapshot> {
     if (!body.version || body.complete !== true) throw new Error('전체 권한을 다시 조회해 주세요.');
     return this.executeGenerated(authzReplaceGrantsOperation, { path: { code }, body })
       .then((value) => requireGroupSnapshot(value, code, '저장한'));
@@ -87,16 +87,17 @@ class AuthorizationAdminService extends ApiService {
     if (value.userId !== userId) throw new Error('조회한 사용자가 요청한 사용자와 일치하지 않습니다.');
     return value;
   }
-  saveUserGroups(userId: string, body: { groups: string[]; version: string; complete: true }) {
+  /** 사용자의 배정 전체를 바꾼다. 그룹마다 종료일을 함께 보낸다 — 빠뜨린 그룹은 회수되고, 종료일 null 은 끝나는 날이 없다는 뜻이다. */
+  saveUserGroups(userId: string, body: { assignments: { code: string; endYmd: string | null }[]; reason: string; version: string; complete: true }) {
     if (!body.version || body.complete !== true) throw new Error('사용자의 전체 그룹을 다시 조회해 주세요.');
     return this.executeGenerated(authzReplaceMembershipsOperation, { path: { userId }, body });
   }
   async getUsers(keyword: string, page: number, size = 20) {
     return authorizationUsersPageSchema.parse(await this.executeGenerated(authzUsersOperation, { query: { keyword, page, size } }));
   }
-  /** 그룹에 배정된 사용자(서버 페이지, 이름 순). */
+  /** 그룹에 배정된 사용자(서버 페이지, 이름 순). 배정의 종료일과 마지막 로그인을 함께 준다. */
   async getGroupMembers(code: string, page: number, size = 20) {
-    return authorizationUsersPageSchema.parse(await this.executeGenerated(authzGroupMembersOperation, { path: { code }, query: { page, size } }));
+    return authorizationGroupMembersPageSchema.parse(await this.executeGenerated(authzGroupMembersOperation, { path: { code }, query: { page, size } }));
   }
   /**
    * [2026-10-02 D6] 그룹 쪽 구성원 일괄 추가·회수(AUTHRT_ASSIGN + 서비스가 AUTHRT_READ 도 요구). 값은 esntlId 다.
@@ -125,7 +126,7 @@ class AuthorizationAdminService extends ApiService {
     if (value.departmentId !== departmentId) throw new Error('조회한 부서가 요청한 부서와 일치하지 않습니다.');
     return value;
   }
-  async updateDepartmentMemberships(departmentId: string, body: { userIds: string[]; groupCode: string; action: 'ADD' | 'REMOVE'; version: string; complete: true }) {
+  async updateDepartmentMemberships(departmentId: string, body: { userIds: string[]; groupCode: string; action: 'ADD' | 'REMOVE'; endYmd?: string | null; reason: string; version: string; complete: true }) {
     if (!body.version || body.complete !== true || body.userIds.length === 0) throw new Error('부서 전체 명부를 확인하고 대상을 선택해 주세요.');
     const value = authorizationDepartmentSnapshotSchema.parse(await this.executeGenerated(authzUpdateDepartmentMembershipsOperation, { path: { departmentId }, body }));
     if (value.departmentId !== departmentId) throw new Error('저장한 부서가 요청한 부서와 일치하지 않습니다.');

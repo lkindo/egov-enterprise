@@ -596,6 +596,35 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/admin/security/reviews",
+    "label": "정기 점검",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["ACS_CHCK_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"ACS_CHCK_READ","action":"READ","source":"entry"},
+      {"code":"ACS_CHCK_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
+    "route": "/admin/security/reviews/[id]",
+    "label": "정기 점검 상세",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":["ACS_CHCK_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"ACS_CHCK_READ","action":"READ","source":"entry"},
+      {"code":"ACS_CHCK_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"AUTHRT_ASSIGN","action":"ASSIGN","source":"display"},
+      {"code":"AUTHRT_READ","action":"READ","source":"display"},
+      {"code":"PRIVACY_EXPORT","action":"EXPORT","source":"display"}
+    ]
+  },
+  {
     "route": "/admin/stats",
     "label": "관리자 통계",
     "labelSource": "route-ledger",
@@ -2124,6 +2153,21 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
     ]
   },
   {
+    "id": "access-review",
+    "name": "정기 점검",
+    "description": "권한 배정과 개인정보 조회 기록을 때마다 점검하고 증적을 받는 일을 맡깁니다. 점검에서 권한을 회수하려면 '권한 관리'의 조회와 배정 권한이, 개인정보 조회 기록을 점검하려면 '로그·감사 열람'의 개인정보 로그 권한이 함께 있어야 합니다. 점검받는 사람이 스스로 점검하지 않도록 권한을 배정하는 사람과 다른 사람에게 주기를 권합니다.",
+    "protected": true,
+    "permissions": [
+      "ACS_CHCK_READ",
+      "ACS_CHCK_UPDATE"
+    ],
+    "screens": [
+      "/admin/security/reviews",
+      "/admin/security/reviews/[id]"
+    ],
+    "relatedScreens": []
+  },
+  {
     "id": "log-audit-viewer",
     "name": "로그·감사 열람",
     "description": "감사 담당자에게 접속·시스템·사용자·웹·개인정보 로그의 조회와 내보내기, 민감 작업 감사 원장과 권한 변경 이력 조회, 첨부 무결성 점검, 서버 운영 지표(운영 진단) 조회, 통계·관리자 업무 현황·후속 작업 상태 조회를 맡깁니다.",
@@ -2324,7 +2368,7 @@ export const PERMISSION_BUNDLES: readonly PermissionBundle[] = GENERATED_BUNDLES
  * 보호 권한 — 서버 SENSITIVE_ADMINISTRATION_PERMISSIONS 와 같은 집합이다(생성기 계약이 대조한다), 코드 순. 그룹에 새로
  * 더하거나 빼는 저장에는 권한 설정(AUTHRT_GRANT)과 권한 배정(AUTHRT_ASSIGN)이 모두 필요하다. 화면은 사본을 두지 않는다.
  */
-export const PROTECTED_PERMISSIONS: readonly PermissionCode[] = ["ADT_LOG_READ", "AUTHRT_ASSIGN", "AUTHRT_GRANT", "MFA_RECOVER", "USER_PASSWORD"];
+export const PROTECTED_PERMISSIONS: readonly PermissionCode[] = ["ACS_CHCK_READ", "ACS_CHCK_UPDATE", "ADT_LOG_READ", "AUTHRT_ASSIGN", "AUTHRT_GRANT", "MFA_RECOVER", "USER_PASSWORD"];
 
 const DYNAMIC_SEGMENT = /^\[[^.[\]]+\]$/;
 

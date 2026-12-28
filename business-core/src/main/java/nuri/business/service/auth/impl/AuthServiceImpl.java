@@ -168,15 +168,19 @@ public class AuthServiceImpl implements AuthService {
                 .map(policy -> "Y".equals(policy.getOtpUseYn())).orElse(false);
         var challenge = mfaService.beginLogin(principal, legacyOtpRequired);
         if (challenge != null) return TokenResponse.challenge(challenge);
-        return issueSession(principal, null, clientIp);
+        return issueSession(principal, null, clientIp, true);
     }
 
-    private TokenResponse issueSession(CustomUserDetails principal, Instant mfaVerifiedAt, String clientIp) {
+    /** @param signIn 로그인으로 여는 세션인가. 로그인한 사람이 인증 수단을 바꿔 다시 받는 세션이면 거짓이다 */
+    private TokenResponse issueSession(CustomUserDetails principal, Instant mfaVerifiedAt, String clientIp, boolean signIn) {
         Integer current = principal.getSessionCycle();
         if (current == null) return persistSession(principal, mfaVerifiedAt, clientIp, null);
         // 비밀번호 대조 중에는 연결을 점유하지 않는다. MFA 완료 시에는 이미 진행 중인 트랜잭션에 참여한다.
         return new TransactionTemplate(transactionManager).execute(status -> {
-            if (userRepository.advanceSessionCycleForLogin(principal.getEsntlId(), current) != 1) {
+            int advanced = signIn
+                    ? userRepository.advanceSessionCycleForLogin(principal.getEsntlId(), current, ServiceTime.now())
+                    : userRepository.advanceSessionCycleForReissue(principal.getEsntlId(), current);
+            if (advanced != 1) {
                 throw new CredentialsExpiredException("Login state changed");
             }
             return persistSession(principal, mfaVerifiedAt, clientIp, Math.incrementExact(current));
@@ -228,7 +232,9 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse confirmMfaEnrollment(String challenge, String code, String clientIp) {
         try {
-            return completeMfa(mfaService.confirmEnrollment(challenge, code, clientIp), clientIp);
+            // 로그인 도전이면 아직 인증된 주체가 없다. 주체가 있으면 로그인한 사람이 계정 메뉴에서 등록하는 것이다.
+            boolean signIn = SecurityUtil.getCurrentEsntlId().isEmpty();
+            return completeMfa(mfaService.confirmEnrollment(challenge, code, clientIp), clientIp, signIn);
         } catch (MfaRejectedException rejected) {
             recordMfaCodeFailure(rejected, clientIp);
             throw rejected;
@@ -239,7 +245,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse verifyMfaLogin(String challenge, String code, String recoveryCode, String clientIp) {
         try {
-            return completeMfa(mfaService.verifyLogin(challenge, code, recoveryCode, clientIp), clientIp);
+            return completeMfa(mfaService.verifyLogin(challenge, code, recoveryCode, clientIp), clientIp, true);
         } catch (MfaRejectedException rejected) {
             recordMfaCodeFailure(rejected, clientIp);
             throw rejected;
@@ -259,16 +265,16 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse regenerateMfaRecoveryCodes(String proof, String clientIp) {
-        return completeMfa(mfaService.regenerateRecoveryCodes(proof, clientIp), clientIp);
+        return completeMfa(mfaService.regenerateRecoveryCodes(proof, clientIp), clientIp, false);
     }
 
-    private TokenResponse completeMfa(Completion completed, String clientIp) {
+    private TokenResponse completeMfa(Completion completed, String clientIp, boolean signIn) {
         if (completed.nextChallenge() != null) return TokenResponse.challenge(completed.nextChallenge());
         CustomUserDetails principal = requireCurrentPrincipal(userDetailsService.loadUserByUsername(completed.subject()), completed.subject());
         if (!Objects.equals(principal.getMfaCredentialVersion(), completed.credentialVersion())
                 || completed.verifiedAt() == null) throw new MfaRejectedException();
         assertLoginPolicy(principal.getLoginId(), clientIp);
-        return issueSession(principal, completed.verifiedAt(), clientIp).withRecoveryCodes(completed.recoveryCodes());
+        return issueSession(principal, completed.verifiedAt(), clientIp, signIn).withRecoveryCodes(completed.recoveryCodes());
     }
 
     /**

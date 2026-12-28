@@ -52,7 +52,7 @@ function toUserListQuery(params?: UserSearchParams | SearchParams): UserListQuer
   return generatedQuery;
 }
 
-function toUserManage(item: UserResponse): UserManage {
+function toUserManage(item: UserResponse & Pick<UserListItemResponse, 'lastLoginAt'>): UserManage {
   if (
     typeof item.userId !== 'string'
     || typeof item.userNm !== 'string'
@@ -94,6 +94,8 @@ function toUserManage(item: UserResponse): UserManage {
     // [2026-10-01 결정 18] 상세 조회만 싣는 비밀번호 변경 필요·추가 인증 사용 여부.
     'passwordChangeRequired',
     'mfaEnabled',
+    // 목록 행만 싣는 마지막 로그인 시각.
+    'lastLoginAt',
     // [V2_156] 상세 조회만 싣는 프로필 편집 버전 — 수정 폼이 연 때의 값을 돌려보낸다.
     'version',
   ] as const;

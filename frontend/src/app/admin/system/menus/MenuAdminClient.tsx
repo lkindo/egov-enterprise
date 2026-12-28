@@ -17,6 +17,8 @@ import { failureMessage } from '@/lib/safe-error-log';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { hasAuthorizationReason } from '@/lib/auth/authorization-management-contract';
+import { AuthorizationReasonField } from '@/components/admin/authorization/AuthorizationChangeFields';
 import {
   clearMenuFocusHandoff,
   clearScreenHandoff,
@@ -241,8 +243,10 @@ export default function MenuAdminClient({
   });
   const { handleToggleNavigation, handleUndo } = operations;
 
-  const { counts, saveBlockedReason, saveReady } = menuSaveGate(summary, {
+  const [grantReason, setGrantReason] = useState('');
+  const { counts, saveBlockedReason, saveReady, reasonNeeded } = menuSaveGate(summary, {
     hasBaseline: Boolean(baseline), hasChanges, reloadPending, canUpdate, canCreate, canDelete, canGrant,
+    reasonReady: hasAuthorizationReason(grantReason),
   });
 
   // 거부된 저장의 문구는 변경이 남아 있는 동안만 보인다. 그 뒤 초안이 바뀌었으면 '마지막 저장 시도' 로 말한다.
@@ -264,7 +268,7 @@ export default function MenuAdminClient({
     if (structureSavePendingRef.current || reloadPendingRef.current) return;
     if (!baseline || !saveReady) return;
     structureSavePendingRef.current = true;
-    const body = menuStructurePayload(baseline.version, baseline.items, draft, summary);
+    const body = { ...menuStructurePayload(baseline.version, baseline.items, draft, summary), reason: reasonNeeded ? grantReason.trim() : null };
     const keep = selectedMenuNo;
     const keptItem = keep === null ? null : draft.items.find((item) => item.menuNo === keep) ?? null;
     const knownNos = new Set(baseline.items.map((item) => item.menuNo));
@@ -294,6 +298,7 @@ export default function MenuAdminClient({
           && (menu.modernRoute ?? '') === (menuRouteValue(keptItem) ?? ''))?.menuNo ?? null;
       }
       adopt(saved, nextSelection);
+      setGrantReason('');
       setStaleMessage(null);
       toast('메뉴 구조를 저장했습니다.', 'success');
       announce('');
@@ -348,6 +353,9 @@ export default function MenuAdminClient({
                 <ArrowLeft size={16} aria-hidden="true" />
                 {returnTo.label}
               </Button>
+            )}
+            {canUpdate && reasonNeeded && (
+              <AuthorizationReasonField className="w-80 max-w-full" disabled={locked} value={grantReason} onValueChange={setGrantReason} />
             )}
             {canUpdate && (
               <Button

@@ -30,24 +30,24 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "32ee638eeea8c8ffd0d42d3d8e82a6108838e5faf9f88f1f1577f8ca4a19e75d"
+    "inventoryHash": "7dad88e3fbcb5b09714ef4e95acaa98f7f95aa2d49d2763afb5aeae1dac0129b"
   },
   "summary": {
-    "records": 565,
-    "syntaxOccurrences": 651,
-    "ambiguousRecords": 514,
-    "unverifiedRecords": 565,
+    "records": 572,
+    "syntaxOccurrences": 658,
+    "ambiguousRecords": 521,
+    "unverifiedRecords": 572,
     "exactPopulations": {
-      "filesystemRoutes": 124,
-      "dynamicRoutePatterns": 14,
+      "filesystemRoutes": 126,
+      "dynamicRoutePatterns": 15,
       "configRedirects": 11,
       "pageRedirects": 15
     },
     "byKind": {
       "config-redirect": 11,
-      "dynamic-segment": 14,
-      "form-producer": 79,
-      "navigation-producer": 283,
+      "dynamic-segment": 15,
+      "form-producer": 82,
+      "navigation-producer": 286,
       "page-redirect": 15,
       "query-builder": 31,
       "query-consumer": 66,
@@ -56,7 +56,7 @@
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 557,
+      "navigation": 564,
       "request-telemetry": 8
     }
   },
@@ -8716,6 +8716,289 @@
       "evidence": {
         "source": "frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx",
         "detector": "location-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-DEA78C9A4B5F08",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/app/admin/security/reviews/[id]/AccessReviewClient.tsx",
+      "producerFile": "frontend/src/app/admin/security/reviews/[id]/AccessReviewClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/security/reviews/[id]",
+      "targetCandidate": "/admin/security/reviews",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/security/reviews",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/security/reviews/[id]/AccessReviewClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-DCDC1EC5213EC3",
+      "surface": "navigation",
+      "kind": "dynamic-segment",
+      "operation": "consume-path-segment",
+      "source": "frontend/src/app/admin/security/reviews/[id]/page.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/admin/security/reviews/[id]/page.tsx",
+      "routePattern": "/admin/security/reviews/[id]",
+      "targetCandidate": "/admin/security/reviews/[id]",
+      "stateItems": [
+        {
+          "name": "[id]",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        }
+      ],
+      "currentBehavior": "Filesystem route accepts one or more dynamic path segments; locator semantics are not inferred from the segment name.",
+      "riskSignals": [
+        "double-encoded-segment",
+        "record-locator-unverified",
+        "slash-or-traversal-injection"
+      ],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/security/reviews/[id]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/security/reviews/[id]/page.tsx",
+        "detector": "filesystem-route-parser",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-B6DD2ABDF30EE1",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/app/admin/security/reviews/[id]/ReviewTextDialog.tsx",
+      "producerFile": "frontend/src/app/admin/security/reviews/[id]/ReviewTextDialog.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/security/reviews/[id]",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (react-hook-form-handle-submit); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/security/reviews/[id]/ReviewTextDialog.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-CD42BB963AAF93",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/admin/security/reviews/AccessReviewsClient.tsx",
+      "producerFile": "frontend/src/app/admin/security/reviews/AccessReviewsClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/security/reviews",
+      "targetCandidate": "/admin/security/reviews/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/security/reviews/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/security/reviews/AccessReviewsClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-CAF813EB044EB5",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.push",
+      "source": "frontend/src/app/admin/security/reviews/AccessReviewsClient.tsx",
+      "producerFile": "frontend/src/app/admin/security/reviews/AccessReviewsClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/security/reviews",
+      "targetCandidate": "/admin/security/reviews/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/security/reviews/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/security/reviews/AccessReviewsClient.tsx",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-BBFD55801DF902",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/app/admin/security/reviews/StartAuthorizationReviewDialog.tsx",
+      "producerFile": "frontend/src/app/admin/security/reviews/StartAuthorizationReviewDialog.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/security/reviews",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (react-hook-form-handle-submit); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/security/reviews/StartAuthorizationReviewDialog.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-BB465DC73150D8",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/app/admin/security/reviews/StartPrivacyReviewDialog.tsx",
+      "producerFile": "frontend/src/app/admin/security/reviews/StartPrivacyReviewDialog.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/security/reviews",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (react-hook-form-handle-submit); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/security/reviews/StartPrivacyReviewDialog.tsx",
+        "detector": "jsx-form",
         "occurrenceCount": 1
       }
     },

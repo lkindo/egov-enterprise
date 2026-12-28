@@ -69,7 +69,7 @@ final class AuthorizationAdministrationSupport {
     }
 
     /**
-     * 사용자의 그룹 배정 버전. 단건({@link AuthorizationAdministrationService#readMemberships})과
+     * 사용자의 그룹 배정 버전. 종료일만 바꿔도 이력이 남아 버전이 달라진다. 단건({@link AuthorizationAdministrationService#readMemberships})과
      * 부서 일괄({@link AuthorizationAdministrationService#readDepartment})이 같은 값을 만든다.
      */
     static String membershipVersion(String userId, List<String> groups, Long last) {

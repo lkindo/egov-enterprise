@@ -1355,6 +1355,14 @@
           "source": "api-server/src/test/java/nuri/api/schema/BulkRegistrationIntegrationTest.java"
         },
         {
+          "id": "DB-ACCESS-REVIEW",
+          "source": "api-server/src/test/java/nuri/api/schema/AccessReviewIntegrationTest.java"
+        },
+        {
+          "id": "DB-ACCESS-REVIEW-MIGRATION",
+          "source": "api-server/src/test/java/nuri/api/schema/AccessReviewMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-LOGIN-ID-REUSE",
           "source": "api-server/src/test/java/nuri/api/schema/LoginIdReuseIntegrationTest.java"
         },

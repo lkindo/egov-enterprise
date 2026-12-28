@@ -132,6 +132,194 @@
     "column_name": "last_updusr_id"
   },
   {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "acs_chck_sn"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_se_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_stts_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_crtr_cn"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "inq_bgng_ymd"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "inq_end_ymd"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "trgt_nocs"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_bgng_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_cmptn_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_pic_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "snths_jgmt_cn"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "rtrcn_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "rtrcn_rsn"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "hash_vl"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "acs_chck_trgt_sn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "acs_chck_sn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "scrty_dcsn_trgt_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "user_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "user_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "ognz_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "user_stts_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "last_lgn_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "authrt_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "authrt_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "authrt_end_ymd"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "authrt_chg_hstry_sn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "inq_nocs"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "dwnld_cnt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "ovtm_inq_nocs"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "etc_nocs"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "jgmt_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "jgmt_cn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "jgmt_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "jgmt_user_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "onslf_yn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "chg_yn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "actn_cn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_adbk_info",
     "column_name": "crt_dt"
   },
@@ -654,6 +842,10 @@
   {
     "table_name": "tb_authrt_user_map",
     "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_authrt_user_map",
+    "column_name": "authrt_end_ymd"
   },
   {
     "table_name": "tb_bbs_chg_hstry",
@@ -3700,6 +3892,10 @@
     "column_name": "trpr_id"
   },
   {
+    "table_name": "tb_privacy_log",
+    "column_name": "dwnld_yn"
+  },
+  {
     "table_name": "tb_pswd_chg_hstry",
     "column_name": "pswd_chg_hstry_sn"
   },
@@ -5134,6 +5330,10 @@
   {
     "table_name": "tb_user_info",
     "column_name": "version"
+  },
+  {
+    "table_name": "tb_user_info",
+    "column_name": "last_lgn_dt"
   },
   {
     "table_name": "tb_user_log",

@@ -283,13 +283,14 @@ test.describe('계정과 권한의 변경 결과', () => {
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);
     expect((await readData(adminApi, path)).groups).toEqual(orig.groups);
+    await textbox(area, '바꾸는 사유').fill('조회 업무 배정');
     await waitForAction(page, path, () => click(area, '사용자 그룹 저장'), 'PUT');
     expect((await readData(adminApi, path)).groups.sort()).toEqual(['ROLE_USER', code].sort());
 
     for (const other of people.slice(1)) {
       const path2 = auth + '/users/' + other.esntlId + '/groups',
         snap = await readData(adminApi, path2);
-      await writeData(adminApi, path2, { groups: [...snap.groups, code], complete: true, version: snap.version }, 'PUT');
+      await writeData(adminApi, path2, { assignments: [...snap.groups, code].map((group: string) => ({ code: group, endYmd: null })), reason: 'E2E 권한 준비', complete: true, version: snap.version }, 'PUT');
     }
     await openScreen(page, '/admin/security/authority');
     await textbox(page, '그룹 검색').fill(code);

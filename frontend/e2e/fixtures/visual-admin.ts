@@ -57,7 +57,7 @@ export async function createVisualAdmin(request: APIRequestContext, baseURL: str
         if (group !== 'ROLE_USER') {
             const assigned = await request.put(membershipUrl, {
                 headers: adminHeaders,
-                data: { groups: [group], version: snapshot.version, complete: true },
+                data: { assignments: [{ code: group, endYmd: null }], reason: 'E2E 권한 준비', version: snapshot.version, complete: true },
             });
             expect(assigned.status(), '시각 검증 전용 사용자에게 관리자 그룹 명시 배정').toBe(200);
             const confirmed = await request.get(membershipUrl, { headers: adminHeaders });

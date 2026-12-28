@@ -1,6 +1,6 @@
 /** Presentation only. Permission codes and authorization decisions remain source catalog owned. */
 const DOMAIN_LABELS: Readonly<Record<string, string>> = {
-  ABSENCE: '부재 관리', ADBK: '주소록', ADMCODE: '행정 코드', ADT_LOG: '민감 작업 감사', APPROVAL: '전자 결재',
+  ABSENCE: '부재 관리', ACS_CHCK: '정기 점검', ADBK: '주소록', ADMCODE: '행정 코드', ADT_LOG: '민감 작업 감사', APPROVAL: '전자 결재',
   AUTHRT: '권한 관리', BANNER: '배너', BBS_MST: '게시판 설정', BOARD: '게시글',
   CLASS_GRP: '사용자 분류 그룹', CMS: '콘텐츠 페이지', CODE: '공통 코드', COMMENT: '댓글', COMMUNITY: '커뮤니티',
   DASHBOARD: '대시보드', DEPT: '조직·부서', DEPT_BOX: '부서 업무함', DEPT_JOB: '부서 업무', DMND_CNTER: '요청 창구', DWORK: '후속 작업',
@@ -45,7 +45,7 @@ export const PERMISSION_DOMAIN_CATEGORIES: readonly PermissionDomainCategory[] =
   { key: 'SURVEY_EVENT', label: '설문·행사', domains: ['SURVEY', 'SURVEY_RSP', 'POLL', 'EVENT', 'EXT_HR', 'REWARD'] },
   { key: 'IDENTITY', label: '사용자·조직·권한', domains: ['USER', 'DEPT', 'CLASS_GRP', 'AUTHRT', 'LOGIN_POL', 'MFA', 'POLICY'] },
   { key: 'SYSTEM', label: '시스템 설정', domains: ['MENU', 'CODE', 'ADMCODE', 'INST_CODE', 'BANNER', 'POPUP', 'OPS', 'DWORK'] },
-  { key: 'AUDIT', label: '로그·감사·통계', domains: ['LOGIN_LOG', 'SYS_LOG', 'WEB_LOG', 'USER_LOG', 'PRIVACY', 'ADT_LOG', 'STATS'] },
+  { key: 'AUDIT', label: '로그·감사·통계', domains: ['LOGIN_LOG', 'SYS_LOG', 'WEB_LOG', 'USER_LOG', 'PRIVACY', 'ADT_LOG', 'ACS_CHCK', 'STATS'] },
 ];
 export const OTHER_PERMISSION_CATEGORY: PermissionDomainCategory = { key: 'OTHER', label: '기타', domains: [] };
 

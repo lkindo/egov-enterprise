@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PagePagination } from '@/components/common/PagePagination';
 import { cn } from '@/lib/utils';
+import { toDisplayYmd } from '@/lib/format-date';
 import { PermissionScrollRegion } from './PermissionScrollRegion';
 import { authorizationKeys } from '@/queries/authorization-keys';
 
@@ -40,10 +41,19 @@ export function personLabel(name: string | null, id: string) {
 const TARGET_LABEL: Record<string, string> = { GROUP: '그룹', GROUP_GRANT: '그룹 권한', USER_GROUP: '사용자 배정' };
 const CHANGE_LABEL: Record<string, string> = { ADD: '추가', REMOVE: '제거', UPDATE: '변경' };
 const GRANT_TYPE_LABEL: Record<string, string> = { OPERATION: '기능 권한', NAVIGATION: '메뉴' };
-const FIELD_LABEL: Record<string, string> = { authrt_nm: '그룹 이름', authrt_expln: '그룹 설명' };
+const FIELD_LABEL: Record<string, string> = { authrt_nm: '그룹 이름', authrt_expln: '그룹 설명', authrt_end_ymd: '종료일' };
 const label = (table: Record<string, string>, code: string | null | undefined) => (code ? table[code] ?? code : '');
 export function formatChangedAt(value: string) {
   return value ? value.substring(0, 19).replace('T', ' ') : '—';
+}
+
+/** 처리자. 사람이 아니라 예약 실행이 바꾼 기록에는 처리자가 없다. */
+export function actorLabel(change: Pick<AuthorizationChange, 'actorId' | 'actorNm'>): string {
+  return change.actorId ? personLabel(change.actorNm, change.actorId) : '시스템';
+}
+/** 바뀐 값. 종료일은 날짜로 보이고, 비어 있으면 끝나는 날이 없다는 뜻이다. */
+function changeValue(change: AuthorizationChange, value: string | null): string {
+  return change.field === 'authrt_end_ymd' ? toDisplayYmd(value, '없음') : value ?? '—';
 }
 
 type AuthorizationChange = z.infer<typeof authorizationHistoryPageSchema>['list'][number];
@@ -56,7 +66,8 @@ export function describeChange(change: AuthorizationChange): string {
   const subject = change.targetType === 'USER_GROUP' && change.userId ? personLabel(change.userNm, change.userId)
     : change.grantCode ? `${label(GRANT_TYPE_LABEL, change.grantType)} ${change.grantCode}`.trim()
       : change.field ? label(FIELD_LABEL, change.field) : '';
-  const values = change.targetType === 'GROUP' && change.changeType === 'UPDATE' ? ` (${change.before ?? '—'} → ${change.after ?? '—'})` : '';
+  const values = change.changeType === 'UPDATE' && change.field
+    ? ` (${change.targetType === 'USER_GROUP' ? `${label(FIELD_LABEL, change.field)} ` : ''}${changeValue(change, change.before)} → ${changeValue(change, change.after)})` : '';
   return `${label(TARGET_LABEL, change.targetType)} ${label(CHANGE_LABEL, change.changeType)}${subject ? `: ${subject}` : ''}${values}`;
 }
 
@@ -125,8 +136,8 @@ export function AuthorizationHistory({ initialUserId = '', fill = false }: { ini
                   </>
                 ) : '—'}</td>
                 <td className={`break-keep ${CELL_PAD}`}>{change.grantType ? `${label(GRANT_TYPE_LABEL, change.grantType)} ` : ''}{change.grantCode ?? (change.field ? label(FIELD_LABEL, change.field) : '—')}</td>
-                <td className={`max-w-sm whitespace-pre-wrap break-words ${CELL_PAD}`}>{change.before ?? '—'} → {change.after ?? '—'}</td>
-                <td className={`break-keep ${CELL_PAD}`}>{change.actorId ? personLabel(change.actorNm, change.actorId) : '—'}</td>
+                <td className={`max-w-sm whitespace-pre-wrap break-words ${CELL_PAD}`}>{changeValue(change, change.before)} → {changeValue(change, change.after)}</td>
+                <td className={`break-keep ${CELL_PAD}`}>{actorLabel(change)}</td>
                 <td className={`max-w-xs break-words ${CELL_PAD}`}>{change.reason || '—'}</td>
               </tr>
             ))}</tbody>

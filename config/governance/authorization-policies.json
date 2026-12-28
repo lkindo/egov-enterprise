@@ -2370,6 +2370,54 @@
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.workrequest.RequestDeskAdminApiController#updateRequestDesk')",
       "routeGate": "OPERATION_PERMISSION",
       "guardRef": "RequestDeskService#updateDesk"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/access-reviews/authorization",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startAuthorizationReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#startAuthorizationReview')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/access-reviews/privacy",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startPrivacyReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#startPrivacyReview')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/targets",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#decideAccessReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#decideAccessReview')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/targets/{targetId}/action",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#recordAccessReviewAction",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#recordAccessReviewAction')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/complete",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#completeAccessReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#completeAccessReview')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/cancel",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#cancelAccessReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#cancelAccessReview')",
+      "routeGate": "OPERATION_PERMISSION"
     }
   ],
   "serviceGuardPolicies": [
@@ -4729,6 +4777,12 @@
           ],
           "UserService#updatePasswordByAdmin": [
             "USER_PASSWORD"
+          ],
+          "AccessReviewService#decide": [
+            "AUTHRT_ASSIGN"
+          ],
+          "AuthorizationAdministrationService#revokeReviewed": [
+            "AUTHRT_ASSIGN"
           ]
         }
       }
@@ -5299,6 +5353,108 @@
           "count": 1,
           "identityAxis": "PERMISSION",
           "permission": "DMND_CNTER_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#assertCanChange",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ACS_CHCK_READ"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ACS_CHCK_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#assertCanSeePrivacy",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "PRIVACY_READ"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#decide",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "AUTHRT_READ"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#evidence",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "PRIVACY_EXPORT"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#visibleTypes",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ACS_CHCK_READ"
+        }
+      ]
+    },
+    {
+      "target": "AuthorizationAdministrationService#changedAssignments",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ACS_CHCK_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "AuthorizationAdministrationService#revokeReviewed",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "AUTHRT_READ"
+        }
+      ]
+    },
+    {
+      "target": "UserService#getLastLoginTimes",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_READ"
         }
       ]
     }
@@ -6819,6 +6975,32 @@
       "forbiddenTokens": [
         "SecurityUtil.hasRole("
       ]
+    },
+    {
+      "target": "AccessReviewService#actorLogin",
+      "source": "business-core/src/main/java/nuri/business/service/auth/AccessReviewService.java",
+      "policy": "AUTHENTICATED",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "SecurityUtil.getCurrentLoginId()",
+        ".orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED))"
+      ],
+      "forbiddenTokens": [
+        ".orElse(\"anonymous\")",
+        ".orElse(\"SYSTEM\")"
+      ]
+    },
+    {
+      "target": "AccessReviewService#assertCanSeePrivacy",
+      "source": "business-core/src/main/java/nuri/business/service/auth/AccessReviewService.java",
+      "policy": "ADMIN_OR_SYSTEM",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "SecurityUtil.assertPermission(\"PRIVACY_READ\")",
+        "SecurityUtil.isInSystemGroup()",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED)"
+      ],
+      "forbiddenTokens": []
     }
   ],
   "permissionCatalog": "config/governance/permission-catalog.json",
@@ -10412,6 +10594,93 @@
       "handler": "nuri.api.controller.business.workrequest.RequestDeskAdminApiController#updateRequestDesk",
       "access": "PERMISSION",
       "permission": "DMND_CNTER_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#accessReviews",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/last-completions",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#lastCompletions",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/scope",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#scope",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/access-reviews/authorization",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startAuthorizationReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/access-reviews/privacy",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startPrivacyReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE",
+      "excludedGroups": [
+        "ROLE_SYSTEM"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/{id}",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#accessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/{id}/targets",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#accessReviewTargets",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/targets",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#decideAccessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/targets/{targetId}/action",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#recordAccessReviewAction",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/complete",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#completeAccessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/cancel",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#cancelAccessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/{id}/evidence.xlsx",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#exportAccessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
     }
   ]
 }

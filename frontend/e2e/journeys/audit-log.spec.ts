@@ -190,7 +190,7 @@ const test = baseTest.extend<{ subject: AuditActor; auditor: AuditActor }>({
             const group = await data<{ version: string }>(await fixtureRequest.get(`${AUTHORIZATION}/groups/${groupCode}`, { headers: administrator }), '감사 열람 그룹 조회');
             const granted = await fixtureRequest.put(`${AUTHORIZATION}/groups/${groupCode}/grants`, {
                 headers: administrator,
-                data: { grants: [{ type: 'OPERATION', code: 'ADT_LOG_READ' }], version: group.version, complete: true },
+                data: { grants: [{ type: 'OPERATION', code: 'ADT_LOG_READ' }], reason: 'E2E 권한 준비', version: group.version, complete: true },
             });
             expect(granted.status(), '감사 열람 그룹 기능 권한').toBe(200);
 
@@ -200,7 +200,7 @@ const test = baseTest.extend<{ subject: AuditActor; auditor: AuditActor }>({
                 const membership = await data<{ version: string; groups: string[] }>(
                     await fixtureRequest.get(membershipUrl, { headers: administrator }), '감사 열람 관리자 배정 조회');
                 const assigned = await fixtureRequest.put(membershipUrl, {
-                    headers: administrator, data: { groups: [...membership.groups, groupCode], version: membership.version, complete: true },
+                    headers: administrator, data: { assignments: [...membership.groups, groupCode].map((code) => ({ code, endYmd: null })), reason: 'E2E 권한 준비', version: membership.version, complete: true },
                 });
                 expect(assigned.status(), '감사 열람 관리자에게 그룹 배정').toBe(200);
                 const me = await data<{ permissions: string[] }>(

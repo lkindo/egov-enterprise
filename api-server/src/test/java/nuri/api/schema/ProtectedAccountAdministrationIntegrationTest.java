@@ -13,6 +13,7 @@ import nuri.business.security.authorization.PermissionCodes;
 import nuri.business.service.auth.AuthorizationAdministrationService;
 import nuri.business.service.auth.dto.AuthorizationDto.ChangeDepartmentGroups;
 import nuri.business.service.auth.dto.AuthorizationDto.Grant;
+import nuri.business.service.auth.dto.AuthorizationDto.GroupAssignmentRequest;
 import nuri.business.service.auth.dto.AuthorizationDto.ReplaceGrants;
 import nuri.business.service.auth.dto.AuthorizationDto.ReplaceGroups;
 import nuri.business.service.login.LoginPolicyManageService;
@@ -355,15 +356,15 @@ class ProtectedAccountAdministrationIntegrationTest {
         var membership = administration.memberships(target);
         var roster = administration.departmentMemberships(department);
         long auditBefore = auditCount();
-        denied(() -> administration.replaceMemberships(target, new ReplaceGroups(List.of(), membership.version(), true)));
+        denied(() -> administration.replaceMemberships(target, new ReplaceGroups(assignments(List.of()), "시험 사유", membership.version(), true)));
         denied(() -> administration.changeDepartmentGroups(department,
-                new ChangeDepartmentGroups(List.of(target), targetGroup, "REMOVE", roster.version(), true)));
+                new ChangeDepartmentGroups(List.of(target), targetGroup, "REMOVE", null, "시험 사유", roster.version(), true)));
         denied(() -> administration.changeDepartmentGroups(department,
-                new ChangeDepartmentGroups(List.of(ordinary), targetGroup, "ADD", roster.version(), true)));
+                new ChangeDepartmentGroups(List.of(ordinary), targetGroup, "ADD", null, "시험 사유", roster.version(), true)));
         denied(() -> users.updatePasswordByAdmin(login(target), "Forbidden-test-482!"));
         setGrants(actorGroup, "USER_PASSWORD", "AUTHRT_READ", "AUTHRT_GRANT");
         var group = administration.group(targetGroup);
-        denied(() -> administration.replaceGrants(targetGroup, new ReplaceGrants(List.of(), group.version(), true)));
+        denied(() -> administration.replaceGrants(targetGroup, new ReplaceGrants(List.of(), "시험 사유", group.version(), true)));
         assertThat(administration.memberships(target).groups()).containsExactly(targetGroup);
         assertThat(administration.memberships(ordinary).groups()).isEmpty();
         assertThat(administration.group(targetGroup).grants()).containsExactly(new Grant("OPERATION", "USER_PASSWORD"));
@@ -392,18 +393,18 @@ class ProtectedAccountAdministrationIntegrationTest {
         desired.add(new Grant("OPERATION", "MFA_RECOVER"));
         long auditBefore = auditCount();
 
-        denied(() -> administration.replaceGrants(actorGroup, new ReplaceGrants(desired, actorBefore.version(), true)));
+        denied(() -> administration.replaceGrants(actorGroup, new ReplaceGrants(desired, "시험 사유", actorBefore.version(), true)));
         denied(() -> administration.replaceGrants(targetGroup,
-                new ReplaceGrants(List.of(), administration.group(targetGroup).version(), true)));
+                new ReplaceGrants(List.of(), "시험 사유", administration.group(targetGroup).version(), true)));
         assertThat(administration.group(actorGroup).grants()).isEqualTo(actorBefore.grants());
         assertThat(administration.group(targetGroup).grants()).containsExactly(new Grant("OPERATION", "MFA_RECOVER"));
         assertThat(auditCount()).isEqualTo(auditBefore);
 
         setGrants(extraGroup, "AUTHRT_ASSIGN");
-        administration.replaceGrants(actorGroup, new ReplaceGrants(desired, actorBefore.version(), true));
+        administration.replaceGrants(actorGroup, new ReplaceGrants(desired, "시험 사유", actorBefore.version(), true));
         assertThat(administration.group(actorGroup).grants()).contains(new Grant("OPERATION", "MFA_RECOVER"));
         administration.replaceGrants(targetGroup,
-                new ReplaceGrants(List.of(), administration.group(targetGroup).version(), true));
+                new ReplaceGrants(List.of(), "시험 사유", administration.group(targetGroup).version(), true));
         assertThat(administration.group(targetGroup).grants()).isEmpty();
     }
 
@@ -417,23 +418,23 @@ class ProtectedAccountAdministrationIntegrationTest {
         var roster = administration.departmentMemberships(department);
         long auditBefore = auditCount();
 
-        denied(() -> administration.replaceMemberships(actor, new ReplaceGroups(desired, before.version(), true)));
+        denied(() -> administration.replaceMemberships(actor, new ReplaceGroups(assignments(desired), "시험 사유", before.version(), true)));
         denied(() -> administration.replaceMemberships(target,
-                new ReplaceGroups(List.of(), administration.memberships(target).version(), true)));
+                new ReplaceGroups(assignments(List.of()), "시험 사유", administration.memberships(target).version(), true)));
         denied(() -> administration.changeDepartmentGroups(department,
-                new ChangeDepartmentGroups(List.of(ordinary), targetGroup, "ADD", roster.version(), true)));
+                new ChangeDepartmentGroups(List.of(ordinary), targetGroup, "ADD", null, "시험 사유", roster.version(), true)));
         denied(() -> administration.changeDepartmentGroups(department,
-                new ChangeDepartmentGroups(List.of(target), targetGroup, "REMOVE", roster.version(), true)));
+                new ChangeDepartmentGroups(List.of(target), targetGroup, "REMOVE", null, "시험 사유", roster.version(), true)));
         assertThat(administration.memberships(actor).groups()).isEqualTo(before.groups());
         assertThat(administration.memberships(target).groups()).containsExactly(targetGroup);
         assertThat(administration.memberships(ordinary).groups()).isEmpty();
         assertThat(auditCount()).isEqualTo(auditBefore);
 
         setGrants(extraGroup, "AUTHRT_GRANT");
-        administration.replaceMemberships(actor, new ReplaceGroups(desired, before.version(), true));
+        administration.replaceMemberships(actor, new ReplaceGroups(assignments(desired), "시험 사유", before.version(), true));
         assertThat(administration.memberships(actor).groups()).contains(targetGroup);
         administration.changeDepartmentGroups(department,
-                new ChangeDepartmentGroups(List.of(target), targetGroup, "REMOVE", roster.version(), true));
+                new ChangeDepartmentGroups(List.of(target), targetGroup, "REMOVE", null, "시험 사유", roster.version(), true));
         assertThat(administration.memberships(target).groups()).isEmpty();
     }
 
@@ -568,5 +569,9 @@ class ProtectedAccountAdministrationIntegrationTest {
                 .groups(List.of("ROLE_ADMIN")).permissions(PermissionCodes.ALL.stream().sorted().toList()).build();
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+    }
+
+    private static List<GroupAssignmentRequest> assignments(java.util.Collection<String> groups) {
+        return groups == null ? null : groups.stream().map(group -> new GroupAssignmentRequest(group, null)).toList();
     }
 }
