@@ -565,7 +565,7 @@ describe('EventManagementClient 쓰기 권한 표시', () => {
     await waitFor(() => expect(mocks.getEvents).toHaveBeenCalledWith(expect.objectContaining({ page: 3 })));
     mocks.getEvents.mockClear();
 
-    await user.click(screen.getByRole('button', { name: '신청 접수 중' }));
+    await user.click(screen.getByRole('button', { name: '신청 기간 중' }));
     expect(mocks.replace).toHaveBeenLastCalledWith('/admin/operation/events', { scroll: false });
     expect(mocks.getEvents).not.toHaveBeenCalledWith(expect.objectContaining({ page: 3, status: 'RECRUITING' }));
 

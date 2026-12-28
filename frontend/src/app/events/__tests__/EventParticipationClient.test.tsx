@@ -78,7 +78,7 @@ describe('EventParticipationClient', () => {
     expect(await screen.findByRole('listitem', { name: '송년회' })).toBeInTheDocument();
     expect(mocks.getOpenEvents).toHaveBeenLastCalledWith({ page: 1, size: 20 });
     expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument();
-    expect(screen.queryByText('지금 신청을 받는 행사가 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByText('표시할 행사가 없습니다.')).not.toBeInTheDocument();
   });
 
   it('자리·마감·내 신청 상태를 서버 값대로 보이고 신청은 확인 없이 보낸다', async () => {
@@ -125,10 +125,23 @@ describe('EventParticipationClient', () => {
       .getByRole('button', { name: '판정 없는 행사 신청 취소' })).toBeEnabled();
   });
 
-  it('마감·정원 초과 행사는 신청 버튼이 잠기고, 반려된 신청은 다시 신청할 수 없다고 안내한다', async () => {
+  it('신청 기간 중에는 정원이 찬 행사도 포함하고 정원 마감으로 안내한다', async () => {
+    const user = userEvent.setup();
+    mocks.getOpenEvents.mockResolvedValue({ list: [open, full], total: 2 });
+    renderClient();
+    await user.click(screen.getByRole('button', { name: '신청 기간 중' }));
+    await waitFor(() => expect(mocks.getOpenEvents).toHaveBeenLastCalledWith({ page: 1, size: 20, scope: 'OPEN' }));
+    expect(await screen.findByRole('button', { name: '마감 행사 정원 마감' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '가을 워크숍 참가 신청' })).toBeEnabled();
+  });
+
+  it('정원 마감과 신청 마감을 구분하고, 반려된 신청은 다시 신청할 수 없다고 안내한다', async () => {
+    const closed = { ...open, evntSn: 5, evntNm: '기간 종료', myStatus: 'CANCELLED', acceptingApplications: false };
+    mocks.getOpenEvents.mockResolvedValue({ list: [full, closed, rejected], total: 3 });
     renderClient();
     const fullCard = await screen.findByRole('listitem', { name: '마감 행사' });
-    expect(within(fullCard).getByRole('button', { name: '마감 행사 신청 마감' })).toBeDisabled();
+    expect(within(fullCard).getByRole('button', { name: '마감 행사 정원 마감' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '기간 종료 신청 마감' })).toBeDisabled();
     const rejectedCard = screen.getByRole('listitem', { name: '반려 행사' });
     expect(within(rejectedCard).queryByRole('button')).not.toBeInTheDocument();
     expect(within(rejectedCard).getByText(/반려된 신청입니다/)).toBeInTheDocument();
@@ -235,7 +248,7 @@ describe('EventParticipationClient', () => {
     await user.click(screen.getByRole('button', { name: '내 신청' }));
 
     expect(screen.queryByRole('listitem', { name: '가을 워크숍' })).not.toBeInTheDocument();
-    expect(screen.getByText('신청을 받는 행사를 불러오는 중입니다.')).toBeInTheDocument();
+    expect(screen.getByText('행사 목록을 불러오는 중입니다.')).toBeInTheDocument();
     expect(screen.getByLabelText('행사명 · 내용')).toHaveValue('신년');
     expect(screen.getByRole('button', { name: '내 신청' })).toHaveFocus();
     expect(mocks.getOpenEvents).toHaveBeenLastCalledWith({ page: 1, size: 20, scope: 'MINE' });
