@@ -2633,6 +2633,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/system/users/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 사용자 일괄 등록
+         * @description 검사한 사용자를 한 번에 20명까지 등록하고 등록한 수를 돌려줍니다. 모두 등록되거나 하나도 등록되지 않으며, 보낸 비밀번호는 본인이 처음 로그인할 때 바꿔야 합니다.
+         */
+        post: operations["registerUsersInBulk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/users/bulk/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 사용자 일괄 등록 파일 검사
+         * @description 파일을 저장하지 않고 행마다 등록할 수 있는지 검사합니다. xlsx 1MB, 1000행까지이며 부서를 적은 파일은 부서 조회 권한도 필요합니다.
+         */
+        post: operations["checkUserBulkFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/system/templates": {
         parameters: {
             query?: never;
@@ -2928,6 +2968,46 @@ export interface paths {
          * @description 새로운 시스템 부서를 등록하고 생성된 부서 ID 를 반환합니다. ognzId 는 서버가 채번하므로 보내지 않습니다.
          */
         post: operations["insertDept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/departments/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 부서 일괄 등록
+         * @description 검사한 부서를 한 번에 등록하고 새로 만든 수를 돌려줍니다. 모두 등록되거나 하나도 등록되지 않으며 이미 있는 부서는 건너뜁니다. 부서 조회 권한도 필요합니다.
+         */
+        post: operations["registerDeptsInBulk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/departments/bulk/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 부서 일괄 등록 파일 검사
+         * @description 파일을 저장하지 않고 행마다 등록할 수 있는지 검사합니다. xlsx 1MB, 500행까지이며 부서 조회 권한도 필요합니다.
+         */
+        post: operations["checkDeptBulkFile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5539,6 +5619,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/system/users/bulk/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 사용자 일괄 등록 서식
+         * @description 일괄 등록에 쓰는 엑셀 서식 파일을 내려받습니다.
+         */
+        get: operations["userBulkTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/system/user-absences": {
         parameters: {
             query?: never;
@@ -6118,6 +6218,26 @@ export interface paths {
          * @description 페이징 없이 전체 부서 목록을 조회합니다. 조직도 편집 화면 전용.
          */
         get: operations["getDeptTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/departments/bulk/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 부서 일괄 등록 서식
+         * @description 일괄 등록에 쓰는 엑셀 서식 파일을 내려받습니다.
+         */
+        get: operations["deptBulkTemplate"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9738,6 +9858,57 @@ export interface components {
              */
             version?: number;
         };
+        /** @description 사용자 일괄 등록 요청 */
+        UserBulkRegisterRequest: {
+            /** @description 새 사용자 */
+            users: components["schemas"]["UserDto"][];
+        };
+        ApiResponseListUserBulkCheckRow: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["UserBulkCheckRow"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 일괄 등록 파일에서 고쳐야 하는 칸 */
+        BulkProblem: {
+            /** @description 파일의 열 이름 */
+            column: string;
+            /** @description 고쳐야 하는 이유 */
+            message: string;
+        };
+        /** @description 사용자 일괄 등록 파일의 행 검사 결과 */
+        UserBulkCheckRow: {
+            /**
+             * Format: int32
+             * @description 엑셀의 행 번호
+             */
+            rowNo: number;
+            /** @description 아이디 */
+            userId: string;
+            /** @description 이름 */
+            userNm: string;
+            /** @description 찾은 부서의 ID. 부서를 적지 않았거나 찾지 못했으면 빈 글 */
+            ognzId: string;
+            /** @description 찾은 부서의 전체 경로. 찾지 못했으면 파일에 적힌 글 */
+            deptPath: string;
+            /** @description 사번 */
+            emplNo: string;
+            /** @description 직위 */
+            ofcpsNm: string;
+            /** @description 이메일 */
+            emlAddr: string;
+            /** @description 휴대전화 */
+            mblTelno: string;
+            /** @description 사무실 전화 */
+            officeTelno: string;
+            /** @description 고쳐야 하는 칸. 비어 있으면 등록할 수 있다 */
+            problems: components["schemas"]["BulkProblem"][];
+        };
         /** @description 설문 복제 요청 — 사본의 제목과 기간 */
         SurveyCopyRequest: {
             /** @description 사본 제목 */
@@ -9746,6 +9917,45 @@ export interface components {
             srvyBgngYmd: string;
             /** @description 사본 설문 종료 일자(yyyyMMdd) */
             srvyEndYmd: string;
+        };
+        /** @description 등록할 부서 */
+        DeptBulkRegisterItem: {
+            /** @description 부서 경로. 이름 사이를 '>' 로 잇는다 */
+            path: string;
+            /** @description 부서 설명 */
+            ognzExpln?: string;
+        };
+        /** @description 부서 일괄 등록 요청 */
+        DeptBulkRegisterRequest: {
+            /** @description 파일에 적힌 순서의 부서 */
+            depts: components["schemas"]["DeptBulkRegisterItem"][];
+        };
+        ApiResponseListDeptBulkCheckRow: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["DeptBulkCheckRow"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 부서 일괄 등록 파일의 행 검사 결과 */
+        DeptBulkCheckRow: {
+            /**
+             * Format: int32
+             * @description 엑셀의 행 번호
+             */
+            rowNo: number;
+            /** @description 부서 경로. 이름 사이를 ' > ' 로 잇는다 */
+            path: string;
+            /** @description 부서 설명 */
+            ognzExpln: string;
+            /** @description 이미 있는 부서인가. 등록에서 건너뛴다 */
+            existing: boolean;
+            /** @description 고쳐야 하는 칸. 비어 있으면 등록할 수 있다 */
+            problems: components["schemas"]["BulkProblem"][];
         };
         /** @description 콘텐츠 페이지 만들기 요청 — 초안으로 시작한다 */
         CmsPageCreateRequest: {
@@ -32101,6 +32311,129 @@ export interface operations {
             };
         };
     };
+    registerUsersInBulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserBulkRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseInteger"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    checkUserBulkFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListUserBulkCheckRow"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     selectTmplatInfoList: {
         parameters: {
             query?: never;
@@ -33732,6 +34065,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseString"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    registerDeptsInBulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeptBulkRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseInteger"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    checkDeptBulkFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListDeptBulkCheckRow"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -43764,6 +44220,62 @@ export interface operations {
             };
         };
     };
+    userBulkTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 사용자 등록 서식(xlsx) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getAbsences: {
         parameters: {
             query?: {
@@ -45722,6 +46234,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListDeptManageDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    deptBulkTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 부서 등록 서식(xlsx) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

@@ -482,6 +482,22 @@
       "routeGate": "OPERATION_PERMISSION"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/system/departments/bulk/check",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#checkFile",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.DeptBulkApiController#checkFile')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/departments/bulk",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#registerDepts",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.DeptBulkApiController#registerDepts')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/admin/system/departments/batch-hierarchy",
       "handler": "nuri.api.controller.system.DeptApiController#updateDeptHierarchy",
@@ -786,6 +802,22 @@
       "handler": "nuri.api.controller.UserApiController#insertUser",
       "policy": "ADMIN_OR_SYSTEM",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#insertUser')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/users/bulk/check",
+      "handler": "nuri.api.controller.system.UserBulkApiController#checkFile",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.UserBulkApiController#checkFile')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/users/bulk",
+      "handler": "nuri.api.controller.system.UserBulkApiController#registerUsers",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.UserBulkApiController#registerUsers')",
       "routeGate": "OPERATION_PERMISSION"
     },
     {
@@ -3556,6 +3588,72 @@
       ]
     },
     {
+      "target": "UserService#registerUsers",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_CREATE"
+        }
+      ]
+    },
+    {
+      "target": "UserBulkCheckService#check",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_CREATE"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_READ"
+        }
+      ]
+    },
+    {
+      "target": "DeptBulkService#check",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_CREATE"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_READ"
+        }
+      ]
+    },
+    {
+      "target": "DeptBulkService#register",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_CREATE"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_READ"
+        }
+      ]
+    },
+    {
       "target": "UserService#deleteUser",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [
@@ -4595,6 +4693,12 @@
           ],
           "UserService#registerUser": [
             "USER_CREATE"
+          ],
+          "UserService#registerUsers": [
+            "USER_CREATE"
+          ],
+          "DeptBulkService#register": [
+            "DEPT_CREATE"
           ],
           "UserService#signup": [
             "USER_CREATE"
@@ -7399,6 +7503,27 @@
       "permission": "DEPT_CREATE"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/system/departments/bulk/template",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#downloadTemplate",
+      "access": "PERMISSION",
+      "permission": "DEPT_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/departments/bulk/check",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#checkFile",
+      "access": "PERMISSION",
+      "permission": "DEPT_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/departments/bulk",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#registerDepts",
+      "access": "PERMISSION",
+      "permission": "DEPT_CREATE"
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/admin/system/departments/batch-hierarchy",
       "handler": "nuri.api.controller.system.DeptApiController#updateDeptHierarchy",
@@ -7982,6 +8107,27 @@
       "method": "POST",
       "path": "/api/v1/admin/system/users",
       "handler": "nuri.api.controller.UserApiController#insertUser",
+      "access": "PERMISSION",
+      "permission": "USER_CREATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/system/users/bulk/template",
+      "handler": "nuri.api.controller.system.UserBulkApiController#downloadTemplate",
+      "access": "PERMISSION",
+      "permission": "USER_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/users/bulk/check",
+      "handler": "nuri.api.controller.system.UserBulkApiController#checkFile",
+      "access": "PERMISSION",
+      "permission": "USER_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/users/bulk",
+      "handler": "nuri.api.controller.system.UserBulkApiController#registerUsers",
       "access": "PERMISSION",
       "permission": "USER_CREATE"
     },

@@ -1,4 +1,5 @@
 import { ApiService } from '@/services/core/ApiService';
+import { saveBlob } from '@/lib/save-blob';
 import { AxiosRequestConfig } from 'axios';
 import {
   deleteFileOperation,
@@ -83,16 +84,7 @@ class FileService extends ApiService {
     if (!atchFileSn) return;
 
     const blob = await this.fetchBlob(atchFileSn, fileSn);
-    const objectUrl = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = objectUrl;
-    anchor.download = fileName?.trim() || `attachment-${atchFileSn}-${fileSn}`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    // 클릭 직후 revoke 하면 브라우저가 저장을 시작하기 전에 URL 이 사라질 수 있다.
-    // 다음 매크로태스크로 미뤄 다운로드 시작을 보장한 뒤 회수한다.
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+    saveBlob(blob, fileName?.trim() || `attachment-${atchFileSn}-${fileSn}`);
   }
 
   /**

@@ -1,9 +1,12 @@
 import { screenDate } from '../helpers/screen-date';
 import { randomBytes } from 'node:crypto';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
 import { expect,test } from '../fixtures/browser-test';
 import { waitForHydration } from '../fixtures/hydration';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { deleteDepartment } from '../helpers/department-delete';
+import { xlsxFile } from '../helpers/xlsx-file';
+import { anonymousCsrfRequestState } from '../fixtures/csrf';
 test.describe('사용자와 권한 관리', () => {
     test.describe('Admin System (Core Management)', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
@@ -348,6 +351,81 @@ test.describe('인증 경계', () => {
             await expect(page.getByText(/검색 결과가 없습니다|데이터가 존재하지 않습니다/).first()).toBeVisible({ timeout: 15000 });
         });
     });
+});
+
+test('엑셀 파일로 부서와 사용자를 한꺼번에 등록하고, 받은 첫 비밀번호로 로그인한다', async ({ adminPage: page, playwright, request }) => {
+    const auth = { Authorization: `Bearer ${getAdminBearerToken()}` };
+    const suffix = randomBytes(4).toString('hex');
+    const parent = `E2E일괄본부${suffix}`;
+    const child = `E2E일괄팀${suffix}`;
+    const ids = [`e2e_blk_a_${suffix}`, `e2e_blk_b_${suffix}`];
+    const departments: string[] = [];
+    const users: string[] = [];
+    const openBulk = async (path: string, title: string) => {
+        await page.goto(path);
+        const open = page.getByRole('button', { name: '엑셀 등록', exact: true });
+        await waitForHydration(open);
+        await open.click();
+        return page.getByRole('dialog', { name: title });
+    };
+    try {
+        await test.step('부서 파일은 상위 부서를 나중에 적어도 등록된다', async () => {
+            const dialog = await openBulk('/admin/user/departments', '부서 엑셀 등록');
+            await dialog.getByLabel('등록할 엑셀 파일').setInputFiles(xlsxFile('부서.xlsx', [
+                ['부서 경로', '설명'], [`${parent} > ${child}`, '일괄 등록 확인용'], [parent, ''],
+            ]));
+            await expect(dialog.getByRole('status')).toHaveText('새 부서 2개, 이미 있는 부서 0개입니다.');
+            const registered = page.waitForResponse((response) => response.request().method() === 'POST'
+                && new URL(response.url()).pathname === '/api/v1/admin/system/departments/bulk');
+            await dialog.getByRole('button', { name: '새 부서 2개 등록', exact: true }).click();
+            expect((await registered).status()).toBe(200);
+            await expect(dialog).toBeHidden();
+            const found = await request.get('/api/v1/admin/system/departments', { headers: auth, params: { keyword: suffix, size: 10 } });
+            const saved = (await found.json()).data.content as { ognzId: string; ognzNm: string; upOgnzId: string | null }[];
+            // 아래 부서를 먼저 지워야 위 부서를 지울 수 있다.
+            for (const name of [child, parent]) {
+                const row = saved.find((candidate) => candidate.ognzNm === name);
+                if (row) departments.push(row.ognzId);
+            }
+            expect(departments).toHaveLength(2);
+            expect(saved.find((row) => row.ognzNm === child)?.upOgnzId).toBe(departments[1]);
+        });
+
+        await test.step('어긋난 행이 있으면 등록할 수 없고, 고친 파일은 등록된다', async () => {
+            const header = ['아이디', '이름', '부서'];
+            const dialog = await openBulk('/admin/user/manage', '사용자 엑셀 등록');
+            const input = dialog.getByLabel('등록할 엑셀 파일');
+            await input.setInputFiles(xlsxFile('사용자.xlsx', [header, [ids[0]!, '일괄 하나', child], [ids[1]!, '일괄 둘', '없는 부서']]));
+            await expect(dialog.getByRole('status')).toContainText('고칠 행이 1개 있습니다.');
+            await expect(dialog.getByRole('button', { name: '1명 등록', exact: true })).toBeDisabled();
+            await input.setInputFiles(xlsxFile('사용자.xlsx', [header, [ids[0]!, '일괄 하나', child], [ids[1]!, '일괄 둘', '']]));
+            users.push(...ids);
+            await dialog.getByRole('button', { name: '2명 등록', exact: true }).click();
+            await expect(dialog.getByRole('status')).toContainText('등록됨 2');
+
+            const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: '비밀번호 목록 받기', exact: true }).click()]);
+            const chunks: Buffer[] = [];
+            for await (const chunk of await file.createReadStream()) chunks.push(Buffer.from(chunk));
+            await file.delete();
+            const line = Buffer.concat(chunks).toString('utf8').split(/\r?\n/).find((candidate) => candidate.includes(ids[0]!));
+            const password = line?.split(',').at(-1)?.replace(/^"|"$/g, '');
+            expect(password, '받은 목록에 첫 비밀번호가 있어야 한다').toBeTruthy();
+
+            const { apiUrl } = await assertIsolatedTarget();
+            const visitor = await playwright.request.newContext({ baseURL: `${apiUrl}/`, ...anonymousCsrfRequestState(`${apiUrl}/`) });
+            try {
+                const login = await visitor.post('/api/v1/auth/login', { data: { userId: ids[0], password } });
+                expect(login.status(), '받은 첫 비밀번호로 로그인').toBe(200);
+            } finally {
+                await visitor.dispose();
+            }
+            const stored = await request.get(`/api/v1/admin/system/users/${ids[0]}`, { headers: auth });
+            expect((await stored.json()).data.ognzId).toBe(departments[0]);
+        });
+    } finally {
+        for (const userId of users) await request.delete(`/api/v1/admin/system/users/${userId}`, { headers: auth });
+        for (const id of departments) expect((await deleteDepartment(request, id, auth)).status(), '시험 부서 정리').toBe(200);
+    }
 });
 
 test('조직 정책에서 세 전용 화면을 열고 해당 목록을 서버에서 읽는다', async ({ adminPage: page }) => {

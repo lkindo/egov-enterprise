@@ -116,6 +116,8 @@ class ResponseContractLinterTest {
      *       목록과 같은 조건, 같은 {@code XlsxExport} 행 상한, 사유 필수(감사 경계가 핸들러 전에 사유와 시도를 원장에 남긴다).</li>
      *   <li>{@code SurveySubmissionApiController#exportStats} — 설문 결과 통계 xlsx 반출(2026-09-26 DIP B5 F6).
      *       화면 통계와 같은 문항 × 항목 행이며 응답자 이름·기타 답은 싣지 않는다. 같은 {@code XlsxExport} 규칙.</li>
+     *   <li>{@code UserBulkApiController#downloadTemplate} · {@code DeptBulkApiController#downloadTemplate} — 일괄 등록 서식 xlsx.
+     *       열 이름과 적는 법만 있는 고정 파일이다(ADR-0082).</li>
      * </ul>
      *
      * <p>실제 wrapper 밖 반환 집합과 이 목록은 <b>양방향 exact-match</b> 다 — 목록 밖 신설도,
@@ -132,7 +134,9 @@ class ResponseContractLinterTest {
             LOG_CONTROLLER_DIR + "WebLogApiController.java#exportWebLogs",
             LOG_CONTROLLER_DIR + "PrivacyLogApiController.java#exportPrivacyLogs",
             LOG_CONTROLLER_DIR + "AuditJournalApiController.java#exportAuditJournal",
-            "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java#exportStats");
+            "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java#exportStats",
+            "api-server/src/main/java/nuri/api/controller/system/UserBulkApiController.java#downloadTemplate",
+            "api-server/src/main/java/nuri/api/controller/system/DeptBulkApiController.java#downloadTemplate");
 
     /** 동일 바이너리 모집단을 개인정보 감사 게이트에서도 검증한다. */
     static Set<String> binaryAllowedHandlers() { return BINARY_ALLOWED_HANDLERS; }
@@ -362,7 +366,11 @@ class ResponseContractLinterTest {
     /** 생성형 이름(create·insert·register·upload·send·signup·copy·submit)이지만 200 에 남는 POST 와 사유(양방향 exact). */
     static final Map<String, String> CREATION_NAMED_KEEP_200 = Map.of(
             CONTROLLER_PREFIX + "foundation/controller/system/service/survey/SurveySubmissionApiController.java#submit",
-            "설문 응답 제출은 참여 기록(투표와 같은 행위형)이다 — 새 식별자가 없고 응답은 설문·본인으로 식별한다");
+            "설문 응답 제출은 참여 기록(투표와 같은 행위형)이다 — 새 식별자가 없고 응답은 설문·본인으로 식별한다",
+            CONTROLLER_PREFIX + "system/UserBulkApiController.java#registerUsers",
+            "여러 명을 한 번에 등록하고 등록한 수를 돌려주는 일괄 처리다(ADR-0082)",
+            CONTROLLER_PREFIX + "system/DeptBulkApiController.java#registerDepts",
+            "여러 부서를 한 번에 등록하고 새로 만든 수를 돌려주는 일괄 처리다(ADR-0082)");
 
     private static final Pattern CREATION_NAME = Pattern.compile("^(?:create|insert|register|upload|send|signup|copy|submit)");
 

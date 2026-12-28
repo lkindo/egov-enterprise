@@ -199,6 +199,11 @@
       "reason": "태그를 걷은 본문 열(V2_182)이 PostgreSQL 에만 있다. 그 열이 없는 벤더의 본문 검색은 BoardRepositoryTest 가, 수정 이력의 규칙은 BoardRevisionTest 가 본다"
     },
     {
+      "test": "BulkRegistrationIntegrationTest.java",
+      "category": "fixture-port",
+      "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
+    },
+    {
       "test": "BusinessPolicyIntegrityIntegrationTest.java",
       "category": "fixture-port",
       "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"

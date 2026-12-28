@@ -1,23 +1,28 @@
 import type { AxiosRequestConfig } from 'axios';
 import { ApiService } from '@/services/core/ApiService';
 import { copyPageResponse } from '@/services/core/page-response';
+import { saveBlob } from '@/lib/save-blob';
 import type { PageResponse, SearchParams } from '@/types/foundation/system';
 import type { UserManage, UserSearchParams } from '@/types/foundation/user';
 import type { components, operations } from '@/types/generated-api';
 import {
   checkIdDplctOperation,
+  checkUserBulkFileOperation,
   deleteUserOperation,
   deleteUsersOperation,
   getDepartmentRecipientsOperation,
   getUserOperation,
   getUsersOperation,
   insertUserOperation,
+  registerUsersInBulkOperation,
+  userBulkTemplateOperation,
   moveUsersToDeptOperation,
   updatePasswordByAdminOperation,
   unlockUserOperation,
   forceLogoutOperation,
   updateUserOperation,
   updateUsersStatusOperation,
+  type GeneratedOperationRequest,
 } from '@/types/generated-operations';
 
 type UserListQuery = NonNullable<operations['getUsers']['parameters']['query']>;
@@ -28,6 +33,9 @@ type UserResponse = Omit<
   components['schemas']['UserDto'],
   'pswd'
 >;
+/** 사용자 일괄 등록 파일의 행 검사 결과. */
+export type UserBulkCheckRow = components['schemas']['UserBulkCheckRow'];
+type UserBulkItem = Pick<components['schemas']['UserDto'], 'userId' | 'userNm' | 'ognzId' | 'emplNo' | 'ofcpsNm' | 'emlAddr' | 'mblTelno' | 'officeTelno'> & { pswd: string };
 /** 관리자 사용자 목록의 한 행(2026-10-19) — 휴대전화·이메일은 가린 값이며 원문은 상세(UserDto)에서만 온다. */
 type UserListItemResponse = components['schemas']['UserListItemDto'];
 
@@ -123,8 +131,31 @@ function toUserProfileUpdate(data: UserProfileUpdate): UserProfileUpdate {
   return result;
 }
 
+/** 비밀번호 해시가 한 사람에 수백 ms 걸려 기본 제한 시간(15초)으로는 모자랄 수 있다. */
+const BULK_TIMEOUT_MS = 60_000;
+
 /** 사용자 관리 서비스 (Admin) */
 class UserAdminService extends ApiService {
+  /** 일괄 등록 서식을 파일로 저장한다. */
+  async downloadBulkTemplate(): Promise<void> {
+    saveBlob(await this.executeGenerated(userBulkTemplateOperation, { config: { suppressErrorToast: true } }) as Blob, '사용자_등록_서식.xlsx');
+  }
+
+  /** 파일을 저장하지 않고 행마다 등록할 수 있는지 검사한다. 실패는 부르는 화면이 보인다. */
+  async checkBulkFile(file: File): Promise<UserBulkCheckRow[]> {
+    return this.executeGeneratedMultipart(checkUserBulkFileOperation, {
+      body: { file }, config: { suppressErrorToast: true, timeout: BULK_TIMEOUT_MS },
+    }) as Promise<UserBulkCheckRow[]>;
+  }
+
+  /** 검사한 사용자를 등록한다. 모두 등록되거나 하나도 등록되지 않으며 등록한 수를 돌려준다. */
+  async registerInBulk(users: UserBulkItem[]): Promise<number> {
+    return this.executeGenerated(registerUsersInBulkOperation, {
+      // 배열 안의 UserDto 는 응답 전용 필드까지 필수인 타입으로 생성된다. 그 필드는 보내지 않으며, 실행 때의 요청 검증이 막는다.
+      body: { users: users as GeneratedOperationRequest<'registerUsersInBulk'>['users'] }, config: { suppressErrorToast: true, timeout: BULK_TIMEOUT_MS },
+    }) as Promise<number>;
+  }
+
   /** 사용자 목록 조회 (페이징) */
   async getUserList(params?: UserSearchParams | SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<UserManage>> {
     const response = await this.executeGenerated(getUsersOperation, {

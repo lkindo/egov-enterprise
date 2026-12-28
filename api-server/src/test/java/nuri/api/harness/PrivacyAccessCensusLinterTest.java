@@ -97,10 +97,12 @@ class PrivacyAccessCensusLinterTest {
             "rcptntelno", "recipientphone", "rspdntnm", "rspnsnm",
             "homeaddr", "daddr", "residentregistrationnumber", "rrn", "ssn");
 
-    // The response-contract gate independently owns the binary population. Only aggregate statistics are exempt.
+    // The response-contract gate independently owns the binary population. Only aggregate statistics and blank templates are exempt.
     private static final Map<String, String> BINARY_PRIVACY_EXEMPTIONS = Map.of(
             "nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#exportStats",
-            "문항별 집계만 반출하며 응답자 이름·ID·기타 자유 응답을 포함하지 않는다");
+            "문항별 집계만 반출하며 응답자 이름·ID·기타 자유 응답을 포함하지 않는다",
+            "nuri.api.controller.system.UserBulkApiController#downloadTemplate", "열 이름과 적는 법만 있는 빈 서식이다",
+            "nuri.api.controller.system.DeptBulkApiController#downloadTemplate", "열 이름과 적는 법만 있는 빈 서식이다");
 
     private static final Pattern TYPE_NAME = Pattern.compile("[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)*\\.[A-Z][A-Za-z0-9_]*");
     private static final Pattern METHOD_NAME = Pattern.compile("[a-z][A-Za-z0-9_]*");
@@ -522,7 +524,7 @@ class PrivacyAccessCensusLinterTest {
             weakened.remove(removed);
             assertThatThrownBy(() -> requireBinaryPrivacyCoverage(required, weakened)).isInstanceOf(AssertionError.class);
         }
-        assertThat(required).doesNotContain(BINARY_PRIVACY_EXEMPTIONS.keySet().iterator().next());
+        assertThat(required).doesNotContainAnyElementsOf(BINARY_PRIVACY_EXEMPTIONS.keySet());
     }
 
     @Test

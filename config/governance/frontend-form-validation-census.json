@@ -8,8 +8,8 @@
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 28,
-    "secondaryActionBoundaries": 114,
-    "candidateCount": 231
+    "secondaryActionBoundaries": 116,
+    "candidateCount": 233
   },
   "entries": [
     {
@@ -4223,6 +4223,46 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/survey/response/__tests__/SurveyResponseClient.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/components/admin/user/DeptBulkRegisterDialog.tsx#DeptBulkRegisterDialog.handleRegister[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/components/admin/user/DeptBulkRegisterDialog.tsx",
+      "owner": "DeptBulkRegisterDialog",
+      "handler": "handleRegister",
+      "writeSinks": [
+        "deptAdminService.registerInBulk"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/admin/user/__tests__/BulkRegisterDialogs.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/components/admin/user/UserBulkRegisterDialog.tsx#UserBulkRegisterDialog.handleRegister[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/components/admin/user/UserBulkRegisterDialog.tsx",
+      "owner": "UserBulkRegisterDialog",
+      "handler": "handleRegister",
+      "writeSinks": [
+        "userAdminService.registerInBulk"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/admin/user/__tests__/BulkRegisterDialogs.test.tsx"
       ]
     },
     {

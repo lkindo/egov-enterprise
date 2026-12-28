@@ -1351,6 +1351,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/LockWaitTimeoutIntegrationTest.java"
         },
         {
+          "id": "DB-BULK-REGISTRATION",
+          "source": "api-server/src/test/java/nuri/api/schema/BulkRegistrationIntegrationTest.java"
+        },
+        {
           "id": "DB-LOGIN-ID-REUSE",
           "source": "api-server/src/test/java/nuri/api/schema/LoginIdReuseIntegrationTest.java"
         },

@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 491,
-    "generatedDescriptorCount": 491
+    "openApiOperationCount": 497,
+    "generatedDescriptorCount": 497
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 473,
-    "eligible": 449,
+    "total": 479,
+    "eligible": 455,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 449,
+      "generated": 455,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "d4350d1cd6b6e66c23d591e31ac06832e8b29cac8efb81e6365331e7860d4772",
+  "inventoryHash": "f426ff6401ce2b6759cdbf0e0470577a4a46fcf943023173da17821d66ed4d14",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -5971,6 +5971,54 @@
     },
     {
       "file": "frontend/src/services/foundation/system/DeptAdminService.ts",
+      "owner": "DeptAdminService.downloadBulkTemplate",
+      "ordinal": 1,
+      "enclosingMethod": "downloadBulkTemplate",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/admin/system/departments/bulk/template",
+      "operationId": "deptBulkTemplate",
+      "descriptorName": "deptBulkTemplateOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "5ec7badc7b2d56379a37"
+    },
+    {
+      "file": "frontend/src/services/foundation/system/DeptAdminService.ts",
+      "owner": "DeptAdminService.checkBulkFile",
+      "ordinal": 1,
+      "enclosingMethod": "checkBulkFile",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGeneratedMultipart",
+      "method": "post",
+      "target": "/api/v1/admin/system/departments/bulk/check",
+      "operationId": "checkDeptBulkFile",
+      "descriptorName": "checkDeptBulkFileOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "77d7b8e5e3d6fc7872a5"
+    },
+    {
+      "file": "frontend/src/services/foundation/system/DeptAdminService.ts",
+      "owner": "DeptAdminService.registerInBulk",
+      "ordinal": 1,
+      "enclosingMethod": "registerInBulk",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "post",
+      "target": "/api/v1/admin/system/departments/bulk",
+      "operationId": "registerDeptsInBulk",
+      "descriptorName": "registerDeptsInBulkOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "1fb6e77ee148ec7ee9bf"
+    },
+    {
+      "file": "frontend/src/services/foundation/system/DeptAdminService.ts",
       "owner": "DeptAdminService.getDeptTree",
       "ordinal": 1,
       "enclosingMethod": "getDeptTree",
@@ -7328,6 +7376,54 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "8dd415bf3f6ddc71b512"
+    },
+    {
+      "file": "frontend/src/services/foundation/system/UserAdminService.ts",
+      "owner": "UserAdminService.downloadBulkTemplate",
+      "ordinal": 1,
+      "enclosingMethod": "downloadBulkTemplate",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/admin/system/users/bulk/template",
+      "operationId": "userBulkTemplate",
+      "descriptorName": "userBulkTemplateOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "3f4aee8efe8e022ca7d8"
+    },
+    {
+      "file": "frontend/src/services/foundation/system/UserAdminService.ts",
+      "owner": "UserAdminService.checkBulkFile",
+      "ordinal": 1,
+      "enclosingMethod": "checkBulkFile",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGeneratedMultipart",
+      "method": "post",
+      "target": "/api/v1/admin/system/users/bulk/check",
+      "operationId": "checkUserBulkFile",
+      "descriptorName": "checkUserBulkFileOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "e8d130f55c333f8d3eb2"
+    },
+    {
+      "file": "frontend/src/services/foundation/system/UserAdminService.ts",
+      "owner": "UserAdminService.registerInBulk",
+      "ordinal": 1,
+      "enclosingMethod": "registerInBulk",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "post",
+      "target": "/api/v1/admin/system/users/bulk",
+      "operationId": "registerUsersInBulk",
+      "descriptorName": "registerUsersInBulkOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "104ba421fba515e4636a"
     },
     {
       "file": "frontend/src/services/foundation/system/UserAdminService.ts",

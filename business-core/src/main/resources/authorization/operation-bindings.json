@@ -679,6 +679,27 @@
     "permission": "DEPT_CREATE"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/system/departments/bulk/template",
+    "handler": "nuri.api.controller.system.DeptBulkApiController#downloadTemplate",
+    "access": "PERMISSION",
+    "permission": "DEPT_CREATE"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/system/departments/bulk/check",
+    "handler": "nuri.api.controller.system.DeptBulkApiController#checkFile",
+    "access": "PERMISSION",
+    "permission": "DEPT_CREATE"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/system/departments/bulk",
+    "handler": "nuri.api.controller.system.DeptBulkApiController#registerDepts",
+    "access": "PERMISSION",
+    "permission": "DEPT_CREATE"
+  },
+  {
     "method": "PUT",
     "path": "/api/v1/admin/system/departments/batch-hierarchy",
     "handler": "nuri.api.controller.system.DeptApiController#updateDeptHierarchy",
@@ -1262,6 +1283,27 @@
     "method": "POST",
     "path": "/api/v1/admin/system/users",
     "handler": "nuri.api.controller.UserApiController#insertUser",
+    "access": "PERMISSION",
+    "permission": "USER_CREATE"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/system/users/bulk/template",
+    "handler": "nuri.api.controller.system.UserBulkApiController#downloadTemplate",
+    "access": "PERMISSION",
+    "permission": "USER_CREATE"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/system/users/bulk/check",
+    "handler": "nuri.api.controller.system.UserBulkApiController#checkFile",
+    "access": "PERMISSION",
+    "permission": "USER_CREATE"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/system/users/bulk",
+    "handler": "nuri.api.controller.system.UserBulkApiController#registerUsers",
     "access": "PERMISSION",
     "permission": "USER_CREATE"
   },

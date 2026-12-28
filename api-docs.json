@@ -47,6 +47,10 @@
       "description": "온라인 설문 API"
     },
     {
+      "name": "Department Bulk Registration",
+      "description": "부서 일괄 등록 API (Admin)"
+    },
+    {
       "name": "File",
       "description": "파일 관리 API"
     },
@@ -245,6 +249,10 @@
     {
       "name": "Reservation Resource Admin",
       "description": "예약 자원 관리 API"
+    },
+    {
+      "name": "User Bulk Registration",
+      "description": "사용자 일괄 등록 API (Admin)"
     },
     {
       "name": "SMS Management",
@@ -20447,6 +20455,158 @@
         }
       }
     },
+    "/api/v1/admin/system/users/bulk": {
+      "post": {
+        "tags": [
+          "User Bulk Registration"
+        ],
+        "summary": "사용자 일괄 등록",
+        "description": "검사한 사용자를 한 번에 20명까지 등록하고 등록한 수를 돌려줍니다. 모두 등록되거나 하나도 등록되지 않으며, 보낸 비밀번호는 본인이 처음 로그인할 때 바꿔야 합니다.",
+        "operationId": "registerUsersInBulk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserBulkRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseInteger"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/system/users/bulk/check": {
+      "post": {
+        "tags": [
+          "User Bulk Registration"
+        ],
+        "summary": "사용자 일괄 등록 파일 검사",
+        "description": "파일을 저장하지 않고 행마다 등록할 수 있는지 검사합니다. xlsx 1MB, 1000행까지이며 부서를 적은 파일은 부서 조회 권한도 필요합니다.",
+        "operationId": "checkUserBulkFile",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListUserBulkCheckRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/system/templates": {
       "get": {
         "tags": [
@@ -22638,6 +22798,158 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseString"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/system/departments/bulk": {
+      "post": {
+        "tags": [
+          "Department Bulk Registration"
+        ],
+        "summary": "부서 일괄 등록",
+        "description": "검사한 부서를 한 번에 등록하고 새로 만든 수를 돌려줍니다. 모두 등록되거나 하나도 등록되지 않으며 이미 있는 부서는 건너뜁니다. 부서 조회 권한도 필요합니다.",
+        "operationId": "registerDeptsInBulk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeptBulkRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseInteger"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/system/departments/bulk/check": {
+      "post": {
+        "tags": [
+          "Department Bulk Registration"
+        ],
+        "summary": "부서 일괄 등록 파일 검사",
+        "description": "파일을 저장하지 않고 행마다 등록할 수 있는지 검사합니다. xlsx 1MB, 500행까지이며 부서 조회 권한도 필요합니다.",
+        "operationId": "checkDeptBulkFile",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListDeptBulkCheckRow"
                 }
               }
             }
@@ -36402,6 +36714,69 @@
         }
       }
     },
+    "/api/v1/admin/system/users/bulk/template": {
+      "get": {
+        "tags": [
+          "User Bulk Registration"
+        ],
+        "summary": "사용자 일괄 등록 서식",
+        "description": "일괄 등록에 쓰는 엑셀 서식 파일을 내려받습니다.",
+        "operationId": "userBulkTemplate",
+        "responses": {
+          "200": {
+            "description": "사용자 등록 서식(xlsx)",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/system/user-absences": {
       "get": {
         "tags": [
@@ -39733,6 +40108,69 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseListDeptManageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/system/departments/bulk/template": {
+      "get": {
+        "tags": [
+          "Department Bulk Registration"
+        ],
+        "summary": "부서 일괄 등록 서식",
+        "description": "일괄 등록에 쓰는 엑셀 서식 파일을 내려받습니다.",
+        "operationId": "deptBulkTemplate",
+        "responses": {
+          "200": {
+            "description": "부서 등록 서식(xlsx)",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -51370,6 +51808,143 @@
           "userNm"
         ]
       },
+      "UserBulkRegisterRequest": {
+        "type": "object",
+        "description": "사용자 일괄 등록 요청",
+        "properties": {
+          "users": {
+            "type": "array",
+            "description": "새 사용자",
+            "items": {
+              "$ref": "#/components/schemas/UserDto"
+            },
+            "maxItems": 20,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "users"
+        ]
+      },
+      "ApiResponseListUserBulkCheckRow": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserBulkCheckRow"
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "BulkProblem": {
+        "type": "object",
+        "description": "일괄 등록 파일에서 고쳐야 하는 칸",
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "파일의 열 이름"
+          },
+          "message": {
+            "type": "string",
+            "description": "고쳐야 하는 이유"
+          }
+        },
+        "required": [
+          "column",
+          "message"
+        ]
+      },
+      "UserBulkCheckRow": {
+        "type": "object",
+        "description": "사용자 일괄 등록 파일의 행 검사 결과",
+        "properties": {
+          "rowNo": {
+            "type": "integer",
+            "format": "int32",
+            "description": "엑셀의 행 번호"
+          },
+          "userId": {
+            "type": "string",
+            "description": "아이디"
+          },
+          "userNm": {
+            "type": "string",
+            "description": "이름"
+          },
+          "ognzId": {
+            "type": "string",
+            "description": "찾은 부서의 ID. 부서를 적지 않았거나 찾지 못했으면 빈 글"
+          },
+          "deptPath": {
+            "type": "string",
+            "description": "찾은 부서의 전체 경로. 찾지 못했으면 파일에 적힌 글"
+          },
+          "emplNo": {
+            "type": "string",
+            "description": "사번"
+          },
+          "ofcpsNm": {
+            "type": "string",
+            "description": "직위"
+          },
+          "emlAddr": {
+            "type": "string",
+            "description": "이메일"
+          },
+          "mblTelno": {
+            "type": "string",
+            "description": "휴대전화"
+          },
+          "officeTelno": {
+            "type": "string",
+            "description": "사무실 전화"
+          },
+          "problems": {
+            "type": "array",
+            "description": "고쳐야 하는 칸. 비어 있으면 등록할 수 있다",
+            "items": {
+              "$ref": "#/components/schemas/BulkProblem"
+            }
+          }
+        },
+        "required": [
+          "deptPath",
+          "emlAddr",
+          "emplNo",
+          "mblTelno",
+          "ofcpsNm",
+          "officeTelno",
+          "ognzId",
+          "problems",
+          "rowNo",
+          "userId",
+          "userNm"
+        ]
+      },
       "SurveyCopyRequest": {
         "type": "object",
         "description": "설문 복제 요청 — 사본의 제목과 기간",
@@ -51399,6 +51974,116 @@
           "srvyBgngYmd",
           "srvyEndYmd",
           "srvyTtl"
+        ]
+      },
+      "DeptBulkRegisterItem": {
+        "type": "object",
+        "description": "등록할 부서",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "부서 경로. 이름 사이를 '>' 로 잇는다",
+            "maxLength": 4000,
+            "minLength": 0
+          },
+          "ognzExpln": {
+            "type": "string",
+            "description": "부서 설명",
+            "maxLength": 4000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "DeptBulkRegisterRequest": {
+        "type": "object",
+        "description": "부서 일괄 등록 요청",
+        "properties": {
+          "depts": {
+            "type": "array",
+            "description": "파일에 적힌 순서의 부서",
+            "items": {
+              "$ref": "#/components/schemas/DeptBulkRegisterItem"
+            },
+            "maxItems": 500,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "depts"
+        ]
+      },
+      "ApiResponseListDeptBulkCheckRow": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeptBulkCheckRow"
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "DeptBulkCheckRow": {
+        "type": "object",
+        "description": "부서 일괄 등록 파일의 행 검사 결과",
+        "properties": {
+          "rowNo": {
+            "type": "integer",
+            "format": "int32",
+            "description": "엑셀의 행 번호"
+          },
+          "path": {
+            "type": "string",
+            "description": "부서 경로. 이름 사이를 ' > ' 로 잇는다"
+          },
+          "ognzExpln": {
+            "type": "string",
+            "description": "부서 설명"
+          },
+          "existing": {
+            "type": "boolean",
+            "description": "이미 있는 부서인가. 등록에서 건너뛴다"
+          },
+          "problems": {
+            "type": "array",
+            "description": "고쳐야 하는 칸. 비어 있으면 등록할 수 있다",
+            "items": {
+              "$ref": "#/components/schemas/BulkProblem"
+            }
+          }
+        },
+        "required": [
+          "existing",
+          "ognzExpln",
+          "path",
+          "problems",
+          "rowNo"
         ]
       },
       "CmsPageCreateRequest": {

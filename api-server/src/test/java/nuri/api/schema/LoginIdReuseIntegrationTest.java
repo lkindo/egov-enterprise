@@ -110,6 +110,8 @@ class LoginIdReuseIntegrationTest {
         }
         // 등록한 컬럼마다 EXISTS 질의를 실제로 실행한다 — 이름 오타나 권한 문제는 여기서 예외가 된다.
         assertThat(guard.isStillReferenced(loginId)).isFalse();
+        // 한꺼번에 보는 판정은 질의가 달라 따로 실행한다.
+        assertThat(guard.findStillReferenced(List.of(loginId, loginId + "x"))).isEmpty();
     }
 
     @Test
@@ -118,6 +120,7 @@ class LoginIdReuseIntegrationTest {
         long task = VendorTestSql.insertKey(jdbc, "INSERT INTO tb_dept_task_info(dept_task_nm, frst_rgtr_id, last_mdfr_id, crt_dt, mdfcn_dt)"
                 + " VALUES ('지워진 계정이 등록한 업무', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", "dept_task_sn", loginId, loginId);
         deptTasks.add(task);
+        assertThat(guard.findStillReferenced(List.of(loginId, admin))).containsExactly(loginId);
 
         assertThatThrownBy(() -> users.signup(signup()))
                 .isInstanceOf(BusinessException.class)
