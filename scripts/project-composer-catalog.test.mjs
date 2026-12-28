@@ -614,6 +614,7 @@ test('every computed Java port connection is an integration or a registration-on
     'core>schedule (AttachmentSourceContributor)', 'core>schedule (LoginIdReferenceContributor)', 'core>scrap (LoginIdReferenceContributor)',
     'core>sms (DurableWorkHandler)', 'core>survey (LoginIdReferenceContributor)',
     'core>workrequest (AttachmentSourceContributor)', 'dashboard>board (PostStatisticsContributor)',
+    'help>board (HelpKnowledgeSource)',
     'notification>board (NotificationTopicProvider)', 'notification>community (NotificationTopicProvider)', 'notification>event (NotificationTopicProvider)',
     'notification>informalsanction (NotificationTopicProvider)', 'notification>mail (NotificationTopicProvider)', 'notification>memoreport (NotificationTopicProvider)',
     'notification>note (NotificationTopicProvider)', 'notification>report (NotificationTopicProvider)', 'notification>reservation (NotificationTopicProvider)',
@@ -632,7 +633,7 @@ test('every computed Java port connection is an integration or a registration-on
   // 늘 함께 있는 쌍(요구 폐포 안이고 그 기능을 담은 시작 구성이 모두 상대도 담는 쌍)은 분류하지 않는다.
   // scrap 은 board 를 필수 요구하므로 scrap>board (BoardPostAccessPort) 는 저하되지 않는 필수 쌍이다.
   const nonDegrading = new Set(ports.connections.filter(row => !canDegrade(row.from, row.to)).map(portKey));
-  assert.deepEqual([...nonDegrading], ['scrap>board (BoardPostAccessPort)']);
+  assert.deepEqual([...nonDegrading], ['help>board (HelpKnowledgeSource)', 'scrap>board (BoardPostAccessPort)']);
   assert.deepEqual(registrationOnlyPorts.map(portKey).sort(), keys.filter(key => !declared.has(key) && !nonDegrading.has(key)));
   for (const row of registrationOnlyPorts) assert.match(row.reason, /^[^A-Za-z]+\.$/, portKey(row));
 });

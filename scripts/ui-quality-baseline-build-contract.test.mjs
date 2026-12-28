@@ -153,6 +153,7 @@ frontend/next-env.d.ts
   writeFixtureFile(root, 'foundation/build.gradle', '// fixture\n');
   writeFixtureFile(root, 'migration-tool/src/main/java/example/Migration.java', 'class Migration {}\n');
   writeFixtureFile(root, 'migration-tool/build.gradle', '// fixture\n');
+  writeFixtureFile(root, 'docs/01-product/user-manual/help/user-help-center.md', '---\naudience: user\n---\n## 개요\n안내\n');
   writeFixtureFile(root, 'frontend/.dockerignore', FRONTEND_DOCKERIGNORE);
   writeFixtureFile(root, 'frontend/Dockerfile', 'FROM scratch\n');
   writeFixtureFile(root, 'frontend/package.json', '{"scripts":{"build":"true"}}\n');
@@ -437,6 +438,7 @@ test('clean committed archives exclude ignored host config and generated sources
   const frontendEntries = tarEntryNames(contexts.frontendArchivePath);
   assert.ok(rootEntries.includes('api-server/src/main/resources/application-dev.yml'));
   assert.ok(rootEntries.includes('api-server/src/main/resources/application-prod.yml'));
+  assert.ok(rootEntries.includes('docs/01-product/user-manual/help/user-help-center.md'));
   assert.ok(rootEntries.includes('lombok.config'));
   assert.ok(!rootEntries.includes('migration-tool/src/main/java/example/Migration.java'));
   assert.ok(!rootEntries.includes('frontend/src/page.ts'));

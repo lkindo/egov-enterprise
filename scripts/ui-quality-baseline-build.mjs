@@ -59,6 +59,7 @@ const API_ARCHIVE_PATHS = Object.freeze([
   'foundation/build.gradle',
   'foundation/src/main',
   'migration-tool/build.gradle',
+  'docs/01-product/user-manual',
 ]);
 const FRONTEND_ARCHIVE_PATHS = Object.freeze([
   '.dockerignore',
@@ -601,11 +602,12 @@ export function prepareCleanBuildContexts({
   if (!SHA1_HEX.test(commitTreeId)) {
     throw new Error('invalid committed Git tree identity');
   }
-  // 업무 기능을 고르지 않은 생성 구성에는 business-app 운영 소스가 없고 도입처가 나중에 더할 수 있다 — 생성물 커밋은 있을 때만 싣는다
+  // 업무 기능을 고르지 않은 생성 구성에는 business-app 운영 소스나 매뉴얼이 없을 수 있다 — 생성물 커밋은 있을 때만 싣는다
   //   (git archive 는 커밋에 없는 경로에서 실패한다). 원본은 늘 싣는다.
-  const apiArchivePaths = API_ARCHIVE_PATHS.filter((relativePath) => relativePath !== 'business-app/src/main'
+  const optionalInGenerated = new Set(['business-app/src/main', 'docs/01-product/user-manual']);
+  const apiArchivePaths = API_ARCHIVE_PATHS.filter((relativePath) => !optionalInGenerated.has(relativePath)
     || !committedPaths.has('reusable-base-lock.json')
-    || treeEntries.some(({ path: committed }) => committed.startsWith('business-app/src/main/')));
+    || treeEntries.some(({ path: committed }) => committed.startsWith(`${relativePath}/`)));
   const rootArchivePath = path.join(outputDirectory, 'root-context.tar');
   const frontendArchivePath = path.join(outputDirectory, 'frontend-context.tar');
   sanitizedGit(repositoryRoot, [

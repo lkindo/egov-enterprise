@@ -78,7 +78,18 @@ public final class RichTextHtmlSanitizer {
         if (html == null || html.isEmpty()) {
             return false;
         }
-        return !Jsoup.parseBodyFragment(html).text().replace('\u00A0', ' ').isBlank();
+        return !toPlainText(html).isBlank();
+    }
+
+    /**
+     * HTML 본문을 검색·안내에 쓸 평문으로 바꾼다. 줄바꿈 없는 공백({@code &nbsp;})은 일반 공백으로 치환해
+     * 빈 본문 판정과 문자열 검색이 같은 결과를 내게 한다.
+     */
+    public static String toPlainText(String html) {
+        if (html == null || html.isEmpty()) {
+            return "";
+        }
+        return Jsoup.parseBodyFragment(html).text().replace('\u00A0', ' ').trim();
     }
 
     /** {@code a[target]} 은 {@code _blank} 만 보존하고 나머지는 제거한다. */
