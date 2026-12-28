@@ -465,7 +465,7 @@ export default function ExternalHrClient({
     }
   };
   const clearEvent = () => {
-    filterEvents.reset();
+    filterEvents.select(undefined);
     if (page !== 1) {
       setPendingResetFilterKey(`|${searchKeyword}|${pageSize}`);
       setPage(1);

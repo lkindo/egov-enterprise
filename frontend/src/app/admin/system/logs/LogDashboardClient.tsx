@@ -8,7 +8,8 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { PeriodFilter, EMPTY_PERIOD, periodToParams, hasAppliedPeriod, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { useRememberedListConditions } from '@/lib/hooks/use-remembered-list-conditions';
-import { exportCapExceededMessage, isOverExportCap, requestFullExport } from '@/app/components/patterns/full-result-export';
+import { useFullLogExportDialog } from './full-log-export-control';
+import { requestFullExport } from '@/app/components/patterns/full-result-export';
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
 import { useToast } from '@/app/components/ui/toast';
 import {
@@ -178,10 +179,6 @@ export default function LogDashboardClient({
     setActiveCategory(nextCategory);
   };
   const { toast } = useToast();
-  const exportScope = JSON.stringify([user?.id, filterKey]);
-  const [openExportScope, setOpenExportScope] = useState<string | null>(null);
-  const exportOpen = openExportScope === exportScope && canExportByCategory[activeCategory];
-  if (openExportScope !== null && !exportOpen) setOpenExportScope(null);
   const [selectedLog, setSelectedLog] = useState<{
     category: LogCategoryId;
     row: IntegratedLogRow;
@@ -223,14 +220,10 @@ export default function LogDashboardClient({
   const totalCount = switching || error || isPlaceholderData ? undefined : data?.total;
   // 반출 전용 계정은 조회를 하지 않는다. 이때는 건수를 표시하지 않고 서버가 상한을 확인한다.
   const exportBlocked = switching || (readableCategory !== null && totalCount === undefined);
-  const handleFullExport = () => {
-    if (exportBlocked) return;
-    if (totalCount !== undefined && isOverExportCap(totalCount)) {
-      toast(exportCapExceededMessage(totalCount), 'error');
-      return;
-    }
-    setOpenExportScope(exportScope);
-  };
+  const { exportScope, exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog({
+    totalCount, userId: user?.id, filterKey, canExport: canExportByCategory[activeCategory], blocked: exportBlocked,
+    onError: (message) => toast(message, 'error'),
+  });
 
   // 분류마다 생성 descriptor 를 직접 넘긴다 — 생성 경계 census 가 호출마다 어떤 operation 인지 정적으로 확인한다.
   const confirmFullExport = (reason: string) => {
@@ -590,7 +583,7 @@ export default function LogDashboardClient({
         key={exportScope}
         isOpen={exportOpen}
         blocked={exportBlocked}
-        onClose={() => setOpenExportScope(null)}
+        onClose={closeExport}
         title={`${activeLabel} 내보내기`}
         totalCount={totalCount}
         onConfirm={confirmFullExport}

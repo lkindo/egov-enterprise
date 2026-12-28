@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
+  userId: 'admin',
   getUserLogs: vi.fn(),
   setPage: vi.fn(),
 }));
@@ -14,7 +15,7 @@ vi.mock('@/services/foundation/system/SystemLogAdminService', () => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'admin', permissions: ['USER_LOG_READ', 'USER_LOG_EXPORT'], authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { id: harness.userId, permissions: ['USER_LOG_READ', 'USER_LOG_EXPORT'], authorizationVersion: 'v1' } }),
 }));
 vi.mock('@/app/admin/system/logs/use-log-url-state', () => ({
   usePageParam: () => [1, harness.setPage],
@@ -56,6 +57,7 @@ function renderWithQueryClient(children: ReactNode) {
 
 describe('SystemLogsUserClient scoped error recovery', () => {
   beforeEach(() => {
+    harness.userId = 'admin';
     failureProbeAttempts = 0;
     harness.setPage.mockReset();
     harness.getUserLogs.mockReset();
@@ -81,6 +83,20 @@ describe('SystemLogsUserClient scoped error recovery', () => {
 
   afterEach(() => {
     queryClient?.clear();
+  });
+
+  it('사용자가 바뀌면 이전 사용자가 쓰던 반출 사유를 비우고 창을 닫는다', async () => {
+    const user = userEvent.setup();
+    const view = renderWithQueryClient(<SystemLogsUserClient />);
+    await screen.findAllByText('SyntheticService');
+    const open = () => user.click(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ }));
+    await open();
+    await user.type(screen.getByLabelText('내보내기 사유'), '통계 확인');
+    harness.userId = 'other';
+    view.rerender(<QueryClientProvider client={queryClient}><SystemLogsUserClient /></QueryClientProvider>);
+    expect(screen.queryByLabelText('내보내기 사유')).toBeNull();
+    await open();
+    expect(screen.getByLabelText('내보내기 사유')).toHaveValue('');
   });
 
   it('keeps the submitted filter and recovers through the table-scoped retry instead of the route boundary', async () => {

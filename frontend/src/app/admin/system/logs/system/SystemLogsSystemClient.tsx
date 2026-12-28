@@ -49,7 +49,8 @@ const SystemLogsSystemClient = () => {
     });
     const [searchKeyword, setSearchKeyword] = useState('');
     // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
-    const canExport = canPermission(useAuth().user, 'SYS_LOG_EXPORT');
+    const { user } = useAuth();
+    const canExport = canPermission(user, 'SYS_LOG_EXPORT');
     const [sort, setSort] = useState<ServerSortState>({});
     const searchInputRef = useRef<HTMLInputElement>(null);
     const [resetToken, setResetToken] = useState(0);
@@ -138,10 +139,10 @@ const SystemLogsSystemClient = () => {
             },
         ]
         : [];
-    const { exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog(
-        totalCount,
-        (message) => toast(message, 'error'),
-    );
+    const { exportScope, exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog({
+        totalCount, userId: user?.id, filterKey, canExport,
+        onError: (message) => toast(message, 'error'),
+    });
 
     /** 전체 결과 xlsx 요청. 상한 초과는 다운로드를 시작하지 않고 즉시 알린다(서버도 같은 상한으로 400). */
     const confirmFullExport = (reason: string) => {
@@ -340,7 +341,8 @@ const SystemLogsSystemClient = () => {
             )}
 
             <LogExportReasonDialog
-                isOpen={exportOpen && canExport}
+                key={exportScope}
+                isOpen={exportOpen}
                 blocked={totalCount === undefined}
                 onClose={closeExport}
                 title="시스템 로그 내보내기"

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { nextKoreanMidnight } from '@/lib/date/today-ymd';
 import { todayStorageYmd } from '@/lib/format-date';
 
-/** 첫 렌더에는 서버 기준일을 유지하고, 한국 자정과 탭 복귀 때 기준일를 갱신한다. */
+/** 첫 렌더에는 서버 기준일을 유지하고, 한국 자정과 탭 복귀 때 기준일을 갱신한다. */
 export function useKoreanToday(initialTodayYmd?: string) {
   const [today, setToday] = useState(() => initialTodayYmd ?? todayStorageYmd());
 

@@ -8,21 +8,33 @@ import { exportCapExceededMessage, isOverExportCap } from '@/app/components/patt
 /**
  * 전체 로그 xlsx 다운로드 상한 확인 및 사유 모달 열림 상태 관리.
  */
-export function useFullLogExportDialog(totalCount: number | undefined, onError: (message: string) => void) {
-  const [exportOpen, setExportOpen] = useState(false);
+export function useFullLogExportDialog({
+  totalCount, userId, filterKey, canExport, blocked = totalCount === undefined, onError,
+}: {
+  totalCount: number | undefined;
+  userId: string | undefined;
+  /** 로그인 로그는 인계 조건이 바뀌었을 때 제출 단계에서 안내하고 반출을 거부한다. */
+  filterKey?: string;
+  canExport: boolean;
+  blocked?: boolean;
+  onError: (message: string) => void;
+}) {
+  const exportScope = JSON.stringify([userId, filterKey, canExport]);
+  const [openScope, setOpenScope] = useState<string | null>(null);
+  const exportOpen = openScope === exportScope && canExport;
+  if (openScope !== null && !exportOpen) setOpenScope(null);
 
   const openExport = () => {
-    if (totalCount === undefined) return;
-    if (isOverExportCap(totalCount)) {
+    if (!canExport || blocked) return;
+    if (totalCount !== undefined && isOverExportCap(totalCount)) {
       onError(exportCapExceededMessage(totalCount));
       return;
     }
-    setExportOpen(true);
+    setOpenScope(exportScope);
   };
 
-  const closeExport = () => setExportOpen(false);
-
-  return { exportOpen, openExport, closeExport };
+  const closeExport = () => setOpenScope(null);
+  return { exportScope, exportOpen, openExport, closeExport };
 }
 
 /**

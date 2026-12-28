@@ -79,7 +79,8 @@ const SystemLogsLoginClient = () => {
     const setSearchKeyword = (next: string) => { clearTargetHandoff('login-log-user'); setChosenKeyword(next); };
     const { error: toastError } = useToast();
     // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
-    const canExport = canPermission(useAuth().user, 'LOGIN_LOG_EXPORT');
+    const { user } = useAuth();
+    const canExport = canPermission(user, 'LOGIN_LOG_EXPORT');
     const [sort, setSort] = useState<ServerSortState>({});
     const searchInputRef = useRef<HTMLInputElement>(null);
     const [resetToken, setResetToken] = useState(0);
@@ -165,7 +166,10 @@ const SystemLogsLoginClient = () => {
             },
         ]
         : [];
-    const { exportOpen, openExport, closeExport } = useFullLogExportDialog(totalCount, toastError);
+    const { exportScope, exportOpen, openExport, closeExport } = useFullLogExportDialog({
+        totalCount, userId: user?.id, canExport,
+        onError: toastError,
+    });
     // 반출 범위는 사유 창을 연 때의 조건이다 — 창이 열린 동안 조건이 바뀌면(계정이 바뀌어 인계한 로그인 ID 가 지워지는 등) 바뀐 조건으로
     //   넓혀 반출하지 않는다. 연 때의 조건을 따로 실어 보내지도 않는다 — 그 값이 이전 계정이 고른 대상일 수 있다.
     const exportCondition = JSON.stringify([searchKeyword, period]);
@@ -359,7 +363,8 @@ const SystemLogsLoginClient = () => {
             )}
 
             <LogExportReasonDialog
-                isOpen={exportOpen && canExport}
+                key={exportScope}
+                isOpen={exportOpen}
                 blocked={totalCount === undefined}
                 onClose={closeExport}
                 title="로그인 로그 내보내기"

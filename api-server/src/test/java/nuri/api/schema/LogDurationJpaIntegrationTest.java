@@ -26,6 +26,8 @@ import nuri.foundation.security.service.CustomUserDetails;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -73,12 +75,13 @@ public class LogDurationJpaIntegrationTest {
     @Autowired private PrivacyLogRepository privacy;
     @Autowired private SensitiveAuditQueryService audit;
 
-    @Test
-    void lastMicrosecondBelongsToTheDayButNextMidnightDoesNot() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void dayIncludesStartAndLastMicrosecondButNotNextMidnight(boolean startOfDay) {
         var midnight = LocalDateTime.of(2028, 3, 1, 0, 0);
-        var last = midnight.minusNanos(1_000);
-        for (var at : List.of(last, midnight)) {
-            String id = at.equals(last) ? "day-end" : "day-start";
+        var included = startOfDay ? midnight.minusDays(1) : midnight.minusNanos(1_000);
+        for (var at : List.of(included, midnight)) {
+            String id = at.equals(included) ? "in-range" : "next-day";
             jdbc.update("INSERT INTO tb_login_log(user_id, crt_dt, cntn_mthd_cd, err_ocrn_yn) VALUES(?, ?, 'LOGIN', 'N')",
                     "day-boundary", at);
             jdbc.update("INSERT INTO tb_privacy_log(dmnd_id, inq_info, inq_dt) VALUES(?, ?, ?)", id, "day-boundary", at);
@@ -112,11 +115,11 @@ public class LogDurationJpaIntegrationTest {
                     () -> assertThat(privacyRows).singleElement().satisfies(row ->
                             assertThat(row.prvcLogSn()).isEqualTo(inquiry.getContent().getFirst().getPrvcLogSn())),
                     () -> assertThat(login.getTotalElements()).isOne(),
-                    () -> assertThat(login.getContent().getFirst().getCrtDt()).isEqualTo(last),
+                    () -> assertThat(login.getContent().getFirst().getCrtDt()).isEqualTo(included),
                     () -> assertThat(inquiry.getTotalElements()).isOne(),
-                    () -> assertThat(inquiry.getContent().getFirst().getInqDt()).isEqualTo(last),
+                    () -> assertThat(inquiry.getContent().getFirst().getInqDt()).isEqualTo(included),
                     () -> assertThat(entries.getTotalElements()).isOne(),
-                    () -> assertThat(entries.getContent().getFirst().occurredAt()).isEqualTo(last),
+                    () -> assertThat(entries.getContent().getFirst().occurredAt()).isEqualTo(included),
                     () -> assertThat(counts).containsExactly(1, 1),
                     () -> assertThat(export).containsExactlyElementsOf(entries.getContent()));
         } finally {

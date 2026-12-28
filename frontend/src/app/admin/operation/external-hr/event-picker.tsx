@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { summarizeError } from '@/lib/safe-error-log';
+import { eventService } from '@/services/foundation/operation/eventService';
 import { operationKeys } from '@/queries/operation-keys';
 import { EVENT_PAGE_SIZE, loadEventOptions, type EventOption, type EventOptionPage } from './event-options';
 
@@ -16,21 +18,37 @@ export function useEventPicker(principal: string, enabled: boolean, seed?: Event
   const result = useQuery({
     queryKey: [...operationKeys.externalHrEventOptions, principal, search, page],
     queryFn: () => loadEventOptions(page, search),
+    placeholderData: (previous, query) =>
+      query?.queryKey.at(-3) === principal && query.queryKey.at(-2) === search ? previous : undefined,
     enabled,
     staleTime: 5 * 60 * 1000,
     initialData: enabled && !search && page === 1 && seed ? seed : undefined,
     throwOnError: false,
   });
-  const data = enabled ? result.data : undefined;
+  const data = enabled && !result.isPlaceholderData ? result.data : undefined;
   const list = data?.list ?? [];
   const current = list.find(item => item.evntSn === selection?.evntSn);
   // 검색 결과나 일부 쪽에서 빠졌다는 것만으로 기존 선택을 삭제된 행사로 판단할 수 없다.
   const complete = data && !result.isError && !search && page === 1 && list.length === data.total;
+  const verifySelection = Boolean(selection && !current && data && !complete && !result.isError);
+  const selectedEvent = useQuery({
+    queryKey: [...operationKeys.externalHrEventOptions, principal, 'selected', selection?.evntSn, 'detail'],
+    enabled: verifySelection,
+    queryFn: async () => {
+      if (!selection) return null;
+      const { evntSn, evntNm } = await eventService.getEvent(selection.evntSn);
+      return { evntSn, evntNm };
+    },
+    retry: false,
+    throwOnError: false,
+  });
+  const selected = current ?? (verifySelection ? selectedEvent.data : null) ?? selection;
+  const missing = verifySelection && selectedEvent.isError && summarizeError(selectedEvent.error).status === 404;
   return {
-    page, search, setParams, select, data, isError: result.isError, refetch: result.refetch,
-    options: selection && !current ? [selection, ...list] : list,
-    selected: current ?? selection,
-    removed: Boolean(complete && selection && !current),
+    page, search, setParams, select, data, total: enabled ? result.data?.total : undefined, isError: result.isError, refetch: result.refetch,
+    options: selected && !current ? [selected, ...list] : list,
+    selected,
+    removed: missing || Boolean(complete && selection && !current),
     reset: () => { select(undefined); setParams(FIRST_PAGE); },
   };
 }
@@ -38,7 +56,7 @@ export function useEventPicker(principal: string, enabled: boolean, seed?: Event
 export function EventPickerSearch({ label, picker }: { label: string; picker: ReturnType<typeof useEventPicker> }) {
   const { page, search, data, setParams } = picker;
   const [draft, setDraft] = useState(search);
-  const pages = Math.ceil((data?.total ?? 0) / EVENT_PAGE_SIZE);
+  const pages = Math.ceil((picker.total ?? 0) / EVENT_PAGE_SIZE);
   if (!draft && !search && page === 1 && pages <= 1) return null;
   const submit = () => setParams({ page: 1, search: draft.trim() });
   return (

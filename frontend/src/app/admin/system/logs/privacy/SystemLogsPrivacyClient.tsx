@@ -33,7 +33,8 @@ const SystemLogsPrivacyClient = () => {
     });
     const [searchKeyword, setSearchKeyword] = useState('');
     // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
-    const canExport = canPermission(useAuth().user, 'PRIVACY_EXPORT');
+    const { user } = useAuth();
+    const canExport = canPermission(user, 'PRIVACY_EXPORT');
     const [sort, setSort] = useState<ServerSortState>({});
     const searchInputRef = useRef<HTMLInputElement>(null);
     const [resetToken, setResetToken] = useState(0);
@@ -123,10 +124,10 @@ const SystemLogsPrivacyClient = () => {
             },
         ]
         : [];
-    const { exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog(
-        totalCount,
-        (message) => toast(message, 'error'),
-    );
+    const { exportScope, exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog({
+        totalCount, userId: user?.id, filterKey, canExport,
+        onError: (message) => toast(message, 'error'),
+    });
 
     /*
      * [2026-08-05] 컬럼을 tb_privacy_log 실물에 맞췄다.
@@ -290,7 +291,8 @@ const SystemLogsPrivacyClient = () => {
             )}
 
             <LogExportReasonDialog
-                isOpen={exportOpen && canExport}
+                key={exportScope}
+                isOpen={exportOpen}
                 blocked={totalCount === undefined}
                 onClose={closeExport}
                 title="개인정보 접근 로그 내보내기"
