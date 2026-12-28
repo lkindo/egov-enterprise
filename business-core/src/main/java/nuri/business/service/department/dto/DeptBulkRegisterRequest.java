@@ -25,10 +25,12 @@ public record DeptBulkRegisterRequest(
             @Size(max = 4000, message = "부서 설명은 최대 4000자입니다")
             @Schema(description = "부서 설명") String ognzExpln,
 
+            @NotNull(message = "검사 결과의 부서 ID 가 필요합니다")
             @Size(max = 20, message = "부서 ID 는 최대 20자입니다")
             @Schema(description = "검사가 돌려준 이미 있는 부서의 ID. 새 부서면 빈 글") String ognzId,
 
+            @NotNull(message = "검사 결과의 상위 부서 ID 가 필요합니다")
             @Size(max = 20, message = "상위 부서 ID 는 최대 20자입니다")
-            @Schema(description = "검사가 돌려준 이미 있는 상위 부서의 ID") String upOgnzId) {
+            @Schema(description = "검사가 돌려준 이미 있는 상위 부서의 ID. 없으면 빈 글") String upOgnzId) {
     }
 }

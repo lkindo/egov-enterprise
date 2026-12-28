@@ -9,8 +9,8 @@ import { BulkProblemRequestSchema, BulkProblemResponseSchema, BulkProblemSchema,
 export const DeptBulkRegisterItemSchema = /*#__PURE__*/ (() => z.object({
   path: z.string().min(0).max(4000),
   ognzExpln: z.string().min(0).max(4000).optional(),
-  ognzId: z.string().min(0).max(20).optional(),
-  upOgnzId: z.string().min(0).max(20).optional(),
+  ognzId: z.string().min(0).max(20),
+  upOgnzId: z.string().min(0).max(20),
 }))();
 export type DeptBulkRegisterItem = z.infer<typeof DeptBulkRegisterItemSchema>;
 
@@ -43,15 +43,15 @@ export type DeptBulkCheckRow = z.infer<typeof DeptBulkCheckRowSchema>;
 export const DeptBulkRegisterItemRequestSchema = /*#__PURE__*/ (() => z.object({
   path: z.string().min(0).max(4000),
   ognzExpln: z.string().min(0).max(4000).optional(),
-  ognzId: z.string().min(0).max(20).optional(),
-  upOgnzId: z.string().min(0).max(20).optional(),
+  ognzId: z.string().min(0).max(20),
+  upOgnzId: z.string().min(0).max(20),
 }))();
 
 export const DeptBulkRegisterItemResponseSchema = /*#__PURE__*/ (() => z.object({
   path: z.string().min(0).max(4000),
   ognzExpln: z.string().min(0).max(4000).optional().nullable(),
-  ognzId: z.string().min(0).max(20).optional().nullable(),
-  upOgnzId: z.string().min(0).max(20).optional().nullable(),
+  ognzId: z.string().min(0).max(20),
+  upOgnzId: z.string().min(0).max(20),
 }))();
 
 export const DeptBulkRegisterRequestRequestSchema = /*#__PURE__*/ (() => z.object({

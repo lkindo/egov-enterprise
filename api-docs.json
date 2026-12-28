@@ -52000,13 +52000,15 @@
           },
           "upOgnzId": {
             "type": "string",
-            "description": "검사가 돌려준 이미 있는 상위 부서의 ID",
+            "description": "검사가 돌려준 이미 있는 상위 부서의 ID. 없으면 빈 글",
             "maxLength": 20,
             "minLength": 0
           }
         },
         "required": [
-          "path"
+          "ognzId",
+          "path",
+          "upOgnzId"
         ]
       },
       "DeptBulkRegisterRequest": {

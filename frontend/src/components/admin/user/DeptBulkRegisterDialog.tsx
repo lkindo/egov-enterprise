@@ -23,7 +23,7 @@ const COLUMNS: Column<DeptBulkCheckRow>[] = [
     ),
     className: 'min-w-[14rem]',
   },
-  { header: '설명', accessor: (row) => <span className="line-clamp-3 whitespace-pre-line wrap-anywhere">{row.ognzExpln || '-'}</span>, className: 'min-w-[10rem]' },
+  { header: '설명', accessor: (row) => <span className="whitespace-pre-line wrap-anywhere">{row.ognzExpln || '-'}</span>, className: 'min-w-[10rem]' },
   {
     header: '결과',
     accessor: (row) => {

@@ -9925,9 +9925,9 @@ export interface components {
             /** @description 부서 설명 */
             ognzExpln?: string;
             /** @description 검사가 돌려준 이미 있는 부서의 ID. 새 부서면 빈 글 */
-            ognzId?: string;
-            /** @description 검사가 돌려준 이미 있는 상위 부서의 ID */
-            upOgnzId?: string;
+            ognzId: string;
+            /** @description 검사가 돌려준 이미 있는 상위 부서의 ID. 없으면 빈 글 */
+            upOgnzId: string;
         };
         /** @description 부서 일괄 등록 요청 */
         DeptBulkRegisterRequest: {
