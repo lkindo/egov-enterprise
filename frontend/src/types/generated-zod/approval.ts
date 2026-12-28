@@ -24,7 +24,7 @@ export type ApproverReplaceRequest = z.infer<typeof ApproverReplaceRequestSchema
 
 export const ApprovalFormValueRequestSchema = /*#__PURE__*/ (() => z.object({
   key: z.string().min(0).max(30),
-  value: z.string().min(0).max(1000).optional(),
+  value: z.string().min(0).max(4000).optional(),
 }))();
 export type ApprovalFormValueRequest = z.infer<typeof ApprovalFormValueRequestSchema>;
 
@@ -208,8 +208,25 @@ export const ApprovalFormItemDtoSchema = /*#__PURE__*/ (() => z.object({
   label: z.string().optional(),
   value: z.string().optional(),
   text: z.string().optional(),
+  table: z.lazy(() => ApprovalFormTableDtoSchema).optional(),
 }))();
 export type ApprovalFormItemDto = z.infer<typeof ApprovalFormItemDtoSchema>;
+
+export const ApprovalFormTableColumnDtoSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  number: z.boolean().optional(),
+  unit: z.string().optional(),
+  calculated: z.boolean().optional(),
+}))();
+export type ApprovalFormTableColumnDto = z.infer<typeof ApprovalFormTableColumnDtoSchema>;
+
+export const ApprovalFormTableDtoSchema = /*#__PURE__*/ (() => z.object({
+  columns: z.array(z.lazy(() => ApprovalFormTableColumnDtoSchema)).optional(),
+  rows: z.array(z.array(z.string())).optional(),
+  total: z.string().optional(),
+}))();
+export type ApprovalFormTableDto = z.infer<typeof ApprovalFormTableDtoSchema>;
 
 export const ApprovalProcessDtoSchema = /*#__PURE__*/ (() => z.object({
   type: z.enum(["REPLACE","ASK","ANSWER","REVISE","REMIND"]).optional(),
@@ -477,6 +494,19 @@ export const ApiResponseListApprovalFormDefinitionSchema = /*#__PURE__*/ (() => 
 }))();
 export type ApiResponseListApprovalFormDefinition = z.infer<typeof ApiResponseListApprovalFormDefinitionSchema>;
 
+export const ApprovalFormColumnSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  type: z.enum(["NUMBER","PRODUCT","TEXT"]).optional(),
+  required: z.boolean().optional(),
+  maxLength: z.number().int().optional(),
+  min: z.number().int().optional(),
+  max: z.number().int().optional(),
+  unit: z.string().optional(),
+  factors: z.array(z.string()).optional(),
+}))();
+export type ApprovalFormColumn = z.infer<typeof ApprovalFormColumnSchema>;
+
 export const ApprovalFormDefinitionSchema = /*#__PURE__*/ (() => z.object({
   code: z.string().optional(),
   name: z.string().optional(),
@@ -488,7 +518,7 @@ export type ApprovalFormDefinition = z.infer<typeof ApprovalFormDefinitionSchema
 export const ApprovalFormFieldSchema = /*#__PURE__*/ (() => z.object({
   key: z.string().optional(),
   label: z.string().optional(),
-  type: z.enum(["DATE","NUMBER","SELECT","TEXT"]).optional(),
+  type: z.enum(["DATE","NUMBER","SELECT","TABLE","TEXT"]).optional(),
   required: z.boolean().optional(),
   maxLength: z.number().int().optional(),
   min: z.number().optional(),
@@ -498,6 +528,8 @@ export const ApprovalFormFieldSchema = /*#__PURE__*/ (() => z.object({
   options: z.array(z.lazy(() => OptionSchema)).optional(),
   notBefore: z.string().optional(),
   hint: z.string().optional(),
+  columns: z.array(z.lazy(() => ApprovalFormColumnSchema)).optional(),
+  maxRows: z.number().int().optional(),
 }))();
 export type ApprovalFormField = z.infer<typeof ApprovalFormFieldSchema>;
 
@@ -537,12 +569,12 @@ export const ApproverReplaceRequestResponseSchema = /*#__PURE__*/ (() => z.objec
 
 export const ApprovalFormValueRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   key: z.string().min(0).max(30),
-  value: z.string().min(0).max(1000).optional(),
+  value: z.string().min(0).max(4000).optional(),
 }))();
 
 export const ApprovalFormValueRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   key: z.string().min(0).max(30),
-  value: z.string().min(0).max(1000).optional().nullable(),
+  value: z.string().min(0).max(4000).optional().nullable(),
 }))();
 
 export const ApprovalStageRequestRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -864,6 +896,7 @@ export const ApprovalFormItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   label: z.string().optional(),
   value: z.string().optional(),
   text: z.string().optional(),
+  table: z.lazy(() => ApprovalFormTableDtoRequestSchema.strict()).optional(),
 }))();
 
 export const ApprovalFormItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -871,6 +904,35 @@ export const ApprovalFormItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   label: z.string().optional().nullable(),
   value: z.string().optional().nullable(),
   text: z.string().optional().nullable(),
+  table: z.lazy(() => ApprovalFormTableDtoResponseSchema).optional().nullable(),
+}))();
+
+export const ApprovalFormTableColumnDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  number: z.boolean().optional(),
+  unit: z.string().optional(),
+  calculated: z.boolean().optional(),
+}))();
+
+export const ApprovalFormTableColumnDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional().nullable(),
+  label: z.string().optional().nullable(),
+  number: z.boolean().optional().nullable(),
+  unit: z.string().optional().nullable(),
+  calculated: z.boolean().optional().nullable(),
+}))();
+
+export const ApprovalFormTableDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  columns: z.array(z.lazy(() => ApprovalFormTableColumnDtoRequestSchema.strict())).optional(),
+  rows: z.array(z.array(z.string())).optional(),
+  total: z.string().optional(),
+}))();
+
+export const ApprovalFormTableDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  columns: z.array(z.lazy(() => ApprovalFormTableColumnDtoResponseSchema)).optional().nullable(),
+  rows: z.array(z.array(z.string().optional().nullable()).optional().nullable()).optional().nullable(),
+  total: z.string().optional().nullable(),
 }))();
 
 export const ApprovalProcessDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -1351,6 +1413,30 @@ export const ApiResponseListApprovalFormDefinitionResponseSchema = /*#__PURE__*/
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
 }))();
 
+export const ApprovalFormColumnRequestSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  type: z.enum(["NUMBER","PRODUCT","TEXT"]).optional(),
+  required: z.boolean().optional(),
+  maxLength: z.number().int().optional(),
+  min: z.number().int().optional(),
+  max: z.number().int().optional(),
+  unit: z.string().optional(),
+  factors: z.array(z.string()).optional(),
+}))();
+
+export const ApprovalFormColumnResponseSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional().nullable(),
+  label: z.string().optional().nullable(),
+  type: z.enum(["NUMBER","PRODUCT","TEXT"]).optional().nullable(),
+  required: z.boolean().optional().nullable(),
+  maxLength: z.number().int().optional().nullable(),
+  min: z.number().int().optional().nullable(),
+  max: z.number().int().optional().nullable(),
+  unit: z.string().optional().nullable(),
+  factors: z.array(z.string().optional().nullable()).optional().nullable(),
+}))();
+
 export const ApprovalFormDefinitionRequestSchema = /*#__PURE__*/ (() => z.object({
   code: z.string().optional(),
   name: z.string().optional(),
@@ -1368,7 +1454,7 @@ export const ApprovalFormDefinitionResponseSchema = /*#__PURE__*/ (() => z.objec
 export const ApprovalFormFieldRequestSchema = /*#__PURE__*/ (() => z.object({
   key: z.string().optional(),
   label: z.string().optional(),
-  type: z.enum(["DATE","NUMBER","SELECT","TEXT"]).optional(),
+  type: z.enum(["DATE","NUMBER","SELECT","TABLE","TEXT"]).optional(),
   required: z.boolean().optional(),
   maxLength: z.number().int().optional(),
   min: z.number().optional(),
@@ -1378,12 +1464,14 @@ export const ApprovalFormFieldRequestSchema = /*#__PURE__*/ (() => z.object({
   options: z.array(z.lazy(() => OptionRequestSchema.strict())).optional(),
   notBefore: z.string().optional(),
   hint: z.string().optional(),
+  columns: z.array(z.lazy(() => ApprovalFormColumnRequestSchema.strict())).optional(),
+  maxRows: z.number().int().optional(),
 }))();
 
 export const ApprovalFormFieldResponseSchema = /*#__PURE__*/ (() => z.object({
   key: z.string().optional().nullable(),
   label: z.string().optional().nullable(),
-  type: z.enum(["DATE","NUMBER","SELECT","TEXT"]).optional().nullable(),
+  type: z.enum(["DATE","NUMBER","SELECT","TABLE","TEXT"]).optional().nullable(),
   required: z.boolean().optional().nullable(),
   maxLength: z.number().int().optional().nullable(),
   min: z.number().optional().nullable(),
@@ -1393,6 +1481,8 @@ export const ApprovalFormFieldResponseSchema = /*#__PURE__*/ (() => z.object({
   options: z.array(z.lazy(() => OptionResponseSchema)).optional().nullable(),
   notBefore: z.string().optional().nullable(),
   hint: z.string().optional().nullable(),
+  columns: z.array(z.lazy(() => ApprovalFormColumnResponseSchema)).optional().nullable(),
+  maxRows: z.number().int().optional().nullable(),
 }))();
 
 export const OptionRequestSchema = /*#__PURE__*/ (() => z.object({

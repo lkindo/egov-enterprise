@@ -46841,8 +46841,8 @@
           },
           "value": {
             "type": "string",
-            "description": "값. 날짜는 yyyyMMdd, 숫자는 소수점 표기, 선택은 선택지의 value 입니다. 비우면 적지 않은 것과 같습니다",
-            "maxLength": 1000,
+            "description": "값. 날짜는 yyyyMMdd, 숫자는 소수점 표기, 선택은 선택지의 value 이고, 표는 줄의 목록(열 키와 칸의 짝)을 담은 JSON 글입니다. 비우면 적지 않은 것과 같습니다. 표가 아닌 항목은 1000자까지입니다",
+            "maxLength": 4000,
             "minLength": 0
           }
         },
@@ -59883,11 +59883,68 @@
           },
           "value": {
             "type": "string",
-            "description": "값"
+            "description": "값. 표 항목에는 없습니다"
           },
           "text": {
             "type": "string",
-            "description": "보이는 글"
+            "description": "보이는 글. 표 항목은 줄 수와 합계입니다"
+          },
+          "table": {
+            "$ref": "#/components/schemas/ApprovalFormTableDto",
+            "description": "표 항목의 열과 줄. 다른 항목에는 없습니다"
+          }
+        }
+      },
+      "ApprovalFormTableColumnDto": {
+        "type": "object",
+        "description": "입력 양식의 표의 열",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "열 키"
+          },
+          "label": {
+            "type": "string",
+            "description": "올릴 때의 열 이름"
+          },
+          "number": {
+            "type": "boolean",
+            "description": "숫자 열인가"
+          },
+          "unit": {
+            "type": "string",
+            "description": "숫자 뒤에 붙는 단위"
+          },
+          "calculated": {
+            "type": "boolean",
+            "description": "서버가 계산한 열인가. 다시 올릴 때 보내지 않습니다"
+          }
+        }
+      },
+      "ApprovalFormTableDto": {
+        "type": "object",
+        "description": "입력 양식의 표",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "description": "올릴 때의 열",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalFormTableColumnDto"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "description": "줄마다의 칸. columns 와 같은 순서이고 계산 열도 채워져 있습니다",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "total": {
+            "type": "string",
+            "description": "계산 열의 합계. 계산 열이 없거나 아직 계산할 수 없으면 없습니다"
           }
         }
       },
@@ -60797,6 +60854,59 @@
           }
         }
       },
+      "ApprovalFormColumn": {
+        "type": "object",
+        "description": "표의 열",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "열 키. 표의 값이 이 키로 칸을 보냅니다"
+          },
+          "label": {
+            "type": "string",
+            "description": "열 이름"
+          },
+          "type": {
+            "type": "string",
+            "description": "칸의 종류. NUMBER 는 정수, PRODUCT 는 factors 두 열을 곱한 값이라 보내지 않습니다",
+            "enum": [
+              "NUMBER",
+              "PRODUCT",
+              "TEXT"
+            ]
+          },
+          "required": {
+            "type": "boolean",
+            "description": "비우면 상신할 수 없는 칸인가"
+          },
+          "maxLength": {
+            "type": "integer",
+            "format": "int32",
+            "description": "글(TEXT)의 최대 길이"
+          },
+          "min": {
+            "type": "integer",
+            "format": "int64",
+            "description": "숫자(NUMBER)의 최솟값"
+          },
+          "max": {
+            "type": "integer",
+            "format": "int64",
+            "description": "숫자(NUMBER)의 최댓값"
+          },
+          "unit": {
+            "type": "string",
+            "description": "숫자 뒤에 붙는 단위(원)"
+          },
+          "factors": {
+            "type": "array",
+            "description": "곱하는 두 숫자 열의 키(PRODUCT)",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ApprovalFormDefinition": {
         "type": "object",
         "description": "결재 입력 양식",
@@ -60841,6 +60951,7 @@
               "DATE",
               "NUMBER",
               "SELECT",
+              "TABLE",
               "TEXT"
             ]
           },
@@ -60883,6 +60994,18 @@
           "hint": {
             "type": "string",
             "description": "입력칸 아래 안내"
+          },
+          "columns": {
+            "type": "array",
+            "description": "표(TABLE)의 열. 화면은 이 순서로 그립니다",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalFormColumn"
+            }
+          },
+          "maxRows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "표(TABLE)의 최대 줄 수"
           }
         }
       },

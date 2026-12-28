@@ -6,6 +6,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -60,8 +61,18 @@ public class ApprovalForms {
         ApprovalFormDefinition definition = form.definition();
         Map<String, String> given = byKey(definition, values);
         Map<String, String> checked = new LinkedHashMap<>();
+        Map<String, ApprovalFormContent.Table> tables = new HashMap<>();
         for (ApprovalFormField field : definition.fields()) {
             String value = given.get(field.key());
+            if (field.type() == ApprovalFormField.Type.TABLE) {
+                ApprovalFormContent.Table table = value == null ? null : ApprovalFormTables.complete(JSON, field, value);
+                if (table != null && !table.rows().isEmpty()) {
+                    tables.put(field.key(), table);
+                } else if (field.required()) {
+                    throw ApprovalFormValues.invalid(field.key(), requiredMessage(field));
+                }
+                continue;
+            }
             if (value == null) {
                 if (field.required()) {
                     throw ApprovalFormValues.invalid(field.key(), requiredMessage(field));
@@ -72,7 +83,7 @@ public class ApprovalForms {
         }
         definition.fields().forEach(field -> assertOrder(definition, field, checked));
         form.validate(new ApprovalFormValues(checked));
-        return write(definition, checked);
+        return write(definition, checked, tables);
     }
 
     /** 임시저장의 값 — 덜 채웠거나 형식이 틀린 값도 받는다. 모르는 양식·항목과 너무 긴 값만 거절한다. */
@@ -82,12 +93,16 @@ public class ApprovalForms {
             return null;
         }
         Map<String, String> given = byKey(form.definition(), values);
-        given.forEach((key, value) -> {
-            if (value.length() > MAX_DRAFT_VALUE) {
-                throw ApprovalFormValues.invalid(key, "입력한 내용이 너무 깁니다.");
+        Map<String, ApprovalFormContent.Table> tables = new HashMap<>();
+        for (ApprovalFormField field : form.definition().fields()) {
+            String value = given.get(field.key());
+            if (value != null && field.type() == ApprovalFormField.Type.TABLE) {
+                tables.put(field.key(), ApprovalFormTables.partial(JSON, field, value));
+            } else if (value != null && value.length() > MAX_DRAFT_VALUE) {
+                throw ApprovalFormValues.invalid(field.key(), "입력한 내용이 너무 깁니다.");
             }
-        });
-        return write(form.definition(), given);
+        }
+        return write(form.definition(), given, tables);
     }
 
     /**
@@ -130,7 +145,7 @@ public class ApprovalForms {
         }
         ApprovalFormContent saved = read(content);
         form.onApproved(documentSn, applicantId, new ApprovalFormValues(saved.items().stream()
-                .collect(Collectors.toMap(ApprovalFormContent.Item::key, ApprovalFormContent.Item::value))));
+                .filter(item -> item.value() != null).collect(Collectors.toMap(ApprovalFormContent.Item::key, ApprovalFormContent.Item::value))));
     }
 
     private ApprovalForm resolve(String code, List<ApprovalFormValueRequest> values) {
@@ -180,6 +195,7 @@ public class ApprovalForms {
         return switch (field.type()) {
             case DATE, SELECT -> field.label() + " 항목을 선택해 주세요.";
             case NUMBER, TEXT -> field.label() + " 항목을 입력해 주세요.";
+            case TABLE -> field.label() + " 항목을 한 줄 이상 입력해 주세요.";
         };
     }
 
@@ -196,6 +212,7 @@ public class ApprovalForms {
                 }
                 yield value;
             }
+            case TABLE -> throw new IllegalStateException("표는 줄마다 검사한다: " + field.key());
         };
     }
 
@@ -228,11 +245,15 @@ public class ApprovalForms {
         return number.signum() == 0 ? "0" : number.stripTrailingZeros().toPlainString();
     }
 
-    private static String write(ApprovalFormDefinition definition, Map<String, String> values) {
+    private static String write(ApprovalFormDefinition definition, Map<String, String> values,
+            Map<String, ApprovalFormContent.Table> tables) {
         List<ApprovalFormContent.Item> items = new ArrayList<>();
         for (ApprovalFormField field : definition.fields()) {
             String value = values.get(field.key());
-            if (value != null) {
+            ApprovalFormContent.Table table = tables.get(field.key());
+            if (table != null) {
+                items.add(new ApprovalFormContent.Item(field.key(), field.label(), null, ApprovalFormTables.summary(table), table));
+            } else if (value != null) {
                 items.add(new ApprovalFormContent.Item(field.key(), field.label(), value, text(field, value)));
             }
         }
@@ -251,7 +272,7 @@ public class ApprovalForms {
             case NUMBER -> value.matches("-?[0-9]{1,15}(\\.[0-9]{1,4})?") ? display(new BigDecimal(value)) + field.unit() : value;
             case SELECT -> field.options().stream().filter(option -> option.value().equals(value))
                     .map(ApprovalFormField.Option::label).findFirst().orElse(value);
-            case TEXT -> value;
+            case TEXT, TABLE -> value;
         };
     }
 

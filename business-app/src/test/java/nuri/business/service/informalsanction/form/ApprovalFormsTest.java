@@ -31,7 +31,8 @@ class ApprovalFormsTest {
 
     private final UserAbsencePeriodService absencePeriods = mock(UserAbsencePeriodService.class);
     private final ApprovalForms forms = new ApprovalForms(
-            List.of(new LeaveApprovalForm(absencePeriods), new ExpenseApprovalForm()));
+            List.of(new LeaveApprovalForm(absencePeriods), new ExpenseApprovalForm(), new TripApprovalForm(),
+                    new PurchaseApprovalForm()));
 
     private static List<ApprovalFormValueRequest> values(String... pairs) {
         return Stream.iterate(0, i -> i < pairs.length, i -> i + 2)
@@ -176,6 +177,110 @@ class ApprovalFormsTest {
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getField()).isEqualTo("formSeCd"));
         withRetired.approved("OLD", saved, 9L, "USER_A");
         verify(retired).onApproved(eq(9L), eq("USER_A"), any());
+    }
+
+    private static List<ApprovalFormValueRequest> purchase(String rows) {
+        return values("needYmd", "20270110", "items", rows);
+    }
+
+    private static String row(String item, String spec, String qty, String price) {
+        return "{\"item\":\"" + item + "\",\"spec\":\"" + spec + "\",\"qty\":\"" + qty + "\",\"price\":\"" + price + "\"}";
+    }
+
+    @Test
+    @DisplayName("구매 품목은 빈 줄을 빼고 금액과 합계를 계산해 저장하며, 올릴 때의 열 이름과 단위로 보인다")
+    void purchaseItemsAreCalculated() {
+        String saved = forms.complete("PURCHASE", purchase("[" + row("모니터", "27형", "2", "0350000") + ",{},"
+                + row("케이블", "", "10", "0") + "]"));
+        ApprovalFormDto.Item items = ApprovalFormDto.of("PURCHASE", saved).items().getLast();
+
+        assertThat(items.value()).isNull();
+        assertThat(items.text()).isEqualTo("2줄, 합계 700,000원");
+        assertThat(items.table().total()).isEqualTo("700000");
+        assertThat(items.table().rows()).containsExactly(List.of("모니터", "27형", "2", "350000", "700000"),
+                List.of("케이블", "", "10", "0", "0"));
+        assertThat(items.table().columns()).extracting(ApprovalFormDto.Column::label, ApprovalFormDto.Column::unit,
+                ApprovalFormDto.Column::calculated).contains(org.assertj.core.groups.Tuple.tuple("금액", "원", true),
+                org.assertj.core.groups.Tuple.tuple("수량", null, false));
+        forms.approved("PURCHASE", saved, 5L, "USER_A");
+    }
+
+    @ParameterizedTest(name = "{2} × {3} → {4}")
+    @CsvSource({
+            "'', 규격, 1, 100, item", "모니터, '', '', 100, qty", "모니터, '', 0, 100, qty", "모니터, '', -1, 100, qty",
+            "모니터, '', 1.5, 100, qty", "모니터, '', 100000, 100, qty", "모니터, '', 1e3, 100, qty", "모니터, '', 1, '', price",
+            "모니터, '', 1, 100000000, price"})
+    @DisplayName("어긋난 칸은 앞의 빈 줄까지 센, 화면이 보낸 줄 번호로 알려 준다")
+    void purchaseErrorsPointToTheSentRow(String item, String spec, String qty, String price, String column) {
+        assertThatThrownBy(() -> forms.complete("PURCHASE", purchase("[{}," + row(item, spec, qty, price) + "]")))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getField()).isEqualTo("formValues.items.1." + column);
+                    assertThat(e.getMessage()).startsWith("2번째 줄의 ");
+                });
+    }
+
+    @Test
+    @DisplayName("빈 표, 열한 줄, 모르는 열, 계산 열의 값, 깨진 글은 거절한다")
+    void refusesUnusableTables() {
+        String filled = row("가", "", "1", "1");
+        for (String rows : List.of("[]", "[{}]", "[" + "x,".repeat(10).replace("x", filled) + filled + "]",
+                "[{\"item\":\"가\",\"qty\":\"1\",\"price\":\"1\",\"amount\":\"1\"}]", "[{\"other\":\"1\"}]", "[null]", "null", "글")) {
+            assertThatThrownBy(() -> forms.complete("PURCHASE", purchase(rows))).as(rows)
+                    .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getField()).isEqualTo("formValues.items"));
+        }
+        assertThatThrownBy(() -> forms.complete("PURCHASE", values("needYmd", "20270110")))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getField()).isEqualTo("formValues.items"));
+    }
+
+    @Test
+    @DisplayName("가장 긴 값으로 채운 열 줄도 저장 열에 들어간다")
+    void longestPurchaseFitsTheColumn() {
+        String longest = row("\\\"".repeat(50), "나".repeat(50), "99999", "99999999");
+        String saved = forms.complete("PURCHASE", values("needYmd", "20270110", "vendor", "다".repeat(100),
+                "items", "[" + java.util.Collections.nCopies(10, longest).stream().collect(Collectors.joining(",")) + "]"));
+
+        assertThat(saved.length()).isLessThanOrEqualTo(ApprovalForms.MAX_CONTENT);
+        assertThat(ApprovalFormDto.of("PURCHASE", saved).items().getLast().table().total()).isEqualTo("99998999000010");
+    }
+
+    @Test
+    @DisplayName("임시저장은 빈 줄과 덜 채운 줄을 그대로 두고 계산할 수 없는 금액은 비운다")
+    void draftKeepsPartialRows() {
+        ApprovalFormDto.Item items = ApprovalFormDto.of("PURCHASE",
+                forms.partial("PURCHASE", values("items", "[{},{\"item\":\"의자\",\"qty\":\"둘\"}]"))).items().getFirst();
+
+        assertThat(items.table().rows()).containsExactly(List.of("", "", "", "", ""), List.of("의자", "", "둘", "", ""));
+        assertThat(items.table().total()).isNull();
+        assertThat(items.text()).isEqualTo("2줄");
+        assertThatThrownBy(() -> forms.partial("PURCHASE", values("items", "[{\"item\":\"" + "가".repeat(51) + "\"}]")))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getField()).isEqualTo("formValues.items.0.item"));
+        assertThatThrownBy(() -> forms.partial("PURCHASE", values("vendor", "가".repeat(1001))))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getField()).isEqualTo("formValues.vendor"));
+    }
+
+    @Test
+    @DisplayName("화면이 정확히 셀 수 없는 합계가 나올 수 있는 표는 양식으로 등록할 수 없다")
+    void refusesTablesTheScreenCannotAdd() {
+        assertThatThrownBy(() -> ApprovalFormField.table("rows", "줄", true, 10, null, List.of(
+                ApprovalFormField.Column.number("a", "가", 0, 99_999_999, null), ApprovalFormField.Column.number("b", "나", 0, 99_999_999, null),
+                ApprovalFormField.Column.product("c", "다", null, "a", "b")))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ApprovalFormField.table("rows", "줄", true, 1, null, List.of(
+                ApprovalFormField.Column.text("a", "가", true, 10), ApprovalFormField.Column.product("c", "다", null, "a", "a"))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest(name = "{0}~{1}")
+    @CsvSource({"20250101, 20250103, ''", "20270105, 20270104, formValues.endYmd", "20270101, 20280102, formValues.endYmd"})
+    @DisplayName("출장은 지난 날짜도 받고, 종료일이 앞서거나 366일을 넘으면 거절한다")
+    void tripPeriod(String from, String to, String field) {
+        List<ApprovalFormValueRequest> trip = values("purpose", "점검", "startYmd", from, "endYmd", to, "place", "부산",
+                "transport", "PUBLIC");
+        if (field.isEmpty()) {
+            assertThat(ApprovalFormDto.of("TRIP", forms.complete("TRIP", trip)).items()).hasSize(5);
+        } else {
+            assertThatThrownBy(() -> forms.complete("TRIP", trip))
+                    .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getField()).isEqualTo(field));
+        }
     }
 
     @Test

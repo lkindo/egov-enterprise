@@ -89,3 +89,4 @@
 | [ADR-0080](ADR-0080-requirements-screen-drawings.md) | 요구사항 스튜디오의 화면 그림은 영역·요소·상황 자료로 저장해 프로그램이 그리고, 요구사항 문장마다 반영 여부를 남긴다 | Accepted |
 | [ADR-0081](ADR-0081-requirements-office-files-and-work.md) | 요구사항 스튜디오의 산출물은 순서도·구조도·화면을 담은 Word·Excel 파일로 내고, 프로세스는 한 벌로 정리한 절차만 그리며, 개발 작업은 업무마다 14개 항목의 설계 완료 점검을 모두 통과해야 화면 단위로 생긴다 | Accepted |
 | [ADR-0082](ADR-0082-user-and-department-bulk-registration.md) | 새 사용자와 부서를 엑셀 파일로 한꺼번에 등록하되, 올린 파일은 저장하지 않고 검사만 하며, 첫 비밀번호는 화면이 사람마다 만들고 서버가 등록했다고 답한 사람의 것만 목록에 싣는다 | Accepted |
+| [ADR-0085](ADR-0085-approval-printing-and-table-fields.md) | 결재 문서는 상세에서 만든 인쇄용 문서만 인쇄하고, 품목처럼 줄을 늘리는 표 항목과 출장·구매 양식을 둔다 | Accepted |

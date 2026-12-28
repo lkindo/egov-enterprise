@@ -362,6 +362,69 @@ test.describe('Enterprise Workflow & Productivity', () => {
         await expect(page.getByRole('button', { name: '부재 표시 거두기', exact: true })).toHaveCount(0);
         expect(await absent()).toBe(false);
     });
+    test('Workflow: 구매 신청의 품목 표를 상신하고 그 문서를 인쇄한다', async ({ request, drafter, approver, actorPage }) => {
+        const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1').replace(/\/$/, '');
+        const authData = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'playwright', '.auth', 'admin.json'), 'utf-8'));
+        const adminToken: string | undefined = authData.cookies.find((cookie: { name: string; value: string }) => cookie.name === 'accessToken')?.value;
+        expect(adminToken, '업무 구분 코드를 준비할 관리자 세션이 있어야 한다').toBeTruthy();
+        const taskName = 'E2E 업무';
+        const documentTitle = `E2E 구매 신청 ${Date.now()}`;
+        await request.post(`${API_BASE}/admin/system/codes/detail`, { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, data: { cdId: 'COM075', dtlCd: 'E2ETASK', dtlCdNm: taskName, dtlCdExpln: 'e2e 결재 완주용', useYn: 'Y' } });
+
+        const { page } = await actorPage({ storageState: drafter.storageState, viewport: { width: 1920, height: 1080 } });
+        await page.goto('/approvals');
+        await page.getByRole('button', { name: '새 결재 기안' }).click();
+        const dialog = page.getByRole('dialog', { name: '새 결재 기안' });
+        await dialog.getByLabel('제목 (필수)').fill(documentTitle);
+        await dialog.locator('#approval-draft-task-type').click();
+        await page.getByRole('option', { name: taskName }).click();
+        await dialog.locator('#approval-draft-form').click();
+        await page.getByRole('option', { name: '구매 신청', exact: true }).click();
+        await dialog.getByLabel('1번째 줄 품목').fill('노트북');
+        await dialog.getByLabel('1번째 줄 단가').fill('1500000');
+        // 빠뜨린 칸은 그 칸에서 알린다.
+        await dialog.getByRole('button', { name: '다음', exact: true }).click();
+        await expect(dialog.getByLabel('1번째 줄 수량')).toHaveAttribute('aria-invalid', 'true');
+        await dialog.getByLabel('1번째 줄 수량').fill('2');
+        await dialog.getByRole('button', { name: /^줄 추가/ }).click();
+        await dialog.getByLabel('2번째 줄 품목').fill('마우스');
+        await dialog.getByLabel('2번째 줄 수량').fill('3');
+        await dialog.getByLabel('2번째 줄 단가').fill('20000');
+        await expect(dialog.getByText('합계 3,060,000원', { exact: true })).toBeVisible();
+        await dialog.getByRole('button', { name: '다음', exact: true }).click();
+        await dialog.getByRole('button', { name: '1단계 결재자 선택', exact: true }).click();
+        const picker = dialog.getByRole('group', { name: '1단계 결재자 고르기' });
+        const me: { userNm?: string } = (await (await request.get(`${API_BASE}/users/me`, { headers: drafter.authorization })).json()).data;
+        await picker.getByRole('textbox', { name: '결재자 이름 검색' }).fill(me.userNm!);
+        await picker.getByRole('button', { name: '찾기', exact: true }).click();
+        await picker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${approver.esntlId}`, { exact: true }) }).click();
+        await picker.getByRole('button', { name: '후보 목록 닫기', exact: true }).click();
+        await dialog.getByRole('button', { name: '다음', exact: true }).click();
+        const [submitted] = await Promise.all([
+            page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/approvals'),
+            dialog.getByRole('button', { name: '결재 상신', exact: true }).click(),
+        ]);
+        expect(submitted.status(), await submitted.text()).toBeLessThan(300);
+        const approvalId: number = (await submitted.json()).data;
+
+        // 금액과 합계는 서버가 센 값이다. 인쇄 창은 자동화가 닫을 수 없어 부른 것만 센다.
+        await page.addInitScript(() => { window.print = () => { document.documentElement.dataset.printCalls = String(Number(document.documentElement.dataset.printCalls ?? 0) + 1); }; });
+        await page.goto(`/approvals?tab=SUBMITTED&doc=${approvalId}`);
+        const content = page.getByLabel('문서 내용');
+        await expect(content.getByRole('row').filter({ hasText: '노트북' })).toContainText('3,000,000원');
+        await expect(content.getByRole('row').filter({ hasText: '합계' })).toContainText('3,060,000원');
+        await page.getByRole('button', { name: '인쇄', exact: true }).click();
+        await expect(page.locator('html')).toHaveAttribute('data-print-calls', '1');
+        const printed = page.locator('[data-print-document]');
+        await expect(printed, '화면에서는 보이지 않는다').toBeHidden();
+        await page.emulateMedia({ media: 'print' });
+        await expect(printed.getByRole('heading', { name: documentTitle })).toBeVisible();
+        await expect(printed.getByText('결재 진행 중', { exact: true })).toBeVisible();
+        await expect(printed.getByRole('row').filter({ hasText: '합계' })).toContainText('3,060,000원');
+        await expect(printed.getByText('처리 전', { exact: true })).toBeVisible();
+        await expect(content, '인쇄할 때는 화면의 문서가 보이지 않는다').toBeHidden();
+        await page.emulateMedia({ media: null });
+    });
     /*
      * [2026-10-03 D3] 기안 서버 임시저장 — 저장 → 닫기 → 이어 쓰기 → 상신 → 목록에서 사라짐.
      *

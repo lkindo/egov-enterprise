@@ -7883,7 +7883,7 @@ export interface components {
         ApprovalFormValueRequest: {
             /** @description 양식 정의의 항목 키 */
             key: string;
-            /** @description 값. 날짜는 yyyyMMdd, 숫자는 소수점 표기, 선택은 선택지의 value 입니다. 비우면 적지 않은 것과 같습니다 */
+            /** @description 값. 날짜는 yyyyMMdd, 숫자는 소수점 표기, 선택은 선택지의 value 이고, 표는 줄의 목록(열 키와 칸의 짝)을 담은 JSON 글입니다. 비우면 적지 않은 것과 같습니다. 표가 아닌 항목은 1000자까지입니다 */
             value?: string;
         };
         ApprovalStageRequest: {
@@ -13357,10 +13357,34 @@ export interface components {
             key?: string;
             /** @description 올릴 때의 항목 이름 */
             label?: string;
-            /** @description 값 */
+            /** @description 값. 표 항목에는 없습니다 */
             value?: string;
-            /** @description 보이는 글 */
+            /** @description 보이는 글. 표 항목은 줄 수와 합계입니다 */
             text?: string;
+            /** @description 표 항목의 열과 줄. 다른 항목에는 없습니다 */
+            table?: components["schemas"]["ApprovalFormTableDto"];
+        };
+        /** @description 입력 양식의 표의 열 */
+        ApprovalFormTableColumnDto: {
+            /** @description 열 키 */
+            key?: string;
+            /** @description 올릴 때의 열 이름 */
+            label?: string;
+            /** @description 숫자 열인가 */
+            number?: boolean;
+            /** @description 숫자 뒤에 붙는 단위 */
+            unit?: string;
+            /** @description 서버가 계산한 열인가. 다시 올릴 때 보내지 않습니다 */
+            calculated?: boolean;
+        };
+        /** @description 입력 양식의 표 */
+        ApprovalFormTableDto: {
+            /** @description 올릴 때의 열 */
+            columns?: components["schemas"]["ApprovalFormTableColumnDto"][];
+            /** @description 줄마다의 칸. columns 와 같은 순서이고 계산 열도 채워져 있습니다 */
+            rows?: string[][];
+            /** @description 계산 열의 합계. 계산 열이 없거나 아직 계산할 수 없으면 없습니다 */
+            total?: string;
         };
         ApprovalProcessDto: {
             /** @enum {string} */
@@ -13694,6 +13718,39 @@ export interface components {
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
         };
+        /** @description 표의 열 */
+        ApprovalFormColumn: {
+            /** @description 열 키. 표의 값이 이 키로 칸을 보냅니다 */
+            key?: string;
+            /** @description 열 이름 */
+            label?: string;
+            /**
+             * @description 칸의 종류. NUMBER 는 정수, PRODUCT 는 factors 두 열을 곱한 값이라 보내지 않습니다
+             * @enum {string}
+             */
+            type?: "NUMBER" | "PRODUCT" | "TEXT";
+            /** @description 비우면 상신할 수 없는 칸인가 */
+            required?: boolean;
+            /**
+             * Format: int32
+             * @description 글(TEXT)의 최대 길이
+             */
+            maxLength?: number;
+            /**
+             * Format: int64
+             * @description 숫자(NUMBER)의 최솟값
+             */
+            min?: number;
+            /**
+             * Format: int64
+             * @description 숫자(NUMBER)의 최댓값
+             */
+            max?: number;
+            /** @description 숫자 뒤에 붙는 단위(원) */
+            unit?: string;
+            /** @description 곱하는 두 숫자 열의 키(PRODUCT) */
+            factors?: string[];
+        };
         /** @description 결재 입력 양식 */
         ApprovalFormDefinition: {
             /** @description 양식 코드. 상신 요청의 formSeCd 로 보냅니다 */
@@ -13715,7 +13772,7 @@ export interface components {
              * @description 값의 종류. DATE 는 yyyyMMdd, NUMBER 는 소수점 표기, SELECT 는 options 의 value 입니다
              * @enum {string}
              */
-            type?: "DATE" | "NUMBER" | "SELECT" | "TEXT";
+            type?: "DATE" | "NUMBER" | "SELECT" | "TABLE" | "TEXT";
             /** @description 비우면 상신할 수 없는 항목인가 */
             required?: boolean;
             /**
@@ -13737,6 +13794,13 @@ export interface components {
             notBefore?: string;
             /** @description 입력칸 아래 안내 */
             hint?: string;
+            /** @description 표(TABLE)의 열. 화면은 이 순서로 그립니다 */
+            columns?: components["schemas"]["ApprovalFormColumn"][];
+            /**
+             * Format: int32
+             * @description 표(TABLE)의 최대 줄 수
+             */
+            maxRows?: number;
         };
         /** @description 선택지 */
         Option: {

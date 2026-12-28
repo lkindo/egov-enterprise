@@ -21,7 +21,7 @@ export const approvalAttachmentQueryKey = (atchFileSn: number) => [...approvalKe
 /** 같은 묶음은 바뀌지 않는다(재상신은 새 묶음 번호다) — 다시 그려도 다시 읽지 않는다. */
 const ATTACHMENT_STALE_MS = 10 * 60 * 1000;
 
-function formatFileSize(bytes: number | undefined): string {
+export function formatFileSize(bytes: number | undefined): string {
   if (!bytes || bytes <= 0) return '';
   const units = ['B', 'KB', 'MB', 'GB'];
   let value = bytes;
@@ -32,6 +32,8 @@ function formatFileSize(bytes: number | undefined): string {
   }
   return `${value.toLocaleString('ko-KR', { maximumFractionDigits: unit === 0 ? 0 : 1 })} ${units[unit]}`;
 }
+
+export const attachmentName = (file: { orignlFileNm?: string; fileSn: number }) => file.orignlFileNm || `첨부 ${file.fileSn}`;
 
 export function ApprovalAttachmentList({ atchFileSn, label = '첨부 파일' }: { atchFileSn?: number | null; label?: string }) {
   const { toast } = useToast();
@@ -76,7 +78,7 @@ export function ApprovalAttachmentList({ atchFileSn, label = '첨부 파일' }: 
       ) : (
         <ul className="grid min-w-0 gap-2">
           {(files.data ?? []).map(file => {
-            const name = file.orignlFileNm || `첨부 ${file.fileSn}`;
+            const name = attachmentName(file);
             const meta = [file.fileExtsn?.toUpperCase(), formatFileSize(file.fileMg)].filter(Boolean).join(' · ');
             return (
               <li key={file.fileSn} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2">
