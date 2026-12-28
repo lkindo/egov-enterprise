@@ -164,6 +164,21 @@ describe('결재 입력 양식', () => {
       .toEqual([{ key: 'items', value: expect.any(String) }]);
   });
 
+  it('줄을 늘려도 있던 칸 오류는 남고, 줄을 모두 비우면 그 줄의 오류가 사라진다', async () => {
+    open({ template: document() as never });
+    await chooseForm('PURCHASE');
+    fill('1번째 줄 품목 (필수)', '의자');
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (1/3)' }));
+    fill('2번째 줄 품목 (필수)', '책상');
+    next();
+    await waitFor(() => expect(screen.getByLabelText('2번째 줄 수량 (필수)')).toHaveAttribute('aria-invalid', 'true'));
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (2/3)' }));
+    for (const row of [1, 2]) expect(screen.getByLabelText(`${row}번째 줄 수량 (필수)`)).toHaveAttribute('aria-invalid', 'true');
+    fill('2번째 줄 품목 (필수)', ' ');
+    expect(screen.getByLabelText('2번째 줄 수량 (필수)')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByLabelText('1번째 줄 수량 (필수)')).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('임시저장은 늘려 둔 빈 줄까지 보낸다', async () => {
     open({ template: document() as never });
     await chooseForm('PURCHASE');

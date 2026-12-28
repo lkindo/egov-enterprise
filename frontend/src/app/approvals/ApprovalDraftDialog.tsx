@@ -443,10 +443,11 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     leftFormValues.current.set(formCode, formValues);
     setFormCode(code); setFormValues(leftFormValues.current.get(code) ?? {});
   };
-  /** 고친 항목의 오류를 지운다. 표에서 한 칸만 고쳤으면 그 칸과 표 전체의 오류만, 줄을 지웠으면 줄 번호가 밀리므로 그 표의 모든 칸 오류를 지운다. */
-  const clearFormErrors = (key: string, cell?: string) => {
+  /** 고친 항목의 오류를 지운다. 표에서는 바뀐 칸이나 줄(`part`)과 표 전체의 오류만 지우고, 줄 번호가 밀렸으면 그 표의 모든 칸 오류를 지운다. */
+  const clearFormErrors = (key: string, part?: string) => {
     const name = formFieldName(key);
-    Object.keys(contentValidation.errors).filter(error => error === name || (cell ? error === `${name}.${cell}` : error.startsWith(`${name}.`)))
+    const changed = part === undefined ? name : `${name}.${part}`;
+    Object.keys(contentValidation.errors).filter(error => error === name || error === changed || error.startsWith(`${changed}.`))
       .forEach(contentValidation.clearError);
   };
   const stopOnUnresolvedForm = () => {
@@ -841,7 +842,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
                   fieldProps={contentValidation.fieldProps}
                   renderFieldError={fieldError}
                   onFormChange={changeForm}
-                  onValueChange={(key, value, cell) => { touch(); clearFormErrors(key, cell); setFormValues(current => ({ ...current, [key]: value })); }}
+                  onValueChange={(key, value, part) => { touch(); clearFormErrors(key, part); setFormValues(current => ({ ...current, [key]: value })); }}
                 />
               }
               fieldProps={contentValidation.fieldProps}
