@@ -1,4 +1,4 @@
-package nuri.business.service.auth.sso.listener;
+package nuri.business.service.user.listener;
 
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.auth.sso.UserExternalIdentityRepository;
