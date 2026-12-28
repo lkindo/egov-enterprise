@@ -1038,8 +1038,18 @@ function ssoActionOf(call) {
   const post = call.getSourceFile().statements.find((item) => ts.isFunctionDeclaration(item) && item.name?.text === 'POST'
     && item.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword));
   let dispatched = false;
+  // Only a call POST itself reaches counts, selected by the action it derived from its own route path.
   const visit = (node) => {
-    if (ts.isCallExpression(node) && ts.isElementAccessExpression(node.expression) && constAtUse(node.expression.expression) === map) dispatched = true;
+    if (ts.isFunctionLike(node) && node !== post) return;
+    if (ts.isBlock(node)) {
+      const end = node.statements.findIndex((item) => ts.isReturnStatement(item) || ts.isThrowStatement(item));
+      (end < 0 ? node.statements : node.statements.slice(0, end + 1)).forEach(visit);
+      return;
+    }
+    if (ts.isCallExpression(node) && ts.isElementAccessExpression(node.expression) && constAtUse(node.expression.expression) === map) {
+      const path = constAtUse(unwrapMfaExpression(constAtUse(node.expression.argumentExpression)?.initializer));
+      if (path && /\bcontext\.params\b/.test(path.initializer?.getText() ?? '')) dispatched = true;
+    }
     ts.forEachChild(node, visit);
   };
   if (post) visit(post);

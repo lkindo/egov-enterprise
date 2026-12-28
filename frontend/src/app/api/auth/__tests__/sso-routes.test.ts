@@ -108,8 +108,11 @@ describe('통합로그인 BFF', () => {
 
   it('별칭 경로에서 시작하면 표의 쿠키도 그 경로의 완료 요청에 실리고, 끝나면 같은 경로에서 지워진다', async () => {
     const alias = (path: string, body: unknown, cookie = '') => aliasPost(new NextRequest(`https://example.test/api/v1/auth/login/sso/${path}`, request(path, body, cookie)), ctx(path));
-    post.mockResolvedValueOnce(started());
+    post.mockResolvedValue(started());
     expect(setCookie(await alias('start', {}), 'sso_ticket')).toContain('Path=/api/v1/auth');
+    expect(setCookie(await alias('link/start', { password: 'p' }, 'accessToken=session'), 'sso_ticket')).toContain('Path=/api/v1/auth');
+    post.mockResolvedValueOnce({ data: envelope({ accessToken: token(), role: 'ROLE_USER', groups: ['ROLE_USER'], permissions: [], authorizationVersion: 'v1' }), headers: {} });
+    expect(setCookie(await alias('complete', answer, `sso_ticket=${TICKET}`), 'sso_ticket')).toContain('Path=/api/v1/auth');
     post.mockResolvedValueOnce({ data: envelope({ linked: true, linkedAt: '2026-12-28T10:00:00', codeRequired: false }), headers: {} });
     expect(setCookie(await alias('link/complete', answer, `accessToken=session; sso_ticket=${TICKET}`), 'sso_ticket')).toContain('Path=/api/v1/auth');
   });

@@ -24,7 +24,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
-import { useSsoLabel } from '@/lib/auth/sso-setting';
+import { useSsoLabel } from '@/hooks/use-sso-label';
 import { useLayout } from '@/contexts/LayoutContext';
 import { setSidebarCollapsed, useSidebarCollapsed } from '@/lib/layout/use-sidebar-collapsed';
 import { ACCOUNT_MFA_OPEN_EVENT, requestCommandCenter } from '@/lib/navigation/command-center-bridge';

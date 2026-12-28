@@ -31,11 +31,11 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "e693e05b281e07f79f9cc87cb7de6960ef659b0017e028387b53268995b8df83"
+    "inventoryHash": "88c2b459d853fc9876bdbd9538432feb90b04ca65e0e2648e0ec9c66d65fd477"
   },
   "summary": {
     "records": 580,
-    "syntaxOccurrences": 669,
+    "syntaxOccurrences": 670,
     "ambiguousRecords": 528,
     "unverifiedRecords": 580,
     "exactPopulations": {
@@ -21371,7 +21371,7 @@
       "evidence": {
         "source": "frontend/src/components/account/SsoLinkSettings.tsx",
         "detector": "location-navigation",
-        "occurrenceCount": 1
+        "occurrenceCount": 2
       }
     },
     {

@@ -426,7 +426,9 @@
     "ssoUnlink": "Unlink single sign-on",
     "ssoPending": "Working…",
     "ssoConfirmError": "Could not confirm your identity. Check your current password and authenticator code.",
-    "ssoUnavailable": "This is not available right now. Please try again later."
+    "ssoUnavailable": "This is not available right now. Please try again later.",
+    "ssoCut": "Single sign-on is disconnected. Sign in again with your password.",
+    "ssoCutNext": "Go to sign-in"
   },
   "home": {
     "pageTitle": "Work home",

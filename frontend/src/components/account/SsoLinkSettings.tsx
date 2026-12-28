@@ -35,6 +35,8 @@ export function SsoLinkSettings({ onCloseLockChange }: { onCloseLockChange?: (lo
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [sending, setSending] = useState(false);
+  /** 끊어서 세션이 끝났다. 로그인 화면으로 옮겨 가지 못했을 때도 다시 끊기를 보내지 않는다. */
+  const [cut, setCut] = useState(false);
   const [leaving, leave] = useLeavePage();
   const pending = sending || leaving;
   const link = useQuery({ queryKey: ['my-sso-link'], queryFn: () => ssoService.link(), retry: false, throwOnError: false, staleTime: 0, gcTime: 0 });
@@ -59,12 +61,13 @@ export function SsoLinkSettings({ onCloseLockChange }: { onCloseLockChange?: (lo
       if (link.data.linked) {
         await ssoService.unlink(values);
         await logout({ localOnly: true });
+        setCut(true);
         window.location.replace('/login');
-        return;
+      } else {
+        const { authorizationUrl } = await ssoService.startLink(values);
+        rememberSsoFlow({ kind: 'link' });
+        leave(authorizationUrl);
       }
-      const { authorizationUrl } = await ssoService.startLink(values);
-      rememberSsoFlow({ kind: 'link' });
-      leave(authorizationUrl);
     } catch (error) {
       const status = getHttpStatus(error);
       validation.setFormErrors({ root: status && status < 500 && status !== 429
@@ -72,11 +75,19 @@ export function SsoLinkSettings({ onCloseLockChange }: { onCloseLockChange?: (lo
     } finally {
       setPassword('');
       setCode('');
+      submittingRef.current = false;
+      setSending(false);
     }
-    submittingRef.current = false;
-    setSending(false);
   };
 
+  if (cut) {
+    return (
+      <div role="status" className="space-y-3 text-sm">
+        <p>{t('ssoCut')}</p>
+        <Button type="button" onClick={() => window.location.replace('/login')}>{t('ssoCutNext')}</Button>
+      </div>
+    );
+  }
   if (link.isError) {
     return (
       <div role="alert" className="space-y-3 text-sm">

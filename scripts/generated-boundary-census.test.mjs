@@ -168,7 +168,11 @@ test('SSO BFF calls count only while each fixed target sends and reads its own g
     assert.ok(source.includes(before), before);
     assert.equal(accepted(source.replace(before, after)), 4, after);
   }
-  assert.equal(accepted(source.replace('await actions[action](request, body)', 'refused(404)')), 0, 'an action map that POST never dispatches to');
+  for (const [dispatch, label] of [
+    ['refused(404)', 'no dispatch at all'], ["await actions['link/remove'](request, body)", 'one fixed handler'],
+    ['(() => { void (() => actions[action](request, body)); return refused(404); })()', 'a nested function that never runs'],
+  ]) assert.equal(accepted(source.replace('await actions[action](request, body)', dispatch)), 0, label);
+  assert.equal(accepted(source.replace('const response = await actions[action](request, body);', 'return refused(404); const response = await actions[action](request, body);')), 0, 'after return');
 });
 
 test('MFA BFF descriptors must match actual OpenAPI operations and are not a general auth directory exemption', () => {

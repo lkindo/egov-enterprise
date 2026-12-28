@@ -45,7 +45,7 @@ describe('통합로그인 연결', () => {
   it('2단계 인증을 쓰면 인증앱 코드도 받고, 끊으면 다시 로그인하게 한다', async () => {
     mocks.link.mockResolvedValue({ linked: true, linkedAt: '2026-12-28T10:20:30', codeRequired: true });
     mocks.unlink.mockResolvedValue({ completed: true });
-    show();
+    const lock = show();
     expect(await screen.findByText(/2026-12-28 10:20/)).toBeInTheDocument();
     type(/현재 비밀번호/, 'fixture');
     fireEvent.click(screen.getByRole('button', { name: '통합로그인 끊기' }));
@@ -55,6 +55,12 @@ describe('통합로그인 연결', () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/login'));
     expect(mocks.unlink).toHaveBeenCalledWith({ password: 'fixture', code: '012345' });
     expect(mocks.logout).toHaveBeenCalledWith({ localOnly: true });
+    // 저장하지 않은 편집이 있어 브라우저의 이탈 확인에서 취소했다.
+    expect(screen.queryByRole('button', { name: '통합로그인 끊기' })).not.toBeInTheDocument();
+    expect(lock).toHaveBeenLastCalledWith(false);
+    fireEvent.click(screen.getByRole('button', { name: '로그인 화면으로' }));
+    expect(mocks.replace).toHaveBeenCalledTimes(2);
+    expect(mocks.unlink).toHaveBeenCalledTimes(1);
   });
 
   it.each([[401, '본인을 확인하지 못했습니다'], [429, '지금은 처리할 수 없습니다'], [502, '지금은 처리할 수 없습니다'], [undefined, '지금은 처리할 수 없습니다']])('거절(%s)되면 까닭을 알리고 다시 시도할 수 있다', async (status, message) => {
