@@ -86,10 +86,19 @@ tasks.named('processResources') {
         exclude 'README.md'
         into 'manual-knowledge'
     }
+    def helpChatController = file('src/main/java/nuri/api/controller/business/help/HelpChatApiController.java')
+    def manualKnowledgeDir = new File(destinationDir, 'manual-knowledge')
     doLast {
-        if (project.file('src/main/java/nuri/api/controller/business/help/HelpChatApiController.java').exists()) {
-            def bundled = fileTree(new File(destinationDir, 'manual-knowledge')).matching { include '**/*.md' }.files
-            if (bundled.isEmpty()) {
+        if (helpChatController.exists()) {
+            boolean hasMarkdown = false
+            if (manualKnowledgeDir.isDirectory()) {
+                try (def stream = java.nio.file.Files.walk(manualKnowledgeDir.toPath())) {
+                    hasMarkdown = stream.anyMatch { p ->
+                        java.nio.file.Files.isRegularFile(p) && p.fileName.toString().endsWith('.md')
+                    }
+                }
+            }
+            if (!hasMarkdown) {
                 throw new GradleException('manual-knowledge bundling produced 0 .md files — check .dockerignore and docs/01-product/user-manual')
             }
         }

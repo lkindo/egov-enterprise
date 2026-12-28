@@ -103,4 +103,68 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
                 .thenThrow(new java.io.IOException("boom"));
         assertThat(adapter.generateAnswer("sys", List.of(), "prompt")).isEmpty();
     }
+
+    @Test
+    @DisplayName("필수 설정 누락·잘못된 URL·비HTTPS 스킴·빈 호스트를 거부하고 providerLabel을 정확히 노출한다")
+    void rejectsInvalidConfigAndExposesProviderLabel() {
+        HttpClient http = mock(HttpClient.class);
+        assertThat(new OpenAiCompatibleHelpChatLlmAdapter(mapper, http, false, "", "k", "m", 5000, 512, 0.2, false).providerLabel()).isEmpty();
+        assertThat(new OpenAiCompatibleHelpChatLlmAdapter(mapper, http, false, "https://api.example.com/v1", " ", "m", 5000, 512, 0.2, false).isConfigured()).isFalse();
+        assertThat(new OpenAiCompatibleHelpChatLlmAdapter(mapper, http, false, "https://api.example.com/v1", "k", "", 5000, 512, 0.2, false).isConfigured()).isFalse();
+        assertThat(new OpenAiCompatibleHelpChatLlmAdapter(mapper, http, false, "http://[invalid", "k", "m", 5000, 512, 0.2, false).isConfigured()).isFalse();
+        assertThat(new OpenAiCompatibleHelpChatLlmAdapter(mapper, http, false, "ftp://example.com/v1", "k", "m", 5000, 512, 0.2, false).isConfigured()).isFalse();
+        assertThat(new OpenAiCompatibleHelpChatLlmAdapter(mapper, http, false, "https:///no-host", "k", "m", 5000, 512, 0.2, false).isConfigured()).isFalse();
+
+        OpenAiCompatibleHelpChatLlmAdapter configured = new OpenAiCompatibleHelpChatLlmAdapter(
+                mapper, http, false, "https://API.Example.com/v1/", "k", "model-z", 5000, 512, 0.2, false);
+        assertThat(configured.providerLabel()).isEqualTo("api.example.com/model-z");
+    }
+
+    @Test
+    @DisplayName("빈 JSON·비문자열 content·length 종료와 무효 이력 필터링·인터럽트 플래그 복원을 검증한다")
+    @SuppressWarnings("unchecked")
+    void handlesMalformedJsonHistoryAndInterruptedException() throws Exception {
+        HttpClient http = mock(HttpClient.class);
+        OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
+                mapper, http, false, "https://api.example.com/v1", "k", "m", 5000, 512, 0.2, false);
+
+        assertThat(adapter.extractContent(null)).isEmpty();
+        assertThat(adapter.extractContent("   ")).isEmpty();
+        assertThat(adapter.extractContent("{\"choices\":[{\"message\":{\"content\":123}}]}")).isEmpty();
+        assertThat(adapter.extractContent("{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"   \"}}]}")).isEmpty();
+        assertThat(adapter.extractContent("{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"부분 답변\"}}]}")).isEqualTo("부분 답변");
+
+        HttpResponse<byte[]> okResponse = mock(HttpResponse.class);
+        when(okResponse.statusCode()).thenReturn(200);
+        when(okResponse.body()).thenReturn("{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}".getBytes(StandardCharsets.UTF_8));
+        when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(okResponse);
+
+        List<ChatTurn> history = new java.util.ArrayList<>();
+        history.add(null);
+        history.add(new ChatTurn("system", "skip"));
+        history.add(new ChatTurn("assistant", " "));
+        history.add(new ChatTurn("assistant", "keep"));
+        assertThat(adapter.generateAnswer("sys", history, "hi")).contains("ok");
+
+        when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new InterruptedException("stop"));
+        try {
+            assertThat(adapter.generateAnswer("sys", List.of(), "hi")).isEmpty();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+
+        org.springframework.mock.env.MockEnvironment prodEnv = new org.springframework.mock.env.MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+        OpenAiCompatibleHelpChatLlmAdapter prodBlocked = new OpenAiCompatibleHelpChatLlmAdapter(
+                mapper, prodEnv, "https://integrate.api.nvidia.com/v1", "k", "m", 5000, 512, 0.2, false);
+        assertThat(prodBlocked.isConfigured()).isFalse();
+
+        org.springframework.mock.env.MockEnvironment devEnv = new org.springframework.mock.env.MockEnvironment();
+        devEnv.setActiveProfiles("local");
+        OpenAiCompatibleHelpChatLlmAdapter devAllowed = new OpenAiCompatibleHelpChatLlmAdapter(
+                mapper, devEnv, "https://integrate.api.nvidia.com/v1", "k", "m", 5000, 512, 0.2, false);
+        assertThat(devAllowed.isConfigured()).isTrue();
+    }
 }

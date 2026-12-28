@@ -70,4 +70,61 @@ class ManualMarkdownChunkerTest {
         List<HelpKnowledgeEntry> unknown = ManualMarkdownChunker.chunk("core/unknown.md", unknownAudience);
         assertThat(unknown).singleElement().satisfies(entry -> assertThat(entry.audience()).isEqualTo("admin"));
     }
+
+    @Test
+    @DisplayName("빈 입력은 빈 목록을 반환하고 인용부호·빈 routes·빈 제목·폴백 제목·줄바꿈을 정규화한다")
+    void handlesEdgeCasesAndFallbackTitles() {
+        assertThat(ManualMarkdownChunker.chunk("a.md", null)).isEmpty();
+        assertThat(ManualMarkdownChunker.chunk("a.md", "   \n  ")).isEmpty();
+
+        String quotedFm = "---\r\n"
+                + "audience: 'user'\r\n"
+                + "title: \"따옴표 제목\"\r\n"
+                + "routes:\r\n"
+                + "  - '/help'\r\n"
+                + "  - ''\r\n"
+                + "  \r\n"
+                + "category: general\r\n"
+                + "  - /ignored-after-category\r\n"
+                + "---\r\n"
+                + "## \r\n"
+                + "첫째 줄\r\n\r\n\r\n\r\n둘째 줄\r\n"
+                + "## 빈 절\r\n"
+                + "<!-- only comment -->\r\n";
+
+        List<HelpKnowledgeEntry> entries = ManualMarkdownChunker.chunk("dir/file.md", quotedFm);
+        assertThat(entries).singleElement().satisfies(entry -> {
+            assertThat(entry.audience()).isEqualTo("user");
+            assertThat(entry.title()).isEqualTo("따옴표 제목");
+            assertThat(entry.section()).isEqualTo("개요");
+            assertThat(entry.routes()).containsExactly("/help");
+            assertThat(entry.content()).isEqualTo("첫째 줄\n\n둘째 줄");
+        });
+
+        assertThat(ManualMarkdownChunker.chunk(null, "## 개요\n내용").get(0).title()).isEqualTo("매뉴얼");
+        assertThat(ManualMarkdownChunker.chunk("   ", "## 개요\n내용").get(0).title()).isEqualTo("매뉴얼");
+        assertThat(ManualMarkdownChunker.chunk("a\\b\\win-guide.md", "## 개요\n내용").get(0).title()).isEqualTo("win-guide");
+        assertThat(ManualMarkdownChunker.chunk("plain-title", "## 개요\n내용").get(0).title()).isEqualTo("plain-title");
+
+        String singleQuoteTitle = "---\naudience: user\ntitle: \"\n---\n## 개요\n내용";
+        assertThat(ManualMarkdownChunker.chunk("q.md", singleQuoteTitle).get(0).title()).isEqualTo("\"");
+    }
+
+    @Test
+    @DisplayName("h3 없는 초대형 문단과 정확히 1400자 경계 섹션을 손실 없이 분할한다")
+    void splitsSingleHugeParagraphAndBoundaryLength() {
+        String exact = "a".repeat(ManualMarkdownChunker.MAX_CHUNK_CHARS);
+        List<HelpKnowledgeEntry> exactEntries = ManualMarkdownChunker.chunk("b.md", "## 경계\n" + exact);
+        assertThat(exactEntries).singleElement().satisfies(e -> assertThat(e.content()).hasSize(ManualMarkdownChunker.MAX_CHUNK_CHARS));
+
+        String huge = "가".repeat(ManualMarkdownChunker.MAX_CHUNK_CHARS * 2 + 50);
+        String small = "나".repeat(500);
+        String markdown = "## 본문\n" + small + "\n\n" + huge + "\n\n" + small + "\n\n" + "다".repeat(1000) + "\n\n" + small;
+
+        List<HelpKnowledgeEntry> split = ManualMarkdownChunker.chunk("huge.md", markdown);
+        assertThat(split.size()).isGreaterThanOrEqualTo(5);
+        assertThat(split).allSatisfy(e -> assertThat(e.content().length()).isLessThanOrEqualTo(ManualMarkdownChunker.MAX_CHUNK_CHARS));
+        assertThat(split.get(0).content()).isEqualTo(small);
+        assertThat(split.stream().anyMatch(e -> e.content().contains("가"))).isTrue();
+    }
 }

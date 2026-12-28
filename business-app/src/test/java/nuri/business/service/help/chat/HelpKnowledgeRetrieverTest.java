@@ -79,4 +79,45 @@ class HelpKnowledgeRetrieverTest {
         assertThat(hits).isNotEmpty();
         assertThat(hits.get(0).sourceId()).isEqualTo("user:help");
     }
+
+    @Test
+    @DisplayName("tokenize·hasHangul·matchesRoute 경계 조건과 topK·캐시·경로 부스트를 검증한다")
+    void coversTokenizeRouteMatchingAndCaching() {
+        assertThat(HelpKnowledgeRetriever.tokenize(null)).isEmpty();
+        assertThat(HelpKnowledgeRetriever.tokenize("   ")).isEmpty();
+        assertThat(HelpKnowledgeRetriever.tokenize("어떻게 방법 가 login 비밀 비밀번호를")).contains("login", "비밀", "비밀번호", "밀번", "번호")
+                .doesNotContain("어떻게", "방법", "가");
+
+        assertThat(HelpKnowledgeRetriever.matchesRoute(List.of("/help"), null)).isFalse();
+        assertThat(HelpKnowledgeRetriever.matchesRoute(List.of("/help"), " ")).isFalse();
+        assertThat(HelpKnowledgeRetriever.matchesRoute(null, "/help")).isFalse();
+        assertThat(HelpKnowledgeRetriever.matchesRoute(List.of(), "/help")).isFalse();
+        assertThat(HelpKnowledgeRetriever.matchesRoute(List.of("/"), "/help")).isFalse();
+        assertThat(HelpKnowledgeRetriever.matchesRoute(List.of("/admin/user"), "/admin/user/1")).isTrue();
+        assertThat(HelpKnowledgeRetriever.matchesRoute(List.of("/admin/user"), "/admin/users")).isFalse();
+        assertThat(HelpKnowledgeRetriever.matchesRoute(List.of("/items/[id]/edit"), "/items/42/edit")).isTrue();
+        assertThat(HelpKnowledgeRetriever.matchesRoute(List.of("/items/[id]/edit"), "/items/a/b/edit")).isFalse();
+        assertThat(HelpKnowledgeRetriever.matchesRoute(List.of("/broken/[id"), "/broken/1")).isFalse();
+
+        java.util.concurrent.atomic.AtomicInteger staticLoads = new java.util.concurrent.atomic.AtomicInteger();
+        HelpKnowledgeEntry bodyOnly = new HelpKnowledgeEntry("MANUAL", "d:1", "다른제목", "절", "로그인 안내", "user", List.of("/other"));
+        HelpKnowledgeEntry routedDoc = new HelpKnowledgeEntry("MANUAL", "d:2", "다른제목", "절", "로그인 안내", "user", List.of("/login"));
+        HelpKnowledgeEntry titleDoc = new HelpKnowledgeEntry("MANUAL", "d:3", "로그인 가이드", "절", "설명", "user", List.of("/other"));
+
+        HelpKnowledgeRetriever retriever = new HelpKnowledgeRetriever(List.of(() -> {
+            staticLoads.incrementAndGet();
+            return List.of(bodyOnly, routedDoc, titleDoc);
+        }));
+
+        assertThat(retriever.retrieve(null, "/login", false)).isEmpty();
+        assertThat(retriever.retrieve("   ", "/login", false)).isEmpty();
+        assertThat(retriever.retrieve("로그인", "/login", false, 0)).isEmpty();
+        assertThat(retriever.retrieve("이 화면 뭐야", null, false)).isEmpty();
+
+        List<HelpKnowledgeEntry> top2 = retriever.retrieve("로그인", "/login", false, 2);
+        assertThat(top2).hasSize(2);
+        assertThat(top2.get(0).sourceId()).isEqualTo("d:3");
+        assertThat(top2.get(1).sourceId()).isEqualTo("d:2");
+        assertThat(staticLoads.get()).isEqualTo(1);
+    }
 }

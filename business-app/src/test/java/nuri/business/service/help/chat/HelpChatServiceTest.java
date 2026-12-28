@@ -193,4 +193,96 @@ class HelpChatServiceTest {
                 .doesNotContain("900101-5234567")
                 .doesNotContain("user@example.com");
     }
+
+    @Test
+    @DisplayName("normalizeCurrentRoute 경계값(쿼리·해시·길이·특수문자·제어문자)을 검증한다")
+    void validatesCurrentRouteBoundaries() {
+        assertThat(HelpChatService.normalizeCurrentRoute(null)).isNull();
+        assertThat(HelpChatService.normalizeCurrentRoute("   ")).isNull();
+        assertThat(HelpChatService.normalizeCurrentRoute("relative/path")).isNull();
+        assertThat(HelpChatService.normalizeCurrentRoute("//evil.com")).isNull();
+        assertThat(HelpChatService.normalizeCurrentRoute("/a\\b")).isNull();
+        assertThat(HelpChatService.normalizeCurrentRoute("/a:b")).isNull();
+        assertThat(HelpChatService.normalizeCurrentRoute("/a b")).isNull();
+        assertThat(HelpChatService.normalizeCurrentRoute("/a\tb")).isNull();
+        assertThat(HelpChatService.normalizeCurrentRoute("?only=query")).isNull();
+        assertThat(HelpChatService.normalizeCurrentRoute("/help?tab=faq#top")).isEqualTo("/help");
+        assertThat(HelpChatService.normalizeCurrentRoute("/help#top")).isEqualTo("/help");
+
+        String exact200 = "/" + "a".repeat(199);
+        assertThat(HelpChatService.normalizeCurrentRoute(exact200)).isEqualTo(exact200);
+        assertThat(HelpChatService.normalizeCurrentRoute(exact200 + "b")).isNull();
+    }
+
+    @Test
+    @DisplayName("출처 중복 제거·최대 3건 제한·발췌 윈도잉·전체 컨텍스트 상한·이력 필터링을 수행한다")
+    @SuppressWarnings("unchecked")
+    void enforcesCitationLimitsExcerptsContextBudgetAndHistoryScrub() {
+        String longBody = "앞부분 공통 설명 ".repeat(15) + "핵심검색어 안내 절차입니다. " + "뒷부분 상세 절차 ".repeat(20);
+        String noMatchLong = "일치하지 않는 본문 텍스트 ".repeat(25);
+        List<HelpKnowledgeEntry> docs = List.of(
+                new HelpKnowledgeEntry("MANUAL", "m:1", "공통 제목", "첫째 절", longBody, "user", List.of("/help")),
+                new HelpKnowledgeEntry("MANUAL", "m:2", "공통 제목", "중복 절", "핵심검색어 중복 문서", "user", List.of("/help")),
+                new HelpKnowledgeEntry("HPCM", "h:1", "도움말 문서", "", noMatchLong, "user", List.of("/help")),
+                new HelpKnowledgeEntry("ONLINE_MANUAL", "o:1", "온라인 문서", "설치", "핵심검색어 온라인 " + "가".repeat(1500), "user", List.of("/guide/[id]")),
+                new HelpKnowledgeEntry("POLICY", "p:1", "정책 문서", "보안", "핵심검색어 정책 " + "나".repeat(1500), "user", List.of("/policy")),
+                new HelpKnowledgeEntry("UNKNOWN", "u:1", "기타 문서", "안내", "핵심검색어 기타 " + "다".repeat(1500), "user", List.of("/etc")),
+                new HelpKnowledgeEntry("FAQ", "f:1", "FAQ 문서", "질문", "핵심검색어 FAQ " + "라".repeat(1500), "user", List.of("/faq")));
+
+        HelpChatService bigService = new HelpChatService(
+                new HelpKnowledgeRetriever(List.of(() -> docs)), llmPort, new HelpChatRateLimiter(10, new InMemoryUserRateLimitStore()), true);
+        authenticate("USR_BIG", List.of(), List.of("ROLE_USER"));
+        when(llmPort.isConfigured()).thenReturn(true);
+        when(llmPort.providerLabel()).thenReturn("stub");
+        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of("ok"));
+
+        List<HelpChatTurnRequest> history = new java.util.ArrayList<>();
+        history.add(null);
+        history.add(new HelpChatTurnRequest("user", "   "));
+        history.add(new HelpChatTurnRequest("system", "ignore me"));
+        history.add(new HelpChatTurnRequest("ASSISTANT", "이전 답변 010-9999-8888"));
+        history.add(new HelpChatTurnRequest(null, "no role"));
+
+        HelpChatResponse llmResp = bigService.ask(new HelpChatRequest("핵심검색어", "/help", history));
+        assertThat(llmResp.citations()).hasSize(3);
+        assertThat(llmResp.citations().get(0).excerpt()).startsWith("…").endsWith("…");
+        assertThat(llmResp.citations().get(1).title()).isEqualTo("FAQ 문서");
+        assertThat(llmResp.citations().get(1).route()).isEqualTo("/faq");
+
+        ArgumentCaptor<List<nuri.foundation.core.help.HelpChatLlmPort.ChatTurn>> historyCaptor = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);
+        verify(llmPort).generateAnswer(anyString(), historyCaptor.capture(), promptCaptor.capture());
+        assertThat(historyCaptor.getValue()).singleElement().satisfies(turn -> {
+            assertThat(turn.role()).isEqualTo("assistant");
+            assertThat(turn.content()).doesNotContain("010-9999-8888");
+        });
+        assertThat(promptCaptor.getValue())
+                .contains("[매뉴얼]")
+                .contains("[FAQ]")
+                .contains("[온라인 매뉴얼]")
+                .contains("[현재 화면 경로] /help")
+                .contains("…");
+
+        when(llmPort.isConfigured()).thenReturn(false);
+        HelpChatResponse fallbackResp = bigService.ask(new HelpChatRequest("핵심검색어", null, null));
+        assertThat(fallbackResp.mode()).isEqualTo("RETRIEVAL_ONLY");
+        assertThat(fallbackResp.answer())
+                .contains("1. FAQ 문서 (질문)")
+                .contains("2. 공통 제목 (첫째 절)")
+                .contains("관련 화면: /help");
+
+        // 본문 미일치 장문 발췌(0부터 절단) 및 빈 section·동적 경로([id]) 제외 검증
+        HelpChatResponse noMatchResp = bigService.ask(new HelpChatRequest("도움말 문서", null, null));
+        assertThat(noMatchResp.citations()).anySatisfy(c -> {
+            assertThat(c.sourceType()).isEqualTo("HPCM");
+            assertThat(c.excerpt()).doesNotStartWith("…").endsWith("…");
+        });
+        assertThat(noMatchResp.answer()).contains("도움말 문서\n").doesNotContain("도움말 문서 ()");
+
+        HelpChatResponse dynamicRouteResp = bigService.ask(new HelpChatRequest("온라인 문서", null, null));
+        assertThat(dynamicRouteResp.citations()).anySatisfy(c -> {
+            assertThat(c.sourceType()).isEqualTo("ONLINE_MANUAL");
+            assertThat(c.route()).isNull();
+        });
+    }
 }

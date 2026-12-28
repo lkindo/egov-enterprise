@@ -130,7 +130,7 @@ export function SmartOnboardingHub() {
     return (
       <section
         aria-label={t('userGuide')}
-        className="fixed bottom-20 right-4 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-card p-4 shadow-lg"
+        className="fixed bottom-4 right-4 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-card p-4 shadow-lg"
       >
         <p className="text-sm font-semibold text-foreground">{t('onboardingBannerTitle')}</p>
         <p className="mt-1 text-sm text-muted-foreground">{t('onboardingBannerDesc')}</p>
