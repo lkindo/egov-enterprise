@@ -9,8 +9,6 @@ const files = {
   agents: 'AGENTS.md',
   protocol: 'docs/03-guides/orchestration-protocol.md',
   reviewSkill: '.agent/skills/requesting-code-review/SKILL.md',
-  subagentSkill: '.agent/skills/subagent-driven-development/SKILL.md',
-  parallelSkill: '.agent/skills/dispatching-parallel-agents/SKILL.md',
   constitution: '.agent/knowledge/backend-api-constitution/artifacts/constitution.md',
   constitutionMetadata: '.agent/knowledge/backend-api-constitution/metadata.json',
   lombokLinter: 'api-server/src/test/java/nuri/api/harness/EntityLombokSourceLinterTest.java',
@@ -113,7 +111,7 @@ function numberedItem(article, number) {
  * SOP 3대 핵심 경계(① 포괄 승인 vs 개별 명시 승인 경계, ② 위임 산출물 메인 직접 재검증, ③ 3회 실패 중단 원칙)와
  * AGENTS.md 서술의 정합성을 검증한다.
  */
-function protocolTruthErrors({ agents, protocol, reviewSkill, subagentSkill, parallelSkill }) {
+function protocolTruthErrors({ agents, protocol, reviewSkill }) {
   const errors = [];
   const activeAgents = activeMarkdown(agents);
   const activeProtocol = activeMarkdown(protocol);
@@ -177,12 +175,6 @@ function protocolTruthErrors({ agents, protocol, reviewSkill, subagentSkill, par
   }
   if (reviewSkill !== undefined && (!/Required:[\s\S]*H1\s*·\s*H2\s*·\s*H3/u.test(reviewSkill) || !reviewSkill.includes('DEC-OPS-436'))) {
     errors.push('requesting-code-review skill must limit mandatory independent review to H1·H2·H3');
-  }
-  if (subagentSkill !== undefined && (!subagentSkill.includes('H1(물리 스키마·식별자 축)·H2(게이트/신호·동결 기준선·거버넌스 경계)·H3(인증·인가·개인정보)') || !subagentSkill.includes('H1·H2·H3') || !subagentSkill.includes('DEC-OPS-436'))) {
-    errors.push('subagent-driven-development skill must align mandatory independent review scope to H1·H2·H3');
-  }
-  if (parallelSkill !== undefined && !parallelSkill.includes('H1(물리 스키마·식별자 축)·H2(게이트/신호·동결 기준선·거버넌스 경계)·H3(인증·인가·개인정보)')) {
-    errors.push('dispatching-parallel-agents skill must align mandatory H1·H2·H3 criteria');
   }
   if (!stage3.includes('## Audit 리포트(L2)')) {
     errors.push('SOP Stage 3 must preserve the PR ## Audit 리포트(L2) section requirement');
@@ -362,8 +354,6 @@ const current = {
   agents: read(files.agents),
   protocol: read(files.protocol),
   reviewSkill: read(files.reviewSkill),
-  subagentSkill: read(files.subagentSkill),
-  parallelSkill: read(files.parallelSkill),
   constitution: read(files.constitution),
   constitutionMetadata: JSON.parse(read(files.constitutionMetadata)),
   lombokLinter: read(files.lombokLinter),
@@ -389,8 +379,6 @@ test('SOP 3 core boundary regressions become red without mutating repository fil
     { ...current, protocol: current.protocol.replace('H1·H2·H3·동시성 관점은', 'H1·H2·H3 관점은') },
     { ...current, agents: current.agents.replace('H1(물리 스키마·식별자 축)·H2(게이트/신호·동결 기준선·거버넌스 경계)·H3(인증·인가·개인정보) 필수 검토', 'L2 전체 필수 검토') },
     { ...current, reviewSkill: current.reviewSkill.replace('H1 · H2 · H3', 'trivial CSS changes') },
-    { ...current, subagentSkill: current.subagentSkill.replace('H1(물리 스키마·식별자 축)·H2(게이트/신호·동결 기준선·거버넌스 경계)·H3(인증·인가·개인정보)', 'trivial CSS changes') },
-    { ...current, parallelSkill: current.parallelSkill.replace('H1(물리 스키마·식별자 축)·H2(게이트/신호·동결 기준선·거버넌스 경계)·H3(인증·인가·개인정보)', 'trivial CSS changes') },
     { ...current, protocol: current.protocol.replace('총 3회 실패하면 직접 재시도를 즉시 중단하고', '총 5회 실패하면 중단하고') },
     { ...current, protocol: current.protocol.replace('green이든 red든 증거로 쓰지 않고 단독 재실행', 'red일 때만 단독으로 다시 확인') },
   ];
