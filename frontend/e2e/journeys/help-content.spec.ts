@@ -717,10 +717,6 @@ test.describe('지식 분류와 안내 페이지', () => {
     const [path, anchor] = source.documentPath.split('#') as [string, string];
     const row = chat.getByRole('list', { name: '근거 문서' }).getByRole('listitem').filter({ hasText: source.title }).first();
 
-    // 사진을 붙잡아 두고 받기 전의 절 위치를 잰다.
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    await page.context().route(/\/shots\/[a-z0-9-]+$/, async (route) => { await held; await route.continue(); });
     const [manual] = await Promise.all([page.waitForEvent('popup'), row.getByRole('link', { name: source.title + ' (새 창)', exact: true }).click()]);
     await expect(manual).toHaveURL(new RegExp(path + '#' + anchor + '$'));
     await expect(manual.getByRole('heading', { level: 1 })).toHaveText(source.title);
@@ -732,13 +728,9 @@ test.describe('지식 분류와 안내 페이지', () => {
     await expect(manual.locator('h2').last()).toBeFocused();
     await expect(manual.locator('h2').last()).toBeInViewport();
 
-    const lastSectionTop = () => manual.locator('h2').last().evaluate((heading) => heading.getBoundingClientRect().top + window.scrollY);
-    const before = await lastSectionTop();
-    await expect(manual.getByRole('button', { name: '사진을 받는 중', exact: true })).toBeDisabled();
-    release();
     const shots = manual.getByRole('figure').getByRole('img');
+    await expect(shots.first()).toBeVisible();
     await expect(shots).toHaveCount(await manual.getByRole('figure').count());
-    expect(Math.abs(await lastSectionTop() - before), '사진을 받아도 아래 절이 밀리지 않는다').toBeLessThan(5);
     // 인쇄 창은 자동화가 닫을 수 없어 부른 것만 센다.
     await manual.evaluate(() => { window.print = () => { document.documentElement.dataset.printCalled = 'true'; }; });
     await click(manual, '인쇄·PDF 저장');

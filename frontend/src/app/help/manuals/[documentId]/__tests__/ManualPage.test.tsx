@@ -99,12 +99,12 @@ describe('매뉴얼 화면', () => {
     let arrive!: (blob: Blob) => void;
     mocks.getManualShot.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
     await renderManual();
-    expect(screen.getByText('사진을 불러오는 중입니다.')).toHaveStyle({ aspectRatio: '1280 / 860' });
+    expect(screen.getByText('사진을 불러오는 중입니다.')).toHaveStyle({ width: '1280px', aspectRatio: '1280 / 860' });
     expect(await screen.findByRole('button', { name: '사진을 받는 중' })).toBeDisabled();
 
     arrive(new Blob(['png'], { type: 'image/png' }));
     const picture = await screen.findByRole('img', { name: '그림 H-1. 도움말 센터(/help)' });
-    expect(picture).toHaveAttribute('width', '1280');
+    expect([picture.getAttribute('width'), picture.getAttribute('height')]).toEqual(['1280', '860']);
     expect(within(screen.getByRole('figure')).getByText('/help').tagName).toBe('CODE');
     expect(mocks.getManualShot).toHaveBeenCalledWith('help-user-help-center', 'help-user-faq', expect.objectContaining({ suppressErrorToast: true }));
     expect(screen.getByText('이어지는 글')).toBeInTheDocument();

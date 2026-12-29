@@ -26,20 +26,19 @@ const loadManual = cache(async (documentId: string): Promise<HelpManualDocument 
   }
 });
 
-const titleOf = (manual: HelpManualDocument | string) => (typeof manual === 'string' ? '매뉴얼' : manual.title);
-
 type ManualPageProps = { params: Promise<{ documentId: string }> };
 
-/** 창 제목은 PDF 로 저장할 때 파일 이름이 된다. */
+/** 창 제목은 PDF 로 저장할 때 파일 이름이 된다. 매뉴얼을 받지 못하면 layout 의 기본 제목이 남는다. */
 export async function generateMetadata({ params }: ManualPageProps): Promise<Metadata> {
-  return { title: `${titleOf(await loadManual((await params).documentId))} | ${SITE_IDENTITY.frameworkName}` };
+  const manual = await loadManual((await params).documentId);
+  return typeof manual === 'string' ? {} : { title: `${manual.title} | ${SITE_IDENTITY.frameworkName}` };
 }
 
 /** 챗봇이 근거로 쓰는 매뉴얼 한 편. 근거 링크의 # 뒤가 절의 위치다. */
 export default async function ManualPage({ params }: ManualPageProps) {
   const manual = await loadManual((await params).documentId);
   const loaded = typeof manual === 'string' ? null : manual;
-  const title = titleOf(manual);
+  const title = loaded?.title ?? '매뉴얼';
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
