@@ -99,14 +99,16 @@ class BaseAdminBootstrapSeedIntegrationTest extends SharedPostgresMigrationTestS
             assertOperationGrants(statement, expectedOperationGrants);
             assertUnexpectedOperationGrantRejected(statement, expectedOperationGrants);
             assertThat(singleLong(statement,"SELECT count(*) FROM tb_menu_info WHERE use_yn <> 'Y' OR del_yn <> 'N'")).isZero();
-            assertThat(singleLong(statement,"SELECT count(*) FROM tb_menu_info menu WHERE NOT EXISTS "
+            List<String> hiddenFromAdmin = stringColumn(statement,"SELECT coalesce(menu.modern_route,menu.menu_nm) FROM tb_menu_info menu WHERE NOT EXISTS "
                     + "(SELECT 1 FROM tb_authrt_grnt_map grant_row WHERE grant_row.authrt_cd='ROLE_ADMIN' "
-                    + "AND grant_row.authrt_type_cd='NAVIGATION' AND grant_row.authrt_grnt_cd=menu.menu_sn::text)")).isZero();
+                    + "AND grant_row.authrt_type_cd='NAVIGATION' AND grant_row.authrt_grnt_cd=menu.menu_sn::text)");
             if (compositionExpectation == null) {
+                assertThat(hiddenFromAdmin).isEmpty();
                 // 원본 부트스트랩 시드는 관리자 메뉴만 만든다. 생성기 시드는 원본 그룹별 배정을 투영한다(assertCompositionSeed).
                 assertThat(singleLong(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='NAVIGATION' AND authrt_cd <> 'ROLE_ADMIN'")).isZero();
             } else {
                 assertNavigationEnterable(statement);
+                assertAdminCannotEnter(statement, hiddenFromAdmin);
             }
 
             long maxSeeded = singleLong(statement,"SELECT max(menu_sn) FROM tb_menu_info");
@@ -280,17 +282,8 @@ class BaseAdminBootstrapSeedIntegrationTest extends SharedPostgresMigrationTestS
      * 등록되지 않은 {@code /admin} 경로는 닫혀 있으며, ALL 모드는 모든 권한을 요구한다.
      */
     private void assertNavigationEnterable(Statement statement) throws Exception {
-        JsonNode catalog;
-        try (InputStream stream = getClass().getResourceAsStream("/authorization/permission-catalog.json")) {
-            assertThat(stream).as("classpath permission catalog must exist").isNotNull();
-            catalog = JsonMapper.builder().configureForJackson2().build().readTree(stream);
-        }
-        Map<String, Set<String>> granted = new LinkedHashMap<>();
-        try (ResultSet rows = statement.executeQuery("SELECT authrt_cd,authrt_grnt_cd FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")) {
-            while (rows.next()) {
-                granted.computeIfAbsent(rows.getString(1), group -> new TreeSet<>()).add(rows.getString(2));
-            }
-        }
+        JsonNode catalog = readPermissionCatalog();
+        Map<String, Set<String>> granted = operationGrantsByGroup(statement);
         List<String> blocked = new ArrayList<>();
         int routed = 0;
         try (ResultSet rows = statement.executeQuery("SELECT grant_row.authrt_cd, menu.modern_route FROM tb_authrt_grnt_map grant_row "
@@ -307,6 +300,31 @@ class BaseAdminBootstrapSeedIntegrationTest extends SharedPostgresMigrationTestS
         }
         assertThat(routed).as("routed NAVIGATION grants").isPositive();
         assertThat(blocked).as("groups must be able to enter every menu they see").isEmpty();
+    }
+
+    /** 관리자에게 보이지 않는 메뉴는 기본 배정이 없는 권한의 화면뿐이다. 들어갈 수 있는 화면을 숨긴 채 시작하면 안 된다. */
+    private void assertAdminCannotEnter(Statement statement, List<String> hiddenRoutes) throws Exception {
+        JsonNode catalog = readPermissionCatalog();
+        Set<String> admin = operationGrantsByGroup(statement).getOrDefault("ROLE_ADMIN", Set.of());
+        assertThat(hiddenRoutes).as("menus hidden from the administrator must need a permission without a default group")
+                .allSatisfy(route -> assertThat(canEnterRoute(route, admin, catalog)).as(route).isFalse());
+    }
+
+    private JsonNode readPermissionCatalog() throws IOException {
+        try (InputStream stream = getClass().getResourceAsStream("/authorization/permission-catalog.json")) {
+            assertThat(stream).as("classpath permission catalog must exist").isNotNull();
+            return JsonMapper.builder().configureForJackson2().build().readTree(stream);
+        }
+    }
+
+    private static Map<String, Set<String>> operationGrantsByGroup(Statement statement) throws Exception {
+        Map<String, Set<String>> granted = new LinkedHashMap<>();
+        try (ResultSet rows = statement.executeQuery("SELECT authrt_cd,authrt_grnt_cd FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")) {
+            while (rows.next()) {
+                granted.computeIfAbsent(rows.getString(1), group -> new TreeSet<>()).add(rows.getString(2));
+            }
+        }
+        return granted;
     }
 
     private static boolean canEnterRoute(String route, Set<String> granted, JsonNode catalog) {

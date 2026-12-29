@@ -494,6 +494,26 @@
         "securityPrivacy": null,
         "domain": null
       }
+    },
+    {
+      "classId": "sso-answer",
+      "description": "code·state — 기관의 인증 서버가 로그인 화면으로 돌려보내며 붙이는 1회용 값(ADR-0086). 화면이 읽자마자 주소에서 지우고, 서버는 시작할 때 준 HttpOnly 쿠키와 짝이 맞을 때만 한 번 받는다. 이 값만으로는 로그인할 수 없다. 사람 검토 전이다.",
+      "selector": {
+        "stateItemNames": [
+          "code",
+          "state"
+        ]
+      },
+      "reviewState": "proposed",
+      "dataClass": "unverified",
+      "privacyReview": "unverified",
+      "authorizationReview": "unverified",
+      "owner": "security/privacy + FE/domain owner",
+      "reviewBy": "2027-03-31",
+      "approvals": {
+        "securityPrivacy": null,
+        "domain": null
+      }
     }
   ]
 }

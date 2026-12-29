@@ -39,6 +39,8 @@ export interface UserManage {
   officeTelno?: string;
   /** 등록 일시(ISO). 목록 projection 에 포함되며 표기는 `toDisplayDateTime`/`toDisplayYmd` 가 소유한다. */
   crtDt?: string;
+  /** 마지막으로 로그인한 시각. 사용자 목록에서만 오고, 기록이 없으면 없다. */
+  lastLoginAt?: string;
   /** 권한 그룹 코드(응답 전용, 관리자 상세에서만 채운다 — UserDto.groups). */
   groups?: string[];
 }

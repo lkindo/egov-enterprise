@@ -3,7 +3,8 @@
     "parent": "나의 업무",
     "tasksSchedule": ["업무 관리", "업무 요청", "일정", "회의실·차량 예약"],
     "approvalsReports": ["내 결재함", "업무 보고", "메모보고 관리", "보고함"],
-    "alertsSearch": ["알림 센터", "내 스크랩", "통합 검색"]
+    "alertsSearch": ["알림 센터", "내 스크랩", "통합 검색"],
+    "meetingsDocuments": ["회의록", "문서함"]
   },
   "logs": {
     "parent": "로그·모니터링",

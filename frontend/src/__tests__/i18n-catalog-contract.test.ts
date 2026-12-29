@@ -35,6 +35,13 @@ const LANGUAGE_NEUTRAL_IMPORTS: Record<string, Record<string, string>> = {
   'src/services/foundation/auth/mfaService.ts': {
     mfaService: '추가 인증 BFF 호출 — 응답을 계약으로 검증해 값만 돌려주고 문구를 돌려주지 않는다(실패는 화면이 카탈로그 키로 그린다)',
   },
+  'src/services/foundation/auth/ssoService.ts': {
+    ssoService: '통합로그인 BFF 호출 — 응답을 계약으로 검증해 값만 돌려주고 문구를 돌려주지 않는다(실패는 화면이 카탈로그 키로 그린다)',
+  },
+  'src/lib/auth/sso-bff-contract.ts': {
+    MAX_PASSWORD_LENGTH: '길이 상한',
+    ssoAnswerSchema: '인증 서버가 돌려준 값의 형식 — 화면 문구 없이 통과 여부만 본다',
+  },
   'src/types/generated-zod.ts': {
     LoginRequestSchema: '문구를 적지 않은 생성 계약 스키마(한글은 같은 모듈의 다른 스키마) — 검증 문구는 전역 오류 맵에서 오고 수동 폼 검증이 로케일별로 바꾼다',
   },

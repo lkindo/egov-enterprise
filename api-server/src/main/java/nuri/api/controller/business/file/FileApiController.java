@@ -51,7 +51,7 @@ public class FileApiController {
     }
 
     @Operation(summary = "파일 다운로드", description = "특정 파일을 다운로드합니다.")
-    @PrivacyAccess("첨부파일 다운로드")
+    @PrivacyAccess(value = "첨부파일 다운로드", download = true)
     @GetMapping("/{atchFileSn}/{fileSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.FileApiController#downloadFile')")
     public ResponseEntity<Resource> downloadFile(

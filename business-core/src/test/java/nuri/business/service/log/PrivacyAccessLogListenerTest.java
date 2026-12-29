@@ -79,6 +79,21 @@ class PrivacyAccessLogListenerTest {
     }
 
     @Test
+    @DisplayName("파일로 내려받은 접근과 화면 조회를 나눠 남긴다")
+    void separatesDownloadsFromViews() {
+        PrivacyLogRepository repository = mock(PrivacyLogRepository.class);
+        PrivacyAccessLogListener listener = listener(repository, new SimpleMeterRegistry());
+
+        listener.onPrivacyAccess(new PrivacyAccessEvent("로그 내보내기", "LoginLogApiController#exportLoginLogs", "admin", "10.0.0.9",
+                ACCESSED_AT, null, true));
+        listener.onPrivacyAccess(EVENT);
+
+        ArgumentCaptor<PrivacyLog> captor = ArgumentCaptor.forClass(PrivacyLog.class);
+        verify(repository, org.mockito.Mockito.times(2)).saveAndFlush(captor.capture());
+        assertThat(captor.getAllValues()).extracting(PrivacyLog::getDwnldYn).containsExactly("Y", "N");
+    }
+
+    @Test
     @DisplayName("조회 항목 서술이 컬럼 폭(255)을 넘으면 잘라 적재한다")
     void truncatesOverlongInquiryInfo() {
         PrivacyLogRepository repository = mock(PrivacyLogRepository.class);

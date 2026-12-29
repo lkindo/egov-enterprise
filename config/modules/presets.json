@@ -148,6 +148,14 @@
             "reason": "SMS의 저장된 초기 거절 집계·알림 재시도·미완료 선점 유보를 실제 PostgreSQL로 검증한다. sms와 notification이 함께 있는 구성에서 유지하며 기존 sms-only 영수증·발송 상태 검증은 별도로 보존한다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java",
+            "reason": "겹친 확정·다시 열기·확인·업무 만들기·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 회의록 기능이 없으면 tb_mtg_info·tb_mtg_atd가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+            "reason": "동시에 올린 새 버전과 한도 경계, 되돌리기와 영구 삭제의 겹침, 대상·소속 변경과 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 문서함 기능이 없으면 tb_doc_box_info·tb_kpng_doc_info가 없어 검사 대상이 없다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
             "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
           }
@@ -198,11 +206,15 @@
           "api-server/src/main/java/nuri/api/controller/business/comment/CommentApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/community/CommunityOperatorApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/community/CommunityUserApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxAdminApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/help/HelpApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/help/HelpChatApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/mail/MailApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/main/DashboardApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/main/DashboardResponse.java",
+          "api-server/src/main/java/nuri/api/controller/business/meeting/MeetingApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/memoreport/MemoReportApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/note/NoteApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/notification/NotificationAdminApiController.java",
@@ -252,11 +264,13 @@
           "api-server/src/test/java/nuri/api/controller/business/comment/CommentApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/community/CommunityOperatorApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/community/CommunityUserApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/docbox/DocumentBoxApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpChatApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpSortAllowlistIntegrationTest.java",
           "api-server/src/test/java/nuri/api/controller/business/mail/MailApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/main/DashboardApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/meeting/MeetingApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/memoreport/MemoReportApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/note/NoteApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/note/NoteInputErrorIntegrationTest.java",
@@ -401,6 +415,14 @@
             "reason": "팝업 크기 입력 정책과 기존 비정규 값의 보존·정정을 실제 PostgreSQL에서 검증한다. 배너·팝업 기능이 없는 구성에는 대상 서비스와 팝업 표가 없어 이 시험만 제외한다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java",
+            "reason": "겹친 확정·다시 열기·확인·업무 만들기·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 회의록 기능이 없으면 tb_mtg_info·tb_mtg_atd가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+            "reason": "동시에 올린 새 버전과 한도 경계, 되돌리기와 영구 삭제의 겹침, 대상·소속 변경과 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 문서함 기능이 없으면 tb_doc_box_info·tb_kpng_doc_info가 없어 검사 대상이 없다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
             "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
           }
@@ -441,8 +463,12 @@
           "api-server/src/main/java/nuri/api/controller/business/cms/CmsPageApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/community/CommunityOperatorApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/community/CommunityUserApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxAdminApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/help/HelpApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/help/HelpChatApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/meeting/MeetingApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/memoreport/MemoReportApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/operation/EventApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/operation/EventApplicationAdminApiController.java",
@@ -476,9 +502,11 @@
           "api-server/src/test/java/nuri/api/controller/business/cms/CmsPageApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/community/CommunityOperatorApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/community/CommunityUserApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/docbox/DocumentBoxApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpChatApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpSortAllowlistIntegrationTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/meeting/MeetingApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/memoreport/MemoReportApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/operation/EventApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/operation/EventApplicationAdminApiControllerTest.java",
@@ -514,10 +542,12 @@
         "comment",
         "community",
         "dashboard",
+        "docbox",
         "event",
         "help",
         "informalsanction",
         "mail",
+        "meeting",
         "memoreport",
         "note",
         "notification",
@@ -700,6 +730,14 @@
             "reason": "SMS의 저장된 초기 거절 집계·알림 재시도·미완료 선점 유보를 실제 PostgreSQL로 검증한다. sms와 notification이 함께 있는 구성에서 유지하며 기존 sms-only 영수증·발송 상태 검증은 별도로 보존한다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java",
+            "reason": "겹친 확정·다시 열기·확인·업무 만들기·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 회의록 기능이 없으면 tb_mtg_info·tb_mtg_atd가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+            "reason": "동시에 올린 새 버전과 한도 경계, 되돌리기와 영구 삭제의 겹침, 대상·소속 변경과 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 문서함 기능이 없으면 tb_doc_box_info·tb_kpng_doc_info가 없어 검사 대상이 없다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
             "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
           }
@@ -750,11 +788,15 @@
           "api-server/src/main/java/nuri/api/controller/business/comment/CommentApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/community/CommunityOperatorApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/community/CommunityUserApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxAdminApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/help/HelpApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/help/HelpChatApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/mail/MailApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/main/DashboardApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/main/DashboardResponse.java",
+          "api-server/src/main/java/nuri/api/controller/business/meeting/MeetingApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/memoreport/MemoReportApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/note/NoteApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/notification/NotificationAdminApiController.java",
@@ -800,11 +842,13 @@
           "api-server/src/test/java/nuri/api/controller/business/comment/CommentApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/community/CommunityOperatorApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/community/CommunityUserApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/docbox/DocumentBoxApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpChatApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpSortAllowlistIntegrationTest.java",
           "api-server/src/test/java/nuri/api/controller/business/mail/MailApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/main/DashboardApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/meeting/MeetingApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/memoreport/MemoReportApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/note/NoteApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/note/NoteInputErrorIntegrationTest.java",
@@ -980,6 +1024,14 @@
             "reason": "SMS의 저장된 초기 거절 집계·알림 재시도·미완료 선점 유보를 실제 PostgreSQL로 검증한다. sms와 notification이 함께 있는 구성에서 유지하며 기존 sms-only 영수증·발송 상태 검증은 별도로 보존한다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java",
+            "reason": "겹친 확정·다시 열기·확인·업무 만들기·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 회의록 기능이 없으면 tb_mtg_info·tb_mtg_atd가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+            "reason": "동시에 올린 새 버전과 한도 경계, 되돌리기와 영구 삭제의 겹침, 대상·소속 변경과 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 문서함 기능이 없으면 tb_doc_box_info·tb_kpng_doc_info가 없어 검사 대상이 없다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
             "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
           }
@@ -1026,11 +1078,15 @@
           "api-server/src/main/java/nuri/api/controller/business/comment/CommentApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/community/CommunityOperatorApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/community/CommunityUserApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxAdminApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/help/HelpApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/help/HelpChatApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/mail/MailApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/main/DashboardApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/main/DashboardResponse.java",
+          "api-server/src/main/java/nuri/api/controller/business/meeting/MeetingApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/memoreport/MemoReportApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/note/NoteApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/notification/NotificationAdminApiController.java",
@@ -1079,11 +1135,13 @@
           "api-server/src/test/java/nuri/api/controller/business/comment/CommentApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/community/CommunityOperatorApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/community/CommunityUserApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/docbox/DocumentBoxApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpChatApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/help/HelpSortAllowlistIntegrationTest.java",
           "api-server/src/test/java/nuri/api/controller/business/mail/MailApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/main/DashboardApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/meeting/MeetingApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/memoreport/MemoReportApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/note/NoteApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/note/NoteInputErrorIntegrationTest.java",

@@ -18,6 +18,7 @@ import { PageTransition } from './components/layout/page-transition';
 import { resolveBrandTheme } from '@/lib/theme/brand-theme';
 import { resolveDensity } from '@/lib/theme/density';
 import { serverUploadLimitAttributes } from '@/lib/attachments/server-upload-limits';
+import { serverSsoLabel, ssoAttributes } from '@/lib/auth/sso-setting';
 import { GlobalUIComponents } from './components/layout/GlobalUIComponents';
 import { cookies, headers } from 'next/headers';
 import { getInitialMenus } from '@/lib/api/menu-loader';
@@ -142,6 +143,7 @@ export default async function RootLayout({
       data-brand-theme={brandTheme}
       data-density={density}
       {...uploadLimitAttributes}
+      {...ssoAttributes(serverSsoLabel('SSO'))}
       suppressHydrationWarning
     >
       <body className="antialiased font-sans">

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { LayoutGrid, RefreshCcw, UserPlus } from 'lucide-react';
+import { FileSpreadsheet, LayoutGrid, RefreshCcw, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { userOrgKeys } from '@/queries/user-org-keys';
@@ -15,6 +15,7 @@ export function UserOrgHeaderAction({
   isSaving,
   onCreateDept,
   onCreateUser,
+  onBulkRegister,
 }: {
   isDeptTab: boolean;
   activeTab: UserOrgTab;
@@ -23,18 +24,30 @@ export function UserOrgHeaderAction({
   isSaving: boolean;
   onCreateDept: () => void;
   onCreateUser: () => void;
+  onBulkRegister: (target: 'user' | 'dept') => void;
 }) {
+  const bulkButton = (target: 'user' | 'dept') => (
+    <Button type="button" variant="outline" onClick={() => onBulkRegister(target)} disabled={isSaving} className="gap-2">
+      <FileSpreadsheet size={16} aria-hidden="true" /> 엑셀 등록
+    </Button>
+  );
   if (isDeptTab) {
     return canCreateDept ? (
-      <Button type="button" onClick={onCreateDept} disabled={isSaving} className="gap-2">
-        <LayoutGrid size={16} aria-hidden="true" /> 부서 등록
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {bulkButton('dept')}
+        <Button type="button" onClick={onCreateDept} disabled={isSaving} className="gap-2">
+          <LayoutGrid size={16} aria-hidden="true" /> 부서 등록
+        </Button>
+      </div>
     ) : null;
   }
   return activeTab === 'USERS' && canCreateUser ? (
-    <Button type="button" onClick={onCreateUser} disabled={isSaving} className="gap-2">
-      <UserPlus size={16} aria-hidden="true" /> 사용자 등록
-    </Button>
+    <div className="flex flex-wrap gap-2">
+      {bulkButton('user')}
+      <Button type="button" onClick={onCreateUser} disabled={isSaving} className="gap-2">
+        <UserPlus size={16} aria-hidden="true" /> 사용자 등록
+      </Button>
+    </div>
   ) : null;
 }
 

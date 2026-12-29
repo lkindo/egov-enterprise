@@ -15,6 +15,8 @@ import { Column, StandardDataTable, type ServerSortState } from '@/app/component
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { AdminPasswordResetForm } from '@/components/admin/user/AdminPasswordResetForm';
+import { DeptBulkRegisterDialog } from '@/components/admin/user/DeptBulkRegisterDialog';
+import { UserBulkRegisterDialog } from '@/components/admin/user/UserBulkRegisterDialog';
 import { DepartmentForm, type DeptFormValues } from '@/components/admin/user/DepartmentForm';
 import { UserManageForm, type UserFormValues } from '@/components/admin/user/UserManageForm';
 import { useAuth } from '@/contexts/AuthContext';
@@ -579,7 +581,7 @@ export default function UserOrgHubClient({
       breadcrumbItems={isDeptTab ? [{ label: '사용자 관리' }, { label: '부서 관리' }] : [{ label: '사용자 관리' }, { label: meta.title }]}
       filterStateKey="user-org-hub" totalCount={toolbarTotalCount}
       activeFilters={isPolicies ? undefined : activeFilterChips}
-      actions={<UserOrgHeaderAction isDeptTab={isDeptTab} activeTab={activeTab} canCreateDept={canCreateDept} canCreateUser={canCreateUser} isSaving={isSaving} onCreateDept={dialogs.handleOpenDeptCreate} onCreateUser={dialogs.handleOpenUserCreate} />}
+      actions={<UserOrgHeaderAction isDeptTab={isDeptTab} activeTab={activeTab} canCreateDept={canCreateDept} canCreateUser={canCreateUser} isSaving={isSaving} onCreateDept={dialogs.handleOpenDeptCreate} onCreateUser={dialogs.handleOpenUserCreate} onBulkRegister={dialogs.openBulkRegister} />}
       navigation={<UserOrgTabNav activeTab={activeTab} onTabChange={(tab) => { openedTriggerRef.current = null; openedUserIdRef.current = null; openedRowLabelRef.current = null; handleTabChange(tab); }} />}
       filter={isPolicies ? undefined : (
         <UserOrgFilterBar isDeptTab={isDeptTab}>
@@ -710,6 +712,8 @@ export default function UserOrgHubClient({
           isPending={activeWriteOperation === 'dept-form'} externalBusy={activeWriteOperation !== null && activeWriteOperation !== 'dept-form'}
         />
       </StandardModal>
+      <UserBulkRegisterDialog isOpen={dialogs.bulkRegister === 'user'} onClose={dialogs.closeBulkRegister} onRegistered={() => { void queryClient.invalidateQueries({ queryKey: userOrgKeys.users.all }); void queryClient.invalidateQueries({ queryKey: userOrgKeys.deptMembers.all }); }} />
+      <DeptBulkRegisterDialog isOpen={dialogs.bulkRegister === 'dept'} onClose={dialogs.closeBulkRegister} onRegistered={() => { void queryClient.invalidateQueries({ queryKey: userOrgKeys.depts.all }); }} />
       <UserOrgBulkStatusDialog
         isOpen={dialogs.isBulkStatusModalOpen} users={dialogs.selectedBulkItems} locked={isSaving}
         applyBusy={activeWriteOperation === 'bulk-status'} onClose={dialogs.handleCloseBulkStatusModal}

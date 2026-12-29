@@ -5,8 +5,8 @@
 
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
-import { ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseCatalogResponseSchema, ApiResponseDepartmentSnapshotResponseSchema, ApiResponseGrantMatrixResponseSchema, ApiResponseGroupMembersChangeResponseSchema, ApiResponseGroupSnapshotResponseSchema, ApiResponseListDepartmentChoiceResponseSchema, ApiResponseListGroupSummaryResponseSchema, ApiResponseMembershipSnapshotResponseSchema, ApiResponsePageResponseChangeResponseSchema, ApiResponsePageResponseUserChoiceResponseSchema, CatalogResponseSchema, ChangeDepartmentGroupsRequestSchema, ChangeGroupMembersRequestSchema, CopyGroupRequestSchema, CreateGroupRequestSchema, DepartmentChoiceResponseSchema, DepartmentSnapshotResponseSchema, GrantMatrixResponseSchema, GroupMembersChangeResponseSchema, GroupSnapshotResponseSchema, GroupSummaryResponseSchema, MembershipSnapshotResponseSchema, PageResponseChangeResponseSchema, PageResponseUserChoiceResponseSchema, ReplaceGrantsRequestSchema, ReplaceGroupsRequestSchema, UpdateGroupRequestSchema } from '../generated-zod/authorization';
+import { ApiResponseVoidResponseSchema, DepartmentChoiceResponseSchema } from '../generated-zod/_shared';
+import { ApiResponseCatalogResponseSchema, ApiResponseDepartmentSnapshotResponseSchema, ApiResponseGrantMatrixResponseSchema, ApiResponseGroupMembersChangeResponseSchema, ApiResponseGroupSnapshotResponseSchema, ApiResponseListDepartmentChoiceResponseSchema, ApiResponseListGroupSummaryResponseSchema, ApiResponseMembershipSnapshotResponseSchema, ApiResponsePageResponseChangeResponseSchema, ApiResponsePageResponseGroupMemberResponseSchema, ApiResponsePageResponseUserChoiceResponseSchema, CatalogResponseSchema, ChangeDepartmentGroupsRequestSchema, ChangeGroupMembersRequestSchema, CopyGroupRequestSchema, CreateGroupRequestSchema, DepartmentSnapshotResponseSchema, GrantMatrixResponseSchema, GroupMembersChangeResponseSchema, GroupSnapshotResponseSchema, GroupSummaryResponseSchema, MembershipSnapshotResponseSchema, PageResponseChangeResponseSchema, PageResponseGroupMemberResponseSchema, PageResponseUserChoiceResponseSchema, ReplaceGrantsRequestSchema, ReplaceGroupsRequestSchema, UpdateGroupRequestSchema } from '../generated-zod/authorization';
 
 export const authzMembershipsOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -229,8 +229,8 @@ export const authzGroupMembersOperation = /*#__PURE__*/ (() => {
   pathSchema: z.object({ "code": z.string() }).strict(),
   querySchema: z.object({ "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
-  responseSchema: z.lazy(() => PageResponseUserChoiceResponseSchema),
-  envelopeSchema: ApiResponsePageResponseUserChoiceResponseSchema,
+  responseSchema: z.lazy(() => PageResponseGroupMemberResponseSchema),
+  envelopeSchema: ApiResponsePageResponseGroupMemberResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

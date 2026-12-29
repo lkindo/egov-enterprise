@@ -616,7 +616,7 @@ class MenuServiceTest {
 
     private static MenuStructureSave structureSave(String version, List<MenuCreation> creations, List<MenuPlacement> placements,
             List<MenuProperties> properties, List<Long> deletions, List<MenuGroupGrantChange> grants) {
-        return new MenuStructureSave(version, creations, placements, properties, deletions, grants);
+        return new MenuStructureSave(version, creations, placements, properties, deletions, grants, "담당 업무 변경");
     }
 
     private static MenuStructureSave placementsOnly(String version, MenuPlacement... placements) {
@@ -876,7 +876,7 @@ class MenuServiceTest {
             };
             if ("AUTHRT_GRANT".equals(missing)) stubGeneratedMenuIds(301L);
             menuService.saveMenuStructure(without);
-            verify(authorizationAdministrationService, never()).applyMenuStructureGrants(anyList(), anyList());
+            verify(authorizationAdministrationService, never()).applyMenuStructureGrants(anyList(), anyList(), any());
         }
     }
 
@@ -919,7 +919,7 @@ class MenuServiceTest {
         order.verify(menuRepository, times(2)).save(any(Menu.class));
         order.verify(menuRepository).flush();
         order.verify(authorizationAdministrationService).applyMenuStructureGrants(List.of(new ResolvedGrantChange("G_FIELD",
-                java.util.Set.of(4L, 101L, 102L), java.util.Set.of(), java.util.Set.of("MENU_READ"))), List.of(101L, 102L));
+                java.util.Set.of(4L, 101L, 102L), java.util.Set.of(), java.util.Set.of("MENU_READ"))), List.of(101L, 102L), "담당 업무 변경");
         order.verify(authorizationAdministrationService).grantNewMenuToCompatibilityAdmin(101L);
         order.verify(authorizationAdministrationService).grantNewMenuToCompatibilityAdmin(102L);
         verify(authorizationAdministrationService, never()).removeNavigationGrantsForMenus(anyList());
@@ -939,7 +939,7 @@ class MenuServiceTest {
         verify(authorizationAdministrationService).grantNewMenuToCompatibilityAdmin(202L);
         verify(authorizationAdministrationService, never()).navigationVisibilityConflicts(any(), any(), any(), any());
         // 명시한 메뉴는 호환 배정 후보에서 빠진다.
-        verify(authorizationAdministrationService).applyMenuStructureGrants(anyList(), org.mockito.ArgumentMatchers.eq(List.of(202L)));
+        verify(authorizationAdministrationService).applyMenuStructureGrants(anyList(), org.mockito.ArgumentMatchers.eq(List.of(202L)), any());
     }
 
     @Test
@@ -952,7 +952,7 @@ class MenuServiceTest {
         verify(authorizationAdministrationService).navigationVisibilityConflicts(Map.of(5L, -1L), Map.of(), Map.of(),
                 Map.of(-1L, List.of()));
         verify(authorizationAdministrationService).grantNewMenuToCompatibilityAdmin(401L);
-        verify(authorizationAdministrationService, never()).applyMenuStructureGrants(anyList(), anyList());
+        verify(authorizationAdministrationService, never()).applyMenuStructureGrants(anyList(), anyList(), any());
     }
 
     @Test

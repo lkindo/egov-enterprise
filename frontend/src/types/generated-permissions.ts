@@ -232,6 +232,8 @@ export const PERMISSION_CODES = [
   "WORK_RPT_UPDATE_ALL",
   "DWORK_READ",
   "DWORK_RETRY",
+  "ACS_CHCK_READ",
+  "ACS_CHCK_UPDATE",
   "ADT_LOG_READ",
   "FAQ_EDIT",
   "MFA_RECOVER",
@@ -251,10 +253,23 @@ export const PERMISSION_CODES = [
   "TASK_DMND_UPDATE",
   "DMND_CNTER_CREATE",
   "DMND_CNTER_READ",
-  "DMND_CNTER_UPDATE"
+  "DMND_CNTER_UPDATE",
+  "MTG_CREATE",
+  "MTG_DELETE",
+  "MTG_READ",
+  "MTG_READ_ALL",
+  "MTG_UPDATE",
+  "DOC_CREATE",
+  "DOC_DELETE",
+  "DOC_READ",
+  "DOC_UPDATE",
+  "DOC_BOX_CREATE",
+  "DOC_BOX_DELETE",
+  "DOC_BOX_READ",
+  "DOC_BOX_UPDATE"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "72f65688b220f3d47628333fa358943c5feb48cecc4f263e5fdf8cb388555c85";
+export const PERMISSION_CATALOG_VERSION = "bc3eeef79d3936424fde6f66b85eefa8bbf3d63737dc3f2b8c0885e98b08ca66";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -304,6 +319,9 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
     "SYS_LOG_READ",
     "LOGIN_LOG_READ"
   ],
+  "/admin/operation/document-boxes": [
+    "DOC_BOX_READ"
+  ],
   "/admin/operation/events": [
     "EVENT_READ"
   ],
@@ -342,6 +360,12 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   ],
   "/admin/security/login-policy": [
     "LOGIN_POL_READ"
+  ],
+  "/admin/security/reviews": [
+    "ACS_CHCK_READ"
+  ],
+  "/admin/security/reviews/[id]": [
+    "ACS_CHCK_READ"
   ],
   "/admin/security/role": [
     "AUTHRT_READ"
@@ -510,12 +534,27 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/approvals/draft": [],
   "/cop/cmy/selectCommunityDetail/[id]": [],
   "/cop/cmy/selectCommunityList": [],
+  "/documents": [
+    "DOC_READ"
+  ],
+  "/documents/[id]": [
+    "DOC_READ"
+  ],
+  "/documents/boxes/[id]": [
+    "DOC_READ"
+  ],
   "/events": [
     "EVENT_APPLY"
   ],
   "/help": [],
   "/help/policies/[type]": [],
   "/login": [],
+  "/meetings": [
+    "MTG_READ"
+  ],
+  "/meetings/[id]": [
+    "MTG_READ"
+  ],
   "/note": [],
   "/pages": [],
   "/pages/[slug]": [],

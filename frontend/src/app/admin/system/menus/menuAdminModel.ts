@@ -81,7 +81,7 @@ export function draftVisibility(draft: MenuDraft, group: MenuGroup): MenuVisibil
  */
 export function menuSaveGate(
   summary: ReturnType<typeof summarizeDraft>,
-  { hasBaseline, hasChanges, reloadPending, canUpdate, canCreate, canDelete, canGrant }: {
+  { hasBaseline, hasChanges, reloadPending, canUpdate, canCreate, canDelete, canGrant, reasonReady }: {
     hasBaseline: boolean;
     hasChanges: boolean;
     reloadPending: boolean;
@@ -89,9 +89,12 @@ export function menuSaveGate(
     canCreate: boolean;
     canDelete: boolean;
     canGrant: boolean;
+    /** 바꾸는 사유를 적었는가 — 그룹에 기능 권한을 주는 저장만 요구한다. */
+    reasonReady: boolean;
   },
 ) {
   const counts = draftCounts(summary);
+  const reasonNeeded = summary.groups.some((group) => group.operationAdd.length > 0);
   const permissionProblem = !canUpdate
     ? '메뉴 수정 권한이 없어 저장할 수 없습니다.'
     : counts.created > 0 && !canCreate ? '새 메뉴를 저장하려면 메뉴 등록 권한이 필요합니다.'
@@ -104,9 +107,9 @@ export function menuSaveGate(
       ? `메뉴가 숨겨지는 그룹 ${summary.conflicts.length.toLocaleString()}건을 해결해야 저장할 수 있습니다.`
       : summary.errors.size > 0
         ? `입력 오류 ${summary.errors.size.toLocaleString()}건을 고쳐야 저장할 수 있습니다.`
-        : permissionProblem;
+        : permissionProblem ?? (reasonNeeded && !reasonReady ? '그룹에 기능 권한을 주는 변경이 있습니다. 위에 바꾸는 사유를 적어야 저장할 수 있습니다.' : null);
   const saveReady = hasChanges && saveBlockedReason === null && !reloadPending;
-  return { counts, saveBlockedReason, saveReady };
+  return { counts, saveBlockedReason, saveReady, reasonNeeded };
 }
 
 /** 글자를 넣는 칸인가 — Ctrl+Z 를 브라우저 기본 동작(입력 되돌리기)에 맡긴다. */

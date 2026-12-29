@@ -144,6 +144,37 @@ test('MFA BFF missing parsers, allowlist, descriptor binding or transport linkag
   }
 });
 
+test('SSO BFF calls count only while each fixed target sends and reads its own generated contract', () => {
+  const file = 'frontend/src/app/api/auth/login/sso/[...path]/route.ts';
+  const source = readFileSync(join(repoRoot, file), 'utf8');
+  const operations = { start: 'ssoStartLogin', complete: 'ssoCompleteLogin', 'link/start': 'ssoStartLink', 'link/complete': 'ssoCompleteLink', 'link/remove': 'ssoUnlink' };
+  const path = (action) => `/api/v1/auth/login/sso/${action}`;
+  const descriptors = Object.entries(operations).map(([action, id]) => `export const ${id}Operation = defineGeneratedOperation({
+    id: "${id}", method: "post", path: "${path(action)}", requestKind: "${action === 'start' ? 'none' : 'json'}", responseKind: "json",
+  });`).join('\n');
+  const paths = Object.fromEntries(Object.entries(operations).map(([action, operationId]) => [path(action), { post: { operationId, responses: { 200: { description: 'ok' } } } }]));
+  const accepted = (text) => withFixture({ [file]: text, 'frontend/src/types/generated-operations.ts': descriptors },
+    (root) => buildBoundaryCensus({ repoRoot: root }).records.filter(({ specialCase }) => specialCase === 'auth-bff').length, paths);
+  assert.equal(accepted(source), 5);
+  for (const [before, after] of [
+    ['parseGeneratedOperationResponse(ssoUnlinkOperation, upstream.data)', 'upstream.data'],
+    ['parseGeneratedOperationResponse(ssoUnlinkOperation, upstream.data)', 'parseGeneratedOperationResponse(ssoStartLinkOperation, upstream.data)'],
+    ['parseGeneratedOperationRequest(ssoUnlinkOperation, ssoConfirmSchema.parse(body))', 'ssoConfirmSchema.parse(body)'],
+    ['/auth/login/sso/link/remove`', '/auth/login/sso/link/other`'],
+    ['/auth/login/sso/start`, undefined', '/auth/login/sso/start`, body'],
+    ["async 'link/remove'(request, body)", "async 'link/complete2'(request, body)"],
+    ['parseGeneratedOperationResponse(ssoUnlinkOperation, upstream.data);', 'return refused(502); parseGeneratedOperationResponse(ssoUnlinkOperation, upstream.data);'],
+  ]) {
+    assert.ok(source.includes(before), before);
+    assert.equal(accepted(source.replace(before, after)), 4, after);
+  }
+  for (const [dispatch, label] of [
+    ['refused(404)', 'no dispatch at all'], ["await actions['link/remove'](request, body)", 'one fixed handler'],
+    ['(() => { void (() => actions[action](request, body)); return refused(404); })()', 'a nested function that never runs'],
+  ]) assert.equal(accepted(source.replace('await actions[action](request, body)', dispatch)), 0, label);
+  assert.equal(accepted(source.replace('const response = await actions[action](request, body);', 'return refused(404); const response = await actions[action](request, body);')), 0, 'after return');
+});
+
 test('MFA BFF descriptors must match actual OpenAPI operations and are not a general auth directory exemption', () => {
   withFixture({
     [mfaRoutePath]: mfaRouteSource,

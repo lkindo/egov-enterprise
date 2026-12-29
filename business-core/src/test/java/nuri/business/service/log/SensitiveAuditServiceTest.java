@@ -29,6 +29,16 @@ class SensitiveAuditServiceTest {
         var event = ArgumentCaptor.forClass(PrivacyAccessEvent.class);
         order.verify(events).publishEvent(event.capture());
         assertThat(event.getValue().inqInfo()).startsWith("[PREPARED]");
+        assertThat(event.getValue().download()).isFalse();
+    }
+
+    @Test
+    void preparationTellsThePrivacyEventThatTheResponseIsAFile() {
+        service.prepared(new SensitiveAuditPort.Context(
+                "request-file", "FileApiController#downloadFile", "login", "stable", "127.0.0.1", "첨부파일 다운로드", null, true));
+        var event = ArgumentCaptor.forClass(PrivacyAccessEvent.class);
+        verify(events).publishEvent(event.capture());
+        assertThat(event.getValue().download()).isTrue();
     }
 
     @Test

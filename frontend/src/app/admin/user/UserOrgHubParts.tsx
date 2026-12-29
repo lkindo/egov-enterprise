@@ -30,10 +30,11 @@ import type { Department } from '@/services/foundation/system/DeptAdminService';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import { userOrgKeys } from '@/queries/user-org-keys';
 import type { Column } from '@/app/components/ui/standard-data-table';
-import { toDisplayYmd } from '@/lib/format-date';
+import { toDisplayYmd, toSeoulDisplayDateTime } from '@/lib/format-date';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
 import type { FlattenedDept } from './departments/treeUtils';
 import { DeptPlacementControls } from './DeptPlacementControls';
+import { UserSsoLink } from './UserSsoLink';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 
@@ -887,10 +888,13 @@ export function UserOrgDetailPanel({
               <DetailField label="휴대전화" value={displayedUser?.mblTelno || '미등록'} />
               <DetailField label="사무실 전화" value={displayedUser?.officeTelno || '미등록'} />
               <DetailField label="등록일" value={toDisplayYmd(displayedUser?.crtDt?.slice(0, 10))} />
+              {/* 본인 조회와 함께 쓰는 상세 응답에는 이 값이 없다 — 목록 행에서 읽는다. */}
+              <DetailField label="마지막 로그인" value={toSeoulDisplayDateTime((selectedItem as UserManage).lastLoginAt, '기록 없음')} />
               {displayedUser?.mfaEnabled !== undefined && displayedUser?.mfaEnabled !== null && (
                 <DetailField label="추가 인증" value={displayedUser.mfaEnabled ? '인증앱 사용 중' : '미등록'} />
               )}
             </DetailFieldList>
+            {displayedUser?.userId && <UserSsoLink key={displayedUser.userId} userId={displayedUser.userId} userName={displayedUser.userNm ?? ''} />}
             {userActions?.security && (
               <section aria-labelledby={securityHeadingId} className="space-y-2">
                 <h3 id={securityHeadingId} className="text-xs font-semibold text-muted-foreground">

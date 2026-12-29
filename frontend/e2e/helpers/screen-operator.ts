@@ -17,6 +17,7 @@ const access = {
     'BOARD_UPDATE_ALL',
   ],
   '/admin/system/durable-jobs': ['DWORK_READ', 'DWORK_RETRY'],
+  '/admin/security/reviews': ['ACS_CHCK_READ', 'ACS_CHCK_UPDATE', 'AUTHRT_READ', 'AUTHRT_ASSIGN'],
   '/reservations': ['RSVT_READ', 'RSVT_UPDATE', 'RSVT_READ_ALL', 'RSVT_UPDATE_ALL'],
 } as const;
 
@@ -44,7 +45,7 @@ export async function createOperator(api: APIRequestContext, baseURL: string, ro
       if (!parent) break;
       menu = navigation.find((entry) => entry.code === parent);
     }
-    await writeData(api, group + '/grants', { grants, complete: true, version: (await readData(api, group)).version }, 'PUT');
+    await writeData(api, group + '/grants', { grants, reason: 'E2E 권한 준비', complete: true, version: (await readData(api, group)).version }, 'PUT');
     const actor = await createVisualAdmin(api, baseURL, { group: code });
     return {
       storageState: actor.storageState,

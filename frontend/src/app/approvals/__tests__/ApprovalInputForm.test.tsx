@@ -35,13 +35,21 @@ vi.mock('@/components/ui/select', async () => {
 });
 import { ApprovalDraftDialog } from '../ApprovalDraftDialog';
 import { approvalQueryOptions } from '@/queries/approval-query-options';
-import { toFormValueRequests } from '../approval-form-values';
+import { fromFormItems, previewTable, toFormValueRequests } from '../approval-form-values';
 
 const LEAVE = { code: 'LEAVE', name: '휴가 신청', description: '사유는 본문에 적어 주세요.', fields: [
   { key: 'leaveType', label: '휴가 종류', type: 'SELECT', required: true, options: [{ value: 'ANNUAL', label: '연차' }, { value: 'HALF_AM', label: '오전 반차' }] },
   { key: 'startYmd', label: '시작일', type: 'DATE', required: true, options: [] },
   { key: 'endYmd', label: '종료일', type: 'DATE', required: true, notBefore: 'startYmd', options: [] },
   { key: 'days', label: '사용 일수', type: 'NUMBER', required: true, min: 0.5, max: 366, step: 0.5, unit: '일', options: [] },
+] };
+const PURCHASE = { code: 'PURCHASE', name: '구매 신청', description: '견적서는 첨부로 올려 주세요.', fields: [
+  { key: 'items', label: '품목', type: 'TABLE', required: true, maxRows: 3, options: [], columns: [
+    { key: 'item', label: '품목', type: 'TEXT', required: true, maxLength: 50, factors: [] },
+    { key: 'qty', label: '수량', type: 'NUMBER', required: true, min: 1, max: 99999, factors: [] },
+    { key: 'price', label: '단가', type: 'NUMBER', required: true, min: 0, max: 99999999, unit: '원', factors: [] },
+    { key: 'amount', label: '금액', type: 'PRODUCT', required: false, unit: '원', factors: ['qty', 'price'] },
+  ] },
 ] };
 const STAGES = [{ order: 1, kind: 'APPROVAL', status: 'APPROVED', approvers: [{ userId: 'BOSS', userNm: '김결재', status: 'APPROVED' }] }];
 const LEAVE_ITEMS = [
@@ -68,7 +76,7 @@ describe('결재 입력 양식', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T12:00:00+09:00') });
     for (const mock of Object.values(mocks)) mock.mockReset();
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }]);
-    mocks.getForms.mockResolvedValue([LEAVE]);
+    mocks.getForms.mockResolvedValue([LEAVE, PURCHASE]);
     mocks.listTemporaryDrafts.mockResolvedValue([]); mocks.listSavedLines.mockResolvedValue([]);
     mocks.getLineSuggestions.mockResolvedValue({ lines: [], otherLines: [], recentApprovers: [] });
     mocks.checkApprovers.mockResolvedValue([]);
@@ -99,6 +107,87 @@ describe('결재 입력 양식', () => {
     await waitFor(() => expect(mocks.createDraft).toHaveBeenCalledTimes(1));
     expect(mocks.createDraft.mock.calls[0]![0]).toMatchObject({ formSeCd: 'LEAVE', formValues: [
       { key: 'leaveType', value: 'ANNUAL' }, { key: 'startYmd', value: '20261228' }, { key: 'endYmd', value: '20261230' }, { key: 'days', value: '3' }] });
+  });
+
+  it('표는 줄을 늘리며 적고, 빈 줄을 건너뛴 화면의 줄 번호로 오류를 알리며, 금액과 합계를 미리 보인다', async () => {
+    open({ template: document() as never });
+    await chooseForm('PURCHASE');
+    next();
+    expect(await screen.findByRole('alert')).toHaveTextContent('품목 항목을 한 줄 이상 입력해 주세요.');
+    expect(screen.getByLabelText('1번째 줄 품목 (필수)')).toHaveAttribute('aria-invalid', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (1/3)' }));
+    fill('2번째 줄 품목 (필수)', '모니터'); fill('2번째 줄 수량 (필수)', '0'); fill('2번째 줄 단가 (원) (필수)', '350,000');
+    next();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('2번째 줄의 수량 항목은 1 이상 99,999 이하의 정수로 입력해 주세요.');
+    expect(alert).not.toHaveTextContent('1번째 줄');
+    expect(screen.getByLabelText('2번째 줄 수량 (필수)')).toHaveAttribute('aria-invalid', 'true');
+
+    // 한 칸을 고치면 그 칸의 오류만 지운다.
+    fill('2번째 줄 단가 (원) (필수)', 'x'); next();
+    await waitFor(() => expect(screen.getByLabelText('2번째 줄 단가 (원) (필수)')).toHaveAttribute('aria-invalid', 'true'));
+    fill('2번째 줄 수량 (필수)', '2');
+    expect(screen.getByLabelText('2번째 줄 수량 (필수)')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByLabelText('2번째 줄 단가 (원) (필수)')).toHaveAttribute('aria-invalid', 'true');
+    fill('2번째 줄 단가 (원) (필수)', '350,000');
+    expect(screen.getByText('합계 700,000원')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (2/3)' }));
+    fill('3번째 줄 품목 (필수)', '케이블'); fill('3번째 줄 수량 (필수)', '3'); fill('3번째 줄 단가 (원) (필수)', '1000');
+    expect(screen.getByRole('button', { name: '줄 추가 (3/3)' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '1번째 줄 삭제' }));
+    expect(screen.getByLabelText('1번째 줄 품목 (필수)')).toHaveValue('모니터');
+    expect(screen.getByText('합계 703,000원')).toBeInTheDocument();
+
+    next(); await screen.findByRole('heading', { name: '결재선 지정' });
+    next();
+    const review = (await screen.findByRole('heading', { name: '상신 전 최종 확인' })).closest('form')!;
+    const table = within(review).getByRole('table', { name: '품목' });
+    expect(within(table).getByText('350,000원')).toBeInTheDocument();
+    expect(within(table).getByText('703,000원')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '결재 상신' }));
+    await waitFor(() => expect(mocks.createDraft).toHaveBeenCalledTimes(1));
+    const [sent] = mocks.createDraft.mock.calls[0]![0].formValues;
+    expect(sent.key).toBe('items');
+    expect(JSON.parse(sent.value)).toEqual([{ item: '모니터', qty: '2', price: '350000' }, { item: '케이블', qty: '3', price: '1000' }]);
+  });
+
+  it('저장한 표는 계산한 금액을 빼고 입력칸으로 돌아오며, 셀 수 없는 줄이 있으면 합계를 말하지 않는다', () => {
+    const field = PURCHASE.fields[0]! as never;
+    const table = { columns: [{ key: 'item', label: '품목' }, { key: 'qty', label: '수량', number: true }, { key: 'price', label: '단가', number: true, unit: '원' },
+      { key: 'amount', label: '금액', number: true, unit: '원', calculated: true }], rows: [['의자', '2', '100', '200'], ['', '둘', '', '']], total: undefined };
+    const restored = fromFormItems([{ key: 'items', table }]);
+    expect(JSON.parse(restored.items!)).toEqual([{ item: '의자', qty: '2', price: '100' }, { item: '', qty: '둘', price: '' }]);
+    expect(previewTable(field, restored.items)).toMatchObject({ rows: [['의자', '2', '100', '200'], ['', '둘', '', '']], total: undefined });
+    expect(toFormValueRequests(PURCHASE as never, { items: '[{},{"qty":" "}]' })).toEqual([]);
+    expect(toFormValueRequests(PURCHASE as never, { items: '[{},{},{}]' }, { keepBlankRows: true }), '임시저장은 늘려 둔 빈 줄을 남긴다')
+      .toEqual([{ key: 'items', value: expect.any(String) }]);
+  });
+
+  it('줄을 늘려도 있던 칸 오류는 남고, 줄을 모두 비우면 그 줄의 오류가 사라진다', async () => {
+    open({ template: document() as never });
+    await chooseForm('PURCHASE');
+    fill('1번째 줄 품목 (필수)', '의자');
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (1/3)' }));
+    fill('2번째 줄 품목 (필수)', '책상');
+    next();
+    await waitFor(() => expect(screen.getByLabelText('2번째 줄 수량 (필수)')).toHaveAttribute('aria-invalid', 'true'));
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (2/3)' }));
+    for (const row of [1, 2]) expect(screen.getByLabelText(`${row}번째 줄 수량 (필수)`)).toHaveAttribute('aria-invalid', 'true');
+    fill('2번째 줄 품목 (필수)', ' ');
+    expect(screen.getByLabelText('2번째 줄 수량 (필수)')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByLabelText('1번째 줄 수량 (필수)')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('임시저장은 늘려 둔 빈 줄까지 보낸다', async () => {
+    open({ template: document() as never });
+    await chooseForm('PURCHASE');
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (1/3)' }));
+    fireEvent.click(screen.getByRole('button', { name: '줄 추가 (2/3)' }));
+    fireEvent.click(screen.getByRole('button', { name: '기안 임시저장' }));
+    await waitFor(() => expect(mocks.createTemporaryDraft).toHaveBeenCalledTimes(1));
+    const [sent] = mocks.createTemporaryDraft.mock.calls[0]![0].formValues;
+    expect(JSON.parse(sent.value)).toHaveLength(3);
   });
 
   it('재상신은 앞 문서의 값을 채우고, 글로 바꾸면 양식을 뺀다고 말한다', async () => {

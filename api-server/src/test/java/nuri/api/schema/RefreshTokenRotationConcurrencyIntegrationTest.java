@@ -236,7 +236,7 @@ class RefreshTokenRotationConcurrencyIntegrationTest {
             var reloginFuture = executor.submit(() -> {
                 ready.countDown();
                 return new TransactionTemplate(transactionManager).execute(status -> {
-                    if (userRepository.advanceSessionCycleForLogin(ESNTL_ID, previousCycle) != 1) {
+                    if (userRepository.advanceSessionCycleForLogin(ESNTL_ID, previousCycle, java.time.LocalDateTime.now()) != 1) {
                         status.setRollbackOnly();
                         return "relogin-lost";
                     }

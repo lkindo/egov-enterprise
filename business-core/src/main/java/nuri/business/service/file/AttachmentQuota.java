@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 사람당 첨부 저장 한도(ADR-0064). 그 사람이 올려 아직 남아 있는 첨부 크기의 합에 이번에 올리는 크기를 더해 한도를 넘으면 거부한다.
  *
  * <p>센다: 첨부 마스터의 등록자(감사 컬럼 {@code frst_rgtr_id} = loginId)가 그 사람인 묶음의 상세 크기
- * ({@link FileDetailRepository#sumFileSizeByUploader}). 첨부를 지우면 그만큼 다시 쓸 수 있다. 관리자도 같은 한도를 받는다 — 기관이
+ * ({@link FileDetailRepository#sumFileSizeByUploader}). 자기 한도를 따로 세는 업무의 첨부({@code PersonalQuotaExemption})는 뺀다. 첨부를 지우면 그만큼 다시 쓸 수 있다. 관리자도 같은 한도를 받는다 — 기관이
  * {@code file.upload.user-quota-mb} 로 값을 정하고, 0 이하이면 한도를 두지 않는다.
  *
  * <p>두 번 본다. {@link #precheck} 는 저장소에 쓰기 전에 잠금 없이 보고, 이미 넘는 요청이 파일을 디스크에 남기지 않게 한다.

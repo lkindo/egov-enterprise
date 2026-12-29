@@ -4,6 +4,7 @@ import static nuri.business.service.auth.AuthorizationAdministrationSupport.plac
 import static nuri.business.service.auth.AuthorizationAdministrationSupport.routeOf;
 
 import java.util.*;
+import nuri.business.domain.auth.AuthorizationTerm;
 import nuri.business.service.auth.dto.AuthorizationDto.*;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.persistence.VendorSqlDialect.RowLock;
@@ -33,6 +34,8 @@ final class AuthorizationAdministrationDao {
      * 번호)는 그대로다. 단건({@link #groupLastChange})과 일괄({@link #findGroupLastChanges}) 조회가 이 조건 하나를 함께 쓴다.
      */
     static final String GROUP_HISTORY = "chg_trgt_type_cd<>'USER_GROUP'";
+    /** 끝나지 않은 배정(m)만 고르는 조건. 바인드 값은 {@link AuthorizationTerm#today()} 다. 지울 행을 찾는 조회 말고는 모두 붙인다. */
+    private static final String ACTIVE = "(m.authrt_end_ymd IS NULL OR m.authrt_end_ymd>=?)";
 
     private final JdbcTemplate jdbc;
     private final VendorSqlDialect vendorSql;
@@ -114,7 +117,7 @@ final class AuthorizationAdministrationDao {
     /** [V2_153] 그 그룹 구성원 전원의 세션차수를 올린다(옛 토큰 401). */
     void bumpGroupMemberSessions(String group) {
         jdbc.update("UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1 WHERE esntl_id IN "
-                + "(SELECT m.scrty_dcsn_trgt_id FROM tb_authrt_user_map m WHERE m.authrt_cd=?)",group);
+                + "(SELECT m.scrty_dcsn_trgt_id FROM tb_authrt_user_map m WHERE m.authrt_cd=? AND " + ACTIVE + ")",group,AuthorizationTerm.today());
     }
 
     // --- 사용자·부서·배정 ---
@@ -123,32 +126,38 @@ final class AuthorizationAdministrationDao {
         return jdbc.queryForObject("SELECT count(*) FROM tb_user_info WHERE esntl_id=?",Long.class,userId);
     }
 
-    List<String> findUserGroups(String userId) {
-        return jdbc.queryForList("SELECT authrt_cd FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id=? ORDER BY authrt_cd",String.class,userId);
+    /** 사용자의 배정(그룹 → 종료일, 없으면 null), 그룹 코드 순. */
+    SortedMap<String,String> findUserAssignments(String userId) {
+        var assignments = new TreeMap<String,String>();
+        jdbc.query("SELECT m.authrt_cd,m.authrt_end_ymd FROM tb_authrt_user_map m WHERE m.scrty_dcsn_trgt_id=? AND " + ACTIVE + " ORDER BY m.authrt_cd",
+                (rs,n) -> new AbstractMap.SimpleEntry<>(rs.getString(1),rs.getString(2)),userId,AuthorizationTerm.today())
+                .forEach(row -> assignments.put(row.getKey(),row.getValue()));
+        return assignments;
     }
 
-    List<UserChoice> findGroupMembers(String code, Pageable pageable) {
-        return jdbc.query(vendorSql.paginate("SELECT u.esntl_id,u.user_id,u.user_nm,u.ognz_id FROM tb_authrt_user_map m"
-                + " JOIN tb_user_info u ON u.esntl_id=m.scrty_dcsn_trgt_id WHERE m.authrt_cd=?"
+    List<GroupMember> findGroupMembers(String code, Pageable pageable) {
+        return jdbc.query(vendorSql.paginate("SELECT u.esntl_id,u.user_id,u.user_nm,u.ognz_id,m.authrt_end_ymd,u.last_lgn_dt FROM tb_authrt_user_map m"
+                + " JOIN tb_user_info u ON u.esntl_id=m.scrty_dcsn_trgt_id WHERE m.authrt_cd=? AND " + ACTIVE
                 + " ORDER BY u.user_nm,u.user_id",pageable.getPageSize(),pageable.getOffset()),
-                (rs,n) -> new UserChoice(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4)),
-                code);
+                (rs,n) -> new GroupMember(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),
+                        rs.getObject(6,java.time.LocalDateTime.class)),
+                code,AuthorizationTerm.today());
     }
 
     Long countGroupMembersWithUser(String code) {
         return jdbc.queryForObject("SELECT count(*) FROM tb_authrt_user_map m JOIN tb_user_info u"
-                + " ON u.esntl_id=m.scrty_dcsn_trgt_id WHERE m.authrt_cd=?",Long.class,code);
+                + " ON u.esntl_id=m.scrty_dcsn_trgt_id WHERE m.authrt_cd=? AND " + ACTIVE,Long.class,code,AuthorizationTerm.today());
     }
 
     /** 그룹의 배정 행 수(사용자 존재와 무관). */
     Long countGroupAssignments(String code) {
-        return jdbc.queryForObject("SELECT count(*) FROM tb_authrt_user_map WHERE authrt_cd=?",Long.class,code);
+        return jdbc.queryForObject("SELECT count(*) FROM tb_authrt_user_map m WHERE m.authrt_cd=? AND " + ACTIVE,Long.class,code,AuthorizationTerm.today());
     }
 
     /** 대상 중 지금 그 그룹의 구성원인 사용자. */
     List<String> findMembersAmong(String code, Set<String> targets) {
-        List<Object> memberArgs = new ArrayList<>(); memberArgs.add(code); memberArgs.addAll(targets);
-        return jdbc.queryForList("SELECT scrty_dcsn_trgt_id FROM tb_authrt_user_map WHERE authrt_cd=? AND scrty_dcsn_trgt_id IN ("
+        List<Object> memberArgs = new ArrayList<>(); memberArgs.add(code); memberArgs.add(AuthorizationTerm.today()); memberArgs.addAll(targets);
+        return jdbc.queryForList("SELECT m.scrty_dcsn_trgt_id FROM tb_authrt_user_map m WHERE m.authrt_cd=? AND " + ACTIVE + " AND m.scrty_dcsn_trgt_id IN ("
                 + placeholders(targets.size()) + ")",String.class,memberArgs.toArray());
     }
 
@@ -180,12 +189,57 @@ final class AuthorizationAdministrationDao {
                 (rs,n) -> new UserChoice(rs.getString(1),rs.getString(2),rs.getString(3),departmentId),departmentId);
     }
 
-    /** 부서 사용자의 배정(사용자 → 그룹), 사용자·그룹 순. */
-    List<Map.Entry<String,String>> findDepartmentMemberships(String departmentId) {
-        return jdbc.query("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd FROM tb_authrt_user_map m"
-                + " JOIN tb_user_info u ON u.esntl_id=m.scrty_dcsn_trgt_id WHERE u.ognz_id=?"
+    /** 끝나지 않은 배정 한 행. */
+    record CurrentAssignment(String userId, String group, String endYmd) {}
+
+    /** 부서 사용자의 배정, 사용자·그룹 순. */
+    List<CurrentAssignment> findDepartmentMemberships(String departmentId) {
+        return jdbc.query("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd,m.authrt_end_ymd FROM tb_authrt_user_map m"
+                + " JOIN tb_user_info u ON u.esntl_id=m.scrty_dcsn_trgt_id WHERE u.ognz_id=? AND " + ACTIVE
                 + " ORDER BY m.scrty_dcsn_trgt_id,m.authrt_cd",
-                (rs,n) -> Map.entry(rs.getString(1),rs.getString(2)),departmentId);
+                (rs,n) -> new CurrentAssignment(rs.getString(1),rs.getString(2),rs.getString(3)),departmentId,AuthorizationTerm.today());
+    }
+
+    /**
+     * 사용자들의 끝나지 않은 배정과 그 배정의 마지막 변경 이력 번호(이력이 없으면 0). 배정을 다시 주거나 종료일을 바꾸면 번호가 커진다.
+     */
+    List<AuthorizationAdministrationService.ReviewedAssignment> findCurrentAssignments(Collection<String> userIds) {
+        if (userIds.isEmpty()) return List.of();
+        List<Object> args = new ArrayList<>(); args.add(AuthorizationTerm.today()); args.addAll(userIds);
+        return jdbc.query("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd,coalesce((SELECT max(h.authrt_chg_hstry_sn) FROM tb_authrt_chg_hstry h"
+                + " WHERE h.chg_trgt_type_cd='USER_GROUP' AND h.scrty_dcsn_trgt_id=m.scrty_dcsn_trgt_id AND h.authrt_cd=m.authrt_cd),0)"
+                + " FROM tb_authrt_user_map m WHERE " + ACTIVE + " AND m.scrty_dcsn_trgt_id IN (" + placeholders(userIds.size()) + ")",
+                (rs,n) -> new AuthorizationAdministrationService.ReviewedAssignment(rs.getString(1),rs.getString(2),rs.getLong(3)),args.toArray());
+    }
+
+    /** 끝난 배정 한 행. */
+    record ExpiredAssignment(String userId, String group, String endYmd) {}
+
+    /** 끝난 배정, 사용자·그룹 순. 사용자 행을 번호 순으로 고치게 순서를 지킨다. */
+    List<ExpiredAssignment> findExpired(int limit) {
+        return jdbc.query(vendorSql.paginate("SELECT scrty_dcsn_trgt_id,authrt_cd,authrt_end_ymd FROM tb_authrt_user_map"
+                + " WHERE authrt_end_ymd<? ORDER BY scrty_dcsn_trgt_id,authrt_cd",limit,0),
+                AuthorizationAdministrationDao::mapExpired,AuthorizationTerm.today());
+    }
+
+    /** 그 그룹에 남은 끝난 배정. */
+    List<ExpiredAssignment> findExpiredInGroup(String group) {
+        return jdbc.query("SELECT scrty_dcsn_trgt_id,authrt_cd,authrt_end_ymd FROM tb_authrt_user_map"
+                + " WHERE authrt_cd=? AND authrt_end_ymd<? ORDER BY scrty_dcsn_trgt_id",
+                AuthorizationAdministrationDao::mapExpired,group,AuthorizationTerm.today());
+    }
+
+    /** 그 사용자들에게 남은 끝난 배정. */
+    List<ExpiredAssignment> findExpiredOf(Collection<String> userIds) {
+        if (userIds.isEmpty()) return List.of();
+        List<Object> args = new ArrayList<>(); args.add(AuthorizationTerm.today()); args.addAll(userIds);
+        return jdbc.query("SELECT scrty_dcsn_trgt_id,authrt_cd,authrt_end_ymd FROM tb_authrt_user_map WHERE authrt_end_ymd<?"
+                + " AND scrty_dcsn_trgt_id IN (" + placeholders(userIds.size()) + ") ORDER BY scrty_dcsn_trgt_id,authrt_cd",
+                AuthorizationAdministrationDao::mapExpired,args.toArray());
+    }
+
+    private static ExpiredAssignment mapExpired(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
+        return new ExpiredAssignment(rs.getString(1),rs.getString(2),rs.getString(3));
     }
 
     void deleteMembership(String userId, String group) {
@@ -197,8 +251,14 @@ final class AuthorizationAdministrationDao {
         jdbc.update("UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1 WHERE esntl_id=?",userId);
     }
 
-    void insertMembership(String userId, String group, String firstRegistrant, String lastModifier) {
-        jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id,authrt_cd,mbr_type_cd,crt_dt,mdfcn_dt,frst_rgtr_id,last_mdfr_id) VALUES(?,?,'USR03',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?,?)",userId,group,firstRegistrant,lastModifier);
+    void insertMembership(String userId, String group, String endYmd, String actor) {
+        jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id,authrt_cd,mbr_type_cd,crt_dt,mdfcn_dt,frst_rgtr_id,last_mdfr_id,authrt_end_ymd)"
+                + " VALUES(?,?,'USR03',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?,?,?)",userId,group,actor,actor,endYmd);
+    }
+
+    void updateMembershipEnd(String userId, String group, String endYmd, String actor) {
+        jdbc.update("UPDATE tb_authrt_user_map SET authrt_end_ymd=?,mdfcn_dt=CURRENT_TIMESTAMP,last_mdfr_id=?"
+                + " WHERE scrty_dcsn_trgt_id=? AND authrt_cd=?",endYmd,actor,userId,group);
     }
 
     // --- 메뉴 ---

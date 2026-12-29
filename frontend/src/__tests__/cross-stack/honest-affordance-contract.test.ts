@@ -878,6 +878,9 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
     // [2026-11-27] 자료 접근 SQL 은 AuthorizationAdministrationDao 로 옮겼다(문장 그대로). 배정 수 확인(거부) → 그룹 삭제 순서는
     //   서비스 본문에서, 각 SQL 은 DAO 의 그 메서드에서 본다 — 종전 계약과 같은 것을 같은 강도로 지킨다.
     expect(body).toMatch(/dao\.countGroupAssignments\(code\)[\s\S]*RESOURCE_IN_USE/);
+    // 종료일이 지난 배정만 이력을 남기고 먼저 거둔다. 살아 있는 배정은 한 건이라도 있으면 거부한다.
+    expect(body.indexOf('removeExpired(dao.findExpiredInGroup(code))')).toBeGreaterThan(-1);
+    expect(body.indexOf('removeExpired(')).toBeLessThan(body.indexOf('dao.countGroupAssignments(code)'));
     expect(body.indexOf('RESOURCE_IN_USE')).toBeLessThan(body.indexOf('dao.deleteGroup(code)'));
     expect(body).not.toContain('deleteMembership(');
     expect(body).not.toContain('DELETE FROM tb_authrt_user_map');
@@ -890,7 +893,7 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
       expect(methodStart, `DAO 의 ${signature} 를 찾지 못했다 — 계약이 vacuous 하다`).toBeGreaterThan(-1);
       return dao.slice(methodStart, dao.indexOf('\n    }', methodStart));
     };
-    expect(daoMethod('Long countGroupAssignments(String code)')).toContain('SELECT count(*) FROM tb_authrt_user_map WHERE authrt_cd=?');
+    expect(daoMethod('Long countGroupAssignments(String code)')).toContain('SELECT count(*) FROM tb_authrt_user_map m WHERE m.authrt_cd=? AND " + ACTIVE');
     expect(daoMethod('void deleteGroup(String code)')).toContain('DELETE FROM tb_authrt_info WHERE authrt_cd=?');
     expect(daoMethod('void deleteGroup(String code)')).not.toContain('tb_authrt_user_map');
   });

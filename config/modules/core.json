@@ -14,6 +14,8 @@
       "meta_standard_terms",
       "meta_standard_words",
       "revinfo",
+      "tb_acs_chck_info",
+      "tb_acs_chck_trgt",
       "tb_admdst_cd",
       "tb_auth_cert_dmnd",
       "tb_auth_otp_cert",
@@ -56,6 +58,7 @@
       "tb_user_absn_prd",
       "tb_user_info",
       "tb_user_log",
+      "tb_user_otsd_idnt",
       "tb_web_log"
     ],
     "sequences": [
@@ -67,14 +70,14 @@
     "commonCodeGroups": []
   },
   "databaseSnapshot": {
-    "source": "isolated PostgreSQL 17/public; repository migrations through V2_184 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, board-post-revision, password-change-history, department-task-comment, bookable-resource, reservation, report-receiver and user-absence-period sequences are table-owned",
-    "checkedAt": "2026-12-25T16:00:00.000Z",
-    "physicalTableCountExcludingFlyway": 116,
-    "physicalSequenceCount": 77,
+    "source": "isolated PostgreSQL 17/public; repository migrations through V2_192 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, board-post-revision, password-change-history, department-task-comment, bookable-resource, reservation, report-receiver, user-absence-period, access-review, access-review-target, user-external-identity, meeting, meeting-todo, meeting-change, document-box, document-box-target, document-folder and stored-document sequences are table-owned",
+    "checkedAt": "2026-12-28T15:00:00.000Z",
+    "physicalTableCountExcludingFlyway": 129,
+    "physicalSequenceCount": 87,
     "physicalStandaloneSequenceCount": 6,
     "metaRows": {
       "meta_standard_words": 3388,
-      "meta_standard_terms": 13373,
+      "meta_standard_terms": 13401,
       "meta_standard_domains": 133
     }
   },
@@ -135,6 +138,16 @@
         "reason": "사용자를 지울 때 그 사용자의 행을 함께 정리할 뿐이라, 이 기능이 없으면 정리할 행도 없습니다."
       },
       {
+        "to": "docbox",
+        "event": "UserDeletionEvent",
+        "reason": "사용자를 지울 때 문서함의 대상과 올린 사람에서 그 사용자를 뗄 뿐이라, 이 기능이 없으면 뗄 행도 없습니다."
+      },
+      {
+        "to": "meeting",
+        "event": "UserDeletionEvent",
+        "reason": "사용자를 지울 때 회의록에서 그 사용자를 뗄 뿐이라, 이 기능이 없으면 뗄 행도 없습니다."
+      },
+      {
         "to": "notification",
         "event": "UserDeletionEvent",
         "reason": "사용자를 지울 때 그 사용자의 행을 함께 정리할 뿐이라, 이 기능이 없으면 정리할 행도 없습니다."
@@ -153,6 +166,11 @@
         "to": "workrequest",
         "event": "UserDeletionEvent",
         "reason": "사용자를 지울 때 창구 명단과 업무 요청에서 그 사용자를 뗄 뿐이라, 이 기능이 없으면 뗄 행도 없습니다."
+      },
+      {
+        "to": "docbox",
+        "event": "DepartmentDeletionEvent",
+        "reason": "부서를 지울 때 문서함의 대상에서 그 부서를 뺄 뿐이라, 이 기능이 없으면 뺄 행도 없습니다."
       }
     ],
     "contributions": [],
@@ -168,12 +186,22 @@
         "reason": "이 기능이 없으면 그 기능의 첨부도 없어, 첨부가 어디에 쓰였는지 판정할 때 빠지는 것이 없습니다."
       },
       {
+        "to": "docbox",
+        "port": "AttachmentSourceContributor",
+        "reason": "이 기능이 없으면 그 기능의 첨부도 없어, 첨부가 어디에 쓰였는지 판정할 때 빠지는 것이 없습니다."
+      },
+      {
         "to": "informalsanction",
         "port": "AttachmentSourceContributor",
         "reason": "이 기능이 없으면 그 기능의 첨부도 없어, 첨부가 어디에 쓰였는지 판정할 때 빠지는 것이 없습니다."
       },
       {
         "to": "mail",
+        "port": "AttachmentSourceContributor",
+        "reason": "이 기능이 없으면 그 기능의 첨부도 없어, 첨부가 어디에 쓰였는지 판정할 때 빠지는 것이 없습니다."
+      },
+      {
+        "to": "meeting",
         "port": "AttachmentSourceContributor",
         "reason": "이 기능이 없으면 그 기능의 첨부도 없어, 첨부가 어디에 쓰였는지 판정할 때 빠지는 것이 없습니다."
       },
@@ -325,6 +353,18 @@
     ]
   },
   "unassignedPermissions": [
+    {
+      "code": "ACS_CHCK_READ",
+      "bundle": "access-review",
+      "protected": true,
+      "effect": "권한 배정의 정기 점검과 그 결과, 증적을 봅니다. 개인정보 조회 기록의 점검은 개인정보 로그 조회 권한도 함께 있어야 보입니다."
+    },
+    {
+      "code": "ACS_CHCK_UPDATE",
+      "bundle": "access-review",
+      "protected": true,
+      "effect": "정기 점검을 시작하고 판정하고 완료합니다. 점검에서 권한을 회수하려면 권한 조회와 권한 그룹 배정 권한도 함께 있어야 합니다."
+    },
     {
       "code": "ADT_LOG_READ",
       "bundle": "log-audit-viewer",

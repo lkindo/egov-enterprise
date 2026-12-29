@@ -14,7 +14,7 @@
     "Axis 3 is a display check only. Server authorization is unchanged, and a permission literal proves the screen looked at it, not which button it gates."
   ],
   "expected": {
-    "operationCount": 492,
+    "operationCount": 547,
     "unwiredMax": 5,
     "screenOrphanMax": 21,
     "ungatedWriteMax": 7
@@ -226,6 +226,46 @@
       "note": "User signup. PD-AUTH-003/DEC-OPS-069 kept admin provisioning only, and DEC-OPS-135 bound this endpoint to USER_CREATE, so it is no longer public: it is a second provisioning path beside the admin user screen, which creates users through insertUser. The service still pins Role.USER and SignupContractLinter freezes that. Reopening public self-signup would need captcha, email verification and an approval queue (DEC-OPS-352 reclassified this from unwired).",
       "supersededBy": [
         "insertUser"
+      ]
+    },
+    {
+      "operationId": "ssoCompleteLink",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "ssoCompleteLogin",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "ssoStartLink",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "ssoStartLogin",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "ssoUnlink",
+      "category": "bff-route-handler",
+      "note": "ADR-0086 fixed-action Next SSO BFF uses the generated request/response contract. The sealed ticket stays in an HttpOnly cookie; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/login/sso/[...path]/route.ts"
       ]
     }
   ]

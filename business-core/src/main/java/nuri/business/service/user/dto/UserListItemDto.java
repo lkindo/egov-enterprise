@@ -28,14 +28,15 @@ public record UserListItemDto(
     String userSttsCd,
     String lckYn,
     LocalDateTime crtDt,
+    @Schema(description = "마지막으로 로그인한 시각. 기록이 없으면 없다. 본인 조회와 사용자 검색에는 없다.") LocalDateTime lastLoginAt,
     @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) List<String> groups,
     @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) List<String> permissions,
     @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) String authorizationVersion
 ) {
     /** 목록 조회가 만든 행(이미 연락처를 가리고 권한 스냅숏을 붙인 UserDto)을 목록 응답으로 옮긴다. 값은 바꾸지 않는다. */
-    public static UserListItemDto from(UserDto user) {
+    public static UserListItemDto from(UserDto user, LocalDateTime lastLoginAt) {
         return new UserListItemDto(user.userId(), user.userNm(), user.esntlId(), user.role(), user.emplNo(),
                 user.officeTelno(), user.mblTelno(), user.emlAddr(), user.ofcpsNm(), user.ognzId(), user.userSttsCd(),
-                user.lckYn(), user.crtDt(), user.groups(), user.permissions(), user.authorizationVersion());
+                user.lckYn(), user.crtDt(), lastLoginAt, user.groups(), user.permissions(), user.authorizationVersion());
     }
 }

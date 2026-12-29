@@ -5,6 +5,7 @@ import com.querydsl.jpa.JPAExpressions;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -233,6 +234,21 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     /**
+     * 다른 기능이 만든 업무들의 상태. 지금 있는 업무만 담고, 현재 사용자가 볼 수 없는 업무면 상태를 비운다.
+     *
+     * @return 업무 번호 → 업무 상태 코드
+     */
+    public Map<Long, Optional<String>> visibleStatuses(Collection<Long> deptTaskSns) {
+        Map<Long, Optional<String>> statuses = new HashMap<>();
+        if (!deptTaskSns.isEmpty()) {
+            boolean reader = SecurityUtil.hasPermission("DEPT_JOB_READ");
+            deptJobRepository.findAllById(deptTaskSns).forEach(job -> statuses.put(job.getDeptTaskSn(),
+                    reader && canView(job) ? Optional.of(job.getDeptTaskSttsCd()) : Optional.empty()));
+        }
+        return statuses;
+    }
+
+    /**
      * 부서 업무 상세 열람 권한 — 담당자·등록자·같은 부서 구성원·관리자만 통과한다.
      *
      * <p>번호만 바꿔 다른 부서의 업무를 여는 IDOR 를 막는다. 같은 부서는 업무가 든
@@ -240,18 +256,21 @@ public class DeptJobService extends BaseAbstractService {
      * 업무함이 없는 업무는 부서를 알 수 없으므로 담당자·등록자·관리자만 연다.</p>
      */
     private void assertCanViewDeptJob(DeptJob deptJob) {
+        if (!canView(deptJob)) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+        }
+    }
+
+    private boolean canView(DeptJob deptJob) {
         // 업무를 맡긴 등록자도 연다 — 다른 부서 사람에게 맡겨도 등록자가 자기 업무를 볼 수 있어야 한다.
         if (isDeptJobAdmin() || isAssignee(deptJob) || isRegistrar(deptJob)) {
-            return;
+            return true;
         }
         String myDept = currentDeptId().orElse(null);
         Long boxSn = deptJob.getDeptTaskBoxSn();
-        boolean sameDept = myDept != null && boxSn != null && deptJobBoxRepository.findById(boxSn)
+        return myDept != null && boxSn != null && deptJobBoxRepository.findById(boxSn)
                 .map(box -> myDept.equals(box.getDeptId()))
                 .orElse(false);
-        if (!sameDept) {
-            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
-        }
     }
 
     /** 담당자 판정 — 목록의 '내 업무' 와 같은 규칙(담당자 esntlId, 공석이면 등록자 loginId). */

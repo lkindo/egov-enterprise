@@ -24,6 +24,8 @@ import nuri.business.service.auth.dto.AuthorizationDto.CopyGroup;
 import nuri.business.service.auth.dto.AuthorizationDto.UserChoice;
 import nuri.business.service.auth.dto.AuthorizationDto.Grant;
 import nuri.business.service.auth.dto.AuthorizationDto.ReplaceGrants;
+import nuri.business.service.auth.dto.AuthorizationDto.AssignedGroup;
+import nuri.business.service.auth.dto.AuthorizationDto.GroupAssignmentRequest;
 import nuri.business.service.auth.dto.AuthorizationDto.ReplaceGroups;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -97,14 +99,14 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
 
         assertThat(service.managerCounts().unlocked()).as("bootstrap must preserve an active permission manager").isNotEmpty();
         var originalAdmin=service.group("ROLE_ADMIN");
-        assertThatThrownBy(() -> service.replaceGrants("ROLE_ADMIN",new ReplaceGrants(List.of(),originalAdmin.version(),true)))
+        assertThatThrownBy(() -> service.replaceGrants("ROLE_ADMIN",new ReplaceGrants(List.of(),"시험 사유",originalAdmin.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(service.group("ROLE_ADMIN")).isEqualTo(originalAdmin);
         long auditBeforeReadRevocation=jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry",Long.class);
         var withoutRead=originalAdmin.grants().stream()
                 .filter(grant -> !("OPERATION".equals(grant.type()) && "AUTHRT_READ".equals(grant.code()))).toList();
         assertThat(withoutRead).contains(new Grant("OPERATION","AUTHRT_ASSIGN"),new Grant("OPERATION","AUTHRT_GRANT"));
-        assertThatThrownBy(() -> service.replaceGrants("ROLE_ADMIN",new ReplaceGrants(withoutRead,originalAdmin.version(),true)))
+        assertThatThrownBy(() -> service.replaceGrants("ROLE_ADMIN",new ReplaceGrants(withoutRead,"시험 사유",originalAdmin.version(),true)))
                 .as("the final managers must still be able to read a complete version before writing")
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(service.group("ROLE_ADMIN")).isEqualTo(originalAdmin);
@@ -121,7 +123,9 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         verifyAuditFailureRollsBackTheActualServiceMutation();
         verifyExplicitMenuGrantCreationRevocationAndDeletion();
         verifyMandatorySignupDefaultAndDeleteAudit();
+        verifyAssignmentsEndAfterTheirDate();
         verifyConcurrentLastManagerProtection();
+        verifyTheOnlyManagerCannotBeGivenAnEndDate();
     }
 
     private void verifyMultipleGroupsCompleteSnapshotsAndRevocation() {
@@ -146,11 +150,11 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         assertThat(complete.complete()).isTrue();
         assertThat(complete.groups()).hasSize(2);
         assertThat(service.users("T_",0,1).getContent()).hasSize(1);
-        assertThatThrownBy(() -> service.replaceMemberships("T_MULTI_USER",new ReplaceGroups(List.of("T_MULTI_A"),complete.version(),false)))
+        assertThatThrownBy(() -> service.replaceMemberships("T_MULTI_USER",new ReplaceGroups(assignments(List.of("T_MULTI_A")),"시험 사유",complete.version(),false)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(service.memberships("T_MULTI_USER")).isEqualTo(complete);
         assertThatThrownBy(() -> service.replaceMemberships("T_MULTI_USER",
-                new ReplaceGroups(List.of("ROLE_ANONYMOUS"),complete.version(),true)))
+                new ReplaceGroups(assignments(List.of("ROLE_ANONYMOUS")),"시험 사유",complete.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(service.memberships("T_MULTI_USER")).isEqualTo(complete);
         var group=service.group("T_MULTI_A");
@@ -161,17 +165,17 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
                 List.of(new Grant("URL","MENU_READ")),
                 List.of(new Grant("OPERATION","MENU_READ"),new Grant("OPERATION","MENU_READ")));
         for (var grants:invalid) {
-            assertThatThrownBy(() -> service.replaceGrants("T_MULTI_A",new ReplaceGrants(grants,group.version(),true)))
+            assertThatThrownBy(() -> service.replaceGrants("T_MULTI_A",new ReplaceGrants(grants,"시험 사유",group.version(),true)))
                     .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
             assertThat(service.group("T_MULTI_A")).isEqualTo(group);
         }
-        assertThatThrownBy(() -> service.replaceGrants("T_MULTI_A",new ReplaceGrants(a,group.version(),false)))
+        assertThatThrownBy(() -> service.replaceGrants("T_MULTI_A",new ReplaceGrants(a,"시험 사유",group.version(),false)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
 
         replaceGroups("T_MULTI_USER",List.of("T_MULTI_B"));
         assertThat(snapshots.load("T_MULTI_USER").permissions()).containsExactly("ADMCODE_READ","MENU_READ");
         assertThat(snapshots.load("T_MULTI_USER").authorizationVersion()).isNotEqualTo(assigned.authorizationVersion());
-        assertThatThrownBy(() -> service.replaceMemberships("T_MULTI_USER",new ReplaceGroups(List.of(),complete.version(),true)))
+        assertThatThrownBy(() -> service.replaceMemberships("T_MULTI_USER",new ReplaceGroups(assignments(List.of()),"시험 사유",complete.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.CONCURRENT_MODIFICATION);
         replaceGroups("T_MULTI_USER",List.of());
         assertThat(snapshots.load("T_MULTI_USER").groups()).isEmpty();
@@ -181,7 +185,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         String beforeAba=service.group("T_MULTI_A").version();
         replaceGrants("T_MULTI_A",List.of());
         replaceGrants("T_MULTI_A",a);
-        assertThatThrownBy(() -> service.replaceGrants("T_MULTI_A",new ReplaceGrants(List.of(),beforeAba,true)))
+        assertThatThrownBy(() -> service.replaceGrants("T_MULTI_A",new ReplaceGrants(List.of(),"시험 사유",beforeAba,true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.CONCURRENT_MODIFICATION);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry WHERE scrty_dcsn_trgt_id='T_MULTI_USER' "
                 + "AND chg_user_idntfr='TEST_OPERATOR' AND frst_rgtr_id='test_operator'",Long.class)).isEqualTo(4);
@@ -210,25 +214,25 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
             assertThat(member.complete()).isTrue();
         });
         for (var rejected:List.of(
-                new ChangeDepartmentGroups(List.of("T_DEPT_OUTSIDE"),"T_MULTI_B","ADD",before.version(),true),
-                new ChangeDepartmentGroups(List.of("T_DEPT_USER_A"),"T_MULTI_B","ADD",before.version(),false),
-                new ChangeDepartmentGroups(List.of("T_DEPT_USER_A"),"ROLE_ANONYMOUS","ADD",before.version(),true))) {
+                new ChangeDepartmentGroups(List.of("T_DEPT_OUTSIDE"),"T_MULTI_B","ADD",null,"시험 사유",before.version(),true),
+                new ChangeDepartmentGroups(List.of("T_DEPT_USER_A"),"T_MULTI_B","ADD",null,"시험 사유",before.version(),false),
+                new ChangeDepartmentGroups(List.of("T_DEPT_USER_A"),"ROLE_ANONYMOUS","ADD",null,"시험 사유",before.version(),true))) {
             assertThatThrownBy(() -> service.changeDepartmentGroups("T_DEPT_A",rejected))
                     .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
             assertThat(service.departmentMemberships("T_DEPT_A")).isEqualTo(before);
         }
         var added=service.changeDepartmentGroups("T_DEPT_A",new ChangeDepartmentGroups(
-                List.of("T_DEPT_USER_A","T_DEPT_USER_B"),"T_MULTI_B","ADD",before.version(),true));
+                List.of("T_DEPT_USER_A","T_DEPT_USER_B"),"T_MULTI_B","ADD",null,"시험 사유",before.version(),true));
         assertThat(added.version()).isNotEqualTo(before.version());
         assertThat(added.users()).allSatisfy(member -> assertThat(member.groups()).containsExactly("T_MULTI_A","T_MULTI_B"));
         assertThat(service.memberships("T_DEPT_OUTSIDE").groups()).containsExactly("T_MULTI_A");
         assertThat(jdbc.queryForObject("SELECT count(DISTINCT dmnd_idntfr) FROM tb_authrt_chg_hstry "
                 + "WHERE authrt_cd='T_MULTI_B' AND chg_type_cd='ADD' AND scrty_dcsn_trgt_id IN ('T_DEPT_USER_A','T_DEPT_USER_B')",Long.class)).isEqualTo(1);
         assertThatThrownBy(() -> service.changeDepartmentGroups("T_DEPT_A",new ChangeDepartmentGroups(
-                List.of("T_DEPT_USER_A"),"T_MULTI_B","REMOVE",before.version(),true)))
+                List.of("T_DEPT_USER_A"),"T_MULTI_B","REMOVE",null,"시험 사유",before.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.CONCURRENT_MODIFICATION);
         service.changeDepartmentGroups("T_DEPT_A",new ChangeDepartmentGroups(
-                List.of("T_DEPT_USER_A"),"T_MULTI_B","REMOVE",added.version(),true));
+                List.of("T_DEPT_USER_A"),"T_MULTI_B","REMOVE",null,"시험 사유",added.version(),true));
         assertThat(service.memberships("T_DEPT_USER_A").groups()).containsExactly("T_MULTI_A");
         assertThat(service.memberships("T_DEPT_USER_B").groups()).containsExactly("T_MULTI_A","T_MULTI_B");
         var today=java.time.LocalDate.now(nuri.foundation.core.util.ServiceTime.ZONE);
@@ -298,7 +302,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         String membershipBefore=service.memberships("T_BATCH_EMPTY").version();
         long lastAudit=jdbc.queryForObject("SELECT max(authrt_chg_hstry_sn) FROM tb_authrt_chg_hstry",Long.class);
         var changed=service.changeGroupMembers("T_MULTI_B",new ChangeGroupMembers(
-                List.of("T_DEPT_USER_A","T_BATCH_EMPTY"),List.of("T_DEPT_USER_B"),true));
+                List.of("T_DEPT_USER_A","T_BATCH_EMPTY"),List.of("T_DEPT_USER_B"),null,"시험 사유",true));
         assertThat(changed.added()).extracting(UserChoice::id).containsExactly("T_BATCH_EMPTY","T_DEPT_USER_A");
         assertThat(changed.removed()).extracting(UserChoice::id).containsExactly("T_DEPT_USER_B");
         assertThat(changed.memberCount()).isEqualTo(service.groupMembers("T_MULTI_B",0,100).getTotalElements()).isEqualTo(2);
@@ -310,33 +314,33 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
 
         // 구성원 변경 뒤에도 옛 그룹 버전으로 권한 저장이 성공하고, 저장 응답이 새 버전을 준다.
         assertThat(service.group("T_MULTI_B").version()).isEqualTo(groupBefore.version());
-        var narrowed=service.replaceGrants("T_MULTI_B",new ReplaceGrants(List.of(new Grant("OPERATION","MENU_READ")),groupBefore.version(),true));
+        var narrowed=service.replaceGrants("T_MULTI_B",new ReplaceGrants(List.of(new Grant("OPERATION","MENU_READ")),"시험 사유",groupBefore.version(),true));
         assertThat(narrowed.grants()).containsExactly(new Grant("OPERATION","MENU_READ"));
         assertThat(narrowed).isEqualTo(service.group("T_MULTI_B"));
         // 권한 변경은 여전히 옛 버전을 낡게 만든다.
-        assertThatThrownBy(() -> service.replaceGrants("T_MULTI_B",new ReplaceGrants(groupBefore.grants(),groupBefore.version(),true)))
+        assertThatThrownBy(() -> service.replaceGrants("T_MULTI_B",new ReplaceGrants(groupBefore.grants(),"시험 사유",groupBefore.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.CONCURRENT_MODIFICATION);
-        var restored=service.replaceGrants("T_MULTI_B",new ReplaceGrants(groupBefore.grants(),narrowed.version(),true));
+        var restored=service.replaceGrants("T_MULTI_B",new ReplaceGrants(groupBefore.grants(),"시험 사유",narrowed.version(),true));
         assertThat(restored.grants()).containsExactlyElementsOf(groupBefore.grants());
 
         // 이미 구성원인 사람을 더하거나 구성원이 아닌 사람을 빼면, 그 사람을 밝혀 전부 거부한다.
         var before=service.groupMembers("T_MULTI_B",0,100).getContent();
         assertThatThrownBy(() -> service.changeGroupMembers("T_MULTI_B",new ChangeGroupMembers(
-                List.of("T_DEPT_USER_A","T_DEPT_OUTSIDE"),List.of(),true)))
+                List.of("T_DEPT_USER_A","T_DEPT_OUTSIDE"),List.of(),null,"시험 사유",true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.CONCURRENT_MODIFICATION)
                 .hasMessageContaining("이미 구성원인 사용자 T_DEPT_USER_A(T_DEPT_USER_A)");
         assertThatThrownBy(() -> service.changeGroupMembers("T_MULTI_B",new ChangeGroupMembers(
-                List.of(),List.of("T_DEPT_USER_B"),true)))
+                List.of(),List.of("T_DEPT_USER_B"),null,"시험 사유",true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.CONCURRENT_MODIFICATION)
                 .hasMessageContaining("구성원이 아닌 사용자 T_DEPT_USER_B(T_DEPT_USER_B)");
         assertThatThrownBy(() -> service.changeGroupMembers("T_MULTI_B",new ChangeGroupMembers(
-                List.of("T_DEPT_OUTSIDE","T_NOBODY"),List.of(),true)))
+                List.of("T_DEPT_OUTSIDE","T_NOBODY"),List.of(),null,"시험 사유",true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE)
                 .hasMessageContaining("존재하지 않는 사용자가 있습니다: T_NOBODY");
         assertThat(service.groupMembers("T_MULTI_B",0,100).getContent()).isEqualTo(before);
         assertThat(service.memberships("T_DEPT_OUTSIDE").groups()).containsExactly("T_MULTI_A");
 
-        service.changeGroupMembers("T_MULTI_B",new ChangeGroupMembers(List.of("T_DEPT_USER_B"),List.of("T_DEPT_USER_A","T_BATCH_EMPTY"),true));
+        service.changeGroupMembers("T_MULTI_B",new ChangeGroupMembers(List.of("T_DEPT_USER_B"),List.of("T_DEPT_USER_A","T_BATCH_EMPTY"),null,"시험 사유",true));
         assertThat(service.memberships("T_DEPT_USER_A").groups()).containsExactly("T_MULTI_A");
         assertThat(service.memberships("T_DEPT_USER_B").groups()).containsExactly("T_MULTI_A","T_MULTI_B");
         assertThat(service.memberships("T_BATCH_EMPTY").groups()).isEmpty();
@@ -451,7 +455,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
                 "NEW.authrt_cd='T_AUDIT'","intentional audit failure");
         try {
             assertThatThrownBy(() -> service.replaceGrants("T_AUDIT",new ReplaceGrants(
-                    List.of(new Grant("OPERATION","MENU_READ")),before.version(),true)))
+                    List.of(new Grant("OPERATION","MENU_READ")),"시험 사유",before.version(),true)))
                     .isInstanceOf(DataAccessException.class).hasMessageContaining(VendorTestSql.failingTriggerText(jdbc,
                             "reject_authorization_test_audit", "intentional audit failure"));
             assertThat(service.group("T_AUDIT")).isEqualTo(before);
@@ -462,7 +466,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         var denied=CustomUserDetails.builder().userId("viewer").esntlId("VIEWER").enabled(true)
                 .groups(List.of("ROLE_ADMIN")).permissions(List.of("AUTHRT_READ")).build();
         authenticate(denied);
-        assertThatThrownBy(() -> service.replaceGrants("T_AUDIT",new ReplaceGrants(List.of(),before.version(),true)))
+        assertThatThrownBy(() -> service.replaceGrants("T_AUDIT",new ReplaceGrants(List.of(),"시험 사유",before.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.ACCESS_DENIED);
         authenticateOperator();
     }
@@ -494,7 +498,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
 
         var beforeInvalid=service.group(group);
         long auditsBeforeInvalid=jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry",Long.class);
-        assertThatThrownBy(() -> service.replaceGrants(group,new ReplaceGrants(List.of(operation,childGrant,leafGrant),beforeInvalid.version(),true)))
+        assertThatThrownBy(() -> service.replaceGrants(group,new ReplaceGrants(List.of(operation,childGrant,leafGrant),"시험 사유",beforeInvalid.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
         assertThatThrownBy(() -> service.replaceNavigationGrants(group,List.of(child,leaf),beforeInvalid.version()))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
@@ -529,7 +533,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
                 saving.set(executor.submit(() -> {
                     authenticateOperator();
                     try {
-                        service.replaceGrants(group,new ReplaceGrants(afterMove,beforeMove.version(),true));
+                        service.replaceGrants(group,new ReplaceGrants(afterMove,"시험 사유",beforeMove.version(),true));
                         return Boolean.TRUE;
                     } finally { SecurityContextHolder.clearContext(); }
                 }));
@@ -594,6 +598,72 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry WHERE scrty_dcsn_trgt_id='T_SIGNUP'",Long.class)).isEqualTo(2);
     }
 
+    /** 지난 배정은 정리 작업이 돌지 않아도 어디서나 없는 것이고, 정리는 세션을 끊고 사유를 남긴다. */
+    private void verifyAssignmentsEndAfterTheirDate() {
+        String today=nuri.business.domain.auth.AuthorizationTerm.today();
+        String user="T_TERM_USER", group="T_TERM";
+        service.createGroup(new CreateGroup(group,"기간제 시험",null));
+        replaceGrants(group,List.of(new Grant("OPERATION","MENU_READ")));
+        insertUser(user);
+        service.replaceMemberships(user,new ReplaceGroups(List.of(new GroupAssignmentRequest(group,today)),"파견 기간 동안 배정",
+                service.memberships(user).version(),true));
+        assertThat(snapshots.load(user).permissions()).as("적힌 날까지는 쓸 수 있다").containsExactly("MENU_READ");
+        assertThat(service.memberships(user).assignments()).containsExactly(new AssignedGroup(group,today));
+        assertThat(service.groupMembers(group,0,20).getContent()).singleElement().satisfies(member -> {
+            assertThat(member.endYmd()).isEqualTo(today);
+            assertThat(member.lastLoginAt()).isNull();
+        });
+        assertThat(jdbc.queryForList("SELECT chg_rsn FROM tb_authrt_chg_hstry WHERE scrty_dcsn_trgt_id=?",String.class,user))
+                .hasSize(2).containsOnly("파견 기간 동안 배정");
+
+        endYesterday(user,group);
+        assertThat(snapshots.load(user).groups()).isEmpty();
+        assertThat(service.memberships(user).groups()).isEmpty();
+        assertThat(service.groupMembers(group,0,20).getContent()).isEmpty();
+        assertThat(service.grantMatrix().groups()).anyMatch(candidate -> candidate.code().equals(group));
+
+        // 정리 작업 전에도 같은 사람을 다시 넣을 수 있다. 끝난 행이 남아 있어도 '이미 구성원' 이 아니다.
+        var added=service.changeGroupMembers(group,new ChangeGroupMembers(List.of(user),List.of(),null,"다시 배정",true));
+        assertThat(added.memberCount()).isEqualTo(1);
+        assertThat(service.memberships(user).assignments()).containsExactly(new AssignedGroup(group,null));
+
+        endYesterday(user,group);
+        int cycle=jdbc.queryForObject("SELECT ssn_cycl FROM tb_user_info WHERE esntl_id=?",Integer.class,user);
+        SecurityContextHolder.clearContext();
+        assertThat(service.removeExpiredMemberships(100)).isEqualTo(1);
+        assertThat(service.removeExpiredMemberships(100)).isZero();
+        authenticateOperator();
+        assertThat(jdbc.queryForObject("SELECT ssn_cycl FROM tb_user_info WHERE esntl_id=?",Integer.class,user)).isEqualTo(cycle+1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id=?",Long.class,user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT chg_rsn FROM tb_authrt_chg_hstry WHERE scrty_dcsn_trgt_id=? AND chg_user_idntfr IS NULL"
+                + " ORDER BY authrt_chg_hstry_sn DESC LIMIT 1",String.class,user)).startsWith("권한 종료일 지남: ").endsWith("까지");
+
+        // 끝난 사람만 남은 그룹은 지울 수 있다.
+        service.changeGroupMembers(group,new ChangeGroupMembers(List.of(user),List.of(),today,"하루만 배정",true));
+        endYesterday(user,group);
+        service.deleteGroup(group,service.group(group).version());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_user_map WHERE authrt_cd=?",Long.class,group)).isZero();
+    }
+
+    private void endYesterday(String user,String group) {
+        String yesterday=nuri.foundation.core.util.ServiceTime.now().minusDays(1).format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        assertThat(jdbc.update("UPDATE tb_authrt_user_map SET authrt_end_ymd=? WHERE scrty_dcsn_trgt_id=? AND authrt_cd=?",
+                yesterday,user,group)).isEqualTo(1);
+    }
+
+    private void verifyTheOnlyManagerCannotBeGivenAnEndDate() {
+        String manager=service.managerCounts().permanent().stream().reduce((one,two) -> { throw new IllegalStateException("관리자가 둘 이상이다"); })
+                .orElseThrow();
+        authenticateManager(manager.substring(manager.length()-1));
+        var before=service.memberships(manager);
+        var untilToday=before.groups().stream()
+                .map(group -> new GroupAssignmentRequest(group,nuri.business.domain.auth.AuthorizationTerm.today())).toList();
+        assertThatThrownBy(() -> service.replaceMemberships(manager,new ReplaceGroups(untilToday,"종료일 시험",before.version(),true)))
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE)
+                .hasMessageContaining("종료일 없는 권한관리자");
+        assertThat(service.memberships(manager)).isEqualTo(before);
+    }
+
     private void verifyConcurrentLastManagerProtection() throws Exception {
         List<String> originalManagers=jdbc.queryForList("SELECT DISTINCT scrty_dcsn_trgt_id FROM tb_authrt_user_map",String.class);
         for (String suffix:List.of("A","B")) {
@@ -625,7 +695,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
                     try {
                         ready.countDown();
                         if (!start.await(5,TimeUnit.SECONDS)) throw new IllegalStateException("Concurrent test start timed out");
-                        service.replaceMemberships(snapshot.userId(),new ReplaceGroups(List.of(),snapshot.version(),true));
+                        service.replaceMemberships(snapshot.userId(),new ReplaceGroups(assignments(List.of()),"시험 사유",snapshot.version(),true));
                         return Boolean.TRUE;
                     } catch (BusinessException blocked) {
                         return blocked.getErrorCode();
@@ -754,11 +824,11 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
     }
 
     private void replaceGrants(String group,List<Grant> grants) {
-        service.replaceGrants(group,new ReplaceGrants(grants,service.group(group).version(),true));
+        service.replaceGrants(group,new ReplaceGrants(grants,"시험 사유",service.group(group).version(),true));
     }
 
     private void replaceGroups(String user,List<String> groups) {
-        service.replaceMemberships(user,new ReplaceGroups(groups,service.memberships(user).version(),true));
+        service.replaceMemberships(user,new ReplaceGroups(assignments(groups),"시험 사유",service.memberships(user).version(),true));
     }
 
     private static void authenticateOperator() {
@@ -774,5 +844,9 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
 
     private static void authenticate(CustomUserDetails user) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user,"",user.getAuthorities()));
+    }
+
+    private static List<GroupAssignmentRequest> assignments(java.util.Collection<String> groups) {
+        return groups == null ? null : groups.stream().map(group -> new GroupAssignmentRequest(group, null)).toList();
     }
 }

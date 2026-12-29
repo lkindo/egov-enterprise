@@ -11,7 +11,7 @@ import { AuditJournalEntryResponseSchema, StatusResponseSchema } from '@/types/g
 import { z } from 'zod';
 
 /** 파일 요청의 오류 본문은 Blob 으로 온다. JSON 이면 읽어 바꿔 넣고, 아니면 원래 오류를 그대로 돌려준다. */
-async function withJsonErrorBody(error: unknown): Promise<unknown> {
+export async function withJsonErrorBody(error: unknown): Promise<unknown> {
   const response = (error as { response?: { data?: unknown } } | null)?.response;
   if (!response || typeof Blob === 'undefined' || !(response.data instanceof Blob)) return error;
   try {

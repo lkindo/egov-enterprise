@@ -90,6 +90,7 @@ const MFA_BFF_POST_ACTIONS = new Set([
   'reauthenticate', 'recovery-codes', 'disable', 'recovery/admin', 'site-policy',
 ]);
 const MFA_BFF_GET_ACTIONS = ['status', 'site-policy'];
+const SSO_BFF_FILE = 'frontend/src/app/api/auth/login/sso/[...path]/route.ts';
 const INFRASTRUCTURE_FILES = new Set([
   'frontend/src/lib/api/generated-api-client.ts',
   'frontend/src/lib/navigation/full-result-download.ts',
@@ -995,23 +996,15 @@ function verifiedMfaDescriptor(expression, action, context, method = 'post') {
   return mapping.mappingStatus === 'openapi-route' && mapping.operationId === descriptor.operationId ? descriptor : null;
 }
 
-/** Deliberately narrow recognizer for the real MFA handler, not a general auth-path exemption. */
-function verifiedMfaBffDescriptors(call, recognized, context) {
-  if (context.file !== MFA_BFF_FILE || recognized.transport !== 'axios'
-    || !['get', 'post'].includes(recognized.method)) return [];
-  const receiver = call.expression.expression;
-  const axiosImport = declarationAtUse(receiver);
-  if (!axiosImport || !ts.isImportClause(axiosImport) || axiosImport.parent.moduleSpecifier.text !== 'axios') return [];
-  let handler = call.parent;
-  while (handler && !ts.isFunctionLike(handler)) handler = handler.parent;
-  if (!handler || !ts.isFunctionDeclaration(handler) || handler.parent !== call.getSourceFile()
-    || handler.name?.text !== recognized.method.toUpperCase()
-    || !handler.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) return [];
+/** The awaited axios response of `call`, its statement, and the generated parser that reads its data in the same block. */
+function parsedBffResponse(call, context) {
+  const axiosImport = declarationAtUse(call.expression.expression);
+  if (!axiosImport || !ts.isImportClause(axiosImport) || axiosImport.parent.moduleSpecifier.text !== 'axios') return null;
   const responseDeclaration = ts.isAwaitExpression(call.parent) ? call.parent.parent : null;
   if (!responseDeclaration || !ts.isVariableDeclaration(responseDeclaration)
-    || (responseDeclaration.parent.flags & ts.NodeFlags.Const) === 0) return [];
+    || (responseDeclaration.parent.flags & ts.NodeFlags.Const) === 0) return null;
   const statement = responseDeclaration.parent.parent;
-  if (!ts.isVariableStatement(statement) || !ts.isBlock(statement.parent)) return [];
+  if (!ts.isVariableStatement(statement) || !ts.isBlock(statement.parent)) return null;
   const subsequent = statement.parent.statements.filter((item) => item.getStart() > statement.getStart());
   const responseParsers = [];
   const findParser = (node) => {
@@ -1022,17 +1015,75 @@ function verifiedMfaBffDescriptors(call, recognized, context) {
   };
   for (const item of subsequent) {
     // A parser hidden in an unexecuted branch/function does not validate the actual boundary.
-    if (ts.isVariableStatement(item) || ts.isReturnStatement(item)) findParser(item);
+    if (ts.isVariableStatement(item) || ts.isReturnStatement(item) || ts.isExpressionStatement(item)) findParser(item);
+    if (ts.isReturnStatement(item) || ts.isThrowStatement(item)) break;
   }
   const parser = responseParsers.find((candidate) => {
     const response = candidate.arguments[1];
     return response && ts.isPropertyAccessExpression(response) && response.name.text === 'data'
       && declarationAtUse(response.expression) === responseDeclaration;
   });
-  if (!parser) return [];
   const target = call.arguments[0];
-  if (!target || !ts.isTemplateExpression(target) || target.head.text !== ''
-    || !constAtUse(target.templateSpans[0]?.expression)) return [];
+  if (!parser || !target || !ts.isTemplateExpression(target) || target.head.text !== ''
+    || !constAtUse(target.templateSpans[0]?.expression)) return null;
+  return { statement, parser, target };
+}
+
+/** The action of the `actions` map that the exported POST dispatches to, or null when `call` sits anywhere else. */
+function ssoActionOf(call) {
+  let handler = call.parent;
+  while (handler && !ts.isFunctionLike(handler)) handler = handler.parent;
+  const map = handler && ts.isMethodDeclaration(handler) && ts.isObjectLiteralExpression(handler.parent) && handler.parent.parent;
+  if (!map || !ts.isVariableDeclaration(map) || map.parent.parent.parent !== call.getSourceFile()) return null;
+  const post = call.getSourceFile().statements.find((item) => ts.isFunctionDeclaration(item) && item.name?.text === 'POST'
+    && item.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword));
+  let dispatched = false;
+  // Only a call POST itself reaches counts, selected by the action it derived from its own route path.
+  const visit = (node) => {
+    if (ts.isFunctionLike(node) && node !== post) return;
+    if (ts.isBlock(node)) {
+      const end = node.statements.findIndex((item) => ts.isReturnStatement(item) || ts.isThrowStatement(item));
+      (end < 0 ? node.statements : node.statements.slice(0, end + 1)).forEach(visit);
+      return;
+    }
+    if (ts.isCallExpression(node) && ts.isElementAccessExpression(node.expression) && constAtUse(node.expression.expression) === map) {
+      const path = constAtUse(unwrapMfaExpression(constAtUse(node.expression.argumentExpression)?.initializer));
+      if (path && /\bcontext\.params\b/.test(path.initializer?.getText() ?? '')) dispatched = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (post) visit(post);
+  return dispatched ? propertyNameText(handler.name) : null;
+}
+
+/** SSO handler: every fixed target must send and read exactly the generated contract of that target. */
+function isVerifiedSsoBffCall(call, recognized, context) {
+  if (context.file !== SSO_BFF_FILE || recognized.transport !== 'axios' || recognized.method !== 'post') return false;
+  const action = ssoActionOf(call);
+  const { parser, target } = parsedBffResponse(call, context) ?? {};
+  const name = parser && ts.isIdentifier(parser.arguments[0])
+    && exactImportedNameAtUse(context.symbols.generatedDescriptorBindings, parser.arguments[0].text, parser.arguments[0]);
+  const descriptor = context.descriptors.get(name);
+  if (!action || !descriptor || target.templateSpans.length !== 1 || descriptor.method !== 'post'
+    || target.templateSpans[0].literal.text !== `/auth/login/sso/${action}` || descriptor.path !== `/api/v1/auth/login/sso/${action}`
+    || mapOpenApi('post', descriptor.path, context.operations).operationId !== descriptor.operationId) return false;
+  if (descriptor.requestKind === 'none') return ts.isIdentifier(call.arguments[1]) && call.arguments[1].text === 'undefined';
+  const request = constAtUse(call.arguments[1])?.initializer;
+  return Boolean(request) && isGeneratedParser(request, 'parseGeneratedOperationRequest', context)
+    && request.arguments[0].getText() === parser.arguments[0].getText();
+}
+
+/** Deliberately narrow recognizer for the real MFA handler, not a general auth-path exemption. */
+function verifiedMfaBffDescriptors(call, recognized, context) {
+  if (context.file !== MFA_BFF_FILE || recognized.transport !== 'axios'
+    || !['get', 'post'].includes(recognized.method)) return [];
+  let handler = call.parent;
+  while (handler && !ts.isFunctionLike(handler)) handler = handler.parent;
+  if (!handler || !ts.isFunctionDeclaration(handler) || handler.parent !== call.getSourceFile()
+    || handler.name?.text !== recognized.method.toUpperCase()
+    || !handler.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) return [];
+  const { statement, parser, target } = parsedBffResponse(call, context) ?? {};
+  if (!parser) return [];
   if (recognized.method === 'get') {
     const action = target.templateSpans.length === 1
       && MFA_BFF_GET_ACTIONS.find((candidate) => target.templateSpans[0].literal.text === `/auth/mfa/${candidate}`);
@@ -1121,7 +1172,7 @@ function specialCaseFor(call, metadata, recognized, context) {
   if (/^frontend\/src\/app\/api\/auth\/(?:login|logout|reissue)\/route\.ts$/.test(context.file)) {
     return 'auth-bff';
   }
-  if (verifiedMfaBffDescriptors(call, recognized, context).length > 0) return 'auth-bff';
+  if (verifiedMfaBffDescriptors(call, recognized, context).length > 0 || isVerifiedSsoBffCall(call, recognized, context)) return 'auth-bff';
   if (metadata.target?.startsWith('/api/auth/')) return 'auth-route-client';
   if (containsBlobResponse(call)) return 'binary';
   if (containsMultipart(call, context.symbols)) return 'multipart';

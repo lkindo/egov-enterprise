@@ -4,8 +4,16 @@ package nuri.foundation.core.audit;
 public interface SensitiveAuditPort {
     String REQUEST_ATTRIBUTE = "nuri.audit.sensitiveContext";
 
+    /** {@code download} 는 개인정보를 파일로 내려받는 요청인가다. */
     record Context(String requestId, String operation, String actorLoginId, String actorEsntlId,
-                   String clientIp, String description, String targetId) {}
+                   String clientIp, String description, String targetId, boolean download) {
+
+        /** 화면 조회나 개인정보를 돌려주지 않는 작업. */
+        public Context(String requestId, String operation, String actorLoginId, String actorEsntlId,
+                       String clientIp, String description, String targetId) {
+            this(requestId, operation, actorLoginId, actorEsntlId, clientIp, description, targetId, false);
+        }
+    }
 
     enum Outcome { ATTEMPTED, PREPARED, SUCCEEDED, DENIED, FAILED, INTERRUPTED, NOT_MODIFIED, COMMITTED }
 

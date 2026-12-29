@@ -3,16 +3,19 @@ package nuri.business.service.user;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -77,6 +80,12 @@ public class UserService extends BaseAbstractService {
         /** 사용자 관리 화면의 최대 페이지 크기와 같은 입력 ID 상한. 중복 ID도 요청 건수에 포함한다. */
         public static final int MAX_BULK_DELETE_USERS = 100;
         public static final int MAX_BULK_USERS = MAX_BULK_DELETE_USERS;
+
+        /**
+         * 한 요청이 새로 등록할 수 있는 사용자 수. 비밀번호 해시 한 번이 수백 ms 라 화면이 이 수만큼 나눠 보낸다(ADR-0082) — 더 받으면 화면의
+         * 제한 시간을 넘기고 로그인이 쓸 처리기를 오래 차지한다.
+         */
+        public static final int MAX_BULK_REGISTER_USERS = 20;
 
         /** 가입일자(yyyyMMdd) 판정 시계(운영은 Asia/Seoul). 앱이 가입일자를 직접 채우고 DB 기본값(V2_103)에 기대지 않는다. */
         private Clock signupClock = Clock.system(ZoneId.of("Asia/Seoul"));
@@ -210,6 +219,14 @@ public class UserService extends BaseAbstractService {
         }
 
 
+        /** 사용자마다의 마지막 로그인 시각(내부 키 → 시각). 기록이 없는 사람은 없다. 사용자 목록만 부른다 — 본인 조회와 검색이 쓰는 응답에는 싣지 않는다. */
+        public Map<String,LocalDateTime> getLastLoginTimes(Collection<String> esntlIds) {
+                SecurityUtil.assertPermission("USER_READ");
+                if (esntlIds.isEmpty()) return Map.of();
+                return userRepository.findLastLoginTimes(esntlIds).stream()
+                                .collect(Collectors.toMap(row -> (String) row[0], row -> (LocalDateTime) row[1]));
+        }
+
         /** 담당자 검색이 요구하는 최소 검색어 길이. 1자("김")면 사실상 전 직원 목록이라 2자를 요구한다. */
         public static final int PIC_SEARCH_MIN_KEYWORD_LENGTH = 2;
 
@@ -292,8 +309,7 @@ public class UserService extends BaseAbstractService {
                 required(dto, "등록 요청은 null 일 수 없습니다");
                 String userId = required(dto.userId(), "사용자 ID 는 null 일 수 없습니다");
                 String pswd = required(dto.pswd(), "비밀번호 는 null 일 수 없습니다");
-                String userNm = required(dto.userNm(), "사용자 이름 은 null 일 수 없습니다");
-                String roleName = dto.role();
+                required(dto.userNm(), "사용자 이름 은 null 일 수 없습니다");
 
                 // 단독 호출이면 비밀번호 해시를 트랜잭션 밖에서 계산한다(DB 연결·전역 잠금 점유 최소화).
                 SecurityUtil.assertPermission("USER_CREATE");
@@ -302,52 +318,130 @@ public class UserService extends BaseAbstractService {
 
                 return executeWrite(() -> {
                         authorizationAdministration.lockAndAuthorize("USER_CREATE");
-
                         assertLoginIdAvailable(userId);
-
-                        String esntlId = IdGenerationUtil.generateUserId();
-
-                        Role role = Role.USER;
-                        if (StringUtils.hasText(roleName)
-                                && !"USER".equals(roleName) && !"ROLE_USER".equals(roleName)) {
-                            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                    "신규 사용자 그룹은 USER입니다. 추가 그룹은 권한 관리에서 배정해 주세요.");
-                        }
-
-                        // 등록과 수정이 저장하는 사용자 속성 집합을 일치시켜 전달된 부서·이메일·연락처가 누락되지 않게 한다.
-                        assertDepartmentExists(dto.ognzId());
-                        assertGroupExists(dto.groupId());
-
-                        User user = User.builder()
-                                        .userId(userId)
-                                        .pswd(encodedPassword)
-                                        .userNm(userNm)
-                                        .esntlId(esntlId)
-                                        .sbscrbYmd(todaySignupYmd())
-                                        .role(role)
-                                        .emlAddr(dto.emlAddr())
-                                        .mblTelno(dto.mblTelno())
-                                        .ognzId(blankToNull(dto.ognzId()))
-                                        .emplNo(dto.emplNo())
-                                        .ofcpsNm(dto.ofcpsNm())
-                                        .groupId(blankToNull(dto.groupId()))
-                                        .pstinstCd(dto.pstinstCd())
-                                        .officeTelno(dto.officeTelno())
-                                        .areaNo(dto.areaNo())
-                                        .middleTelno(dto.middleTelno())
-                                        .endTelno(dto.endTelno())
-                                        .faxNo(dto.faxNo())
-                                        .homeAddr(dto.homeAddr())
-                                        .daddr(dto.daddr())
-                                        .zip(dto.zip())
-                                        .build();
-
-
-                        userRepository.saveAndFlush(required(user));
-                        authorizationAdministration.assignNewUser(user.getEsntlId());
-
+                        saveNewUser(dto, encodedPassword, false);
                         return userId;
                 });
+        }
+
+        /** 새 계정 한 건을 저장한다. 권한·로그인 ID 판정을 마친 등록 트랜잭션 안에서만 부른다. 단건·일괄 등록이 같은 규칙과 속성을 쓰게 한다. */
+        private String saveNewUser(UserDto dto, String encodedPassword, boolean temporaryPassword) {
+                String roleName = dto.role();
+                if (StringUtils.hasText(roleName)
+                        && !"USER".equals(roleName) && !"ROLE_USER".equals(roleName)) {
+                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                            "신규 사용자 그룹은 USER입니다. 추가 그룹은 권한 관리에서 배정해 주세요.");
+                }
+
+                // 등록과 수정이 저장하는 사용자 속성 집합을 일치시켜 전달된 부서·이메일·연락처가 누락되지 않게 한다.
+                assertDepartmentExists(dto.ognzId());
+                assertGroupExists(dto.groupId());
+
+                User user = User.builder()
+                                .userId(dto.userId())
+                                .pswd(encodedPassword)
+                                .userNm(dto.userNm())
+                                .esntlId(IdGenerationUtil.generateUserId())
+                                .sbscrbYmd(todaySignupYmd())
+                                .role(Role.USER)
+                                .emlAddr(dto.emlAddr())
+                                .mblTelno(dto.mblTelno())
+                                .ognzId(blankToNull(dto.ognzId()))
+                                .emplNo(dto.emplNo())
+                                .ofcpsNm(dto.ofcpsNm())
+                                .groupId(blankToNull(dto.groupId()))
+                                .pstinstCd(dto.pstinstCd())
+                                .officeTelno(dto.officeTelno())
+                                .areaNo(dto.areaNo())
+                                .middleTelno(dto.middleTelno())
+                                .endTelno(dto.endTelno())
+                                .faxNo(dto.faxNo())
+                                .homeAddr(dto.homeAddr())
+                                .daddr(dto.daddr())
+                                .zip(dto.zip())
+                                .build();
+                if (temporaryPassword) {
+                        user.issueTemporaryPassword(encodedPassword);
+                }
+                userRepository.saveAndFlush(required(user));
+                authorizationAdministration.assignNewUser(user.getEsntlId());
+                return user.getEsntlId();
+        }
+
+        /**
+         * 새 사용자를 한꺼번에 등록한다(ADR-0082). 모두 등록되거나 하나도 등록되지 않으며, 거절 사유는 어긋난 첫 사람을 요청의 위치
+         * ({@code users[2].userId})로 가리킨다. 관리자가 정해 준 첫 비밀번호라 임시 비밀번호로 표시해 본인이 바꾸게 한다.
+         *
+         * @param users 비밀번호까지 형식 검증을 마친 등록 요청
+         * @return 등록한 사용자 수
+         */
+        @Transactional(propagation = Propagation.SUPPORTS)
+        public int registerUsers(@NonNull List<UserDto> users) {
+                SecurityUtil.assertPermission("USER_CREATE");
+                if (users.isEmpty() || users.size() > MAX_BULK_REGISTER_USERS) {
+                        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                        "한 번에 등록할 사용자는 1명부터 " + MAX_BULK_REGISTER_USERS + "명까지입니다.");
+                }
+                Set<String> requestedIds = new HashSet<>();
+                for (int i = 0; i < users.size(); i++) {
+                        UserDto user = users.get(i);
+                        if (!user.equals(bulkFieldsOnly(user))) {
+                                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                                "일괄 등록은 서식에 있는 항목만 받습니다. 나머지는 등록한 뒤 사용자 관리에서 고쳐 주세요.")
+                                                .forField("users[" + i + "]");
+                        }
+                        if (!requestedIds.add(user.userId())) {
+                                throw new BusinessException(UserErrorCode.DUPLICATE_USER_ID).forField(bulkField(i, "userId"));
+                        }
+                        if (PasswordPolicy.isGuessable(user.pswd(), user.userId())) {
+                                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, PasswordPolicy.GUESSABLE_MESSAGE)
+                                                .forField(bulkField(i, "pswd"));
+                        }
+                }
+                // 해시는 모두 잠금 밖에서 계산한다. 전역 인가 잠금은 저장하는 짧은 동안만 쥔다.
+                List<String> encodedPasswords = users.stream().map(user -> passwordEncoder.encode(user.pswd())).toList();
+
+                return executeWrite(() -> {
+                        authorizationAdministration.lockAndAuthorize("USER_CREATE");
+                        if (users.stream().anyMatch(user -> blankToNull(user.ognzId()) != null)) {
+                                // 부서를 확인한 뒤 저장하기 전에 지워지면 누구 때문에 실패했는지 알려 줄 수 없다. 부서 삭제도 이 행들을 먼저 잠근다.
+                                deptManageRepository.findParentLinksForUpdate();
+                        }
+                        Set<String> unavailable = findUnavailableLoginIds(requestedIds);
+                        List<String> registered = new ArrayList<>();
+                        for (int i = 0; i < users.size(); i++) {
+                                UserDto user = users.get(i);
+                                if (unavailable.contains(user.userId())) {
+                                        throw new BusinessException(UserErrorCode.DUPLICATE_USER_ID).forField(bulkField(i, "userId"));
+                                }
+                                if (blankToNull(user.ognzId()) != null && !deptManageRepository.existsById(user.ognzId())) {
+                                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서를 찾을 수 없습니다.")
+                                                        .forField(bulkField(i, "ognzId"));
+                                }
+                                registered.add(saveNewUser(user, encodedPasswords.get(i), true));
+                        }
+                        sensitiveAudit.recordMutation("ADMIN_USER_BULK_CREATE", auditTargets(registered));
+                        return registered.size();
+                });
+        }
+
+        /** 서식에 있는 항목과 비밀번호만 남긴 사본. 화면이 보여 주지 않은 값이 일괄 등록으로 저장되지 않게 견준다. */
+        private static UserDto bulkFieldsOnly(UserDto user) {
+                return UserDto.builder().userId(user.userId()).userNm(user.userNm()).pswd(user.pswd()).ognzId(user.ognzId())
+                                .emplNo(user.emplNo()).ofcpsNm(user.ofcpsNm()).emlAddr(user.emlAddr())
+                                .mblTelno(user.mblTelno()).officeTelno(user.officeTelno()).build();
+        }
+
+        private static String bulkField(int index, String property) {
+                return "users[" + index + "]." + property;
+        }
+
+        /** 후보 가운데 새 계정에 쓸 수 없는 로그인 ID 들. 판정은 {@link #isLoginIdUnavailable} 과 같고 여러 ID 를 묶어 읽는다. */
+        public Set<String> findUnavailableLoginIds(@NonNull Collection<String> loginIds) {
+                Set<String> unavailable = new HashSet<>(loginIdReuseGuard.findStillReferenced(loginIds));
+                userRepository.findByUserIdIn(loginIds).forEach(user -> unavailable.add(user.getUserId()));
+                userRepository.findByEsntlIdIn(loginIds).forEach(user -> unavailable.add(user.getEsntlId()));
+                return unavailable;
         }
 
         @Transactional

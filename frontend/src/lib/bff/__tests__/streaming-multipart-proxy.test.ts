@@ -7,6 +7,7 @@ import { server } from '@/mocks/server';
 import { POST as postFiles } from '@/app/api/v1/files/route';
 import { POST as postBoardWithFiles } from '@/app/api/v1/boards/[bbsId]/posts/with-files/route';
 import { PUT as putBoardWithFiles } from '@/app/api/v1/boards/[bbsId]/posts/[pstSn]/with-files/route';
+import { POST as postDocumentVersion } from '@/app/api/v1/documents/[kpngDocSn]/versions/with-file/route';
 import { proxyStreamingMultipartUpload } from '../streaming-multipart-proxy';
 
 function unreadStreamTracker(chunks: Uint8Array[] = [new TextEncoder().encode('payload')]) {
@@ -289,7 +290,7 @@ describe('streaming-multipart-proxy', () => {
     }
   });
 
-  it('게시판 경로 파라미터 bbsId·pstSn 형식이 올바르지 않으면 업스트림 호출 없이 400 을 반환한다', async () => {
+  it('게시판·문서 경로 파라미터 형식이 올바르지 않으면 업스트림 호출 없이 400 을 반환한다', async () => {
     const reqCreate = makeRequest('/api/v1/boards/bad$id/posts/with-files', {
       headers: { authorization: 'Bearer t', 'content-type': 'multipart/form-data; boundary=b' },
     });
@@ -304,5 +305,11 @@ describe('streaming-multipart-proxy', () => {
       params: Promise.resolve({ bbsId: 'BBSMSTR_1', pstSn: 'not-a-number' }),
     });
     expect(resUpdate.status).toBe(400);
+
+    const reqVersion = makeRequest('/api/v1/documents/not-a-number/versions/with-file', {
+      headers: { authorization: 'Bearer t', 'content-type': 'multipart/form-data; boundary=b' },
+    });
+    const resVersion = await postDocumentVersion(reqVersion, { params: Promise.resolve({ kpngDocSn: 'not-a-number' }) });
+    expect(resVersion.status).toBe(400);
   });
 });

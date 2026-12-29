@@ -132,6 +132,194 @@
     "column_name": "last_updusr_id"
   },
   {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "acs_chck_sn"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_se_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_stts_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_crtr_cn"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "inq_bgng_ymd"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "inq_end_ymd"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "trgt_nocs"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_bgng_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_cmptn_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "chck_pic_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "snths_jgmt_cn"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "rtrcn_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "rtrcn_rsn"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "hash_vl"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_acs_chck_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "acs_chck_trgt_sn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "acs_chck_sn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "scrty_dcsn_trgt_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "user_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "user_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "ognz_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "user_stts_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "last_lgn_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "authrt_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "authrt_nm"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "authrt_end_ymd"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "authrt_chg_hstry_sn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "inq_nocs"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "dwnld_cnt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "ovtm_inq_nocs"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "etc_nocs"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "jgmt_cd"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "jgmt_cn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "jgmt_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "jgmt_user_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "onslf_yn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "chg_yn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "actn_cn"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_acs_chck_trgt",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_adbk_info",
     "column_name": "crt_dt"
   },
@@ -654,6 +842,10 @@
   {
     "table_name": "tb_authrt_user_map",
     "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_authrt_user_map",
+    "column_name": "authrt_end_ymd"
   },
   {
     "table_name": "tb_bbs_chg_hstry",
@@ -1960,6 +2152,126 @@
     "column_name": "mdfcn_dt"
   },
   {
+    "table_name": "tb_doc_box_info",
+    "column_name": "doc_box_sn"
+  },
+  {
+    "table_name": "tb_doc_box_info",
+    "column_name": "doc_box_nm"
+  },
+  {
+    "table_name": "tb_doc_box_info",
+    "column_name": "doc_box_expln"
+  },
+  {
+    "table_name": "tb_doc_box_info",
+    "column_name": "lim_sz"
+  },
+  {
+    "table_name": "tb_doc_box_info",
+    "column_name": "use_yn"
+  },
+  {
+    "table_name": "tb_doc_box_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_doc_box_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_doc_box_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_doc_box_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_doc_box_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "doc_box_trgt_sn"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "doc_box_sn"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "trgt_se_cd"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "authrt_se_cd"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "ognz_id"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_doc_box_trgt",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "doc_fldr_sn"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "doc_box_sn"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "up_doc_fldr_sn"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "fldr_nm"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "fldr_dpth"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_doc_fldr",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_dta_use_stats",
     "column_name": "bbs_id"
   },
@@ -3024,6 +3336,98 @@
     "column_name": "itnt_srvc_sn"
   },
   {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "kpng_doc_sn"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "doc_box_sn"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "doc_fldr_sn"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "doc_ttl"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "doc_cn"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "ver_seq"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "del_dt"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_kpng_doc_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "kpng_doc_sn"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "ver_seq"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "atch_file_sn"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "orgnl_file_nm"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "file_sz"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "chg_cn"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_kpng_doc_ver",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_login_log",
     "column_name": "err_cd"
   },
@@ -3234,6 +3638,218 @@
   {
     "table_name": "tb_menu_info",
     "column_name": "version"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "sort_seq"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "agnd_nm"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "agnd_cn"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_agnd",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "idnty_dt"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_atd",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "mtg_chg_hstry_sn"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "chg_type_cd"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "cfmtn_cycl"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "chg_rsn"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_chg_hstry",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_nm"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_ymd"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_bgng_hm"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_end_hm"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_plc_nm"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "atch_file_sn"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mtg_stts_cd"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "cfmtn_cycl"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "cfmtn_dt"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "mtg_todo_sn"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "mtg_sn"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "sort_seq"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "todo_nm"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "pic_id"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "ddln_ymd"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "cmptn_dt"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "dept_task_sn"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_mtg_todo",
+    "column_name": "mdfcn_dt"
   },
   {
     "table_name": "tb_note_info",
@@ -3698,6 +4314,10 @@
   {
     "table_name": "tb_privacy_log",
     "column_name": "trpr_id"
+  },
+  {
+    "table_name": "tb_privacy_log",
+    "column_name": "dwnld_yn"
   },
   {
     "table_name": "tb_pswd_chg_hstry",
@@ -5136,6 +5756,10 @@
     "column_name": "version"
   },
   {
+    "table_name": "tb_user_info",
+    "column_name": "last_lgn_dt"
+  },
+  {
     "table_name": "tb_user_log",
     "column_name": "crt_cnt"
   },
@@ -5269,6 +5893,42 @@
   },
   {
     "table_name": "tb_user_noti_stng",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "user_otsd_idnt_sn"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "ispr_nm"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "otsd_idnt_idntfr"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "lnkg_dt"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_user_otsd_idnt",
     "column_name": "mdfcn_dt"
   },
   {

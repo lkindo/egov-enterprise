@@ -47,6 +47,7 @@ export const MenuStructureSaveSchema = /*#__PURE__*/ (() => z.object({
   properties: z.array(z.lazy(() => MenuPropertiesSchema)).min(0).max(2000),
   deletions: z.array(z.number().int()).min(0).max(200),
   grants: z.array(z.lazy(() => MenuGroupGrantChangeSchema)).min(0).max(100),
+  reason: z.string().min(0).max(200).optional().nullable(),
 }))();
 export type MenuStructureSave = z.infer<typeof MenuStructureSaveSchema>;
 
@@ -187,6 +188,7 @@ export const MenuStructureSaveRequestSchema = /*#__PURE__*/ (() => z.object({
   properties: z.array(z.lazy(() => MenuPropertiesRequestSchema.strict())).min(0).max(2000),
   deletions: z.array(z.number().int()).min(0).max(200),
   grants: z.array(z.lazy(() => MenuGroupGrantChangeRequestSchema.strict())).min(0).max(100),
+  reason: z.string().min(0).max(200).optional().nullable(),
 }))();
 
 export const MenuStructureSaveResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -196,6 +198,7 @@ export const MenuStructureSaveResponseSchema = /*#__PURE__*/ (() => z.object({
   properties: z.array(z.lazy(() => MenuPropertiesResponseSchema)).min(0).max(2000),
   deletions: z.array(z.number().int().optional().nullable()).min(0).max(200),
   grants: z.array(z.lazy(() => MenuGroupGrantChangeResponseSchema)).min(0).max(100),
+  reason: z.string().min(0).max(200).optional().nullable(),
 }))();
 
 export const ApiResponseMenuStructureRequestSchema = /*#__PURE__*/ (() => z.object({

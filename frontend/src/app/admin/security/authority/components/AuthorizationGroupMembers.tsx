@@ -7,7 +7,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { notifyAuthorizationChanged } from '@/lib/auth/authorization-state';
-import type { AuthorizationUserChoice } from '@/lib/auth/authorization-management-contract';
+import { AUTHORIZATION_REASON_REQUIRED, hasAuthorizationReason, type AuthorizationGroupMember } from '@/lib/auth/authorization-management-contract';
+import { toDisplayYmd, toSeoulDisplayDateTime } from '@/lib/format-date';
 import { usePageClamp } from '@/lib/hooks/use-page-clamp';
 import { failureMessage } from '@/lib/safe-error-log';
 import { isConflictError } from '@/lib/query/list-query-defaults';
@@ -17,6 +18,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { AuthorizationReasonField } from '@/components/admin/authorization/AuthorizationChangeFields';
 import { PagePagination } from '@/components/common/PagePagination';
 import { GroupMemberAddDialog } from './GroupMemberAddDialog';
 import { invalidateMembershipQueries } from './group-member-queries';
@@ -52,7 +54,9 @@ export function AuthorizationGroupMembers({ code, name, anonymous, protectedGran
   const queryClient = useQueryClient();
   const scope = authorizationKeys.scope(user?.id, user?.authorizationVersion);
   const [page, setPage] = useState(1);
-  const [chosen, setChosen] = useState<ReadonlyMap<string, AuthorizationUserChoice>>(() => new Map());
+  const [chosen, setChosen] = useState<ReadonlyMap<string, AuthorizationGroupMember>>(() => new Map());
+  const [reason, setReason] = useState('');
+  const reasonReady = hasAuthorizationReason(reason);
   const revokeFlight = useSingleFlight();
   const [addOpen, setAddOpen] = useState(false);
   /*
@@ -75,7 +79,7 @@ export function AuthorizationGroupMembers({ code, name, anonymous, protectedGran
   const blockedByProtection = protectedGrants && !canPermission(user, 'AUTHRT_GRANT');
   const editable = canAssign && !blockedByProtection;
 
-  const toggle = (member: AuthorizationUserChoice, checked: boolean) => setChosen((previous) => {
+  const toggle = (member: AuthorizationGroupMember, checked: boolean) => setChosen((previous) => {
     const next = new Map(previous);
     if (checked) next.set(member.id, member); else next.delete(member.id);
     return next;
@@ -91,8 +95,8 @@ export function AuthorizationGroupMembers({ code, name, anonymous, protectedGran
           confirmText: `${targets.length}명 회수`, variant: 'destructive',
         });
         if (!approved) return;
-        const result = await authorizationAdminService.updateGroupMembers(code, { add: [], remove: targets.map((member) => member.id), complete: true });
-        setChosen(new Map());
+        const result = await authorizationAdminService.updateGroupMembers(code, { add: [], remove: targets.map((member) => member.id), reason: reason.trim(), complete: true });
+        setChosen(new Map()); setReason('');
         toast(`구성원 ${result.removed.length}명을 회수했습니다. 남은 구성원은 ${result.memberCount}명입니다.`, 'success');
         notifyAuthorizationChanged();
         await invalidateMembershipQueries(queryClient);
@@ -113,11 +117,13 @@ export function AuthorizationGroupMembers({ code, name, anonymous, protectedGran
         </h3>
         {editable && <div className="flex flex-wrap gap-2">
           {!anonymous && <Button type="button" variant="outline" size="sm" disabled={revokeFlight.pending} onClick={() => setAddOpen(true)}>구성원 추가</Button>}
-          <Button type="button" variant="destructive" size="sm" disabled={chosen.size === 0 || revokeFlight.pending} aria-busy={revokeFlight.pending} onClick={() => void revokeSelected()}>
+          {chosen.size > 0 && <AuthorizationReasonField className="flex-[1_1_16rem]" disabled={revokeFlight.pending} value={reason} onValueChange={setReason} />}
+          <Button type="button" variant="destructive" size="sm" disabled={chosen.size === 0 || !reasonReady || revokeFlight.pending} aria-busy={revokeFlight.pending} onClick={() => void revokeSelected()}>
             선택한 {chosen.size}명 회수
           </Button>
         </div>}
       </div>
+      {editable && chosen.size > 0 && !reasonReady && <p className="text-xs text-muted-foreground">회수하려면 {AUTHORIZATION_REASON_REQUIRED}</p>}
       <p className="text-xs text-muted-foreground">구성원을 추가하거나 회수해도 이 그룹의 권한과 저장하지 않은 권한 변경은 그대로입니다. 사용자의 다른 그룹 배정은 바뀌지 않습니다.</p>
       {canAssign && blockedByProtection && <p role="status" className="text-sm text-muted-foreground">이 그룹에는 보호 권한이 있어 구성원을 바꾸려면 권한 설정 권한도 필요합니다.</p>}
       {editable && anonymous && <p role="status" className="text-sm text-muted-foreground">공개 메뉴 그룹은 로그인 사용자에게 배정할 수 없습니다. 기존 배정은 회수할 수 있습니다.</p>}
@@ -142,6 +148,9 @@ export function AuthorizationGroupMembers({ code, name, anonymous, protectedGran
                   <span className="text-xs text-muted-foreground">{member.userId}</span>
                   <span aria-hidden="true" className="text-xs text-muted-foreground">·</span>
                   <span className="text-xs text-muted-foreground">{departmentName(member.departmentId)}</span>
+                  <span aria-hidden="true" className="text-xs text-muted-foreground">·</span>
+                  <span className="text-xs text-muted-foreground">마지막 로그인 {toSeoulDisplayDateTime(member.lastLoginAt, '기록 없음')}</span>
+                  {member.endYmd && <span className="rounded border border-border px-1.5 text-xs">{toDisplayYmd(member.endYmd)}까지</span>}
                 </span>
               </span>
               <Button type="button" variant="outline" size="xs" className="shrink-0"

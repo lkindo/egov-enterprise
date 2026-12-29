@@ -1,8 +1,7 @@
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import LoginPage from '../page';
-import { resolveInternalRedirect } from '../LoginClient';
+import LoginPage, { resolveInternalRedirect } from '../LoginClient';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

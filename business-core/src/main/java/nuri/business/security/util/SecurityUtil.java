@@ -89,6 +89,11 @@ public class SecurityUtil {
         return currentCustomUser().map(CustomUserDetails::getSessionCycle);
     }
 
+    /** 시스템 운영 그룹에 속했는가. 권한이 있어도 이 그룹에는 열지 않는 조회가 접근을 좁히는 데만 쓴다. */
+    public static boolean isInSystemGroup() {
+        return currentCustomUser().filter(user -> user.getGroups().contains("ROLE_SYSTEM")).isPresent();
+    }
+
     /**
      * 현재 인증 주체가 관리자가 초기화한 임시 비밀번호로 로그인했는가. 인증이 없거나 주체가
      * 표시를 갖지 않으면 false 다 — 이 판정은 접근을 좁히는 데만 쓴다.

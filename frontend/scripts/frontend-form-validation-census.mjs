@@ -1840,13 +1840,14 @@ function collectSignals(ownerNode, formNode, sourceText, file, kind) {
     /\/components\/(?:ui|patterns)\//.test(file)
     || /\/src\/app\/admin\/patterns\//.test(file)
   ) && kind !== 'formless-write';
-  // Shared MFA UI lives beside account controls. Recognize the actual auth-service import
-  // and second-factor call, without treating arbitrary account/business forms as auth.
-  const mfaImport = ownerNode.getSourceFile().getImportDeclarations().some((declaration) =>
-    declaration.getModuleSpecifierValue() === '@/services/foundation/auth/mfaService'
-      && declaration.getNamedImports().some((binding) => binding.getName() === 'mfaService' && !binding.getAliasNode()));
+  // Shared MFA and SSO-link UI lives beside account controls. Recognize the actual auth-service import
+  // and owner-confirming call, without treating arbitrary account/business forms as auth.
+  const authServices = ownerNode.getSourceFile().getImportDeclarations().flatMap((declaration) =>
+    ['mfaService', 'ssoService'].filter((name) => declaration.getModuleSpecifierValue() === `@/services/foundation/auth/${name}`
+      && declaration.getNamedImports().some((binding) => binding.getName() === name && !binding.getAliasNode())));
   const authSignal = /\/src\/app\/(?:login|auth|otp)\//i.test(file)
-    || mfaImport && calls.some((call) => /^mfaService\.(?:verify|confirm|start|reauthenticate|changeSitePolicy)$/.test(call.getExpression().getText()));
+    || calls.some((call) => /^(?:mfaService\.(?:verify|confirm|start|reauthenticate|changeSitePolicy)|ssoService\.(?:startLink|unlink))$/.test(call.getExpression().getText())
+      && authServices.includes(call.getExpression().getText().split('.')[0]));
   const searchSignal = /(?:role\s*=\s*["']search|method\s*=\s*["']get|action\s*=\s*["'][^"']*search|handleSearch|onSearch|searchGroups|handleFilter)/i
     .test(`${formText} ${submitText}`);
   const useAppFormCall = calls.find((call) => callName(call) === 'useAppForm');
@@ -2619,9 +2620,9 @@ function validateComplianceMetadata(entry, candidate) {
       add('errorNavigation', 'validated forms require summary + inline error + first-invalid focus');
     }
     const authRootError = entry.classification === 'auth'
-      && entry.serverErrors === 'form-level-auth-error-with-value-retention';
+      && ['form-level-auth-error-with-value-retention', 'form-level-auth-error-with-credential-clearing'].includes(entry.serverErrors);
     if (!authRootError && entry.serverErrors !== 'field-errors-mapped-with-value-retention') {
-      add('serverErrors', 'validated forms require field mapping, or an auth-specific form error, with value retention');
+      add('serverErrors', 'validated forms require field mapping, or an auth-specific form error, with value retention (credentials may be cleared)');
     }
     if (entry.pendingGuard !== 'synchronous-submit-lock-and-disabled') {
       add('pendingGuard', 'validated forms require a synchronous submit lock and disabled pending state');

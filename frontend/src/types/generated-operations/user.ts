@@ -5,8 +5,8 @@
 
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
-import { ApiResponseBooleanResponseSchema, ApiResponseStringResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { AdminPasswordChangeRequestRequestSchema, ApiResponseDepartmentRecipientsDtoResponseSchema, ApiResponseListUserSearchDtoResponseSchema, ApiResponsePageResponseUserListItemDtoResponseSchema, ApiResponseUserDtoResponseSchema, ApiResponseUserResponseResponseSchema, BulkDeptMoveRequestRequestSchema, BulkStatusRequestRequestSchema, DepartmentRecipientsDtoResponseSchema, PageResponseUserListItemDtoResponseSchema, PasswordChangeRequestRequestSchema, UserDtoRequestSchema, UserDtoResponseSchema, UserProfileUpdateRequestRequestSchema, UserResponseResponseSchema, UserSearchDtoResponseSchema, UserSelfProfileUpdateRequestRequestSchema, UserSignupRequestRequestSchema } from '../generated-zod/user';
+import { ApiResponseBooleanResponseSchema, ApiResponseStringResponseSchema, ApiResponseVoidResponseSchema, UserDtoRequestSchema, UserDtoResponseSchema } from '../generated-zod/_shared';
+import { AdminPasswordChangeRequestRequestSchema, ApiResponseDepartmentRecipientsDtoResponseSchema, ApiResponseListUserSearchDtoResponseSchema, ApiResponsePageResponseUserListItemDtoResponseSchema, ApiResponseUserDtoResponseSchema, ApiResponseUserResponseResponseSchema, BulkDeptMoveRequestRequestSchema, BulkStatusRequestRequestSchema, DepartmentRecipientsDtoResponseSchema, PageResponseUserListItemDtoResponseSchema, PasswordChangeRequestRequestSchema, UserProfileUpdateRequestRequestSchema, UserResponseResponseSchema, UserSearchDtoResponseSchema, UserSelfProfileUpdateRequestRequestSchema, UserSignupRequestRequestSchema } from '../generated-zod/user';
 
 export const getMeOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({

@@ -7,7 +7,7 @@ import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { notifyAuthorizationChanged } from '@/lib/auth/authorization-state';
 import {
-  grantKey, hasCompleteCatalog, sameGrantSet, selectedGrants,
+  AUTHORIZATION_REASON_REQUIRED, grantKey, hasAuthorizationReason, hasCompleteCatalog, sameGrantSet, selectedGrants,
   type AuthorizationCatalog, type AuthorizationGroupSnapshot,
 } from '@/lib/auth/authorization-management-contract';
 import { grantSets, menuPreviewMenusFromCatalog, previewMenuVisibility } from '@/lib/navigation/menu-visibility-preview';
@@ -17,6 +17,7 @@ import { authorizationAdminService } from '@/services/foundation/system/Authoriz
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
+import { AuthorizationReasonField } from '@/components/admin/authorization/AuthorizationChangeFields';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PERMISSION_BUNDLES, PROTECTED_PERMISSIONS, type PermissionBundle } from '@/types/generated-screen-registry';
@@ -143,6 +144,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
   const [metadataBaseline, setMetadataBaseline] = useState(snapshot);
   const [catalogVersion, setCatalogVersion] = useState(catalog.catalogVersion);
   const [selection, setSelection] = useState(() => new Set(snapshot.grants.map(grantKey)));
+  const [reason, setReason] = useState('');
   const [activeTab, setActiveTab] = useState<EditorTab>('screens');
   const [pendingAction, setPendingAction] = useState<'metadata' | 'grants' | 'delete' | null>(null);
   const pending = pendingAction !== null;
@@ -194,7 +196,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
   const operationChanges = changesOf('OPERATION:');
   const totalChanges = addedKeys.length + removedKeys.length;
   const grantsLocked = !writable || !canGrant;
-  const saveDisabled = pending || !writable || !dirty || navigationGaps.length > 0;
+  const saveDisabled = pending || !writable || !dirty || navigationGaps.length > 0 || !hasAuthorizationReason(reason);
   const navigate = useUnsavedChanges(() => ({ dirty, pending: pendingRef.current }));
   const screenModel = useMemo(() => buildScreenPermissionModel(navigationTree, catalog.operations.map((operation) => operation.code)), [navigationTree, catalog.operations]);
   const previewMenus = useMemo(() => menuPreviewMenusFromCatalog(catalog.navigation), [catalog.navigation]);
@@ -284,6 +286,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
   const adoptGrantSave = (saved: AuthorizationGroupSnapshot) => {
     setBaseline(saved);
     setSelection(new Set(saved.grants.map(grantKey)));
+    setReason('');
     if (saved.name === metadataBaseline.name && (saved.description ?? '') === (metadataBaseline.description ?? '')) setMetadataBaseline(saved);
     onSaved?.(saved);
   };
@@ -313,6 +316,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
     setMetadataBaseline(snapshot);
     setCatalogVersion(catalog.catalogVersion);
     setSelection(new Set(snapshot.grants.map(grantKey)));
+    setReason('');
     setFormRevision((revision) => revision + 1);
   };
   /**
@@ -328,14 +332,15 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
     });
     if (!approved || pendingRef.current) return;
     setSelection(new Set(baselineKeys));
+    setReason('');
     setRevertNotice(`저장하지 않은 권한 변경 ${totalChanges}건을 되돌렸습니다. 변경 없음.`);
   };
   const saveGrants = async () => {
-    if (!writable || !canGrant || !dirty || navigationGaps.length > 0 || pendingRef.current) return;
+    if (!canGrant || saveDisabled || pendingRef.current) return;
     pendingRef.current = true; setPendingAction('grants');
     restoreSaveFocusRef.current = typeof document !== 'undefined' && document.activeElement === saveButtonRef.current;
     try {
-      const saved = await authorizationAdminService.saveGroupGrants(baseline.code, { grants: selectedGrants(selection, catalog), version: baseline.version, complete: true });
+      const saved = await authorizationAdminService.saveGroupGrants(baseline.code, { grants: selectedGrants(selection, catalog), reason: reason.trim(), version: baseline.version, complete: true });
       adoptGrantSave(saved);
       toast('기능권한과 메뉴 표시를 저장했습니다.', 'success');
       notifyAuthorizationChanged(); await onRefresh();
@@ -377,7 +382,8 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
         : !currentBaseline ? '최신 정보를 적용해야 저장할 수 있습니다.'
           : !complete || navigationTree.error ? '권한 정보를 확인할 수 없어 저장할 수 없습니다.'
             : navigationGaps.length > 0 ? '상위 메뉴가 빠진 메뉴가 있어 저장할 수 없습니다.'
-              : null;
+              : dirty && !hasAuthorizationReason(reason) ? AUTHORIZATION_REASON_REQUIRED
+                : null;
   const changeLabel = (key: string) => {
     const [grant] = grantsOfKeys([key]);
     // 키 하나를 넣었으니 늘 하나가 나온다 — 없으면 키를 그대로 보인다(이름을 모를 때 코드를 보이는 아래 대체와 같은 뜻).
@@ -497,6 +503,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
               </div>
             </PopoverContent>
           </Popover>
+          {dirty && <AuthorizationReasonField className="flex-[1_1_16rem]" disabled={pending} value={reason} onValueChange={setReason} />}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {saveBlockedReason && <span id={saveReasonId} className="text-xs text-muted-foreground">{saveBlockedReason}</span>}
             {/* 막힐 때 disabled 가 아니라 aria-disabled 다 — 되돌리기 확인이 닫히며 포커스가 이 단추로 돌아온 뒤, 또는 저장이 끝난 뒤

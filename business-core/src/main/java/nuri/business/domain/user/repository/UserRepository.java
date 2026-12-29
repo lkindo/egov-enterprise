@@ -57,10 +57,15 @@ public interface UserRepository extends JpaRepository<User, String>, UserReposit
                 nuri.business.domain.auth.AuthorityGrant g
             WHERE m.scrtyDcsnTrgtId = u.esntlId AND g.authrtCd = m.authrtId
               AND g.authrtTypeCd = 'OPERATION' AND g.authrtGrntCd = :permission AND u.userSttsCd = 'P'
+              AND (m.authrtEndYmd IS NULL OR m.authrtEndYmd >= :today)
             ORDER BY u.esntlId
             """)
-    List<String> findActiveEsntlIdsHoldingPermission(@org.springframework.data.repository.query.Param("permission") String permission,
+    List<String> findActiveEsntlIdsHoldingPermission(@Param("permission") String permission, @Param("today") String today,
             org.springframework.data.domain.Limit limit);
+
+    default List<String> findActiveEsntlIdsHoldingPermission(String permission, org.springframework.data.domain.Limit limit) {
+        return findActiveEsntlIdsHoldingPermission(permission, nuri.business.domain.auth.AuthorizationTerm.today(), limit);
+    }
 
     /**
      * 후보 가운데 기능 권한을 그룹 배정으로 가진 사용 중(P) 사용자의 esntlId — 결재자·참조자 지정 검사용.
@@ -71,12 +76,16 @@ public interface UserRepository extends JpaRepository<User, String>, UserReposit
                 nuri.business.domain.auth.AuthorityGrant g
             WHERE m.scrtyDcsnTrgtId = u.esntlId AND g.authrtCd = m.authrtId
               AND g.authrtTypeCd = 'OPERATION' AND g.authrtGrntCd = :permission AND u.userSttsCd = 'P'
+              AND (m.authrtEndYmd IS NULL OR m.authrtEndYmd >= :today)
               AND u.esntlId IN :candidates
             ORDER BY u.esntlId
             """)
-    List<String> findActiveEsntlIdsHoldingPermissionAmong(
-            @org.springframework.data.repository.query.Param("permission") String permission,
-            @org.springframework.data.repository.query.Param("candidates") java.util.Collection<String> candidates);
+    List<String> findActiveEsntlIdsHoldingPermissionAmong(@Param("permission") String permission, @Param("today") String today,
+            @Param("candidates") java.util.Collection<String> candidates);
+
+    default List<String> findActiveEsntlIdsHoldingPermissionAmong(String permission, java.util.Collection<String> candidates) {
+        return findActiveEsntlIdsHoldingPermissionAmong(permission, nuri.business.domain.auth.AuthorizationTerm.today(), candidates);
+    }
 
     // [V2_14 결속] 권한그룹 삭제 시 사용자 참조 해제 (fk_tb_user_info_tb_authrt_group_info NO ACTION)
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -104,10 +113,24 @@ public interface UserRepository extends JpaRepository<User, String>, UserReposit
     @Query(value = "UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1 WHERE esntl_id IN (:esntlIds)", nativeQuery = true)
     int advanceSessionCycle(@Param("esntlIds") java.util.Collection<String> esntlIds);
 
-    /** 인증 뒤 보안 상태가 달라진 요청은 새 세션을 열 수 없다. 새 토큰 저장과 함께 커밋하거나 함께 되돌린다. */
+    /** 사용자마다의 마지막 로그인 시각(내부 키, 시각). 기록이 없는 사람은 빠진다. */
+    @Query("SELECT u.esntlId, u.lastLgnDt FROM User u WHERE u.esntlId IN :esntlIds AND u.lastLgnDt IS NOT NULL")
+    List<Object[]> findLastLoginTimes(@Param("esntlIds") java.util.Collection<String> esntlIds);
+
+    /**
+     * 로그인으로 세션을 연다 — 차수를 올리며 마지막 로그인 시각을 함께 적는다. 인증 뒤 보안 상태가 달라진 요청은 새 세션을 열 수 없다. 새 토큰
+     * 저장과 함께 커밋하거나 함께 되돌린다.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query(value = "UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1, last_lgn_dt = :loggedInAt "
+            + "WHERE esntl_id = :esntlId AND ssn_cycl = :expectedCycle", nativeQuery = true)
+    int advanceSessionCycleForLogin(@Param("esntlId") String esntlId, @Param("expectedCycle") int expectedCycle,
+            @Param("loggedInAt") java.time.LocalDateTime loggedInAt);
+
+    /** 이미 로그인한 사람의 세션을 다시 연다(인증앱 등록·복구 코드 재발급). 로그인이 아니므로 마지막 로그인 시각은 그대로다. */
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
     @Query(value = "UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1 WHERE esntl_id = :esntlId AND ssn_cycl = :expectedCycle", nativeQuery = true)
-    int advanceSessionCycleForLogin(@Param("esntlId") String esntlId, @Param("expectedCycle") int expectedCycle);
+    int advanceSessionCycleForReissue(@Param("esntlId") String esntlId, @Param("expectedCycle") int expectedCycle);
 
     /**
      * 호출자가 연 단일 독립 트랜잭션 안에서 사용자 행 잠금 아래 세션차수를 1 올리고 폐기 기준시각을 기록한다.
