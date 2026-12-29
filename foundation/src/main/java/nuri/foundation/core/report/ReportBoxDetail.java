@@ -22,6 +22,11 @@ public record ReportBoxDetail(
         @Schema(description = "의견을 남길 수 있는지") boolean answerable,
         @Schema(description = "의견을 저장할 때 돌려보내는 확인값. 본문이나 첨부가 바뀌면 달라진다") String readToken) {
 
+    /** 읽을 수만 있는 사람에게 주는 상세. */
+    public ReportBoxDetail withoutAnswer() {
+        return new ReportBoxDetail(kind, reportSn, title, reportYmd, content, registeredAt, authorNm, mine, receiverCount, receivers, atchFileSn, attachments, false, null);
+    }
+
     @Schema(description = "첨부 파일 하나")
     public record Attachment(
             @Schema(description = "묶음 안의 순번") Integer fileSn,

@@ -79,7 +79,9 @@ public class ReportBoxService {
     /** 받은 사람이 처음 열면 읽은 때를 적으므로 쓰기 트랜잭션이다. */
     @Transactional
     public ReportBoxDetail openReport(ReportBoxKind kind, Long reportSn) {
-        return sourceOf(kind).open(reportSn).orElseThrow(ReportBoxService::notFound);
+        ReportBoxDetail detail = sourceOf(kind).open(reportSn).orElseThrow(ReportBoxService::notFound);
+        // 의견을 저장하는 주소와 같은 권한을 본다. 원천은 자기 기능의 권한만 안다.
+        return SecurityUtil.hasPermission("WORK_RPT_UPDATE") ? detail : detail.withoutAnswer();
     }
 
     @Transactional

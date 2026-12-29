@@ -47,6 +47,17 @@ class ReportBoxContractTest {
         assertThat(one.receivers()).singleElement().satisfies(receiver -> assertThat(receiver.opinion()).isNull());
     }
 
+    @Test
+    @DisplayName("읽기만 하는 사람의 상세는 의견 가능 표시와 확인값만 빠지고 나머지는 그대로다")
+    void readOnlyDetailDropsOnlyTheAnswer() {
+        List<ReportBoxDetail.Receiver> receivers = List.of(new ReportBoxDetail.Receiver("박팀장", true, MORNING, "확인했습니다", MORNING.plusHours(1)));
+        List<ReportBoxDetail.Attachment> files = List.of(new ReportBoxDetail.Attachment(1, "실적표.xlsx", 2048L));
+        ReportBoxDetail answerable = new ReportBoxDetail(ReportBoxKind.MEMO, 5L, "메모", "20261224", "내용", MORNING, "김작성", true, 3, receivers, 11L, files, true, "확인값");
+
+        assertThat(answerable.withoutAnswer())
+                .isEqualTo(new ReportBoxDetail(ReportBoxKind.MEMO, 5L, "메모", "20261224", "내용", MORNING, "김작성", true, 3, receivers, 11L, files, false, null));
+    }
+
     private static ReportBoxItem item(ReportBoxKind kind) {
         return new ReportBoxItem(kind, 5L, "주간 보고", "20261224", MORNING, "김작성", 2, false, false);
     }

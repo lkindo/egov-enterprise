@@ -123,6 +123,10 @@ export function DeptJobListSection({
   const [jobAction, setJobAction] = useState<{ type: 'save' | 'delete' | 'status'; id?: number } | null>(null);
   const [statusMenuSn, setStatusMenuSn] = useState<number | null>(null);
   const statusTriggerRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  /** 상태를 바꾼 뒤 초점을 돌려줄 행. 앞의 것부터 찾고, 하나도 없으면 검색 입력창이다. 요청마다 새 배열이다. */
+  const [focusRequest, setFocusRequest] = useState<readonly number[] | null>(null);
+  /** 상태를 골라 메뉴가 닫혔는가. 그때의 초점은 위 요청이 옮긴다. Esc·바깥 클릭으로 닫으면 메뉴가 연 단추로 돌려준다. */
+  const statusChosenRef = useRef(false);
   const jobActionPendingRef = React.useRef(false);
   const isJobSavePending = jobAction?.type === 'save' || jobFormPending;
   const confirm = useConfirm();
@@ -327,29 +331,28 @@ export function DeptJobListSection({
     }
   };
 
+  // 다시 읽은 목록이 그려진 뒤에 옮긴다. 화면 프레임을 기다리면 느린 기기에서는 곧 사라질 행에 초점을 주고 함께 잃는다.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement) return;
+    const target = focusRequest.map((sn) => statusTriggerRefs.current.get(sn)).find(Boolean);
+    if (target) {
+      target.focus();
+      return;
+    }
+    const input = keywordInputRef.current;
+    const summary = input?.closest('details:not([open])')?.querySelector<HTMLElement>('summary');
+    (summary ?? input)?.focus();
+  }, [focusRequest]);
+
   /** 상태 변경(행 단추·인라인 3상태 팝오버 공용). */
   const handleChangeStatus = async (item: DeptJobVO, next: DeptJobStatusCode, restoreFocusToTrigger = false) => {
     const rowIndex = jobs.findIndex((row) => row.deptTaskSn === item.deptTaskSn);
     const fallbackRowSn = rowIndex >= 0 ? (jobs[rowIndex + 1]?.deptTaskSn ?? jobs[rowIndex - 1]?.deptTaskSn) : undefined;
-    const restoreFocusIfUnclaimed = () => {
-      if (!restoreFocusToTrigger) return;
-      requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active && active !== document.body && active !== document.documentElement) return;
-        const target = statusTriggerRefs.current.get(item.deptTaskSn)
-          ?? (fallbackRowSn != null ? statusTriggerRefs.current.get(fallbackRowSn) : undefined);
-        if (target) {
-          target.focus();
-          return;
-        }
-        const input = keywordInputRef.current;
-        const summary = input?.closest('details:not([open])')?.querySelector<HTMLElement>('summary');
-        (summary ?? input)?.focus();
-      });
-    };
+    let movesToPreviousPage = false;
     if (jobActionPendingRef.current || item.deptTaskSttsCd === next) {
       setStatusMenuSn(null);
-      restoreFocusIfUnclaimed();
       return;
     }
     setStatusMenuSn(null);
@@ -371,6 +374,7 @@ export function DeptJobListSection({
         || (Boolean(taskStatus) && next !== taskStatus)
         || (urgentOnly && next === 'DONE');
       if (leavesCurrentFilter && jobs.length <= 1 && jobPage > 1) {
+        movesToPreviousPage = true;
         updateListState({ jobPage: jobPage - 1 });
       }
     } catch (error) {
@@ -381,7 +385,10 @@ export function DeptJobListSection({
       await queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
       jobActionPendingRef.current = false;
       setJobAction(null);
-      restoreFocusIfUnclaimed();
+      if (restoreFocusToTrigger) {
+        // 앞 쪽으로 넘어가면 그 쪽을 불러올 때까지 지금 행이 남아 있다가 사라진다. 행에 주지 않는다.
+        setFocusRequest(movesToPreviousPage ? [] : [item.deptTaskSn, ...(fallbackRowSn != null ? [fallbackRowSn] : [])]);
+      }
     }
   };
 
@@ -534,7 +541,13 @@ export function DeptJobListSection({
         }
         const currentLabel = DEPT_JOB_STATUS_OPTIONS.find((opt) => opt.value === item.deptTaskSttsCd)?.label ?? '-';
         return (
-          <Popover open={statusMenuSn === item.deptTaskSn} onOpenChange={(open) => setStatusMenuSn(open ? item.deptTaskSn : null)}>
+          <Popover
+            open={statusMenuSn === item.deptTaskSn}
+            onOpenChange={(open) => {
+              if (open) statusChosenRef.current = false;
+              setStatusMenuSn(open ? item.deptTaskSn : null);
+            }}
+          >
             <PopoverTrigger asChild>
               <button
                 ref={(el) => {
@@ -554,7 +567,12 @@ export function DeptJobListSection({
                 <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
               </button>
             </PopoverTrigger>
-            <PopoverContent align="start" aria-label="업무 상태 변경" className="w-36 p-1">
+            <PopoverContent
+              align="start"
+              aria-label="업무 상태 변경"
+              className="w-36 p-1"
+              onCloseAutoFocus={(event) => { if (statusChosenRef.current) event.preventDefault(); }}
+            >
               <div role="group" aria-label="업무 상태 선택" className="flex flex-col gap-0.5">
                 {DEPT_JOB_STATUS_OPTIONS.map((opt) => {
                   const selected = item.deptTaskSttsCd === opt.value;
@@ -563,7 +581,15 @@ export function DeptJobListSection({
                       key={opt.value}
                       type="button"
                       aria-pressed={selected}
-                      onClick={() => void handleChangeStatus(item, opt.value, true)}
+                      // 닫히는 동안에도 메뉴가 잠시 남는다. 두 번째 누름과 Tab 이 그 안으로 들어가지 않게 한다.
+                      disabled={statusMenuSn !== item.deptTaskSn}
+                      onClick={(event) => {
+                        if (!selected) {
+                          statusChosenRef.current = true;
+                          event.currentTarget.blur();
+                        }
+                        void handleChangeStatus(item, opt.value, true);
+                      }}
                       className={cn(
                         'flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-muted hover:text-foreground',
                         selected ? 'bg-primary/10 font-bold text-foreground' : 'font-medium text-foreground',
@@ -735,6 +761,7 @@ export function DeptJobListSection({
       <StandardDataTable
         columns={jobColumns}
         data={jobs}
+        keyField="deptTaskSn"
         accessibleLabel="부서 업무 목록"
         loading={isJobLoading}
         refreshing={isPlaceholderData && isFetching}

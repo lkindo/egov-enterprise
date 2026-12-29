@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getDeptJobList: vi.fn(),
@@ -500,6 +500,23 @@ describe('DeptJobListSection 고도화 조회조건(v2)', () => {
     await waitFor(() => expect(screen.getByPlaceholderText('검색어를 입력해 주세요')).toHaveFocus());
   });
 
+  it('화면 프레임이 새 목록보다 먼저 와도 사라질 행이 아니라 검색 입력창으로 포커스를 옮긴다', async () => {
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      queueMicrotask(() => callback(0));
+      return 1;
+    });
+    onTestFinished(() => frame.mockRestore());
+    mocks.getDeptJobList
+      .mockResolvedValueOnce(pageOf([row({ deptTaskSn: 101, deptTaskNm: '마지막 업무', deptTaskSttsCd: 'TODO', editable: true, version: 1 })]))
+      .mockResolvedValue(pageOf([]));
+    const user = setup();
+
+    await user.click(await screen.findByRole('button', { name: '마지막 업무 상태 변경 (현재 할 일)' }));
+    await user.click(within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '완료' }));
+    await waitFor(() => expect(screen.queryByText('마지막 업무')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByPlaceholderText('검색어를 입력해 주세요')).toHaveFocus());
+  });
+
   it('상태 변경 대기 중 검색 입력창으로 옮긴 포커스를 완료 후 빼앗지 않는다', async () => {
     let resolveStatus!: () => void;
     mocks.changeDeptJobStatus.mockReturnValueOnce(new Promise<void>((resolve) => {
@@ -559,6 +576,78 @@ describe('DeptJobListSection 고도화 조회조건(v2)', () => {
     await user.click(screen.getByRole('button', { name: '막행 상태 변경 (현재 할 일)' }));
     await user.click(within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '진행 중' }));
     await waitFor(() => expect(lastQuery()).toMatchObject({ page: 1 }));
+  });
+
+  it('앞 쪽을 불러오는 동안 남아 있는 행이 아니라 검색 입력창으로 포커스를 옮긴다', async () => {
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ jobPage: 3 }));
+    let openPreviousPage!: () => void;
+    mocks.getDeptJobList.mockImplementation(({ page }: { page: number }) => (page === 3
+      ? Promise.resolve(pageOf([row({ deptTaskSn: 55, deptTaskNm: '막행', deptTaskSttsCd: 'TODO', editable: true, version: 1 })], { page: 3, total: 21, totalPage: 3 }))
+      : new Promise((resolve) => {
+        openPreviousPage = () => resolve(pageOf([row({ deptTaskSn: 41, deptTaskNm: '앞 쪽 업무', editable: false })], { page: 2, total: 20, totalPage: 2 }));
+      })));
+    const user = setup(createAppQueryClient());
+
+    await user.click(await screen.findByRole('button', { name: '막행 상태 변경 (현재 할 일)' }));
+    await user.click(within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '완료' }));
+    await waitFor(() => expect(screen.getByPlaceholderText('검색어를 입력해 주세요')).toHaveFocus());
+    expect(screen.getByText('막행')).toBeInTheDocument();
+    openPreviousPage();
+    expect(await screen.findByText('앞 쪽 업무')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('검색어를 입력해 주세요')).toHaveFocus();
+  });
+
+  it('상태를 고르지 않고 닫거나 같은 상태를 고르면 연 단추로 포커스를 돌려준다', async () => {
+    const user = setup();
+    const trigger = await screen.findByRole('button', { name: '예산 점검 상태 변경 (현재 할 일)' });
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    await user.click(trigger);
+    await user.click(within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '할 일' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(mocks.changeDeptJobStatus).not.toHaveBeenCalled();
+  });
+
+  it('닫히는 상태 메뉴를 다시 눌러도 그 자리로 올라온 다음 업무를 바꾸지 않는다', async () => {
+    const readStyle = window.getComputedStyle.bind(window);
+    const style = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const styles = readStyle(element, pseudo);
+      // 닫힘 애니메이션이 끝나지 않은 상태를 만든다.
+      return new Proxy(styles, {
+        get: (target, key) => {
+          if (key === 'animationName') return element.getAttribute('data-state') === 'closed' ? 'exit' : 'enter';
+          const value = Reflect.get(target, key);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    onTestFinished(() => style.mockRestore());
+    const next = row({ deptTaskSn: 102, deptTaskNm: '다음 업무', deptTaskSttsCd: 'TODO', editable: true, version: 1 });
+    mocks.getDeptJobList
+      .mockResolvedValueOnce(pageOf([row({ deptTaskSn: 101, deptTaskNm: '첫 업무', deptTaskSttsCd: 'TODO', editable: true, version: 1 }), next]))
+      .mockResolvedValue(pageOf([next]));
+    let finishSave!: () => void;
+    mocks.changeDeptJobStatus.mockReturnValueOnce(new Promise<void>((resolve) => { finishSave = resolve; }));
+    const user = setup();
+
+    await user.click(await screen.findByRole('button', { name: '첫 업무 상태 변경 (현재 할 일)' }));
+    const closingOption = within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '완료' });
+    await user.click(closingOption);
+    expect(closingOption).toBeInTheDocument();
+    expect(closingOption).toBeDisabled();
+
+    finishSave();
+    await waitFor(() => expect(screen.queryByText('첫 업무')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '다음 업무 상태 변경 (현재 할 일)' })).toHaveFocus());
+    fireEvent.click(closingOption);
+    expect(closingOption).not.toBeInTheDocument();
+    expect(mocks.changeDeptJobStatus).toHaveBeenCalledTimes(1);
   });
 
   it('저장된 업무함이 404 면 조용히 0건을 띄우지 않고 해제한 뒤 알린다', async () => {

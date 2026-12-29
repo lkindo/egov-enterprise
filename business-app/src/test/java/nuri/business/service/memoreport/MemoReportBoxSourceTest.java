@@ -57,10 +57,11 @@ class MemoReportBoxSourceTest {
         SecurityContextHolder.clearContext();
     }
 
+    /** 확인값은 첨부까지 볼 수 있는 받은 사람이면 지시 권한이 없어도 온다. */
     private static MemoReportDto memo(boolean instructable) {
         return MemoReportDto.builder().memoRptSn(SN).rptTtl("현황 보고").rptCn("내용").memoRptYmd("20261224").wrterNm("김작성")
                 .rptrNm("박팀장").rptrInqDt(READ_AT).atchFileSn(3L).instructable(instructable)
-                .instructionReadToken(instructable ? TOKEN : null).build();
+                .instructionReadToken(TOKEN).build();
     }
 
     private static void signIn(String loginId, String... permissions) {
@@ -75,11 +76,6 @@ class MemoReportBoxSourceTest {
     @DisplayName("받은 사람은 메모 보고의 상세가 판정한 대로 지시를 남길 수 있고 그 확인값을 받는다")
     void recipientOpens() {
         signIn("boss", "MEMO_RPT_READ", "MEMO_RPT_INSTRUCT");
-        assertThat(source.open(SN).orElseThrow()).satisfies(readOnly -> {
-            assertThat(readOnly.answerable()).isFalse();
-            assertThat(readOnly.readToken()).isNull();
-        });
-        signIn("boss", "MEMO_RPT_READ", "MEMO_RPT_INSTRUCT", "WORK_RPT_UPDATE");
 
         ReportBoxDetail detail = source.open(SN).orElseThrow();
 

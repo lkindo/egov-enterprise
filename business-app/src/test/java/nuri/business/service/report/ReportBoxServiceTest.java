@@ -56,6 +56,7 @@ class ReportBoxServiceTest {
         private final List<ReportBoxKey> keys;
         private boolean readable = true;
         private boolean answers;
+        private ReportBoxDetail opened;
         private long inflatedCount;
         private final List<Integer> limits = new ArrayList<>();
         private final List<ReportBoxQuery> queries = new ArrayList<>();
@@ -74,7 +75,7 @@ class ReportBoxServiceTest {
             return sns.stream().filter(sn -> !gone.contains(sn)).sorted()
                     .map(sn -> new ReportBoxItem(kind, sn, kind + "-" + sn, null, AT, "사람", 1, false, false)).toList();
         }
-        @Override public Optional<ReportBoxDetail> open(Long sn) { return Optional.empty(); }
+        @Override public Optional<ReportBoxDetail> open(Long sn) { return Optional.ofNullable(opened); }
         @Override public boolean leaveOpinion(Long sn, String opinion, String token) { return answers; }
     }
 
@@ -161,6 +162,27 @@ class ReportBoxServiceTest {
         }
         signIn("WORK_RPT_READ", "WORK_RPT_UPDATE");
         service.leaveOpinion(ReportBoxKind.MEMO, 1L, "지시", "token");
+    }
+
+    @Test
+    @DisplayName("보고함의 의견 권한이 없으면 어느 종류를 열어도 의견을 남길 수 없다고 하고 확인값을 주지 않는다")
+    void readOnlyVisitorsGetNoReadToken() {
+        for (ReportBoxKind kind : ReportBoxKind.values()) {
+            Source source = new Source(kind);
+            source.opened = new ReportBoxDetail(kind, 1L, "제목", "20261224", "내용", AT, "김작성", false, 1,
+                    List.of(new ReportBoxDetail.Receiver("박팀장", true, AT, null, null)), 3L,
+                    List.of(new ReportBoxDetail.Attachment(0, "첨부.pdf", 10L)), true, "token");
+            ReportBoxService service = new ReportBoxService(List.of(source));
+
+            signIn("WORK_RPT_READ", "WORK_RPT_UPDATE");
+            assertThat(service.openReport(kind, 1L)).isEqualTo(source.opened);
+
+            signIn("WORK_RPT_READ", "MEMO_RPT_READ", "MEMO_RPT_INSTRUCT");
+            assertThat(service.openReport(kind, 1L)).satisfies(detail -> {
+                assertThat(detail.answerable()).isFalse();
+                assertThat(detail.readToken()).isNull();
+            }).usingRecursiveComparison().ignoringFields("answerable", "readToken").isEqualTo(source.opened);
+        }
     }
 
     @Test

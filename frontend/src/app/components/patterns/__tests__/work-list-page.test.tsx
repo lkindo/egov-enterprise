@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WorkListPage } from '../work-list-page';
 
 // 브레드크럼은 메뉴 SSOT 를 조회한다 — 이 테스트의 대상은 셸의 골격이므로 메뉴 응답은 고정한다.
@@ -360,6 +360,47 @@ describe('WorkListPage — A1 archetype 문법', () => {
         expect(screen.queryByTestId('work-list-active-filters')).toBeNull();
         expect(summary).toHaveFocus();
       });
+    });
+
+    it('칩을 해제한 뒤 사용자가 다른 칩이나 검색어로 옮겨 갔으면 초점을 빼앗지 않는다', async () => {
+      const frames: FrameRequestCallback[] = [];
+      const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+      onTestFinished(() => frame.mockRestore());
+      const user = userEvent.setup();
+
+      const nextFrame = () => act(() => frames.splice(0).forEach((callback) => callback(0)));
+
+      function SearchWithChips() {
+        const [chips, setChips] = useState(['가', '나', '다']);
+        return (
+          <WorkListPage
+            title="업무 요청 목록"
+            defaultFilterOpen={false}
+            filter={<input aria-label="검색어" />}
+            activeFilters={chips.map((id) => ({
+              id,
+              label: `상태: ${id}`,
+              onClear: () => setChips((current) => current.filter((chip) => chip !== id)),
+            }))}
+          >
+            <p>결과</p>
+          </WorkListPage>
+        );
+      }
+
+      render(<SearchWithChips />);
+      await user.click(screen.getByRole('button', { name: '상태: 나 해제' }));
+      act(() => screen.getByRole('button', { name: '상태: 가 해제' }).focus());
+      nextFrame();
+      expect(screen.getByRole('button', { name: '상태: 가 해제' })).toHaveFocus();
+
+      await user.click(screen.getByRole('button', { name: '상태: 가 해제' }));
+      expect(frames).toHaveLength(1);
+      (screen.getByTestId('work-list-filter') as HTMLDetailsElement).open = true;
+      await user.type(screen.getByRole('textbox', { name: '검색어' }), '예산');
+      nextFrame();
+      await user.keyboard(' 점검');
+      expect(screen.getByRole('textbox', { name: '검색어' })).toHaveValue('예산 점검');
     });
   });
 });
