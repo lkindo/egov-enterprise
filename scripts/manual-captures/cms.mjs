@@ -179,6 +179,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
         { num: '①', locator: adminPage.getByRole('button', { name: '새 페이지', exact: true }), anchor: 'top-right' },
         { num: '②', locator: adminPage.getByRole('textbox', { name: /제목 또는 주소/ }).first() },
         { num: '③', locator: adminPage.getByRole('button', { name: '초안 저장', exact: true }).first(), anchor: 'top-left' },
+        { num: '④', locator: adminPage.getByText('메뉴에 추가', { exact: true }).first(), anchor: 'top-right' },
       ],
     });
 

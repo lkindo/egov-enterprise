@@ -174,6 +174,7 @@ export const HelpManualDocumentDtoSchema = /*#__PURE__*/ (() => z.object({
   title: z.string(),
   routes: z.array(z.string()),
   sections: z.array(z.lazy(() => HelpManualSectionDtoSchema)),
+  shots: z.array(z.lazy(() => HelpManualShotDtoSchema)),
 }))();
 export type HelpManualDocumentDto = z.infer<typeof HelpManualDocumentDtoSchema>;
 
@@ -184,6 +185,13 @@ export const HelpManualSectionDtoSchema = /*#__PURE__*/ (() => z.object({
   body: z.string(),
 }))();
 export type HelpManualSectionDto = z.infer<typeof HelpManualSectionDtoSchema>;
+
+export const HelpManualShotDtoSchema = /*#__PURE__*/ (() => z.object({
+  shotId: z.string(),
+  width: z.number().int(),
+  height: z.number().int(),
+}))();
+export type HelpManualShotDto = z.infer<typeof HelpManualShotDtoSchema>;
 
 export const ApiResponsePageResponseHpcmDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
@@ -513,6 +521,7 @@ export const HelpManualDocumentDtoRequestSchema = /*#__PURE__*/ (() => z.object(
   title: z.string(),
   routes: z.array(z.string()),
   sections: z.array(z.lazy(() => HelpManualSectionDtoRequestSchema.strict())),
+  shots: z.array(z.lazy(() => HelpManualShotDtoRequestSchema.strict())),
 }))();
 
 export const HelpManualDocumentDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -520,6 +529,7 @@ export const HelpManualDocumentDtoResponseSchema = /*#__PURE__*/ (() => z.object
   title: z.string(),
   routes: z.array(z.string().optional().nullable()),
   sections: z.array(z.lazy(() => HelpManualSectionDtoResponseSchema)),
+  shots: z.array(z.lazy(() => HelpManualShotDtoResponseSchema)),
 }))();
 
 export const HelpManualSectionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -534,6 +544,18 @@ export const HelpManualSectionDtoResponseSchema = /*#__PURE__*/ (() => z.object(
   level: z.number().int(),
   heading: z.string(),
   body: z.string(),
+}))();
+
+export const HelpManualShotDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  shotId: z.string(),
+  width: z.number().int(),
+  height: z.number().int(),
+}))();
+
+export const HelpManualShotDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  shotId: z.string(),
+  width: z.number().int(),
+  height: z.number().int(),
 }))();
 
 export const ApiResponsePageResponseHpcmDtoRequestSchema = /*#__PURE__*/ (() => z.object({

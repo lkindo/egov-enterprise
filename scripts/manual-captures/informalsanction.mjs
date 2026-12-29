@@ -177,6 +177,8 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
     await userPage.getByText('2027년 상반기 출장 계획 승인 요청').first().waitFor({ state: 'visible', timeout: 20_000 });
     await userPage.getByText('2027년 상반기 출장 계획 승인 요청').first().click();
     await userPage.getByRole('button', { name: '결재 승인', exact: true }).first().waitFor({ state: 'visible', timeout: 15_000 });
+    // 문서를 고르면 목록이 그 줄로 내려가 위의 조회 조건이 가려진다.
+    await userPage.getByRole('textbox', { name: '제목·번호', exact: true }).scrollIntoViewIfNeeded();
     await captureShot(userPage, shotsDir, manifestShots, {
       id: 'appr-01-inbox-pending',
       file: 'appr-01-inbox-pending.png',
@@ -187,6 +189,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       fullPage: true,
       badges: [
         { num: '①', locator: userPage.getByRole('tab', { name: /대기 중인 결재/ }).first() },
+        { num: '②', locator: userPage.getByRole('textbox', { name: '제목·번호', exact: true }) },
         { num: '③', locator: userPage.getByRole('button', { name: '새 결재 기안', exact: true }), anchor: 'top-right' },
         { num: '④', locator: userPage.getByRole('button', { name: '결재 승인', exact: true }).first(), anchor: 'top-left' },
       ],

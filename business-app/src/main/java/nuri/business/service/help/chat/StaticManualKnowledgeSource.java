@@ -12,6 +12,8 @@ import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.help.HelpKnowledgeEntry;
 import nuri.foundation.core.help.HelpKnowledgeSource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
@@ -46,6 +48,17 @@ public class StaticManualKnowledgeSource implements HelpKnowledgeSource {
             cachedDocuments = documents;
         }
         return documents;
+    }
+
+    /** 매뉴얼 옆에 실은 사진. 찍지 않은 사진이면 {@code null} 이다. */
+    Resource shot(ManualDocument document, String shotId) {
+        Resource bundled = new ClassPathResource("manual-knowledge/" + document.shotPath(shotId));
+        if (bundled.exists()) {
+            return bundled;
+        }
+        Path root = resolveFallbackDir();
+        Path file = root == null ? null : root.resolve(document.shotPath(shotId));
+        return file != null && Files.isRegularFile(file) ? new FileSystemResource(file) : null;
     }
 
     private List<ManualDocument> loadFromClasspath() {
@@ -101,7 +114,7 @@ public class StaticManualKnowledgeSource implements HelpKnowledgeSource {
         return List.copyOf(docs);
     }
 
-    private static Path resolveFallbackDir() {
+    static Path resolveFallbackDir() {
         for (String candidate : List.of("docs/01-product/user-manual", "../docs/01-product/user-manual")) {
             Path path = Path.of(candidate);
             if (Files.isDirectory(path)) {

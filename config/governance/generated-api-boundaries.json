@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 548,
-    "generatedDescriptorCount": 548
+    "openApiOperationCount": 549,
+    "generatedDescriptorCount": 549
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 532,
-    "eligible": 501,
+    "total": 533,
+    "eligible": 502,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 501,
+      "generated": 502,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "da007a410e23ac07c72a8d7e443e84f81129e42b67f038fdf6b8f79818649d2d",
+  "inventoryHash": "aab8c97222b637e4b103c5263fc021ced5b441b1f0dee27ae501abc6292d8958",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -3744,6 +3744,22 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "9ca2f2be8b28c0a9656e"
+    },
+    {
+      "file": "frontend/src/services/business/user/help/HelpUserService.ts",
+      "owner": "HelpUserService.getManualShot",
+      "ordinal": 1,
+      "enclosingMethod": "getManualShot",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/help/manual-documents/{documentId}/shots/{shotId}",
+      "operationId": "getManualShot",
+      "descriptorName": "getManualShotOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "bd4b4f9ff9063039c754"
     },
     {
       "file": "frontend/src/services/business/user/help/HelpUserService.ts",

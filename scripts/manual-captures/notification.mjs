@@ -3,12 +3,14 @@
  */
 import {
   CONTEXT_OPTIONS,
+  DEMO_USER_NAME,
   captureShot,
   createApiClient,
   dismissNoticePopups,
   fail,
   loginViaUi,
   pause,
+  searchInPicker,
 } from './_shared.mjs';
 
 export const moduleId = 'notification';
@@ -84,6 +86,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       expectRoute: { pathname: '/', dialog: true },
       badges: [
         { num: '①', locator: drawer.getByRole('button', { name: '전체', exact: true }) },
+        { num: '②', locator: drawer.getByText('주간 업무 보고 마감 리마인드').first() },
         { num: '③', locator: drawer.getByRole('button', { name: /보안 점검 일정 사전 안내 삭제/ }).first(), anchor: 'top-right' },
         { num: '④', locator: drawer.locator('[data-testid="read-all-broadcasts-btn"]') },
       ],
@@ -104,9 +107,10 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       fullPage: true,
       badges: [
         { num: '①', locator: userPage.getByRole('group', { name: '읽음 조건' }) },
-        { num: '②', locator: userPage.getByRole('button', { name: '모두 읽음', exact: true }), anchor: 'top-right' },
-        { num: '③', locator: userPage.getByRole('textbox', { name: '알림 검색어', exact: true }) },
-        { num: '④', locator: userPage.getByRole('table', { name: '받은 알림 목록' }) },
+        { num: '②', locator: userPage.getByRole('combobox', { name: '알림 분류', exact: true }) },
+        { num: '③', locator: userPage.getByRole('button', { name: '받은 알림 모두 읽음', exact: true }), anchor: 'top-right' },
+        { num: '④', locator: userPage.getByRole('textbox', { name: '알림 검색어', exact: true }) },
+        { num: '⑤', locator: userPage.getByRole('table', { name: '받은 알림 목록' }) },
       ],
     });
 
@@ -149,13 +153,13 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       badges: [
         { num: '①', locator: dispatchDlg.getByRole('button', { name: '수신자 찾기', exact: true }), anchor: 'top-right' },
         { num: '②', locator: dispatchDlg.getByRole('textbox', { name: /제목/ }).first() },
+        { num: '③', locator: dispatchDlg.getByRole('textbox', { name: /링크/ }) },
+        { num: '④', locator: dispatchDlg.getByRole('button', { name: /^알림 보내기/ }), anchor: 'top-right' },
       ],
     });
 
     await dispatchDlg.getByRole('button', { name: '수신자 찾기', exact: true }).click();
-    const pickerDlg = adminPage.getByRole('dialog').last();
-    await pickerDlg.waitFor({ state: 'visible', timeout: 10_000 });
-    await pause(200);
+    await searchInPicker(adminPage, '알림 수신자 찾기', DEMO_USER_NAME);
     await captureShot(adminPage, shotsDir, manifestShots, {
       id: 'noti-07-admin-recipient-picker',
       file: 'noti-07-admin-recipient-picker.png',

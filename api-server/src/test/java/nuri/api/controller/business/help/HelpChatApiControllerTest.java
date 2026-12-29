@@ -11,6 +11,7 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,6 +20,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -70,9 +73,23 @@ class HelpChatApiControllerTest {
     }
 
     @Test
-    @DisplayName("로그인하지 않으면 매뉴얼 본문도 401이다")
+    @WithMockCustomUser(role = "USER")
+    @DisplayName("사진은 파일로 내려주고, 관리자 매뉴얼의 사진은 일반 사용자에게 404다")
+    void servesPicturesWithTheSameGuard() throws Exception {
+        mockMvc.perform(get("/api/v1/help/manual-documents/help-user-help-center/shots/help-user-faq"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"help-user-faq.png\""));
+
+        mockMvc.perform(get("/api/v1/help/manual-documents/help-admin-help-manual-manage/shots/help-admin-hpcm-list"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("로그인하지 않으면 매뉴얼 본문도 사진도 401이다")
     void unauthenticatedManualReturns401() throws Exception {
         mockMvc.perform(get("/api/v1/help/manual-documents/help-user-help-center")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/help/manual-documents/help-user-help-center/shots/help-user-faq")).andExpect(status().isUnauthorized());
     }
 
     @Test

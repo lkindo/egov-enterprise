@@ -727,6 +727,21 @@ test.describe('지식 분류와 안내 페이지', () => {
     await manual.getByRole('navigation', { name: '목차' }).getByRole('link').last().click();
     await expect(manual.locator('h2').last()).toBeFocused();
     await expect(manual.locator('h2').last()).toBeInViewport();
+
+    const shots = manual.getByRole('figure').getByRole('img');
+    await expect(shots.first()).toBeVisible();
+    await expect(shots).toHaveCount(await manual.getByRole('figure').count());
+    // 인쇄 창은 자동화가 닫을 수 없어 부른 것만 센다.
+    await manual.evaluate(() => { window.print = () => { document.documentElement.dataset.printCalled = 'true'; }; });
+    await click(manual, '인쇄·PDF 저장');
+    await expect(manual.locator('html')).toHaveAttribute('data-print-called', 'true');
+    await manual.emulateMedia({ media: 'print' });
+    await expect(manual.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(shots.first()).toBeVisible();
+    for (const hidden of [manual.getByRole('banner'), manual.getByRole('navigation', { name: '관련 화면' }), manual.getByRole('button', { name: '인쇄·PDF 저장' })]) {
+      await expect(hidden).toBeHidden();
+    }
+    await manual.emulateMedia({ media: null });
     await manual.getByRole('navigation', { name: '관련 화면' }).getByRole('link', { name: '문서함 열기', exact: true }).click();
     await expect(manual).toHaveURL(/\/documents$/);
     await expect(manual.getByRole('heading', { level: 1, name: '문서함', exact: true })).toBeVisible();

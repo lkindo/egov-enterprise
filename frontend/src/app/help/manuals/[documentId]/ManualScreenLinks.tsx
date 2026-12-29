@@ -11,7 +11,7 @@ export function ManualScreenLinks({ screens }: { screens: { route: string; label
   const openable = screens.filter((screen) => canOpenPage(user, screen.route));
   if (openable.length === 0) return null;
   return (
-    <nav aria-label="관련 화면" className="mb-6">
+    <nav aria-label="관련 화면" className="mb-6" data-print-hide="">
       <ul className="flex flex-wrap gap-2">
         {openable.map((screen) => (
           <li key={screen.route}>

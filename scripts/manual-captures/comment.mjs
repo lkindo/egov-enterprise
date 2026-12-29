@@ -82,6 +82,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       cropLocator: commentSection,
       badges: [
         { num: '①', locator: commentHeading },
+        { num: '②', locator: commentSection.getByText('초안 검토 후 추가 의견을 남기겠습니다.').first() },
         { num: '③', locator: commentSection.getByRole('button', { name: '댓글 등록', exact: true }), anchor: 'top-right' },
       ],
     });
@@ -100,6 +101,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       badges: [
         { num: '①', locator: satisfyHeading },
         { num: '②', locator: satisfySection.getByRole('button', { name: '만족도 등록', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: satisfySection.getByText('세부 절차 항목이 명확합니다.').first() },
       ],
     });
     await userCtx.close();

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.util.StringUtils;
 
 /**
  * 정적 매뉴얼 한 편.
@@ -17,6 +18,11 @@ public record ManualDocument(
     private static final String VIEW_PATH = "/help/manuals/";
     private static final Pattern FRONTMATTER_PATTERN = Pattern.compile("\\A---\\r?\\n([\\s\\S]*?)\\r?\\n---\\r?\\n?");
     private static final Pattern HTML_COMMENT_PATTERN = Pattern.compile("<!--[\\s\\S]*?-->");
+    /** 사진 지시자와 바로 아래의 굵은 사진 설명. */
+    private static final Pattern SHOT_PATTERN = Pattern.compile(
+            "(?m)^<!--\\s*shot:\\s*([a-z0-9][a-z0-9-]*)\\s*-->\\n\\n\\*\\*(그림 [^*\\]\\n]+)\\*\\*[ \\t]*$");
+    /** 본문 안의 사진. {@code ![사진 설명](shot:이름)} */
+    static final Pattern IMAGE_PATTERN = Pattern.compile("!\\[([^\\]]+)]\\(shot:([a-z0-9-]+)\\)");
 
     /** 제목 하나와 그 아래 본문. {@code anchor} 는 문서 안에서 몇 번째 제목인지로 정한다. */
     public record Section(String anchor, String heading, String content) {
@@ -65,10 +71,21 @@ public record ManualDocument(
             }
         }
 
-        // 스크린샷 지시자(<!-- shot: ... -->) 같은 비가시 주석은 검색과 화면에 모두 필요 없다.
+        body = SHOT_PATTERN.matcher(body).replaceAll("![$2](shot:$1)");
         body = HTML_COMMENT_PATTERN.matcher(body).replaceAll("");
         return new ManualDocument(documentId(relativePath, workflow), relativePath, title, audience, List.copyOf(routes),
                 split(body, "## ", new Section("section-0", "개요", ""), "section-"));
+    }
+
+    /** 본문이 부르는 사진의 이름. */
+    List<String> shotIds() {
+        return sections.stream().flatMap(section -> IMAGE_PATTERN.matcher(section.content()).results())
+                .map(shot -> shot.group(2)).toList();
+    }
+
+    /** 사진 파일의 자리. 매뉴얼과 같은 폴더의 {@code shots} 아래다. */
+    String shotPath(String shotId) {
+        return StringUtils.applyRelativePath(relativePath, "shots/" + shotId + ".png");
     }
 
     boolean adminOnly() {
