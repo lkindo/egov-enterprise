@@ -19,15 +19,15 @@
 | 애플리케이션 프레임워크 | Spring Boot, Spring Framework, Spring Security, Spring Data JPA | Apache-2.0 |
 | 영속성·쿼리·마이그레이션 | Hibernate ORM 7.x (Apache-2.0), OpenFeign QueryDSL (Apache-2.0), Flyway Community (Apache-2.0), HikariCP (Apache-2.0) | Apache-2.0 |
 | 직렬화·매핑·문서화 | Jackson 3, MapStruct, springdoc-openapi, Lombok (MIT) | Apache-2.0 / MIT |
-| 관측성·로깅·보안 | Micrometer, Bucket4j, JJWT, Spring Boot Structured Logging (Apache-2.0), Logback (EPL-1.0 / LGPL-2.1 이중 라이선스) | Apache-2.0 / EPL-1.0 / LGPL-2.1 |
+| 관측성·로깅·보안 | Micrometer, Bucket4j, Nimbus JOSE + JWT(`com.nimbusds:nimbus-jose-jwt`), Spring Boot Structured Logging (Apache-2.0), Logback (EPL-1.0 / LGPL-2.1 이중 라이선스) | Apache-2.0 / EPL-1.0 / LGPL-2.1 |
 | 테스트·품질 | JUnit 6 (EPL-2.0), AssertJ (Apache-2.0), Mockito (MIT), ArchUnit (Apache-2.0), Testcontainers (MIT), PITest (Apache-2.0) | EPL-2.0 / MIT / Apache-2.0 |
 
 ## 3. 프런트엔드·검증 도구 오픈소스 (`frontend/package.json`, 루트 `package.json`)
 
 | 구분 | 주요 구성요소 | 대표 라이선스 |
 |---|---|---|
-| 웹 프레임워크·UI | Next.js, React, Tailwind CSS, Radix UI, Shadcn UI 파생 컴포넌트, Lucide Icons, Framer Motion | MIT / ISC |
-| 상태·폼·계약 | TanStack Query, TanStack Table, React Hook Form, Zod, Axios, Recharts | MIT / Apache-2.0 |
+| 웹 프레임워크·UI | Next.js, React, Tailwind CSS, Radix UI, Shadcn UI 파생 컴포넌트, Lucide Icons, @tiptap/*, @dnd-kit/*, Sonner, qrcode.react, next-themes | MIT / ISC |
+| 상태·폼·계약 | TanStack Query, React Hook Form, Zod, Axios, @stomp/stompjs, sockjs-client, isomorphic-dompurify, use-intl | MIT / Apache-2.0 |
 | 테스트·접근성 | Vitest, Testing Library, Playwright, axe-core | MIT / Apache-2.0 / MPL-2.0(개발 의존성 일부) |
 | 문서·매뉴얼 빌드 | marked | MIT |
 
