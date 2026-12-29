@@ -17,6 +17,7 @@ const harness = vi.hoisted(() => ({
   getFaqs: vi.fn(),
   getFaqDetail: vi.fn(),
   getQnas: vi.fn(),
+  getHelpGuides: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -25,6 +26,7 @@ vi.mock('@/services/business/user/help/HelpUserService', () => ({
     getFaqs: harness.getFaqs,
     getFaqDetail: harness.getFaqDetail,
     getQnas: harness.getQnas,
+    getHelpGuides: harness.getHelpGuides,
   },
   isQnaSolved: () => false,
 }));
@@ -233,14 +235,18 @@ describe('HelpClient 조회 상태', () => {
     expect(await screen.findByRole('link', { name: '합성 문의' })).toBeInTheDocument();
   });
 
-  it('처음 연 탭의 첫 조회가 503 으로 실패하면 그 탭 안에서 알리고 다른 탭으로 옮길 수 있다', async () => {
-    harness.getFaqs.mockRejectedValue(http503);
-    harness.getQnas.mockResolvedValue({ list: [{ qaId: '1', qstnTtl: '합성 문의' }], total: 1, size: 10 });
+  it.each([
+    ['FAQ', /FAQ 자주 묻는 질문/, harness.getFaqs, '자주 묻는 질문을 불러오지 못했습니다.'],
+    ['Q&A', /1:1 Q&A 문의/, harness.getQnas, 'Q&A 문의 내역을 불러오지 못했습니다.'],
+    ['도움말', /^도움말$/, harness.getHelpGuides, '도움말을 불러오지 못했습니다.'],
+  ] as const)('%s 탭의 첫 조회가 503 으로 실패하면 화면을 바꾸지 않고 그 탭 안에서 알린다', async (_label, tabName, load, message) => {
+    load.mockRejectedValue(http503);
     renderInApp();
+    // 지연 조회가 시작되기 전에 옮긴다 — 먼저 받은 목록이 있으면 첫 조회의 실패로 치지 않는다.
+    fireEvent.click(screen.getByRole('tab', { name: tabName }));
 
-    expect(await screen.findByText('자주 묻는 질문을 불러오지 못했습니다.')).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /1:1 Q&A 문의/ }));
-    expect(await screen.findByRole('link', { name: '합성 문의' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: tabName })).toHaveAttribute('aria-selected', 'true');
   });
 });
