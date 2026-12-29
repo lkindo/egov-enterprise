@@ -74,6 +74,17 @@ class HelpChatApiControllerTest {
 
     @Test
     @WithMockCustomUser(role = "USER")
+    @DisplayName("일반 사용자의 매뉴얼 목록에는 관리자 매뉴얼이 없다")
+    void listsOnlyUserManualsForUsers() throws Exception {
+        mockMvc.perform(get("/api/v1/help/manual-documents"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.documentId == 'help-user-help-center')].title").isNotEmpty())
+                .andExpect(jsonPath("$.data[?(@.documentId == 'help-admin-help-manual-manage')]").isEmpty())
+                .andExpect(jsonPath("$.data[?(@.adminOnly == true)]").isEmpty());
+    }
+
+    @Test
+    @WithMockCustomUser(role = "USER")
     @DisplayName("사진은 파일로 내려주고, 관리자 매뉴얼의 사진은 일반 사용자에게 404다")
     void servesPicturesWithTheSameGuard() throws Exception {
         mockMvc.perform(get("/api/v1/help/manual-documents/help-user-help-center/shots/help-user-faq"))
@@ -86,8 +97,9 @@ class HelpChatApiControllerTest {
     }
 
     @Test
-    @DisplayName("로그인하지 않으면 매뉴얼 본문도 사진도 401이다")
+    @DisplayName("로그인하지 않으면 매뉴얼 목록도 본문도 사진도 401이다")
     void unauthenticatedManualReturns401() throws Exception {
+        mockMvc.perform(get("/api/v1/help/manual-documents")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/help/manual-documents/help-user-help-center")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/help/manual-documents/help-user-help-center/shots/help-user-faq")).andExpect(status().isUnauthorized());
     }

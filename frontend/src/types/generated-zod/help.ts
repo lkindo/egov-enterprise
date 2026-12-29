@@ -158,6 +158,24 @@ export const ApiResponseOnlineManualDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type ApiResponseOnlineManualDto = z.infer<typeof ApiResponseOnlineManualDtoSchema>;
 
+export const ApiResponseListHelpManualSummaryDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => HelpManualSummaryDtoSchema)).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseListHelpManualSummaryDto = z.infer<typeof ApiResponseListHelpManualSummaryDtoSchema>;
+
+export const HelpManualSummaryDtoSchema = /*#__PURE__*/ (() => z.object({
+  documentId: z.string(),
+  title: z.string(),
+  adminOnly: z.boolean(),
+}))();
+export type HelpManualSummaryDto = z.infer<typeof HelpManualSummaryDtoSchema>;
+
 export const ApiResponseHelpManualDocumentDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -494,6 +512,38 @@ export const ApiResponseOnlineManualDtoResponseSchema = /*#__PURE__*/ (() => z.o
   data: z.lazy(() => OnlineManualDtoResponseSchema).optional().nullable(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const ApiResponseListHelpManualSummaryDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => HelpManualSummaryDtoRequestSchema.strict())).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseListHelpManualSummaryDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.array(z.lazy(() => HelpManualSummaryDtoResponseSchema)).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const HelpManualSummaryDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  documentId: z.string(),
+  title: z.string(),
+  adminOnly: z.boolean(),
+}))();
+
+export const HelpManualSummaryDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  documentId: z.string(),
+  title: z.string(),
+  adminOnly: z.boolean(),
 }))();
 
 export const ApiResponseHelpManualDocumentDtoRequestSchema = /*#__PURE__*/ (() => z.object({

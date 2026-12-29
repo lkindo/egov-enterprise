@@ -17,6 +17,7 @@ import { useOptionalAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { HelpCircle, MessageCircle, ChevronDown, PlusCircle, BookOpen, FileText } from 'lucide-react';
 import { HelpGuideList, GUIDE_TAB_COPY, type GuideTab } from './HelpGuideList';
+import { ManualLibrary } from './ManualLibrary';
 import { cn } from '@/lib/utils';
 import { StandardDataTable } from '@/app/components/ui/standard-data-table';
 import { Badge } from '@/components/ui/badge';
@@ -150,6 +151,8 @@ export default function HelpClient() {
     queryKey: listKey(debouncedQuery),
     enabled: debouncedQuery !== null,
     retry: false,
+    // 온라인 매뉴얼 탭은 두 목록을 따로 받는다. 한쪽의 실패가 화면 전체를 오류로 바꾸지 않는다.
+    ...(debouncedQuery?.tab === 'manual' ? { throwOnError: false } : {}),
     placeholderData: undefined,
     queryFn: async () => {
       const current = debouncedQuery!;
@@ -162,7 +165,7 @@ export default function HelpClient() {
       }
       return current.tab === 'guide'
         ? helpUserService.getHelpGuides(query)
-        : helpUserService.getOnlineManuals(query);
+        : helpUserService.getOnlineManuals({ ...query, keyword: current.keyword.trim() });
     },
   });
 
@@ -186,6 +189,20 @@ export default function HelpClient() {
     ? ((activeData.list as HelpGuide[] | undefined) ?? [])
     : [];
   const trimmedKeyword = searchKeyword.trim();
+
+  // 온라인 매뉴얼 탭은 두 목록을 보인다 — 서버와 함께 배포되는 사용 매뉴얼과 관리자가 등록한 매뉴얼.
+  const libraryQuery = useQuery({
+    queryKey: helpKeys.manualDocuments,
+    enabled: tab === 'manual',
+    retry: false,
+    throwOnError: false,
+    queryFn: () => helpUserService.getManualDocuments(),
+  });
+  // 등록된 매뉴얼의 서버 검색과 같이 제목에서 대소문자를 구분해 찾는다.
+  const libraryManuals = libraryQuery.data?.filter((manual) => manual.title.includes(trimmedKeyword));
+  const libraryCount = tab === 'manual' ? libraryManuals?.length ?? 0 : 0;
+  /** 사용 매뉴얼을 아직 못 받았거나(조회 중·실패) 찾은 것이 있다. */
+  const showLibrary = tab === 'manual' && (!libraryManuals || libraryCount > 0);
   const handleClearSearch = () => {
     updateListState({ keyword: '', page: 1 });
     setExpandedFaq(null);
@@ -214,8 +231,10 @@ export default function HelpClient() {
         : GUIDE_TAB_COPY[tab].loadError)
     : null;
   const currentListLength = tab === 'faq' ? faqs.length : tab === 'qna' ? qnas.length : guides.length;
-  const showRecovery = !loading && !currentLoadError && activeData !== null
-    && currentListLength === 0 && trimmedKeyword !== '';
+  const listIsEmpty = !loading && !currentLoadError && activeData !== null && currentListLength === 0;
+  // 두 목록이 모두 비었다고 확인된 때만 없다고 말한다. 그 밖에는 빈 등록 목록이 자리를 차지하지 않는다.
+  const showRegistered = !(listIsEmpty && showLibrary);
+  const showRecovery = listIsEmpty && showRegistered && trimmedKeyword !== '';
 
   const openAsk = () => {
     askForm.reset({ pstTtl: '', pstCn: '' });
@@ -333,7 +352,7 @@ export default function HelpClient() {
       breadcrumbItems={[{ label: '지원서비스' }, { label: '도움말' }]}
       filterStateKey="help-center"
       activeFilters={activeFilters}
-      totalCount={loading || currentLoadError ? undefined : activeData?.total}
+      totalCount={loading || currentLoadError || !activeData || (tab === 'manual' && !libraryManuals) ? undefined : activeData.total + libraryCount}
       navigation={
         <TabList aria-label="도움말 구분" className={SEGMENT_LIST_CLASS}>
           <TabButton
@@ -412,14 +431,26 @@ export default function HelpClient() {
       <TabPanel id={HELP_TABPANEL_ID} aria-labelledby={helpTabId(tab)} className="space-y-6">
         {tab === 'guide' || tab === 'manual' ? (
           <div key={`${tab}-content`} className="space-y-6">
-            <HelpGuideList
-              tab={tab}
-              guides={guides}
-              loading={loading}
-              error={currentLoadError}
-              onRetry={retryLoad}
-              searchKeyword={searchKeyword}
-            />
+            {showLibrary && (
+              <ManualLibrary
+                manuals={libraryManuals}
+                failed={libraryQuery.isError}
+                onRetry={() => { void libraryQuery.refetch(); }}
+              />
+            )}
+            {tab === 'manual' && showRegistered && (
+              <h2 className="text-lg font-bold text-foreground">등록된 온라인 매뉴얼</h2>
+            )}
+            {(tab === 'guide' || showRegistered) && (
+              <HelpGuideList
+                tab={tab}
+                guides={guides}
+                loading={loading}
+                error={currentLoadError}
+                onRetry={retryLoad}
+                searchKeyword={searchKeyword}
+              />
+            )}
           </div>
         ) : tab === 'faq' ? (
           <div key="faq-content" className="space-y-6">

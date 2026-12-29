@@ -323,6 +323,17 @@ describe('HelpUserService 도움말·온라인 매뉴얼 열람', () => {
     ]);
   });
 
+  it('사용 매뉴얼 목록은 서버가 준 순서와 구분을 그대로 돌려준다', async () => {
+    const manuals = [
+      { documentId: 'core-user-login', title: '로그인', adminOnly: false },
+      { documentId: 'core-admin-menu', title: '메뉴 관리', adminOnly: true },
+    ];
+    vi.mocked(client.getRaw).mockResolvedValueOnce(successEnvelope(manuals));
+
+    await expect(helpUserService.getManualDocuments()).resolves.toEqual(manuals);
+    expect(client.getRaw).toHaveBeenCalledWith('help/manual-documents', undefined);
+  });
+
   it('필수 제목이 빠진 열람 응답은 화면에 통과시키지 않는다', async () => {
     vi.mocked(client.getRaw).mockResolvedValueOnce(successEnvelope({
       list: [{ hlpSn: 3, hlpExpln: '제목이 없다' }], total: 1, totalPage: 1, page: 1, size: 10,

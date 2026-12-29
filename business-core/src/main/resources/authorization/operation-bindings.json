@@ -1918,6 +1918,13 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/help/manual-documents",
+    "handler": "nuri.api.controller.business.help.HelpChatApiController#getManualDocuments",
+    "access": "AUTHENTICATED",
+    "permission": null
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/help/manual-documents/{documentId}",
     "handler": "nuri.api.controller.business.help.HelpChatApiController#getManualDocument",
     "access": "AUTHENTICATED",

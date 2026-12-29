@@ -269,7 +269,7 @@ export const PERMISSION_CODES = [
   "DOC_BOX_UPDATE"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "2619e8494bce7cf34f2cdb9271bad48611c9e715384ba14597b8f3123380d9d0";
+export const PERMISSION_CATALOG_VERSION = "38ece72da0df49a13a0a841962c098c244d012570fca8e0a7610e8729ea75a70";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [

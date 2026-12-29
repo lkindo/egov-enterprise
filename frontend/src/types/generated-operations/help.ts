@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseHelpChatResponseResponseSchema, ApiResponseHelpManualDocumentDtoResponseSchema, ApiResponseHpcmDtoResponseSchema, ApiResponseOnlineManualDtoResponseSchema, ApiResponsePageResponseHpcmDtoResponseSchema, ApiResponsePageResponseOnlineManualDtoResponseSchema, ApiResponsePageResponsePublicHpcmDtoResponseSchema, ApiResponsePageResponsePublicOnlineManualDtoResponseSchema, HelpChatRequestRequestSchema, HelpChatResponseResponseSchema, HelpManualDocumentDtoResponseSchema, HpcmDtoRequestSchema, HpcmDtoResponseSchema, OnlineManualDtoRequestSchema, OnlineManualDtoResponseSchema, PageResponseHpcmDtoResponseSchema, PageResponseOnlineManualDtoResponseSchema, PageResponsePublicHpcmDtoResponseSchema, PageResponsePublicOnlineManualDtoResponseSchema } from '../generated-zod/help';
+import { ApiResponseHelpChatResponseResponseSchema, ApiResponseHelpManualDocumentDtoResponseSchema, ApiResponseHpcmDtoResponseSchema, ApiResponseListHelpManualSummaryDtoResponseSchema, ApiResponseOnlineManualDtoResponseSchema, ApiResponsePageResponseHpcmDtoResponseSchema, ApiResponsePageResponseOnlineManualDtoResponseSchema, ApiResponsePageResponsePublicHpcmDtoResponseSchema, ApiResponsePageResponsePublicOnlineManualDtoResponseSchema, HelpChatRequestRequestSchema, HelpChatResponseResponseSchema, HelpManualDocumentDtoResponseSchema, HelpManualSummaryDtoResponseSchema, HpcmDtoRequestSchema, HpcmDtoResponseSchema, OnlineManualDtoRequestSchema, OnlineManualDtoResponseSchema, PageResponseHpcmDtoResponseSchema, PageResponseOnlineManualDtoResponseSchema, PageResponsePublicHpcmDtoResponseSchema, PageResponsePublicOnlineManualDtoResponseSchema } from '../generated-zod/help';
 
 export const getManualOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -250,6 +250,25 @@ export const getPublicHpcmListOperation = /*#__PURE__*/ (() => {
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponsePublicHpcmDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponsePublicHpcmDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getManualDocumentsOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getManualDocuments",
+  method: "get",
+  path: "/api/v1/help/manual-documents",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: z.array(z.lazy(() => HelpManualSummaryDtoResponseSchema)),
+  envelopeSchema: ApiResponseListHelpManualSummaryDtoResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

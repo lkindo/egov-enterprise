@@ -27,7 +27,14 @@ vi.mock('@/services/business/user/help/HelpUserService', () => ({
   },
 }));
 
-import { HelpChatPanel } from '../HelpChatPanel';
+import { HelpChatPanel as Panel } from '../HelpChatPanel';
+
+/** 결재 허브의 집중 모드가 단축키를 멈출지 정하는 판정과 같은 식이다. */
+const hasOpenDialog = () => document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]') !== null;
+
+const HelpChatPanel = (props: Partial<Parameters<typeof Panel>[0]>) => (
+  <Panel isOpen side="right" onSideChange={vi.fn()} onClose={vi.fn()} {...props} />
+);
 
 describe('HelpChatPanel', () => {
   beforeEach(() => {
@@ -170,6 +177,46 @@ describe('HelpChatPanel', () => {
     resolveStale({ mode: 'LLM', answer: '이전 계정의 민감 응답', citations: [] });
     await waitFor(() => expect(screen.queryByText('답변을 찾고 있습니다…')).toBeNull());
     expect(screen.queryByText('이전 계정의 민감 응답')).toBeNull();
+  });
+
+  it('숨어 있는 동안 받은 답변을 다시 열었을 때 보이고 입력창에 초점을 준다', async () => {
+    let resolveReply!: (value: unknown) => void;
+    let signal: AbortSignal | undefined;
+    mocks.askHelpChat.mockImplementation((_body: unknown, config?: { signal?: AbortSignal }) => {
+      signal = config?.signal;
+      return new Promise((resolve) => { resolveReply = resolve; });
+    });
+    const user = userEvent.setup();
+    const screenWith = (isOpen: boolean) => <><input aria-label="업무 입력" /><HelpChatPanel isOpen={isOpen} /></>;
+    const { rerender } = render(screenWith(true));
+    await user.type(screen.getByLabelText('매뉴얼 질문'), '기다리는 질문');
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+
+    await user.click(screen.getByLabelText('업무 입력'));
+    rerender(screenWith(false));
+    expect(hasOpenDialog()).toBe(false);
+    expect(signal?.aborted).toBe(false);
+    resolveReply({ mode: 'LLM', answer: '숨은 동안 온 답변', citations: [] });
+    expect(await screen.findByText('숨은 동안 온 답변')).toBeInTheDocument();
+    expect(screen.getByLabelText('업무 입력')).toHaveFocus();
+
+    rerender(screenWith(true));
+    expect(hasOpenDialog()).toBe(true);
+    expect(screen.getByLabelText('매뉴얼 질문')).toHaveFocus();
+    expect(screen.getByText('기다리는 질문')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['right', '왼쪽으로 옮기기', 'left'],
+    ['left', '오른쪽으로 옮기기', 'right'],
+  ] as const)('%s 에 있으면 %s 단추로 반대쪽을 고른다', async (side, name, next) => {
+    const onSideChange = vi.fn();
+    const user = userEvent.setup();
+    render(<HelpChatPanel side={side} onSideChange={onSideChange} />);
+
+    await user.click(screen.getByRole('button', { name }));
+
+    expect(onSideChange).toHaveBeenCalledExactlyOnceWith(next);
   });
 
   it('응답 대기 중 입력창은 disabled 대신 readOnly+aria-busy 상태를 유지해 Escape 닫기가 동작한다', async () => {

@@ -151,6 +151,54 @@ test.describe('공개 포털', () => {
                 await expect(article).toContainText('리소스 경로: /e2e/test/path');
             });
         });
+        test("온라인 매뉴얼 탭에서 볼 수 있는 사용 매뉴얼을 찾아 연다", async ({ adminPage, userPage }) => {
+            await test.step('User: 사용자 매뉴얼을 찾아 열면 인쇄·PDF 저장을 쓸 수 있다', async () => {
+                await userPage.goto('/help');
+                const manualTab = userPage.getByRole('tab', { name: '온라인 매뉴얼' });
+                await waitForHydration(manualTab);
+                await manualTab.click();
+                const forUsers = userPage.getByRole('list', { name: '사용자 매뉴얼' });
+                await expect(forUsers.getByRole('link').first()).toBeVisible();
+                await expect(userPage.getByRole('list', { name: '관리자 매뉴얼' })).toHaveCount(0);
+
+                await userPage.getByRole('textbox', { name: '도움말 키워드 검색' }).fill('도움말 센터');
+                await expect(forUsers.getByRole('link')).toHaveCount(1);
+                await forUsers.getByRole('link').click();
+                await expect(userPage).toHaveURL(/\/help\/manuals\/help-user-help-center$/);
+                await expect(userPage.getByRole('button', { name: '인쇄·PDF 저장' })).toBeEnabled({ timeout: 15000 });
+            });
+            await test.step('Admin: 관리자 매뉴얼도 목록에서 연다', async () => {
+                await adminPage.goto('/help');
+                const manualTab = adminPage.getByRole('tab', { name: '온라인 매뉴얼' });
+                await waitForHydration(manualTab);
+                await manualTab.click();
+                await adminPage.getByRole('list', { name: '관리자 매뉴얼' }).getByRole('link', { name: /시스템 메뉴 관리/ }).click();
+                await expect(adminPage.getByRole('heading', { level: 1, name: /시스템 메뉴 관리/ })).toBeVisible();
+            });
+        });
+        test("매뉴얼 도우미는 닫았다 열어도 대화가 남고 왼쪽 메뉴 옆으로 옮겨진다", async ({ userPage }) => {
+            await userPage.goto('/help');
+            const open = userPage.getByRole('button', { name: '매뉴얼 도우미 열기' });
+            await waitForHydration(open);
+            await open.click();
+            const panel = userPage.getByRole('dialog', { name: '매뉴얼 도우미 채팅' });
+            await panel.getByRole('button', { name: '도움말 센터 이용 방법' }).click();
+            await expect(panel.getByRole('list', { name: '근거 문서' })).toBeVisible({ timeout: 30000 });
+
+            await panel.getByRole('button', { name: '왼쪽으로 옮기기' }).click();
+            const menu = await userPage.locator('main').evaluate((main) => parseFloat(getComputedStyle(main).paddingLeft));
+            const box = await panel.boundingBox();
+            expect(box!.x).toBeGreaterThanOrEqual(menu);
+            expect(box!.x).toBeLessThan(menu + 40);
+
+            await userPage.keyboard.press('Escape');
+            await expect(panel).toBeHidden();
+            // 숨은 창이 열린 대화상자로 잡히면 결재 집중 모드의 단축키가 멈춘다.
+            await expect(userPage.locator('[role="dialog"]')).toHaveCount(0);
+            await open.click();
+            await expect(panel.getByRole('list', { name: '근거 문서' })).toBeVisible();
+            await expect(panel.getByRole('button', { name: '오른쪽으로 옮기기' })).toBeVisible();
+        });
         // [2026-11-11 GAP-HELP-001] 일반 사용자가 도움말 센터 1:1 Q&A 탭에서 비밀 문의를 직접 등록하고 목록과 검색어로 다시 읽는다.
         test("일반 사용자가 도움말 센터에서 1:1 문의를 등록하고 목록에서 검색한다", async ({ userPage }) => {
             const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;

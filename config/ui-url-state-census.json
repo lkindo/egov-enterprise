@@ -32,13 +32,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "54633715582fc222a6b8e72c738d125c245c9f4dcd747d6a47e1dd26a7cc92b1"
+    "inventoryHash": "c4d704ed9fc38bd3e097a7b217126467d1678f30c1adc053051d2a5bd22b7406"
   },
   "summary": {
-    "records": 614,
-    "syntaxOccurrences": 706,
-    "ambiguousRecords": 562,
-    "unverifiedRecords": 614,
+    "records": 615,
+    "syntaxOccurrences": 707,
+    "ambiguousRecords": 563,
+    "unverifiedRecords": 615,
     "exactPopulations": {
       "filesystemRoutes": 133,
       "dynamicRoutePatterns": 19,
@@ -49,7 +49,7 @@
       "config-redirect": 11,
       "dynamic-segment": 19,
       "form-producer": 91,
-      "navigation-producer": 311,
+      "navigation-producer": 312,
       "page-redirect": 15,
       "query-builder": 32,
       "query-consumer": 68,
@@ -58,7 +58,7 @@
       "url-observer": 5
     },
     "bySurface": {
-      "navigation": 605,
+      "navigation": 606,
       "request-telemetry": 9
     }
   },
@@ -18891,6 +18891,45 @@
       },
       "evidence": {
         "source": "frontend/src/app/help/HelpClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-26195827D37118",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/help/ManualLibrary.tsx",
+      "producerFile": "frontend/src/app/help/ManualLibrary.tsx",
+      "consumerFile": null,
+      "routePattern": "/help",
+      "targetCandidate": "/help/manuals/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/help/manuals/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/ManualLibrary.tsx",
         "detector": "href-navigation",
         "occurrenceCount": 1
       }
