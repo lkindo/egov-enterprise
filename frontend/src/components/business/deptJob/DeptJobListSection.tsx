@@ -351,14 +351,8 @@ export function DeptJobListSection({
     const rowIndex = jobs.findIndex((row) => row.deptTaskSn === item.deptTaskSn);
     const fallbackRowSn = rowIndex >= 0 ? (jobs[rowIndex + 1]?.deptTaskSn ?? jobs[rowIndex - 1]?.deptTaskSn) : undefined;
     let movesToPreviousPage = false;
-    const restoreFocusIfUnclaimed = () => {
-      if (!restoreFocusToTrigger) return;
-      // 앞 쪽으로 넘어가면 그 쪽을 불러올 때까지 지금 행이 남아 있다가 사라진다. 행에 주지 않는다.
-      setFocusRequest(movesToPreviousPage ? [] : [item.deptTaskSn, ...(fallbackRowSn != null ? [fallbackRowSn] : [])]);
-    };
     if (jobActionPendingRef.current || item.deptTaskSttsCd === next) {
       setStatusMenuSn(null);
-      restoreFocusIfUnclaimed();
       return;
     }
     setStatusMenuSn(null);
@@ -391,7 +385,10 @@ export function DeptJobListSection({
       await queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
       jobActionPendingRef.current = false;
       setJobAction(null);
-      restoreFocusIfUnclaimed();
+      if (restoreFocusToTrigger) {
+        // 앞 쪽으로 넘어가면 그 쪽을 불러올 때까지 지금 행이 남아 있다가 사라진다. 행에 주지 않는다.
+        setFocusRequest(movesToPreviousPage ? [] : [item.deptTaskSn, ...(fallbackRowSn != null ? [fallbackRowSn] : [])]);
+      }
     }
   };
 
@@ -584,10 +581,13 @@ export function DeptJobListSection({
                       key={opt.value}
                       type="button"
                       aria-pressed={selected}
+                      // 닫히는 동안에도 메뉴가 잠시 남는다. 두 번째 누름과 Tab 이 그 안으로 들어가지 않게 한다.
+                      disabled={statusMenuSn !== item.deptTaskSn}
                       onClick={(event) => {
-                        statusChosenRef.current = true;
-                        // 닫히는 동안 남아 있는 메뉴가 초점을 쥐고 있으면 사용자가 옮긴 것으로 보인다.
-                        event.currentTarget.blur();
+                        if (!selected) {
+                          statusChosenRef.current = true;
+                          event.currentTarget.blur();
+                        }
                         void handleChangeStatus(item, opt.value, true);
                       }}
                       className={cn(
@@ -761,6 +761,7 @@ export function DeptJobListSection({
       <StandardDataTable
         columns={jobColumns}
         data={jobs}
+        keyField="deptTaskSn"
         accessibleLabel="부서 업무 목록"
         loading={isJobLoading}
         refreshing={isPlaceholderData && isFetching}

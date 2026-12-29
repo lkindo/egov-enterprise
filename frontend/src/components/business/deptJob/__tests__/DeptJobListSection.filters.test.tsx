@@ -614,6 +614,42 @@ describe('DeptJobListSection 고도화 조회조건(v2)', () => {
     expect(mocks.changeDeptJobStatus).not.toHaveBeenCalled();
   });
 
+  it('닫히는 상태 메뉴를 다시 눌러도 그 자리로 올라온 다음 업무를 바꾸지 않는다', async () => {
+    const readStyle = window.getComputedStyle.bind(window);
+    const style = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const styles = readStyle(element, pseudo);
+      // 닫힘 애니메이션이 끝나지 않은 상태를 만든다.
+      return new Proxy(styles, {
+        get: (target, key) => {
+          if (key === 'animationName') return element.getAttribute('data-state') === 'closed' ? 'exit' : 'enter';
+          const value = Reflect.get(target, key);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    onTestFinished(() => style.mockRestore());
+    const next = row({ deptTaskSn: 102, deptTaskNm: '다음 업무', deptTaskSttsCd: 'TODO', editable: true, version: 1 });
+    mocks.getDeptJobList
+      .mockResolvedValueOnce(pageOf([row({ deptTaskSn: 101, deptTaskNm: '첫 업무', deptTaskSttsCd: 'TODO', editable: true, version: 1 }), next]))
+      .mockResolvedValue(pageOf([next]));
+    let finishSave!: () => void;
+    mocks.changeDeptJobStatus.mockReturnValueOnce(new Promise<void>((resolve) => { finishSave = resolve; }));
+    const user = setup();
+
+    await user.click(await screen.findByRole('button', { name: '첫 업무 상태 변경 (현재 할 일)' }));
+    const closingOption = within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '완료' });
+    await user.click(closingOption);
+    expect(closingOption).toBeInTheDocument();
+    expect(closingOption).toBeDisabled();
+
+    finishSave();
+    await waitFor(() => expect(screen.queryByText('첫 업무')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '다음 업무 상태 변경 (현재 할 일)' })).toHaveFocus());
+    fireEvent.click(closingOption);
+    expect(closingOption).not.toBeInTheDocument();
+    expect(mocks.changeDeptJobStatus).toHaveBeenCalledTimes(1);
+  });
+
   it('저장된 업무함이 404 면 조용히 0건을 띄우지 않고 해제한 뒤 알린다', async () => {
     window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ deptTaskBoxSn: 999 }));
     mocks.getDeptJobBox.mockRejectedValueOnce({ response: { status: 404 } });
