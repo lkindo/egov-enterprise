@@ -26,7 +26,10 @@ public interface ReportBoxSource {
     /** 방금 {@link #newest} 로 받은 번호의 내용. 순서는 정하지 않는다. 여는 것이 아니므로 읽은 때를 적지 않는다. */
     List<ReportBoxItem> describe(ReportBoxQuery query, Collection<Long> reportSns);
 
-    /** 받은 사람이 열면 처음 읽은 때를 적는다. 당사자가 아니거나 없으면 비어 있다. */
+    /**
+     * 받은 사람이 열면 처음 읽은 때를 적는다. 당사자가 아니거나 없으면 비어 있다. 의견을 남길 수 있는지는 자기 기능의 조건으로만 답한다 —
+     * 보고함의 의견 권한은 보고함이 본다.
+     */
     Optional<ReportBoxDetail> open(Long reportSn);
 
     /**

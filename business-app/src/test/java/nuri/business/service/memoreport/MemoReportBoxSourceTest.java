@@ -75,11 +75,6 @@ class MemoReportBoxSourceTest {
     @DisplayName("받은 사람은 메모 보고의 상세가 판정한 대로 지시를 남길 수 있고 그 확인값을 받는다")
     void recipientOpens() {
         signIn("boss", "MEMO_RPT_READ", "MEMO_RPT_INSTRUCT");
-        assertThat(source.open(SN).orElseThrow()).satisfies(readOnly -> {
-            assertThat(readOnly.answerable()).isFalse();
-            assertThat(readOnly.readToken()).isNull();
-        });
-        signIn("boss", "MEMO_RPT_READ", "MEMO_RPT_INSTRUCT", "WORK_RPT_UPDATE");
 
         ReportBoxDetail detail = source.open(SN).orElseThrow();
 
