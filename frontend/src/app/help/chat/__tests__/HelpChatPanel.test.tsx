@@ -184,18 +184,19 @@ describe('HelpChatPanel', () => {
       return new Promise((resolve) => { resolveReply = resolve; });
     });
     const user = userEvent.setup();
-    const { rerender } = render(<HelpChatPanel />);
+    const screenWith = (isOpen: boolean) => <><input aria-label="업무 입력" /><HelpChatPanel isOpen={isOpen} /></>;
+    const { rerender } = render(screenWith(true));
     await user.type(screen.getByLabelText('매뉴얼 질문'), '기다리는 질문');
     await user.click(screen.getByRole('button', { name: '질문 전송' }));
 
-    rerender(<HelpChatPanel isOpen={false} />);
-    screen.getByLabelText('매뉴얼 질문').blur();
+    await user.click(screen.getByLabelText('업무 입력'));
+    rerender(screenWith(false));
     expect(signal?.aborted).toBe(false);
     resolveReply({ mode: 'LLM', answer: '숨은 동안 온 답변', citations: [] });
     expect(await screen.findByText('숨은 동안 온 답변')).toBeInTheDocument();
-    expect(screen.getByLabelText('매뉴얼 질문')).not.toHaveFocus();
+    expect(screen.getByLabelText('업무 입력')).toHaveFocus();
 
-    rerender(<HelpChatPanel isOpen />);
+    rerender(screenWith(true));
     expect(screen.getByLabelText('매뉴얼 질문')).toHaveFocus();
     expect(screen.getByText('기다리는 질문')).toBeInTheDocument();
   });
