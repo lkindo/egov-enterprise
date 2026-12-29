@@ -25,6 +25,7 @@ import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { requestAccountMfa } from '@/lib/navigation/command-center-bridge';
 import { handOffTarget } from '@/lib/navigation/target-handoff';
 import { isConflictError } from '@/lib/query/list-query-defaults';
@@ -151,10 +152,13 @@ function useUserOrgNavigation({ defaultTab, setSelectedItemId }: {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [userPage, setUserPage] = useState(() => {
-    const raw = Number(searchParams.get('page'));
-    return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
-  });
+  const urlPage = parsePositivePage(searchParams.get('page'));
+  const [userPage, setUserPage] = useState(urlPage);
+  const [prevUrlPage, setPrevUrlPage] = useState(urlPage);
+  if (urlPage !== prevUrlPage) {
+    setPrevUrlPage(urlPage);
+    setUserPage(urlPage);
+  }
   const [userPageSize, setUserPageSize] = useState(10);
   const [prevDefaultTab, setPrevDefaultTab] = useState(defaultTab);
   if (defaultTab !== prevDefaultTab) { setPrevDefaultTab(defaultTab); setActiveTab(defaultTab); }

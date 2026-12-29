@@ -210,4 +210,35 @@ describe('보고 상세', () => {
     expect(within(await screen.findByRole('region', { name: '지시' })).getByText('진행하세요')).toBeInTheDocument();
     expect(screen.queryByLabelText(/^지시/, { selector: 'textarea' })).not.toBeInTheDocument();
   });
+
+  it('쓰던 의견을 원래 값이나 공백으로 되돌리면 닫기 확인 없이 바로 닫힌다', async () => {
+    mocks.confirm.mockResolvedValue(false);
+    const first = show();
+    await screen.findByText('이번 주에 한 일');
+
+    write(/^의견/, '임시 의견');
+    fireEvent.click(screen.getAllByRole('button', { name: '닫기' }).at(-1)!);
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(onClose).not.toHaveBeenCalled();
+
+    write(/^의견/, '   ');
+    fireEvent.click(screen.getAllByRole('button', { name: '닫기' }).at(-1)!);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+
+    write(/^의견/, '');
+    fireEvent.click(screen.getAllByRole('button', { name: '닫기' }).at(-1)!);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    mocks.open.mockResolvedValue({ ...RECEIVED, receivers: [{ userNm: '박팀장', me: true, opinion: '앞서 남긴 의견' }] });
+    show();
+    expect(await screen.findByLabelText(/^의견/)).toHaveValue('앞서 남긴 의견');
+    write(/^의견/, '바꾼 의견');
+    write(/^의견/, '앞서 남긴 의견');
+    fireEvent.click(screen.getAllByRole('button', { name: '닫기' }).at(-1)!);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(3));
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+  });
 });

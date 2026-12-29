@@ -248,4 +248,35 @@ describe('AuditJournalClient 단계 필터·서버 정렬·복구·세션 경계
       expect.objectContaining({ page: 1, size: 50 }),
     ));
   });
+
+  it('역순 기간은 목록 조회·요약 칩·내보내기에 싣지 않는다', async () => {
+    const user = userEvent.setup();
+    renderClient();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      expect(await screen.findByText('민감 작업')).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText('기간(작업 일시) 시작일'), { target: { value: '2026-12-20' } });
+      fireEvent.change(screen.getByLabelText('기간(작업 일시) 종료일'), { target: { value: '2026-12-10' } });
+      await act(async () => { await Promise.resolve(); });
+
+      expect(mocks.getAuditJournal.mock.calls.some(([params]) => 'fromDate' in params || 'toDate' in params)).toBe(false);
+
+      const details = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+      details.open = false;
+      fireEvent(details, new Event('toggle'));
+      expect(screen.queryByText(/^기간:/)).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /전체 결과 내보내기/ }));
+      const dialog = await screen.findByRole('dialog', { name: '감사 원장 내보내기' });
+      await user.type(within(dialog).getByLabelText('내보내기 사유'), '월간 점검');
+      await user.click(within(dialog).getByRole('button', { name: '내보내기' }));
+
+      await waitFor(() => expect(mocks.exportAuditJournal).toHaveBeenCalledWith({
+        reason: '월간 점검',
+      }));
+    } finally {
+      clickSpy.mockRestore();
+    }
+  });
 });

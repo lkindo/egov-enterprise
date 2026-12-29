@@ -57,7 +57,7 @@ describe('통합로그인 연결', () => {
     expect(mocks.logout).toHaveBeenCalledWith({ localOnly: true });
     // 저장하지 않은 편집이 있어 브라우저의 이탈 확인에서 취소했다.
     expect(screen.queryByRole('button', { name: '통합로그인 끊기' })).not.toBeInTheDocument();
-    expect(lock).toHaveBeenLastCalledWith(false);
+    await waitFor(() => expect(lock).toHaveBeenLastCalledWith(false));
     fireEvent.click(screen.getByRole('button', { name: '로그인 화면으로' }));
     expect(mocks.replace).toHaveBeenCalledTimes(2);
     expect(mocks.unlink).toHaveBeenCalledTimes(1);

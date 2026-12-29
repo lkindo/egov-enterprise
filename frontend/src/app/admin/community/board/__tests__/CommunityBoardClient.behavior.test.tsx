@@ -336,4 +336,23 @@ describe('게시글 모아보기 동등성', () => {
     expect(screen.getByText('비밀글')).toBeInTheDocument();
     expect(screen.getByText('예약')).toBeInTheDocument();
   });
+
+  it('같은 경로에서 ?bbsId= 가 바뀌면 새 게시판 1쪽으로 전환하고, 제거되면 기본값으로 돌아간다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(<QueryClientProvider client={client}><CommunityBoardClient /></QueryClientProvider>);
+    await screen.findByText('첫 공지');
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    await waitFor(() => expect(lastQuery()).toEqual(['BBSMSTR_AAAAAAAAAAAA', expect.objectContaining({ page: 2 })]));
+
+    mocks.params.set('bbsId', 'BBSMSTR_CCCCCCCCCCCC');
+    view.rerender(<QueryClientProvider client={client}><CommunityBoardClient /></QueryClientProvider>);
+
+    await waitFor(() => expect(lastQuery()).toEqual(['BBSMSTR_CCCCCCCCCCCC', expect.objectContaining({ page: 1 })]));
+    expect(mocks.getPosts.mock.calls.some(([id, params]) => id === 'BBSMSTR_CCCCCCCCCCCC' && params.page === 2)).toBe(false);
+    expect((screen.getByLabelText('게시판 선택') as HTMLSelectElement).value).toBe('BBSMSTR_CCCCCCCCCCCC');
+
+    mocks.params.delete('bbsId');
+    view.rerender(<QueryClientProvider client={client}><CommunityBoardClient /></QueryClientProvider>);
+    await waitFor(() => expect(lastQuery()).toEqual(['BBSMSTR_AAAAAAAAAAAA', expect.objectContaining({ page: 1 })]));
+  });
 });

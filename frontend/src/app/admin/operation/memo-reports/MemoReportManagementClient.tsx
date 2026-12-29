@@ -568,6 +568,7 @@ export default function MemoReportManagementClient() {
 
   const keywordInputRef = useRef<HTMLInputElement>(null);
   const [resetToken, setResetToken] = useState(0);
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
   const [listState, updateListState] = useSessionListState('operation-memo-reports', MEMO_REPORT_LIST_DEFAULTS);
   const searchKeyword = listState.searchKeyword;
   const unreadOnly = listState.unreadOnly === 'Y';
@@ -575,17 +576,47 @@ export default function MemoReportManagementClient() {
   const instructed = instructedFilter === 'Y' ? true : instructedFilter === 'N' ? false : undefined;
   const pageUnit = listState.pageUnit;
 
-  const handleTabChange = (tab: ReportTab) => updateUrl({ tab, page: 1 });
+  const makeFilterKey = (
+    nextTab: ReportTab,
+    nextKeyword: string,
+    nextUnreadOnly: boolean,
+    nextInstructed: 'Y' | 'N' | '',
+    nextPageUnit: number,
+  ) => JSON.stringify([nextTab, nextKeyword, nextUnreadOnly, nextInstructed, nextPageUnit]);
+  const filterKey = makeFilterKey(activeTab, searchKeyword, unreadOnly, instructedFilter, pageUnit);
+  if (page === 1 && pendingResetFilterKey !== null) {
+    setPendingResetFilterKey(null);
+  }
+  const resetToPageOne = (nextFilterKey: string) => {
+    if (page > 1) {
+      setPendingResetFilterKey(nextFilterKey);
+      updateUrl({ page: 1 });
+    }
+  };
+  const awaitingPageReset = page > 1 && pendingResetFilterKey === filterKey;
+
+  const applyListPatch = (patch: Partial<typeof MEMO_REPORT_LIST_DEFAULTS>) => {
+    const nextKeyword = patch.searchKeyword ?? searchKeyword;
+    const nextUnreadOnly = (patch.unreadOnly ?? listState.unreadOnly) === 'Y';
+    const rawInstructed = patch.instructed ?? listState.instructed;
+    const nextInstructed: 'Y' | 'N' | '' = rawInstructed === 'Y' || rawInstructed === 'N' ? rawInstructed : '';
+    const nextPageUnit = patch.pageUnit ?? pageUnit;
+    updateListState(patch);
+    resetToPageOne(makeFilterKey(activeTab, nextKeyword, nextUnreadOnly, nextInstructed, nextPageUnit));
+  };
+
+  const handleTabChange = (tab: ReportTab) => {
+    setPendingResetFilterKey(null);
+    updateUrl({ tab, page: 1 });
+  };
 
   const handleSearchChange = (value: string) => {
-    updateListState({ searchKeyword: value });
-    if (page !== 1) updateUrl({ page: 1 });
+    applyListPatch({ searchKeyword: value });
   };
 
   const handleResetFilters = () => {
-    updateListState({ searchKeyword: '', unreadOnly: 'N', instructed: '' });
     setResetToken((prev) => prev + 1);
-    if (page !== 1) updateUrl({ page: 1 });
+    applyListPatch({ searchKeyword: '', unreadOnly: 'N', instructed: '' });
   };
 
   // --- Data Fetching ---
@@ -605,7 +636,7 @@ export default function MemoReportManagementClient() {
       return memoReportService.getMemoReports(params);
     },
     // 비관리자가 '전체'로 진입해 403 을 맞는 상황 자체를 만들지 않는다.
-    enabled: activeTab !== 'ALL' || isAdmin,
+    enabled: (activeTab !== 'ALL' || isAdmin) && !awaitingPageReset,
     // 쪽·검색어를 바꾸는 동안은 이전 목록을 두되, 다른 탭의 행·건수를 이 탭의 것처럼 보이지 않게 한다.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === activeTab ? keepPreviousPageData(previous) : undefined,
@@ -616,9 +647,15 @@ export default function MemoReportManagementClient() {
     page,
     size: pageUnit,
     keyForPage,
-    onPageChange: (next) => updateUrl({ page: next }),
-    enabled: activeTab !== 'ALL' || isAdmin,
+    onPageChange: (next) => {
+      setPendingResetFilterKey(null);
+      updateUrl({ page: next });
+    },
+    enabled: (activeTab !== 'ALL' || isAdmin) && !awaitingPageReset,
   });
+  if (recovering && pendingResetFilterKey !== null) {
+    setPendingResetFilterKey(null);
+  }
 
   // 받은 사람이 보고를 처음 열면 서버가 열람 시각을 남긴다. 목록의 그 행은 열기 전 값이라, 다시 읽지 않으면 방금 읽은 보고가
   // '미열람'으로 남는다. 연 행이 미열람이었고 상세에 열람 시각이 왔을 때 한 번 다시 읽는다.
@@ -646,20 +683,14 @@ export default function MemoReportManagementClient() {
     activeFilters.push({
       id: 'unreadOnly',
       label: '미열람만',
-      onClear: () => {
-        updateListState({ unreadOnly: 'N' });
-        if (page !== 1) updateUrl({ page: 1 });
-      },
+      onClear: () => applyListPatch({ unreadOnly: 'N' }),
     });
   }
   if (instructedFilter) {
     activeFilters.push({
       id: 'instructed',
       label: `지시: ${instructedFilter === 'Y' ? '지시 있음' : '지시 없음'}`,
-      onClear: () => {
-        updateListState({ instructed: '' });
-        if (page !== 1) updateUrl({ page: 1 });
-      },
+      onClear: () => applyListPatch({ instructed: '' }),
     });
   }
   if (searchKeyword.trim()) {
@@ -667,9 +698,8 @@ export default function MemoReportManagementClient() {
       id: 'searchKeyword',
       label: `보고 제목: "${searchKeyword.trim()}"`,
       onClear: () => {
-        updateListState({ searchKeyword: '' });
         setResetToken((prev) => prev + 1);
-        if (page !== 1) updateUrl({ page: 1 });
+        applyListPatch({ searchKeyword: '' });
       },
     });
   }
@@ -679,20 +709,14 @@ export default function MemoReportManagementClient() {
     recoveryActions.push({
       id: 'clear-unread',
       label: '미열람만 해제',
-      onClick: () => {
-        updateListState({ unreadOnly: 'N' });
-        if (page !== 1) updateUrl({ page: 1 });
-      },
+      onClick: () => applyListPatch({ unreadOnly: 'N' }),
     });
   }
   if (instructed !== undefined) {
     recoveryActions.push({
       id: 'clear-instructed',
       label: '지시 여부 조건 해제',
-      onClick: () => {
-        updateListState({ instructed: '' });
-        if (page !== 1) updateUrl({ page: 1 });
-      },
+      onClick: () => applyListPatch({ instructed: '' }),
     });
   }
 
@@ -752,10 +776,7 @@ export default function MemoReportManagementClient() {
                     type="button"
                     aria-pressed={instructedFilter === value}
                     className={segmentItemClass(instructedFilter === value)}
-                    onClick={() => {
-                      updateListState({ instructed: value });
-                      if (page !== 1) updateUrl({ page: 1 });
-                    }}
+                    onClick={() => applyListPatch({ instructed: value })}
                   >
                     {label}
                   </button>
@@ -764,10 +785,7 @@ export default function MemoReportManagementClient() {
               <FilterToggle
                 label="미열람만"
                 checked={unreadOnly}
-                onCheckedChange={(checked) => {
-                  updateListState({ unreadOnly: checked ? 'Y' : 'N' });
-                  if (page !== 1) updateUrl({ page: 1 });
-                }}
+                onCheckedChange={(checked) => applyListPatch({ unreadOnly: checked ? 'Y' : 'N' })}
               />
             </div>
           )}
@@ -785,8 +803,8 @@ export default function MemoReportManagementClient() {
           accessibleLabel="메모 보고 목록"
           columns={columns}
           data={displayItems}
-          loading={isListPending || recovering}
-          refreshing={isPlaceholderData && isFetching}
+          loading={isListPending || recovering || awaitingPageReset}
+          refreshing={(isPlaceholderData && isFetching) || awaitingPageReset}
           error={isError ? (error as Error) : null}
           onRetry={() => refetch()}
           emptyMessage={emptyMessage}
@@ -799,13 +817,16 @@ export default function MemoReportManagementClient() {
             totalPages: totalPages,
             // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
             pageSize: pageUnit,
-            onPageChange: (p) => updateUrl({ page: p }),
+            onPageChange: (p) => {
+              setPendingResetFilterKey(null);
+              updateUrl({ page: p });
+            },
             // 페이지당 건수는 URL 계약 밖의 화면 상태다 — 바꾸면 1페이지로 되돌린다.
-            onPageSizeChange: (size) => { updateListState({ pageUnit: size }); updateUrl({ page: 1 }); },
+            onPageSizeChange: (size) => applyListPatch({ pageUnit: size }),
             pageSizeOptions: PAGE_SIZE_OPTIONS,
           }}
         />
-        {!isListPending && !recovering && !isError && !isEmptyRefreshing && displayItems.length === 0 && (Boolean(searchKeyword.trim()) || hasExtraFilter) && (
+        {!isListPending && !recovering && !awaitingPageReset && !isError && !isEmptyRefreshing && displayItems.length === 0 && (Boolean(searchKeyword.trim()) || hasExtraFilter) && (
           <EmptyRecoveryBar
             actions={recoveryActions}
             onResetAll={handleResetFilters}

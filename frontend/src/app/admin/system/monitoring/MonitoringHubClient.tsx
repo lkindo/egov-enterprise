@@ -145,7 +145,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   const [selectedItemId, setSelectedItemId] = useState<string | number | null>(null);
 
   const makeFilterKey = (nextTab: MonitoringTab, nextKeyword: string, nextPeriod: PeriodValue, nextSize: number) =>
-    JSON.stringify([nextTab, nextKeyword, nextPeriod.from && nextPeriod.to ? nextPeriod.from : '', nextPeriod.from && nextPeriod.to ? nextPeriod.to : '', nextSize]);
+    JSON.stringify([nextTab, nextKeyword, hasAppliedPeriod(nextPeriod) ? nextPeriod.from : '', hasAppliedPeriod(nextPeriod) ? nextPeriod.to : '', nextSize]);
   const filterKey = makeFilterKey(activeTab, searchKeyword, period, pageSize);
   if (page === 1 && pendingResetFilterKey !== null) {
     setPendingResetFilterKey(null);

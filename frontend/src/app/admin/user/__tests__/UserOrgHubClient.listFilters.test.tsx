@@ -19,9 +19,10 @@ import { userAdminService } from '@/services/foundation/system/UserAdminService'
 import { userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
 import { userOrgKeys } from '@/queries/user-org-keys';
 
-const { mockToast, mockConfirm } = vi.hoisted(() => ({
+const { mockToast, mockConfirm, mockSearch } = vi.hoisted(() => ({
   mockToast: vi.fn(),
   mockConfirm: vi.fn(),
+  mockSearch: { query: '' },
 }));
 
 // 다른 관리 화면으로 가는 길은 라우트와 같은 판정(canOpenPage)으로 보인다 — 목적지 권한을 가진 관리자로 렌더한다.
@@ -30,7 +31,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/admin/user/manage',
-  useSearchParams: () => new URLSearchParams(''),
+  useSearchParams: () => new URLSearchParams(mockSearch.query),
 }));
 
 vi.mock('@dnd-kit/core', () => ({
@@ -185,6 +186,7 @@ function lastListQuery() {
 describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인원 (DIP B5 F4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSearch.query = '';
     vi.mocked(userAdminService.getUserList).mockResolvedValue(listPage as any);
     vi.mocked(deptAdminService.getDeptTree).mockResolvedValue(DEPTS);
     vi.mocked(userAbsenceAdminService.getAbsences).mockResolvedValue([] as any);
@@ -538,5 +540,34 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     await user.selectOptions(screen.getByLabelText('로그인 잠금'), '');
     await waitFor(() => expect(screen.getByText('최신서버사용자')).toBeInTheDocument());
     expect(screen.queryByText('오래된초기사용자')).toBeNull();
+  });
+
+  it.each(['2.5', '1e3'])('형식이 아닌 ?page=%s 는 1쪽으로 조회한다', async (raw) => {
+    mockSearch.query = `page=${raw}`;
+    renderHub('USERS');
+    await waitFor(() => expect(userAdminService.getUserList).toHaveBeenCalled());
+    expect(vi.mocked(userAdminService.getUserList).mock.calls.every(([params]) => params?.page === 1)).toBe(true);
+  });
+
+  it('같은 경로에서 ?page= 가 바뀌면 현재 쪽을 주소와 맞춘다', async () => {
+    vi.mocked(userAdminService.getUserList).mockResolvedValue({ ...listPage, total: 30, totalPage: 3 } as any);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <QueryClientProvider client={queryClient}>
+        <Suspense fallback={<div>loading</div>}>
+          <UserOrgHubClient defaultTab="USERS" usersPromise={resolvedThenable(null)} deptsPromise={resolvedThenable(null)} />
+        </Suspense>
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    await waitFor(() => expect(lastListQuery()).toMatchObject({ page: 1 }));
+
+    mockSearch.query = 'page=3';
+    view.rerender(tree());
+    await waitFor(() => expect(lastListQuery()).toMatchObject({ page: 3 }));
+
+    mockSearch.query = '';
+    view.rerender(tree());
+    await waitFor(() => expect(lastListQuery()).toMatchObject({ page: 1 }));
   });
 });
