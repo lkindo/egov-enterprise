@@ -9,6 +9,8 @@ import { StandardDataTable, type Column } from '@/app/components/ui/standard-dat
 import { documentColumns } from '@/components/business/docbox/document-columns';
 import { BoxUsage } from '@/components/business/docbox/document-text';
 import { Badge } from '@/components/ui/badge';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { documentKeys, documentService, type DocumentBox } from '@/services/business/docbox/documentService';
@@ -21,7 +23,7 @@ const FRAME = {
 };
 const RESULT_COLUMNS = documentColumns({ box: true, folder: true });
 
-const BOX_COLUMNS: Column<DocumentBox>[] = [
+const boxColumns = (canCreate: boolean): Column<DocumentBox>[] => [
   { header: '문서함', className: 'min-w-[12rem]', accessor: (item) => (
     <div className="space-y-0.5">
       <Link href={`/documents/boxes/${item.docBoxSn}`} className="font-medium text-foreground underline-offset-4 hover:underline wrap-anywhere">{item.docBoxNm}</Link>
@@ -30,7 +32,7 @@ const BOX_COLUMNS: Column<DocumentBox>[] = [
   ) },
   { header: '문서', className: 'w-24 text-right', accessor: (item) => <span className="tabular-nums">{`${item.documents.toLocaleString('ko-KR')}건`}</span> },
   { header: '쓰는 양', className: 'w-44', accessor: (item) => <BoxUsage used={item.usedSz} limit={item.limSz} /> },
-  { header: '할 수 있는 일', className: 'w-32', accessor: (item) => (item.useYn === 'N' ? <Badge variant="outline">사용 안 함</Badge> : item.writable ? '읽고 올리기' : '읽기') },
+  { header: '할 수 있는 일', className: 'w-32', accessor: (item) => (item.useYn === 'N' ? <Badge variant="outline">사용 안 함</Badge> : item.writable && canCreate ? '읽고 올리기' : '읽기') },
 ];
 
 /** 볼 수 있는 문서함. 검색어를 넣으면 모든 문서함의 문서를 제목으로 찾는다. */
@@ -42,6 +44,7 @@ export default function DocumentBoxesClient() {
 }
 
 function Boxes({ filter }: { filter: React.ReactNode }) {
+  const { user } = useAuth();
   const boxes = useQuery({
     queryKey: documentKeys.boxes,
     queryFn: () => documentService.getBoxes(),
@@ -53,7 +56,7 @@ function Boxes({ filter }: { filter: React.ReactNode }) {
     <WorkListPage {...FRAME} totalCount={boxes.data?.length} filter={filter}>
       <StandardDataTable
         accessibleLabel="문서함 목록"
-        columns={BOX_COLUMNS}
+        columns={boxColumns(canPermission(user, 'DOC_CREATE'))}
         data={boxes.data ?? []}
         keyField="docBoxSn"
         loading={boxes.isPending}
