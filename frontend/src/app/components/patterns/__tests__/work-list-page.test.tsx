@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WorkListPage } from '../work-list-page';
 
 // 브레드크럼은 메뉴 SSOT 를 조회한다 — 이 테스트의 대상은 셸의 골격이므로 메뉴 응답은 고정한다.
@@ -360,6 +360,34 @@ describe('WorkListPage — A1 archetype 문법', () => {
         expect(screen.queryByTestId('work-list-active-filters')).toBeNull();
         expect(summary).toHaveFocus();
       });
+    });
+
+    it('칩을 해제한 뒤 사용자가 검색어를 치기 시작했으면 초점을 빼앗지 않는다', async () => {
+      const frames: FrameRequestCallback[] = [];
+      const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+      onTestFinished(() => frame.mockRestore());
+      const user = userEvent.setup();
+
+      function SearchWithChip() {
+        const [applied, setApplied] = useState(true);
+        return (
+          <WorkListPage
+            title="업무 요청 목록"
+            filter={<input aria-label="검색어" />}
+            activeFilters={applied ? [{ id: 'status', label: '상태: 처리 중', onClear: () => setApplied(false) }] : []}
+          >
+            <p>결과</p>
+          </WorkListPage>
+        );
+      }
+
+      render(<SearchWithChip />);
+      await user.click(screen.getByRole('button', { name: '상태: 처리 중 해제' }));
+      expect(frames).toHaveLength(1);
+      await user.type(screen.getByRole('textbox', { name: '검색어' }), '예산');
+      act(() => frames.splice(0).forEach((callback) => callback(0)));
+      await user.keyboard(' 점검');
+      expect(screen.getByRole('textbox', { name: '검색어' })).toHaveValue('예산 점검');
     });
   });
 });

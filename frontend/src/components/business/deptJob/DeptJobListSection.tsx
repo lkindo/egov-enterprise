@@ -123,6 +123,8 @@ export function DeptJobListSection({
   const [jobAction, setJobAction] = useState<{ type: 'save' | 'delete' | 'status'; id?: number } | null>(null);
   const [statusMenuSn, setStatusMenuSn] = useState<number | null>(null);
   const statusTriggerRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  /** 상태를 바꾼 뒤 초점을 돌려줄 행과, 그 행이 목록에서 빠졌을 때 대신할 행. 요청마다 새 객체다. */
+  const [focusRequest, setFocusRequest] = useState<{ sn: number; fallbackSn?: number } | null>(null);
   const jobActionPendingRef = React.useRef(false);
   const isJobSavePending = jobAction?.type === 'save' || jobFormPending;
   const confirm = useConfirm();
@@ -327,25 +329,28 @@ export function DeptJobListSection({
     }
   };
 
+  // 다시 읽은 목록이 그려진 뒤에 옮긴다. 화면 프레임을 기다리면 느린 기기에서는 곧 사라질 행에 초점을 주고 함께 잃는다.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement) return;
+    const target = statusTriggerRefs.current.get(focusRequest.sn)
+      ?? (focusRequest.fallbackSn != null ? statusTriggerRefs.current.get(focusRequest.fallbackSn) : undefined);
+    if (target) {
+      target.focus();
+      return;
+    }
+    const input = keywordInputRef.current;
+    const summary = input?.closest('details:not([open])')?.querySelector<HTMLElement>('summary');
+    (summary ?? input)?.focus();
+  }, [focusRequest]);
+
   /** 상태 변경(행 단추·인라인 3상태 팝오버 공용). */
   const handleChangeStatus = async (item: DeptJobVO, next: DeptJobStatusCode, restoreFocusToTrigger = false) => {
     const rowIndex = jobs.findIndex((row) => row.deptTaskSn === item.deptTaskSn);
     const fallbackRowSn = rowIndex >= 0 ? (jobs[rowIndex + 1]?.deptTaskSn ?? jobs[rowIndex - 1]?.deptTaskSn) : undefined;
     const restoreFocusIfUnclaimed = () => {
-      if (!restoreFocusToTrigger) return;
-      requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active && active !== document.body && active !== document.documentElement) return;
-        const target = statusTriggerRefs.current.get(item.deptTaskSn)
-          ?? (fallbackRowSn != null ? statusTriggerRefs.current.get(fallbackRowSn) : undefined);
-        if (target) {
-          target.focus();
-          return;
-        }
-        const input = keywordInputRef.current;
-        const summary = input?.closest('details:not([open])')?.querySelector<HTMLElement>('summary');
-        (summary ?? input)?.focus();
-      });
+      if (restoreFocusToTrigger) setFocusRequest({ sn: item.deptTaskSn, fallbackSn: fallbackRowSn });
     };
     if (jobActionPendingRef.current || item.deptTaskSttsCd === next) {
       setStatusMenuSn(null);

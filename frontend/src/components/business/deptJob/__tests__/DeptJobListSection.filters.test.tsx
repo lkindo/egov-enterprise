@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getDeptJobList: vi.fn(),
@@ -497,6 +497,23 @@ describe('DeptJobListSection 고도화 조회조건(v2)', () => {
     await user.click(screen.getByRole('button', { name: '둘째 업무 상태 변경 (현재 할 일)' }));
     await user.click(within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '완료' }));
     await waitFor(() => expect(screen.queryByText('둘째 업무')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByPlaceholderText('검색어를 입력해 주세요')).toHaveFocus());
+  });
+
+  it('화면 프레임이 새 목록보다 먼저 와도 사라질 행이 아니라 검색 입력창으로 포커스를 옮긴다', async () => {
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      queueMicrotask(() => callback(0));
+      return 1;
+    });
+    onTestFinished(() => frame.mockRestore());
+    mocks.getDeptJobList
+      .mockResolvedValueOnce(pageOf([row({ deptTaskSn: 101, deptTaskNm: '마지막 업무', deptTaskSttsCd: 'TODO', editable: true, version: 1 })]))
+      .mockResolvedValue(pageOf([]));
+    const user = setup();
+
+    await user.click(await screen.findByRole('button', { name: '마지막 업무 상태 변경 (현재 할 일)' }));
+    await user.click(within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '완료' }));
+    await waitFor(() => expect(screen.queryByText('마지막 업무')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByPlaceholderText('검색어를 입력해 주세요')).toHaveFocus());
   });
 
