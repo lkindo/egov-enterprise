@@ -450,6 +450,7 @@ describe('BoardMasterListClient', () => {
     expect(within(chips).getByText('게시판 사용: 사용 안 함')).toBeInTheDocument();
     await user.click(within(chips).getByRole('button', { name: '게시판 사용: 사용 안 함 해제' }));
     expect(mocks.lastQueryKey).toEqual(['board-masters', 'list', { searchKeyword: '', searchUseYn: undefined, page: 1, size: 10 }]);
+    await waitFor(() => expect(filterDetails.querySelector('summary')).toHaveFocus());
 
     // 다시 조건 적용 후 Esc(IME 조합 중은 무시, 일반 Esc 는 초기화)
     filterDetails.open = true;

@@ -5,10 +5,8 @@
  * - 잠금은 Windows 명명된 파이프 `\\.\pipe\egov-heavy-run-<h>` 이고, 그것을 listen 한 감독(이 스크립트의 `run`)이 보유자다.
  *   보유자가 살아 있는 동안(멈춰 있어도) 아무도 얻지 못하고, 죽으면 운영체제가 이름을 푼다 — 시간·PID 로 회수하지 않는다.
  * - 기다리는 감독은 대기 파이프를 연다. 순서는 이름(시작 시각·PID)으로 정하는 공정성 힌트이고 배타성은 잠금 파이프가 맡는다.
- * - 잠금을 얻으면 자식을 띄우기 전에 무거운 프로세스·소유 라벨이 붙은 실행 중 컨테이너·앞 실행의 표식을
- *   본다. 보이면 기다리고, 알 수 없으면(조회 실패·감독이 강제 종료됐거나 호출자가 사라진 앞 실행·손상된 표식) 자동으로 시작하지
- *   않는다 — 사람이나, SOP §6.3 의 조건을 모두 직접 확인한 에이전트가 `confirm-idle --run <runId>` 로 확인한다.
- *   강제 종료된 실행이 만들던 컨테이너도 그 표식이 덮는다.
+ * - 시작 전에는 무거운 실행·컨테이너·앞 실행의 표식을 확인한다. 기한을 넘기면 실행하지 않고 표식을 보존한다.
+ *   정상 종료 뒤 소속 미확인 프로세스만 남았을 때는 트리를 다시 관측한다. 상태를 모르면 SOP §6.3 의 확인이 필요하다.
  * - 안쪽 실행은 EGOV_HEAVY_RUN_LOCK 의 토큰을 보유자에게 확인한 뒤에만 같은 실행으로 친다. 같은 저장소 토큰의 확인이 실패하면
  *   다시 줄을 서지 않고 실패한다(자기 조상을 기다리는 교착 방지).
  * - 증거 판정은 바꾸지 않는다. 병합 증거는 required CI(pr-checks-wait)가 정한다.
@@ -40,7 +38,7 @@ const MARKER = 'active.json';
 const LOG = 'log.jsonl';
 
 const DEFAULT_TIMING = {
-  pollMs: 1500, jitterMs: 500, staleFirstMs: 30_000, maxWaitMs: 180 * 60_000, recheckMs: 30_000, reportMs: 30_000,
+  pollMs: 1500, jitterMs: 500, staleFirstMs: 30_000, maxWaitMs: 180 * 60_000, preStartMs: 10 * 60_000, recheckMs: 30_000, reportMs: 30_000,
   parentPollMs: 500, treeChecks: 3, treeRecheckMs: 2_000, daemonSampleMs: 3_000, rpcServerMs: 5_000, rpcClientMs: 10_000, rpcAttempts: 3, listRetries: 3, inUseLimit: 10,
 };
 /** The queue's own process tests shorten the intervals (EGOV_HEAVY_RUN_QUEUE_TIMING, JSON) — only with the test switch on. */
@@ -194,16 +192,9 @@ export function busyDaemons(first, second, thresholdMs = 0) {
 /** Long-lived helpers a run may start that do no run work of their own (their own children are theirs, not the run's). */
 const DAEMONS = /\b(?:org\.gradle\.launcher\.daemon\.bootstrap\.GradleDaemon|GradleDaemon|KotlinCompileDaemon)\b/;
 
-/**
- * Whether anything the run started may still run (pure; processes carry `started` epoch ms when known). Descendants are
- * processes whose parent chain reaches the child and that started after it (a PID reused by an older process is not its
- * descendant); daemons and their subtrees are not run work. A middle process that ended first cuts the chain, so a tool
- * process that started during the run and has no live parent (or a parent younger than itself — a reused PID) counts too:
- * it may be this run's (Codex 44 지적 1). Other sessions' orphans of that window are counted the same way — the safe side.
- * The listing must show start times, or the answer is unknown.
- */
+// 중간 부모가 먼저 끝나면 계보가 끊긴다. 실행 중 생긴 도구 중 부모가 없거나 PID 가 재사용된 것도 보수적으로 포함한다.
 export function runTreeAlive(processes, childPid, childSpawnedAt) {
-  if (!processes.length || processes.some((entry) => entry.started === undefined)) return { unknown: true };
+  if (!processes.length || processes.some((entry) => !Number.isFinite(entry.started))) return { unknown: true };
   const after = childSpawnedAt - 2000;
   const frontier = [childPid];
   const seen = new Set(frontier);
@@ -227,6 +218,21 @@ export function runTreeAlive(processes, childPid, childSpawnedAt) {
     alive.push({ ...entry, orphan: true });
   }
   return alive.length ? { alive } : { gone: true };
+}
+
+// 직접 자식이 정상 종료하고 마지막 관측에 소속 미확인 도구만 남은 경우에만 종료 검사를 이어간다.
+// PID 소멸만으로는 중간 부모가 새로 끊긴 자손을 놓친다. 최초 실행 시점부터 같은 판정을 다시 한다.
+export function recheckTree(previous, processes) {
+  const { pid, pendingTree: tree } = previous;
+  const valid = n => Number.isSafeInteger(n) && n > 0;
+  if (!valid(pid) || !valid(tree?.childPid) || !valid(tree.spawnedAt) || !Array.isArray(tree.orphans) || !tree.orphans.length
+    || !valid(tree.endedAt) || tree.endedAt < tree.spawnedAt || tree.endedAt > Date.now()
+    || !tree.orphans.every(p => valid(p?.pid) && valid(p.started) && p.started >= tree.spawnedAt - 2000)
+    || processes.some(p => p.pid === pid || p.pid === tree.childPid)) return { unknown: true };
+  const current = runTreeAlive(processes, tree.childPid, tree.spawnedAt);
+  if (current.unknown || current.alive?.some(p => !p.orphan && p.started <= tree.endedAt)) return current;
+  const uncertain = current.alive ?? processes.filter(p => tree.orphans.some(o => p.pid === o.pid && p.started === o.started));
+  return uncertain.length ? { uncertain } : current;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -277,13 +283,14 @@ function closeServer(server, sockets = new Set()) {
 }
 
 /** One-line JSON request over the lock pipe; resolves to the parsed answer or rejects (refused, timed out, unreadable). */
-export function rpc(hash, request, { timeoutMs = TIMING.rpcClientMs } = {}) {
+export function rpc(hash, request, { timeoutMs = TIMING.rpcClientMs, pipe = lockPipeName(hash) } = {}) {
   return new Promise((resolve, reject) => {
-    const socket = net.connect(pipePath(lockPipeName(hash)));
+    const socket = net.connect(pipePath(pipe));
     let buffer = '';
     const timer = setTimeout(() => { socket.destroy(); reject(Object.assign(new Error('응답 기한 초과'), { code: 'ETIMEDOUT' })); }, timeoutMs);
     socket.setEncoding('utf8');
-    socket.on('connect', () => socket.write(`${JSON.stringify(request)}\n`));
+    // 구버전 대기 파이프에는 읽기 핸들러가 없다. 쓰면 종료가 막히므로 보유자에게만 요청을 보낸다.
+    if (pipe === lockPipeName(hash)) socket.on('connect', () => socket.write(`${JSON.stringify(request)}\n`));
     socket.on('data', (chunk) => {
       buffer += chunk;
       const end = buffer.indexOf('\n');
@@ -366,6 +373,23 @@ function readJson(file) {
 
 function appendLog(dir, event) {
   try { fs.appendFileSync(path.join(dir, LOG), `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`); } catch { /* 기록 실패는 판정을 바꾸지 않는다 */ }
+}
+
+function printWaitStats(commonDir) {
+  const file = path.join(commonDir, STATE_DIR, LOG);
+  const totals = new Map();
+  if (fs.existsSync(file)) for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    if (row?.event !== 'queue-wait' || !Number.isFinite(row.ms) || typeof row.cause !== 'string' || !/^[a-z.-]+$/.test(row.cause)) continue;
+    const group = totals.get(row.cause) ?? { count: 0, ms: 0, timeouts: 0 };
+    group.count++;
+    group.ms += row.ms;
+    if (row.timeout) group.timeouts++;
+    totals.set(row.cause, group);
+  }
+  process.stdout.write('대기 집계 (마지막 원인별)\n');
+  for (const [cause, g] of totals) process.stdout.write(`${cause} · ${g.count}회 · 총 ${Math.round(g.ms / 1000)}초 · 시간 초과 ${g.timeouts}회\n`);
 }
 
 function dockerPs(label, liveRestore) {
@@ -478,6 +502,12 @@ const LAUNCHER = /\b(?:org\.gradle\.wrapper\.GradleWrapperMain|org\.gradle\.laun
 // ---------------------------------------------------------------------------------------------------------------------
 // 감독
 
+const elapsed = started => `${Math.max(0, Math.floor((Date.now() - started) / 1000))}초`;
+function describe(who) {
+  return `${who.kind} · ${who.phase} · ${who.runId} · ${who.startedAt} · ${who.worktree} · 경과 ${elapsed(Date.parse(who.startedAt))}`
+    + (who.reason ? ` · ${who.reason}` : '');
+}
+
 class Supervisor {
   constructor({ kind, command, args, info }) {
     Object.assign(this, { kind, command, args, hash: info.hash, commonDir: info.commonDir });
@@ -504,6 +534,10 @@ class Supervisor {
     const waiter = await listen(pipePath(selfName));
     if (waiter.error) throw Object.assign(new Error(`대기 파이프를 열지 못했다: ${waiter.error.code}`), { queueFailure: true });
     this.waiter = waiter.server;
+    this.waiter.on('connection', socket => {
+      socket.on('error', () => {});
+      socket.end(`${JSON.stringify(this.info())}\n`, () => socket.destroy());
+    });
     const began = performance.now();
     let freeSince = null;
     let inUse = 0;
@@ -511,7 +545,10 @@ class Supervisor {
     for (;;) {
       if (this.cancelled) throw Object.assign(new Error('취소됐다'), { cancelled: true });
       const now = performance.now();
-      if (now - began > TIMING.maxWaitMs) throw Object.assign(new Error('최대 대기(180분)를 넘었다'), { queueFailure: true });
+      if (now - began > TIMING.maxWaitMs) {
+        this.phase = 'timed-out';
+        throw new Error('최대 대기(180분)를 넘었다');
+      }
       const names = await listNames();
       const lockListed = names.includes(lockPipeName(this.hash));
       freeSince = lockListed ? null : (freeSince ?? now);
@@ -529,13 +566,21 @@ class Supervisor {
   }
 
   async reportWaiting(names, began) {
-    const position = orderedWaiters(names, this.hash).findIndex((waiter) => waiter.pid === process.pid) + 1;
-    let holder = '보유자 정보 없음';
-    try {
-      const who = await rpc(this.hash, { op: 'who' }, { timeoutMs: 3000 });
-      if (who?.ok) holder = `${who.kind} · ${Math.round((Date.now() - Date.parse(who.startedAt)) / 60_000)}분째 · ${who.worktree}`;
-    } catch { /* 보유자가 없거나 바쁘다 */ }
+    const who = await rpc(this.hash, { op: 'who' }, { timeoutMs: 3000 }).catch(() => null);
+    const holder = who?.ok ? describe(who) : '보유자 정보 없음';
+    const position = orderedWaiters(names, this.hash).filter(w => w.pid !== who?.pid).findIndex(w => w.pid === process.pid) + 1;
+    this.cause = who?.phase ?? 'no-response';
+    if (this.cause === 'running' || this.cause === 'checking-end') this.blockedSince = performance.now();
+    else if (performance.now() - (this.blockedSince ??= began) >= TIMING.preStartMs) {
+      this.phase = 'timed-out';
+      throw new Error(`보유자 시작 대기 시간 초과 · ${holder}`);
+    }
     say(`기다리는 중(${Math.round((performance.now() - began) / 60_000)}분, 순번 ${position || '?'}) — 보유자: ${holder}`);
+  }
+
+  info() {
+    return { ok: true, kind: this.kind, pid: process.pid, runId: this.runId, phase: this.phase,
+      startedAt: this.startedAt, worktree: process.cwd(), reason: this.reason };
   }
 
   serve() {
@@ -550,7 +595,6 @@ class Supervisor {
         if (end < 0) return;
         let request;
         try { request = JSON.parse(buffer.slice(0, end)); } catch { request = {}; }
-        // confirm-idle 은 다시 관측하므로 그 동안 연결을 잡아 둔다(클라이언트 기한과 같다).
         if (request.op === 'confirm-idle') socket.setTimeout(CONFIRM_MS);
         this.answer(request, socket).then((reply) => socket.end(`${JSON.stringify(reply)}\n`), () => socket.end(`${JSON.stringify({ ok: false, reason: 'error' })}\n`));
       });
@@ -563,32 +607,40 @@ class Supervisor {
     const owns = request.token === this.token;
     switch (request.op) {
       case 'check': return owns && this.phase === 'running' ? { ok: true, runId: this.runId } : { ok: false, reason: owns ? this.phase : 'token' };
-      case 'who': return { ok: true, kind: this.kind, runId: this.runId, phase: this.phase, startedAt: this.startedAt, worktree: process.cwd() };
+      case 'who': return this.info();
       case 'confirm-idle': return this.confirmIdle(request.runId, socket);
       default: return { ok: false, reason: 'op' };
     }
   }
 
-  /** Visible heavy runs, running owner-labelled containers and the reasons the state cannot be known. */
   async assess() {
     const result = { visible: [], running: [], unknown: [], launchers: 0 };
-    try {
-      const processes = await observeProcesses();
+    const marker = readJson(path.join(this.dir, MARKER));
+    const previous = marker.value;
+    // 남아 있던 프로세스가 컨테이너를 만들고 종료할 수 있으므로 종료 재확인 뒤에 외부 실행을 관측한다.
+    const tree = previous?.pendingTree ? await observeProcessTree().catch(() => []) : [];
+    const [processes, busy, containers] = await Promise.all([
+      observeProcesses().catch(() => null), observeBusyDaemons().catch(() => null), observeContainers(),
+    ]);
+    if (processes) {
       const kinds = heavyProcessKinds(processes, process.pid, waitingQueuePids());
       if (kinds === null) result.unknown.push({ code: 'process-list-blind' });
       else result.visible.push(...kinds);
-      result.launchers = processes.filter((entry) => typeof entry.command === 'string' && LAUNCHER.test(entry.command)).length;
-    } catch { result.unknown.push({ code: 'process-list-failed' }); }
-    // 데몬은 늘 떠 있어 무거운 분류에 없다 — CPU 가 늘고 있으면 누군가의 빌드(앞 실행이 끊고 간 작업 포함)를 하고 있다(Codex 44 지적 2).
-    try {
-      const busy = await observeBusyDaemons();
-      if (busy === null) result.unknown.push({ code: 'daemon-cpu-unknown' });
-      else if (busy.length) result.visible.push('gradle-daemon-busy');
-    } catch { result.unknown.push({ code: 'daemon-cpu-unknown' }); }
-    const marker = readJson(path.join(this.dir, MARKER));
+      result.launchers = processes.filter(entry => typeof entry.command === 'string' && LAUNCHER.test(entry.command)).length;
+    } else result.unknown.push({ code: 'process-list-failed' });
+    if (busy === null) result.unknown.push({ code: 'daemon-cpu-unknown' });
+    else if (busy.length) result.visible.push('gradle-daemon-busy');
     if (marker.corrupt) result.unknown.push({ code: 'marker-unreadable' });
-    else if (marker.exists && marker.value?.runId !== this.runId) result.unknown.push({ code: 'previous-run-unverified', detail: marker.value });
-    for (const outcome of await observeContainers()) {
+    else if (marker.exists && previous?.runId !== this.runId) {
+      const check = previous?.pendingTree && /^\d{14}-[a-f0-9]{8}$/.test(previous.runId)
+        && Date.parse(previous.startedAt) <= previous.pendingTree.spawnedAt && previous.pendingTree.spawnedAt <= Date.now()
+        && recheckTree(previous, tree);
+      if (previous?.pendingTree && result.launchers) result.visible.push('gradle-launcher');
+      if (check?.alive) result.visible.push(`descendant PID ${check.alive.map(p => p.pid).join(', ')}`);
+      else if (check?.uncertain) result.unknown.push({ code: 'orphan', detail: `PID ${check.uncertain.map(p => p.pid).join(', ')}` });
+      else if (!check?.gone) result.unknown.push({ code: 'previous-run-unverified', detail: Number.isSafeInteger(previous?.pid) ? `PID ${previous.pid}` : '' });
+    }
+    for (const outcome of containers) {
       if (outcome.running) result.running.push(`${outcome.label}(${outcome.running.length})`);
       else if (outcome.unknown) result.unknown.push({ code: 'docker-unavailable', detail: outcome.label });
     }
@@ -597,23 +649,21 @@ class Supervisor {
 
   async preStart() {
     this.phase = 'checking';
-    let lastReport = 0;
+    let lastReport = -Infinity;
     for (;;) {
       if (this.cancelled) throw Object.assign(new Error('취소됐다'), { cancelled: true });
       const result = await this.assess();
       const decision = startDecision(result, this.confirmed);
-      if (decision === 'start') return;
+      if (this.phase === 'timed-out' || this.cancelled) throw Object.assign(new Error('시작 전 대기 종료'), { cancelled: true });
+      if (decision === 'start') { this.phase = 'starting'; this.reason = ''; return; }
       this.phase = decision === 'busy' ? 'busy-wait' : 'unknown-wait';
-      this.lastAssessment = result;
+      this.cause = result.visible[0]?.split(' ')[0] ?? result.running[0]?.split('(')[0] ?? result.unknown[0].code;
+      this.reason = [...result.visible, ...result.running, ...result.unknown.map(r => r.detail ? `${r.code}(${r.detail})` : r.code)].join(', ')
+        + (result.launchers ? ` · Gradle 실행기 ${result.launchers}개` : '')
+        + (decision === 'busy' ? ' · 종료 대기' : ` · SOP §6.3 확인 필요 (보유자 ${this.runId})`);
       if (performance.now() - lastReport >= TIMING.reportMs) {
         lastReport = performance.now();
-        if (decision === 'busy') {
-          const watch = result.visible.includes('vitest') ? ' — vitest 는 watch 일 수 있다(끝내거나 멈춘다)' : '';
-          say(`잠금을 얻었지만 다른 무거운 실행이 보인다: ${[...result.visible, ...result.running.map((label) => `컨테이너 ${label}`)].join(', ')}${watch}. 끝나면 시작한다.${result.running.length ? ' 소유자가 없는 컨테이너는 `docker ps --filter label=<라벨>` 로 보고 지운다.' : ''}`);
-        } else {
-          say(`앞 실행의 상태를 알 수 없어 자동으로 시작하지 않는다: ${result.unknown.map((reason) => reason.detail && typeof reason.detail === 'string' ? `${reason.code}(${reason.detail})` : reason.code).join(', ')}`
-            + `${result.launchers ? ` · Gradle 실행기 ${result.launchers}개가 떠 있다` : ''}. 확인했으면: node scripts/heavy-run-queue.mjs confirm-idle --run ${this.runId}`);
-        }
+        say(`${this.phase} · ${this.reason}`);
       }
       await Promise.race([sleep(TIMING.recheckMs), new Promise((resolve) => { this.wake = resolve; })]);
     }
@@ -641,23 +691,42 @@ class Supervisor {
   async run() {
     this.watchParent();
     this.watchSignals();
-    await this.acquire();
-    this.serve();
-    await this.preStart();
-    await this.exclusive(() => writeAtomic(path.join(this.dir, MARKER), { runId: this.runId, kind: this.kind, worktree: process.cwd(), startedAt: this.startedAt, pid: process.pid }));
+    const began = performance.now();
+    try { await this.waitForStart(); }
+    finally {
+      const ms = Math.round(performance.now() - began);
+      if (this.cause || ms >= TIMING.reportMs || this.phase === 'timed-out') appendLog(this.dir, { event: 'queue-wait', runId: this.runId,
+        cause: this.cause ?? 'checking', ms, timeout: this.phase === 'timed-out' });
+    }
+    this.marker = { runId: this.runId, kind: this.kind, worktree: process.cwd(), startedAt: this.startedAt, pid: process.pid };
+    await this.exclusive(() => writeAtomic(path.join(this.dir, MARKER), this.marker));
     await closeServer(this.waiter);
     this.waiter = null;
     this.phase = 'running';
     const spawnedAt = Date.now();
     const outcome = await spawnChild(this.command, this.args, this.childEnv(), (child) => { this.child = child; });
-    // 직접 자식이 끝나도 하위 트리의 종료를 확인할 수 없으면 실행 표지를 남긴다.
     this.phase = 'checking-end';
-    const verified = !this.killedChild && await this.childTreeGone(spawnedAt);
-    await this.release(verified);
+    const verified = !this.killedChild && await this.childTreeGone(spawnedAt, Date.now());
+    await this.release(verified, outcome.status === 0);
     return exitCodeFor(outcome);
   }
 
-  async childTreeGone(spawnedAt) {
+  async waitForStart() {
+    await this.acquire();
+    this.serve();
+    // 하나의 기한이 관측·재시도·상태 전환을 모두 포함한다. 실행 중인 자식에는 적용하지 않는다.
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        this.phase = 'timed-out';
+        reject(new Error(`시작 전 대기 시간 초과 · ${this.reason || '상태 조회 중'} · 검증 미실행`));
+      }, TIMING.preStartMs);
+    });
+    try { await Promise.race([this.preStart(), deadline]); }
+    finally { clearTimeout(timer); }
+  }
+
+  async childTreeGone(spawnedAt, endedAt) {
     if (!this.child?.pid) return true;
     let last;
     for (let attempt = 1; ; attempt++) {
@@ -669,22 +738,27 @@ class Supervisor {
         await sleep(TIMING.recheckMs);
       } else break;
     }
+    if (last.alive?.every(p => p.orphan)) {
+      this.marker.pendingTree = { childPid: this.child.pid, spawnedAt, endedAt, orphans: last.alive.map(({ pid, started }) => ({ pid, started })) };
+    }
     const alive = last.alive?.map((entry) => entry.name) ?? null;
     const orphanPids = last.alive?.filter((entry) => entry.orphan).map((entry) => entry.pid) ?? [];
     const label = orphanPids.length ? `소속 미확인 PID ${orphanPids.join(', ')} 포함` : '그 아래';
     say(alive
-      ? `자식은 끝났지만 ${label} 프로세스 ${alive.length}개가 남아 있다(${[...new Set(alive)].join(', ')}) — 다음 실행은 확인을 요구한다.`
+      ? `자식은 끝났지만 ${label} 프로세스 ${alive.length}개가 남아 있다(${[...new Set(alive)].join(', ')}) — 다음 실행 전에 종료를 확인한다.`
       : '자식 아래 프로세스를 확인하지 못했다 — 다음 실행은 확인을 요구한다.');
     appendLog(this.dir, { event: 'tree-unverified', runId: this.runId, alive, orphanPids });
     return false;
   }
 
-  async release(verified) {
+  async release(verified, succeeded) {
     this.phase = 'releasing';
-    // 정리되지 않은 컨테이너는 해제 때가 아니라 다음 보유자의 시작 전 확인이 기다린다(소유 라벨로 본다).
     await this.exclusive(() => {
-      if (verified) removeWithRetry(path.join(this.dir, MARKER));
-      else appendLog(this.dir, { event: 'unverified-end', runId: this.runId, kind: this.kind });
+      const file = path.join(this.dir, MARKER);
+      if (verified) return removeWithRetry(file);
+      // Windows의 강제 종료와 검사 실패가 같은 종료 코드를 줄 수 있어 성공한 자식만 재관측한다.
+      if (succeeded && !this.killedChild && this.marker.pendingTree) writeAtomic(file, this.marker);
+      appendLog(this.dir, { event: 'unverified-end', runId: this.runId, kind: this.kind });
     });
     await closeServer(this.server, this.sockets);
   }
@@ -829,11 +903,16 @@ async function main(argv) {
       if (!commonDir || process.platform !== 'win32') { process.stdout.write('대기열 없음(비Windows 또는 저장소 밖)\n'); return 0; }
       const hash = repositoryHash(commonDir);
       const names = listQueuePipeNamesSync();
-      const waiters = orderedWaiters(names, hash);
-      let holder = names.includes(lockPipeName(hash)) ? '응답 없음' : '없음';
-      try { const who = await rpc(hash, { op: 'who' }, { timeoutMs: 3000 }); if (who.ok) holder = `${who.kind} · ${who.phase} · ${who.runId} · ${who.startedAt} · ${who.worktree}`; } catch { /* 보유자 없음 */ }
-      process.stdout.write(`보유자: ${holder}\n대기: ${waiters.length}\n`);
-      for (const waiter of waiters) process.stdout.write(`  - pid ${waiter.pid} · ${new Date(waiter.startedMs).toISOString()}\n`);
+      // 조회 중 대기자가 보유자로 바뀔 수 있으므로 잠금 보유자를 마지막에 확인한다.
+      const waiters = await Promise.all(orderedWaiters(names, hash).map(async w => ({
+        ...w, info: await rpc(hash, null, { pipe: w.name, timeoutMs: 1000 }).catch(() => null),
+      })));
+      const who = await rpc(hash, { op: 'who' }, { timeoutMs: 3000 }).catch(() => null);
+      const holder = who?.ok ? describe(who) : names.includes(lockPipeName(hash)) ? '응답 없음' : '없음';
+      const waiting = waiters.filter(w => w.pid !== who?.pid && (!w.info?.ok || w.info.phase === 'waiting'));
+      process.stdout.write(`보유자: ${holder}\n대기: ${waiting.length}\n`);
+      for (const w of waiting) process.stdout.write(`  - pid ${w.pid} · ${w.info?.ok ? describe(w.info) : elapsed(w.startedMs)}\n`);
+      if (rest.includes('--stats')) printWaitStats(commonDir);
       return 0;
     }
     default:
