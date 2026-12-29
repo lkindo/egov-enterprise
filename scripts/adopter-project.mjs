@@ -39,10 +39,15 @@ export function initializeAdopterProject(root) {
   return project;
 }
 
-export function registerAdopterProject(root, reason) {
+export function registerAdopterProject(root, reason, source, moduleSources, trees) {
   assertStillInherited(root);
   const project = read(root, ADOPTER_PROJECT_PATH);
   check(project.schemaVersion === 1 && project.authority === 'adopter-project-registration', 'Initialize the adopter project first');
+  const register = () => registerAdditions(root, reason, project);
+  return source || moduleSources || trees ? importDomain(root, register, source, moduleSources, trees) : register();
+}
+
+function registerAdditions(root, reason, project) {
   const revision = deriveAdopterRevision(root, project.baseline, { reason });
   // Census is derived from the current Java tree below, never accepted from a hand-edited profile.
   // Previously registered Java may change, so compare the stored profile hash, not a recomputation over new inputs.
@@ -206,6 +211,11 @@ function domainDestination(root, { module, pkg }, created) {
 /** 여러 패키지를 한 번에 등록한다. 일부만 남으면 패키지 사이 참조가 끊어진다. */
 export function addIndependentDomain(root, source, reason, moduleSources = [], trees = []) {
   check(upstreamRelinquished(root), 'Independent domains require upstream relinquishment');
+  return importDomain(root, copied => extendIndependentJava(root, reason, undefined, undefined, new Set(copied)),
+    source, moduleSources, trees);
+}
+
+function importDomain(root, register, source, moduleSources = [], trees = []) {
   const packages = [source ?? []].flat().map(dir => ({ module: 'business-app', ...readDomainPackage(dir) }));
   for (const spec of moduleSources) {
     const match = /^(business-app|business-core|api-server)=(.+)$/u.exec(spec);
@@ -240,7 +250,7 @@ export function addIndependentDomain(root, source, reason, moduleSources = [], t
         copied.push(target);
       }
     }
-    return extendIndependentJava(root, reason, undefined, undefined, new Set(copied));
+    return register(copied);
   } catch (error) {
     for (const file of copied) unlinkSync(file);
     for (const dir of created.reverse()) {
@@ -335,10 +345,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: (--from DIR | --from-module MODULE=DIR | --from-tree MODULE[:PACKAGE]=DIR)...] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [register or add-domain: (--from DIR | --from-module MODULE=DIR | --from-tree MODULE[:PACKAGE]=DIR)...] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
     for (let i = 0; i < args.length; i += 2) {
       const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]);
-      const source = command === 'add-domain' && ['--from', '--from-module', '--from-tree'].includes(args[i]);
+      const source = ['register', 'add-domain'].includes(command) && ['--from', '--from-module', '--from-tree'].includes(args[i]);
       check((change || source || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
       if (source || change) (options[args[i].slice(2)] ??= []).push(args[i + 1]);
       else options[args[i].slice(2)] = args[i + 1];
@@ -359,9 +369,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log(JSON.stringify({ upstreamInheritance: review.upstreamInheritance, certificationEligible: false,
         next: 'CI and pre-push now run `node scripts/adopter-project.mjs verify` as independent verification' }));
     } else {
-    const result = command === 'init' ? initializeAdopterProject(resolve(options.root)) : registerAdopterProject(resolve(options.root), options.reason);
-    console.log(JSON.stringify({ initialized: true, registered: Boolean(result.revision),
-      addedSources: result.revision?.addedSources.length ?? 0, certificationEligible: false, environmentApproved: false }));
+      const root = resolve(options.root);
+      const result = command === 'init' ? initializeAdopterProject(root)
+        : registerAdopterProject(root, options.reason, options.from, options['from-module'], options['from-tree']);
+      console.log(JSON.stringify({ initialized: true, registered: Boolean(result.revision),
+        addedSources: result.revision?.addedSources.length ?? 0, certificationEligible: false, environmentApproved: false }));
     }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

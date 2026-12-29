@@ -6,7 +6,7 @@
 node scripts/adopter-project.mjs init
 ```
 
-기존 온라인 모듈의 `src/main/java`에 새 Java를 더하고 `config/governance/permission-catalog.json`에 새 권한을 정의한다. 새 코드는 20자 이내의 대문자·숫자·밑줄이며 기본 그룹은 반드시 빈 배열이다.
+기존 온라인 모듈의 `src/main/java`에 새 Java를 더하거나 아래처럼 등록할 때 외부 패키지를 가져온다. 새 권한은 `config/governance/permission-catalog.json`에 정의한다. 새 코드는 20자 이내의 대문자·숫자·밑줄이며 기본 그룹은 반드시 빈 배열이다.
 
 ```json
 { "code": "ADOPTER_READ", "domain": "ADOPTER", "action": "READ", "name": "기관 업무 조회", "defaultGroups": [] }
@@ -29,6 +29,16 @@ node scripts/adopter-project.mjs register --reason "기관 업무의 새 조회 
 npm run regen
 npm run verify:adopter
 ```
+
+외부에 준비한 새 업무 패키지와 위의 미배정 권한을 한 번에 등록하려면 첫 번째 명령을 다음과 같이 바꾼다. `../orders/java` 아래에 선언과 일치하는 패키지 트리를 둔다.
+
+```sh
+node scripts/adopter-project.mjs register --from-tree business-app:nuri.business.orders=../orders/java --reason "기관 주문 업무와 미배정 조회 권한 추가"
+```
+
+[업무 패키지 가져오기](#새-업무-패키지-가져오기)의 `--from`, `--from-module`, `--from-tree`를 조합할 수 있다. 등록에 실패하면 이번 호출로 복사한 Java를 걷어 내며 원본 디렉터리와 직접 편집한 권한 입력은 유지한다. 성공한 뒤 수정할 때는 이미 복사한 파일을 고치고 가져오기 옵션 없이 다시 등록한다. 원본 결속 해제 뒤에는 `add-domain`으로 Java만 가져온다.
+
+권한을 등록해도 메뉴가 자동으로 생기거나 그룹에 권한이 부여되지 않는다. 이미 배포된 화면을 연결할 때는 관리 센터의 화면 관리에서 `메뉴에 없는 화면`을 확인하고 `메뉴에 추가`로 초안을 만든다. 위치와 그룹별 표시를 검토한 뒤 승인 범위에서 저장한다. 메뉴 표시는 API 접근 권한과 별개이며 이 절차로 생성 당시의 메뉴 시드나 화면 등록 정보를 바꾸지 않는다.
 
 새 연산과 operation binding은 GET만 받는다. 기존 연산과 리터럴·템플릿 세그먼트가 겹치는 새 경로도 거부한다. 예를 들어 기존 `GET /x/{id}`에 `GET /x/probe`를 더해 기존 요청을 가릴 수 없다.
 

@@ -185,6 +185,9 @@ test('해제한 프로젝트는 추가분 등록을 쓰지 않는다', (t) => {
   const root = generatedProject(t);
   detachFromUpstream(root, { owner: '담당자', reason: '사유', now: NOW });
   assert.throws(() => initializeAdopterProject(root), /relinquished/);
+  assert.throws(() => execFileSync(process.execPath, [fileURLToPath(new URL('./adopter-project.mjs', import.meta.url)),
+    'register', '--root', root, '--from', join(root, 'missing'), '--reason', '해제 뒤 추가 등록은 가져오기 전에 거부한다'],
+  { stdio: 'pipe' }), /inheritance is relinquished/);
 });
 
 test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례로 더하되 다른 기준선은 바꾸지 않는다', t => {

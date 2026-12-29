@@ -41,6 +41,21 @@ beforeEach(() => {
 });
 
 describe('문서함 목록', () => {
+  it('쓰기 대상이어도 문서 등록 권한이 없으면 목록과 문서함 모두 올리기를 안내하지 않는다', async () => {
+    mocks.permissions = ['DOC_READ'];
+    const view = boxView({ writable: true });
+    mocks.getBoxes.mockResolvedValue([view.box]);
+    mocks.getBox.mockResolvedValue(view);
+    const list = show(<DocumentBoxesClient />);
+    const row = (await screen.findByRole('link', { name: '영업' })).closest('tr') as HTMLElement;
+    expect(within(row).getByText('읽기')).toBeInTheDocument();
+    expect(within(row).queryByText('읽고 올리기')).not.toBeInTheDocument();
+    list.unmount();
+    show(<DocumentBoxClient docBoxSn={3} />);
+    await screen.findByRole('link', { name: '계약서' });
+    expect(screen.queryByRole('button', { name: '문서 올리기' })).not.toBeInTheDocument();
+  });
+
   it('볼 수 있는 문서함을 보이고, 검색하면 모든 문서함에서 찾는다', async () => {
     mocks.getBoxes.mockResolvedValue([boxView().box, { ...boxView().box, docBoxSn: 4, docBoxNm: '공용', writable: false, usedSz: 0 }, { ...boxView().box, docBoxSn: 5, docBoxNm: '옛 문서함', useYn: 'N', writable: false }]);
     show(<DocumentBoxesClient />);
