@@ -557,8 +557,8 @@ test('source copying keeps only project skills while preserving ordinary source 
   });
   const sourceRoot = join(fixture, 'source');
   const output = join(fixture, 'output');
-  // 재배포 제한(docx…)·외부 범용(skill-creator…)·저장소 전용 범용(explain-diff)·분류표에 없는 스킬은 복사하지 않는다.
-  const excluded = ['docx', 'pdf', 'pptx', 'xlsx', 'skill-creator', 'test-driven-development', 'explain-diff', 'pdf-extra', 'unlisted-generic']
+  // 재배포 제한(docx…)·외부 범용(brainstorming…)·저장소 전용 범용(ci-triage)·분류표에 없는 스킬은 복사하지 않는다.
+  const excluded = ['docx', 'pdf', 'pptx', 'xlsx', 'brainstorming', 'test-driven-development', 'ci-triage', 'pdf-extra', 'unlisted-generic']
     .flatMap(skill => [
       `.agent/skills/${skill}/SKILL.md`,
       `.agent/skills/${skill}/scripts/nested/tool.js`,
@@ -623,7 +623,7 @@ ${tracked.stdout}`);
     assert.equal(ignored.status, 0, `${directory} must stay ignored`);
   }
   // 같은 폴더의 다른 스킬(Apache-2.0 포함)은 계속 추적할 수 있어야 한다.
-  for (const allowed of ['.agent/skills/db-governance/SKILL.md', '.agent/skills/skill-creator/SKILL.md', '.agent/skills/pdf-extra/SKILL.md']) {
+  for (const allowed of ['.agent/skills/db-governance/SKILL.md', '.agent/skills/frontend-design/SKILL.md', '.agent/skills/pdf-extra/SKILL.md']) {
     assert.equal(spawnSync('git', ['check-ignore', '-q', allowed], { cwd: root }).status, 1, `${allowed} must not be ignored`);
   }
 });

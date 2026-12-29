@@ -28,4 +28,4 @@ license: MIT — Complete terms in LICENSE.txt
 ## 커밋과 실행
 
 - 계획의 "커밋" 단계는 확인 지점이지 권한이 아니다. 커밋은 사용자 요청 범위에서 자기 경로만 `git commit --only -- <paths>` 로 하고, 그 경로에 다른 작업의 변경이 섞여 있으면 멈추고 보고한다(AGENTS.md 「공유 워킹트리와 Git」).
-- 실행은 같은 세션에서 직접 하거나 [subagent-driven-development](../subagent-driven-development/SKILL.md)로 위임한다. 사용자가 따로 세션을 나눠 확인 지점을 두자고 했을 때만 [executing-plans](../executing-plans/SKILL.md)를 쓴다.
+- 실행은 같은 세션에서 직접 하거나 오케스트레이션 프로토콜 §2.1에 따라 위임한다. 사용자가 따로 세션을 나눠 확인 지점을 두자고 했을 때만 [executing-plans](../executing-plans/SKILL.md)를 쓴다.
