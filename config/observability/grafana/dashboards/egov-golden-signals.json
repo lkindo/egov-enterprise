@@ -382,17 +382,17 @@
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
       "id": 9,
       "title": "Connected Sessions and Dispatch Quota Storage",
-      "description": "Sum live authenticated socket sessions over scraped API instances. JDBC quota coverage is 1 only when all reporting instances use the built-in database store. Check target health separately.",
+      "description": "Each series requires a successful scrape and its metric on every configured egov-api target. Gaps mean incomplete coverage. JDBC = 1 checks the storage type, not the database identity.",
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum by (application) (nuri_dashboard_sessions{})",
+          "expr": "sum by (application) (nuri_dashboard_sessions{job=\"egov-api\"} and on(instance) up{job=\"egov-api\"}) and on() (min(up{job=\"egov-api\"}) == 1) unless on() (up{job=\"egov-api\"} unless on(instance) nuri_dashboard_sessions{job=\"egov-api\"})",
           "legendFormat": "{{application}} sessions",
           "refId": "A"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "min by (application) (nuri_dispatch_quota_jdbc{})",
+          "expr": "min by (application) (nuri_dispatch_quota_jdbc{job=\"egov-api\"} and on(instance) up{job=\"egov-api\"}) and on() (min(up{job=\"egov-api\"}) == 1) unless on() (up{job=\"egov-api\"} unless on(instance) nuri_dispatch_quota_jdbc{job=\"egov-api\"})",
           "legendFormat": "{{application}} all nodes on JDBC (0/1)",
           "refId": "B"
         }

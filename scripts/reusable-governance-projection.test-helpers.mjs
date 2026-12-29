@@ -79,6 +79,7 @@ export const PROFILE_SHARDS = 4;
 // 기존 core fixture를 복사해 실제 등록 진입점을 검증한다. 원래 fixture의 변이 검사는 같은 원본에서 계속 돈다.
 function exerciseAdopterRegistration(pristine, { profile, composition }) {
   const output = mkdtempSync(join(tmpdir(), 'egov-governance-projection-'));
+  const input = mkdtempSync(join(tmpdir(), 'egov-governance-projection-'));
   try {
     cpSync(pristine, output, { recursive: true });
     for (const source of ['business-core/src/testFixtures/java', 'migration-tool/src/test/java']) {
@@ -100,8 +101,9 @@ function exerciseAdopterRegistration(pristine, { profile, composition }) {
       'config/governance/adoption-review.json'].map(path => [path, readFileSync(join(output, path))]);
     initializeAdopterProject(output);
     const added = 'business-app/src/main/java/nuri/business/adopter/AdopterProbe.java';
-    mkdirSync(dirname(join(output, added)), { recursive: true });
-    writeFileSync(join(output, added), 'package nuri.business.adopter; public record AdopterProbe(String value) {}\n');
+    const incoming = join(input, 'nuri/business/adopter');
+    mkdirSync(incoming, { recursive: true });
+    writeFileSync(join(incoming, 'AdopterProbe.java'), 'package nuri.business.adopter; public record AdopterProbe(String value) {}\n');
     const permissionPath = 'config/governance/permission-catalog.json';
     const permissions = readJson(output, permissionPath);
     permissions.permissions.push({ code: 'ADOPTER_READ', domain: 'ADOPTER', action: 'READ', name: '기관 업무 조회', defaultGroups: [] });
@@ -111,7 +113,21 @@ function exerciseAdopterRegistration(pristine, { profile, composition }) {
     bundles.excluded.push({ code: 'ADOPTER_READ', reason: '기관 추가 조회 권한은 기존 역할 묶음에 자동 포함하지 않는다.' });
     writeFileSync(join(output, bundlePath), `${JSON.stringify(bundles, null, 2)}\n`);
     const seedBefore = readFileSync(join(output, 'api-server/src/main/resources/db/migration/R__zz_seed_base_admin.sql'), 'utf8');
-    const registered = registerAdopterProject(output, '기관 업무의 새 DTO와 미배정 조회 권한 추가');
+    const register = () => spawnSync(process.execPath, [join(ROOT, 'scripts/adopter-project.mjs'), 'register', '--root', output,
+      '--from-tree', 'business-app=' + input, '--reason', '기관 업무의 새 DTO와 미배정 조회 권한 추가'],
+    { encoding: 'utf8', windowsHide: true, timeout: 180_000 });
+    permissions.permissions.at(-1).defaultGroups = ['ROLE_ADMIN'];
+    writeFileSync(join(output, permissionPath), JSON.stringify(permissions));
+    const grant = register();
+    assert.notEqual(grant.status, 0);
+    assert.match(grant.stderr, /must be unassigned/);
+    assert.ok(!existsSync(join(output, added)) && existsSync(join(incoming, 'AdopterProbe.java')));
+    assert.deepEqual(readJson(output, permissionPath), permissions);
+    permissions.permissions.at(-1).defaultGroups = [];
+    writeFileSync(join(output, permissionPath), `${JSON.stringify(permissions, null, 2)}\n`);
+    const result = register();
+    assert.equal(result.status, 0, result.stderr);
+    const registered = readJson(output, 'adopter-project.json');
     assert.equal(registered.revision.addedSources.length, 1);
     assert.equal(registered.revision.certificationEligible, false);
     // 실제 Java 게이트가 실행하는 probe를 쓴다. 의존성 주소만 생산자 모듈로 바꾸고 검증 대상 cwd는 생성물이다.
@@ -167,7 +183,7 @@ function exerciseAdopterRegistration(pristine, { profile, composition }) {
     for (const [path, bytes] of originalEvidence.slice(0, 2)) assert.deepEqual(readFileSync(join(output, path)), bytes);
     console.log('core adopter fixture: registered inputs, original-evidence red, drift red and rollback guard passed');
 
-  } finally { cleanupOwnedFixture(output); }
+  } finally { cleanupOwnedFixture(input); cleanupOwnedFixture(output); }
 }
 
 
