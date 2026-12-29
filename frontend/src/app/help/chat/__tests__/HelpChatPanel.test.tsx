@@ -75,7 +75,7 @@ describe('HelpChatPanel', () => {
     expect(screen.getByText('관리자 정책')).toBeInTheDocument();
   });
 
-  it('매뉴얼 제목은 근거로 쓴 절을 열고, 관련 화면은 열 수 있을 때만 따로 연다', async () => {
+  it('매뉴얼 제목은 근거로 쓴 절을 새 창으로 열고, 관련 화면은 열 수 있을 때만 따로 연다', async () => {
     mocks.askHelpChat.mockResolvedValue({
       mode: 'LLM',
       answer: '답변',
@@ -89,11 +89,15 @@ describe('HelpChatPanel', () => {
     render(<HelpChatPanel onClose={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: '비밀번호 변경 방법' }));
 
-    expect(await screen.findByRole('link', { name: '비밀번호 변경' })).toHaveAttribute('href', '/help/manuals/core-user-login#section-5');
-    expect(screen.getByRole('link', { name: '화면 열기: 비밀번호 변경' })).toHaveAttribute('href', '/my-info');
-    expect(screen.getByRole('link', { name: '로그인 정책' })).toHaveAttribute('href', '/help/manuals/core-admin-policy#section-1');
+    const manual = await screen.findByRole('link', { name: '비밀번호 변경 (새 창)' });
+    expect(manual).toHaveAttribute('href', '/help/manuals/core-user-login#section-5');
+    expect(manual).toHaveAttribute('target', '_blank');
+    const related = screen.getByRole('link', { name: '화면 열기: 비밀번호 변경' });
+    expect(related).toHaveAttribute('href', '/my-info');
+    expect(related).not.toHaveAttribute('target');
+    expect(screen.getByRole('link', { name: '로그인 정책 (새 창)' })).toHaveAttribute('href', '/help/manuals/core-admin-policy#section-1');
     expect(screen.queryByRole('link', { name: '화면 열기: 로그인 정책' })).toBeNull();
-    expect(screen.queryByRole('link', { name: '바깥 주소' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /바깥 주소/ })).toBeNull();
   });
 
   it('RETRIEVAL_ONLY/OUT_OF_SCOPE 안내 배지를 보이고 전송 실패 시 입력값을 보존한다', async () => {

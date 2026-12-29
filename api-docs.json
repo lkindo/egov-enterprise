@@ -63659,7 +63659,7 @@
           },
           "heading": {
             "type": "string",
-            "description": "제목"
+            "description": "제목(인라인 Markdown)"
           },
           "body": {
             "type": "string",

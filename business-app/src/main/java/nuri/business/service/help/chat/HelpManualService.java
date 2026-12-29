@@ -50,7 +50,7 @@ public class HelpManualService {
         for (Section section : document.sections()) {
             for (Section part : withLead(section)) {
                 sections.add(new HelpManualSectionDto(part.anchor(), part.anchor().equals(section.anchor()) ? 2 : 3,
-                        part.heading(), readableBody(part.content(), document, readable)));
+                        readableBody(part.heading(), document, readable), readableBody(part.content(), document, readable)));
             }
         }
         return new HelpManualDocumentDto(document.id(), document.title(),

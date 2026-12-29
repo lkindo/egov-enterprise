@@ -1,13 +1,12 @@
 package nuri.business.service.help.chat;
 
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.stream.Collectors;
 import nuri.business.service.help.chat.dto.HelpManualDocumentDto;
 import nuri.business.service.help.chat.dto.HelpManualSectionDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
-import nuri.foundation.core.help.HelpKnowledgeEntry;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +29,8 @@ class HelpManualServiceTest {
             routes:
               - /reports
               - /reports/[id]
+              - /login
+              - /admin/community/boards/detail
             ---
 
             ## 1. 개요
@@ -64,7 +65,7 @@ class HelpManualServiceTest {
     }
 
     @Test
-    @DisplayName("절과 소제목을 위치 이름과 함께 돌려주고 번호 자리가 있는 화면 경로는 뺀다")
+    @DisplayName("절과 소제목을 위치 이름과 함께 돌려주고, 주소만으로 열리지 않는 화면은 뺀다")
     void returnsSectionsWithAnchors() {
         signIn();
 
@@ -114,19 +115,24 @@ class HelpManualServiceTest {
     }
 
     @Test
-    @DisplayName("실린 매뉴얼의 이름은 서로 다르고, 챗봇의 모든 근거는 화면에 있는 절을 가리킨다")
+    @DisplayName("실린 매뉴얼의 이름은 서로 다르고, 챗봇의 모든 근거는 화면에서 같은 제목의 절을 가리킨다")
     void everyCitationOpensAnExistingSection() {
         signIn("HELP_READ");
         StaticManualKnowledgeSource manuals = new StaticManualKnowledgeSource();
         HelpManualService shipped = new HelpManualService(manuals);
 
-        Set<String> places = manuals.documents().stream()
+        Map<String, String> headings = manuals.documents().stream()
                 .flatMap(document -> shipped.getManualDocument(document.id()).sections().stream()
-                        .map(section -> document.path() + "#" + section.anchor()))
-                .collect(Collectors.toSet());
+                        .map(section -> Map.entry(document.path() + "#" + section.anchor(), section.heading())))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
         assertThat(manuals.documents()).extracting(ManualDocument::id).isNotEmpty().doesNotHaveDuplicates();
-        assertThat(manuals.loadEntries()).extracting(HelpKnowledgeEntry::documentPath).isSubsetOf(places);
+        assertThat(manuals.loadEntries()).isNotEmpty().allSatisfy(entry -> {
+            String heading = headings.get(entry.documentPath());
+            assertThat(heading).as(entry.documentPath()).isNotNull();
+            assertThat(entry.section()).satisfiesAnyOf(section -> assertThat(section).isEqualTo(heading),
+                    section -> assertThat(section).endsWith(" > " + heading));
+        });
     }
 
     private static void signIn(String... permissions) {

@@ -319,8 +319,14 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
                       <li key={`${msg.id}-c-${index}`} className="flex items-start gap-1.5 text-muted-foreground">
                         <span className="shrink-0 font-medium text-foreground">[{sourceLabel}]</span>
                         {titlePath ? (
-                          <Link href={titlePath} className="text-primary underline underline-offset-2">
+                          // 매뉴얼은 읽던 화면과 대화를 그대로 두도록 새 창으로 연다.
+                          <Link
+                            href={titlePath}
+                            {...(documentPath ? { target: '_blank', rel: 'noopener' } : {})}
+                            className="text-primary underline underline-offset-2"
+                          >
                             {title}
+                            {documentPath && <>{' '}<span className="sr-only">(새 창)</span></>}
                           </Link>
                         ) : (
                           <span>{title}</span>

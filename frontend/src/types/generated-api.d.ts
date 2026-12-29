@@ -13628,7 +13628,7 @@ export interface components {
              * @example 2
              */
             level: number;
-            /** @description 제목 */
+            /** @description 제목(인라인 Markdown) */
             heading: string;
             /** @description 본문(Markdown). 제목만 있는 절은 비어 있다 */
             body: string;

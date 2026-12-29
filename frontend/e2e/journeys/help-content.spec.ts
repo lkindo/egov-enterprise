@@ -711,25 +711,27 @@ test.describe('지식 분류와 안내 페이지', () => {
     await openScreen(page, '/help');
     await click(page, '매뉴얼 도우미 열기');
     const chat = page.getByRole('dialog', { name: '매뉴얼 도우미 채팅' });
-    await textbox(chat, '매뉴얼 질문').fill('비밀번호 변경 방법');
-    await waitForAction(page, /help\/chat$/, () => click(chat, '질문 전송'), 'POST');
-    const source = chat.getByRole('list', { name: '근거 문서' }).getByRole('listitem').filter({ hasText: '[매뉴얼]' }).first();
-    const manual = source.getByRole('link').first();
-    await expect(manual).toHaveAttribute('href', /^\/help\/manuals\/[a-z0-9-]+#section-[1-9]/);
-    const [path, anchor] = (await manual.getAttribute('href'))!.split('#') as [string, string];
-    const title = (await manual.textContent())!;
+    await textbox(chat, '매뉴얼 질문').fill('문서함에 문서를 올리는 방법');
+    const answer = await waitForAction(page, /help\/chat$/, () => click(chat, '질문 전송'), 'POST');
+    const source = (await answer.json()).data.citations.find((citation: { sourceType: string }) => citation.sourceType === 'MANUAL');
+    const [path, anchor] = source.documentPath.split('#') as [string, string];
+    const row = chat.getByRole('list', { name: '근거 문서' }).getByRole('listitem').filter({ hasText: source.title }).first();
 
-    await manual.click();
-    await expect(page).toHaveURL(new RegExp(path + '#' + anchor + '$'));
-    await expect(page.getByRole('heading', { level: 1, name: title })).toBeAttached();
-    await expect(page.locator('#' + anchor)).toBeInViewport();
+    const [manual] = await Promise.all([page.waitForEvent('popup'), row.getByRole('link', { name: source.title + ' (새 창)', exact: true }).click()]);
+    await expect(manual).toHaveURL(new RegExp(path + '#' + anchor + '$'));
+    await expect(manual.getByRole('heading', { level: 1 })).toHaveText(source.title);
+    const section = manual.locator('#' + anchor);
+    await expect(section).toHaveText(source.section.split(' > ').at(-1).replaceAll('`', ''));
+    await expect(section).toBeInViewport();
+    await expect(section).toBeFocused();
+    await manual.getByRole('navigation', { name: '목차' }).getByRole('link').last().click();
+    await expect(manual.locator('h2').last()).toBeFocused();
+    await expect(manual.locator('h2').last()).toBeInViewport();
+    await manual.close();
 
-    await page.reload();
-    await waitForHydration(page);
-    await expect(page.locator('#' + anchor)).toBeInViewport();
-
-    await page.getByRole('navigation', { name: '관련 화면' }).getByRole('link').first().click();
-    await expect(page).not.toHaveURL(/\/help\/manuals\//);
+    await row.getByRole('link', { name: '화면 열기: ' + source.title, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(source.route + '$'));
+    await expect(page.getByRole('heading', { level: 1, name: '문서함', exact: true })).toBeVisible();
   });
 
   test('개인정보 처리방침에서 제목과 본문을 읽는다', async ({ adminPage: page }) => {

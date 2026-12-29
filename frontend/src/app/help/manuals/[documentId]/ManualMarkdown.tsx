@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
-import { lexer, type MarkedToken, type Token, type Tokens } from 'marked';
+import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked';
 
 const isInternalPath = (href: string) => href.startsWith('/') && !href.startsWith('//') && !href.includes('\\');
 
@@ -95,7 +95,12 @@ function renderBlocks(tokens: Token[], label: string): ReactNode[] {
   });
 }
 
+/** 제목처럼 한 줄인 글을 그린다. */
+export function ManualInline({ markdown }: { markdown: string }) {
+  return <>{renderInline(Lexer.lexInline(markdown))}</>;
+}
+
 /** 매뉴얼 본문을 화면 요소로 그린다. HTML 문자열을 거치지 않으므로 본문에 적힌 태그는 글자로 보인다. */
 export function ManualMarkdown({ markdown, label }: { markdown: string; label: string }) {
-  return <>{renderBlocks(lexer(markdown), label)}</>;
+  return <>{renderBlocks(Lexer.lex(markdown), label)}</>;
 }

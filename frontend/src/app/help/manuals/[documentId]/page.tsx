@@ -7,14 +7,15 @@ import { Card, CardContent } from '@/components/ui/card';
 import { HubHeader } from '@/components/ui/hub/HubHeader';
 import { helpUserService, type HelpManualDocument } from '@/services/business/user/help/HelpUserService';
 import { SCREEN_REGISTRY } from '@/types/generated-screen-registry';
-import { ManualMarkdown } from './ManualMarkdown';
+import { ManualInline, ManualMarkdown } from './ManualMarkdown';
 import { ManualScreenLinks } from './ManualScreenLinks';
+import { ManualSectionFocus } from './ManualSectionFocus';
 
 export const metadata: Metadata = {
   title: `매뉴얼 | ${SITE_IDENTITY.frameworkName}`,
 };
 
-const ANCHOR_CLASS = 'scroll-mt-[calc(var(--app-header-height)+1rem)] outline-none';
+const ANCHOR_CLASS = 'scroll-mt-[calc(var(--app-header-height)+1rem)]';
 
 const screenLabel = (route: string) => SCREEN_REGISTRY.find((screen) => screen.route === route)?.label ?? route;
 
@@ -41,6 +42,7 @@ export default async function ManualPage({ params }: { params: Promise<{ documen
       />
       {loaded ? (
         <>
+          <ManualSectionFocus />
           <ManualScreenLinks screens={loaded.routes.map((route) => ({ route, label: screenLabel(route) }))} />
           <Card>
             <CardContent className="p-6">
@@ -48,7 +50,7 @@ export default async function ManualPage({ params }: { params: Promise<{ documen
                 <ul className="space-y-1">
                   {loaded.sections.filter((section) => section.level === 2).map((section) => (
                     <li key={section.anchor}>
-                      <a href={`#${section.anchor}`} className="text-primary underline-offset-2 hover:underline">{section.heading}</a>
+                      <a href={`#${section.anchor}`} className="text-primary underline-offset-2 hover:underline"><ManualInline markdown={section.heading} /></a>
                     </li>
                   ))}
                 </ul>
@@ -57,11 +59,11 @@ export default async function ManualPage({ params }: { params: Promise<{ documen
                 {loaded.sections.map((section) => (
                   <section key={section.anchor} aria-labelledby={section.anchor}>
                     {section.level === 2 ? (
-                      <h2 id={section.anchor} tabIndex={-1} className={`mt-8 mb-3 text-lg font-bold ${ANCHOR_CLASS}`}>{section.heading}</h2>
+                      <h2 id={section.anchor} tabIndex={-1} className={`mt-8 mb-3 text-lg font-bold ${ANCHOR_CLASS}`}><ManualInline markdown={section.heading} /></h2>
                     ) : (
-                      <h3 id={section.anchor} tabIndex={-1} className={`mt-6 mb-2 font-semibold ${ANCHOR_CLASS}`}>{section.heading}</h3>
+                      <h3 id={section.anchor} tabIndex={-1} className={`mt-6 mb-2 font-semibold ${ANCHOR_CLASS}`}><ManualInline markdown={section.heading} /></h3>
                     )}
-                    <ManualMarkdown markdown={section.body} label={section.heading} />
+                    <ManualMarkdown markdown={section.body} label={section.heading.replace(/[`*]/g, '')} />
                   </section>
                 ))}
               </article>

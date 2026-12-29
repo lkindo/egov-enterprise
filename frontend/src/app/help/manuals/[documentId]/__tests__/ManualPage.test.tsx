@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 
 const mocks = vi.hoisted(() => ({ getManualDocument: vi.fn(), canOpenPage: vi.fn() }));
@@ -23,7 +24,7 @@ const MANUAL = {
   sections: [
     { anchor: 'section-1', level: 2, heading: '1. 개요', body: '**도움말**(`/help`)에서 <ID> 를 찾습니다. [보고함](/help/manuals/report-user-report-box)과 [바깥](https://example.com)' },
     { anchor: 'section-2', level: 2, heading: '2. 화면', body: '' },
-    { anchor: 'section-2-1', level: 3, heading: '2.1 목록', body: '| 번호 | 설명 |\n|---|---|\n| ① | **제목** |\n\n1. 첫째\n2. 둘째\n\n- 항목' },
+    { anchor: 'section-2-1', level: 3, heading: '2.1 목록(`/help`)', body: '| 번호 | 설명 |\n|---|---|\n| ① | **제목** |\n\n1. 첫째\n2. 둘째\n\n- 항목' },
   ],
 };
 
@@ -38,17 +39,27 @@ describe('매뉴얼 화면', () => {
     expect(mocks.getManualDocument).toHaveBeenCalledWith('help-user-help-center');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('도움말 센터 이용');
     expect(screen.getByRole('heading', { level: 2, name: '1. 개요' })).toHaveAttribute('id', 'section-1');
-    expect(screen.getByRole('heading', { level: 3, name: '2.1 목록' })).toHaveAttribute('id', 'section-2-1');
+    expect(screen.getByRole('heading', { level: 3, name: '2.1 목록(/help)' })).toHaveAttribute('id', 'section-2-1');
     const contents = within(screen.getByRole('navigation', { name: '목차' })).getAllByRole('link');
     expect(contents.map((link) => link.getAttribute('href'))).toEqual(['#section-1', '#section-2']);
+  });
+
+  it('목차에서 고른 절과 주소가 가리키는 절에 키보드 초점을 둔다', async () => {
+    window.history.replaceState(null, '', '#section-2-1');
+    onTestFinished(() => window.history.replaceState(null, '', '/'));
+    await renderManual();
+    expect(screen.getByRole('heading', { level: 3 })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('link', { name: '1. 개요' }));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: '1. 개요' })).toHaveFocus());
   });
 
   it('본문의 표·목록·강조를 그리고, 태그처럼 적힌 글자는 글자로 보인다', async () => {
     await renderManual();
     expect(screen.getByText('도움말', { selector: 'strong' })).toBeInTheDocument();
-    expect(screen.getByText('/help', { selector: 'code' })).toBeInTheDocument();
+    expect(within(screen.getByRole('article')).getAllByText('/help', { selector: 'code' })[0]).toBeInTheDocument();
     expect(screen.getByText(/<ID> 를 찾습니다/)).toBeInTheDocument();
-    const table = within(screen.getByRole('region', { name: '2.1 목록 표 1' })).getByRole('table');
+    const table = within(screen.getByRole('region', { name: '2.1 목록(/help) 표 1' })).getByRole('table');
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['번호', '설명']);
     expect(within(table).getByRole('cell', { name: '제목' })).toBeInTheDocument();
     expect(screen.getByText('둘째').closest('ol')).not.toBeNull();

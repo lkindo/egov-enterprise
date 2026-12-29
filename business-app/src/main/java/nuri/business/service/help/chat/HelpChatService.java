@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +47,9 @@ public class HelpChatService {
             "SYS_LOG_READ",
             "ADT_LOG_READ",
             "BBS_MST_READ");
+
+    /** 주소만으로는 열리지 않는 화면. 게시글 상세는 글 번호가 있어야 하고, 로그인 화면은 로그인한 사용자를 업무 홈으로 보낸다. */
+    private static final Set<String> CONTEXT_ONLY_ROUTES = Set.of("/admin/community/boards/detail", "/login");
 
     private static final String SYSTEM_PROMPT = """
             당신은 이 시스템의 사이트 사용 매뉴얼·도움말·공개 FAQ·시스템 정책 안내 도우미입니다.
@@ -295,12 +297,12 @@ public class HelpChatService {
         return concreteRoutes(routes).stream().findFirst().orElse(null);
     }
 
-    /** 번호 자리({@code [id]})가 없어 그대로 열 수 있는 화면 경로. */
+    /** 주소만으로 열 수 있는 화면 경로. 번호 자리({@code [id]})가 있는 곳은 뺀다. */
     static List<String> concreteRoutes(List<String> routes) {
         return routes.stream()
                 .filter(route -> route != null && !route.contains("[") && !route.contains("]"))
                 .map(HelpChatService::normalizeCurrentRoute)
-                .filter(Objects::nonNull)
+                .filter(route -> route != null && !CONTEXT_ONLY_ROUTES.contains(route))
                 .toList();
     }
 
