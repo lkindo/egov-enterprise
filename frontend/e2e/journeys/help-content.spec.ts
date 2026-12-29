@@ -193,6 +193,8 @@ test.describe('공개 포털', () => {
 
             await userPage.keyboard.press('Escape');
             await expect(panel).toBeHidden();
+            // 숨은 창이 열린 대화상자로 잡히면 결재 집중 모드의 단축키가 멈춘다.
+            await expect(userPage.locator('[role="dialog"]')).toHaveCount(0);
             await open.click();
             await expect(panel.getByRole('list', { name: '근거 문서' })).toBeVisible();
             await expect(panel.getByRole('button', { name: '오른쪽으로 옮기기' })).toBeVisible();

@@ -63,7 +63,7 @@ class HelpManualServiceTest {
             **그림 R-2. 찍지 않은 창**
             """);
     private static final ManualDocument MEMO = ManualDocument.parse("memoreport/user-memo.md", "---\naudience: user\norder: 20\n---\n## 1. 개요\n메모");
-    private static final ManualDocument WORK = ManualDocument.parse("report/user-work.md", "---\naudience: user\n---\n## 1. 개요\n업무");
+    private static final ManualDocument WORK = ManualDocument.parse("report/user-work.md", "---\naudience: user\norder: 30\n---\n## 1. 개요\n업무");
     private static final ManualDocument ADMIN = ManualDocument.parse("core/admin-guide.md", "---\naudience: admin\n---\n## 1. 개요\n<!-- shot: admin-list -->\n\n**그림 A-1. 관리**\n");
 
     private static final byte[] PICTURE = ByteBuffer.allocate(40).putInt(16, 1280).putInt(20, 860).array();
@@ -92,8 +92,8 @@ class HelpManualServiceTest {
         signIn("BOARD_READ");
         assertThat(service.getManualDocuments()).containsExactly(
                 new HelpManualSummaryDto("memoreport-user-memo", "user-memo", false),
-                new HelpManualSummaryDto("report-user-report-box", "보고함", false),
-                new HelpManualSummaryDto("report-user-work", "user-work", false));
+                new HelpManualSummaryDto("report-user-work", "user-work", false),
+                new HelpManualSummaryDto("report-user-report-box", "보고함", false));
 
         signIn("HELP_READ");
         assertThat(service.getManualDocuments()).hasSize(4)

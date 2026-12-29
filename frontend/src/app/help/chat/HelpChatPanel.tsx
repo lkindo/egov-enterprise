@@ -232,8 +232,9 @@ export function HelpChatPanel({ isOpen, side, onSideChange, onClose }: HelpChatP
     <section
       id={HELP_CHAT_DIALOG_ID}
       lang="ko"
-      role="dialog"
-      aria-modal="false"
+      // 다른 화면은 열린 대화상자가 있는지를 이 역할로 찾는다(결재 집중 모드의 단축키 등). 숨어 있을 때는 대화상자가 아니다.
+      role={isOpen ? 'dialog' : undefined}
+      aria-modal={isOpen ? 'false' : undefined}
       aria-label="매뉴얼 도우미 채팅"
       onKeyDown={handleKeyDown}
       className="flex h-[min(32rem,calc(100vh-7rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border bg-background text-foreground shadow-lg"

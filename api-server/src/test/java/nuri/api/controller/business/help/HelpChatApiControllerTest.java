@@ -79,6 +79,7 @@ class HelpChatApiControllerTest {
         mockMvc.perform(get("/api/v1/help/manual-documents"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.documentId == 'help-user-help-center')].title").isNotEmpty())
+                .andExpect(jsonPath("$.data[?(@.documentId == 'help-admin-help-manual-manage')]").isEmpty())
                 .andExpect(jsonPath("$.data[?(@.adminOnly == true)]").isEmpty());
     }
 

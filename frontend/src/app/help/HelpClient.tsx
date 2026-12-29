@@ -151,6 +151,8 @@ export default function HelpClient() {
     queryKey: listKey(debouncedQuery),
     enabled: debouncedQuery !== null,
     retry: false,
+    // 온라인 매뉴얼 탭은 두 목록을 따로 받는다. 한쪽의 실패가 화면 전체를 오류로 바꾸지 않는다.
+    ...(debouncedQuery?.tab === 'manual' ? { throwOnError: false } : {}),
     placeholderData: undefined,
     queryFn: async () => {
       const current = debouncedQuery!;
@@ -163,7 +165,7 @@ export default function HelpClient() {
       }
       return current.tab === 'guide'
         ? helpUserService.getHelpGuides(query)
-        : helpUserService.getOnlineManuals(query);
+        : helpUserService.getOnlineManuals({ ...query, keyword: current.keyword.trim() });
     },
   });
 
@@ -193,12 +195,16 @@ export default function HelpClient() {
     queryKey: helpKeys.manualDocuments,
     enabled: tab === 'manual',
     retry: false,
+    throwOnError: false,
+    // 서버를 새로 배포해야 바뀌는 목록이라 한 번 받으면 다시 묻지 않는다.
+    staleTime: Infinity,
     queryFn: () => helpUserService.getManualDocuments(),
   });
   // 등록된 매뉴얼의 서버 검색과 같이 제목에서 대소문자를 구분해 찾는다.
   const libraryManuals = libraryQuery.data?.filter((manual) => manual.title.includes(trimmedKeyword));
-  const libraryPending = tab === 'manual' && !libraryManuals && !libraryQuery.isError;
   const libraryCount = tab === 'manual' ? libraryManuals?.length ?? 0 : 0;
+  /** 사용 매뉴얼을 아직 못 받았거나(조회 중·실패) 찾은 것이 있다. */
+  const showLibrary = tab === 'manual' && (!libraryManuals || libraryCount > 0);
   const handleClearSearch = () => {
     updateListState({ keyword: '', page: 1 });
     setExpandedFaq(null);
@@ -228,9 +234,9 @@ export default function HelpClient() {
     : null;
   const currentListLength = tab === 'faq' ? faqs.length : tab === 'qna' ? qnas.length : guides.length;
   const listIsEmpty = !loading && !currentLoadError && activeData !== null && currentListLength === 0;
-  const showRecovery = listIsEmpty && !libraryPending && libraryCount === 0 && trimmedKeyword !== '';
-  // 사용 매뉴얼이 보이면 빈 등록 목록은 자리를 차지하지 않는다. 둘 다 없을 때만 없다고 말한다.
-  const showRegistered = !(listIsEmpty && (libraryPending || libraryCount > 0));
+  // 두 목록이 모두 비었다고 확인된 때만 없다고 말한다. 그 밖에는 빈 등록 목록이 자리를 차지하지 않는다.
+  const showRegistered = !(listIsEmpty && showLibrary);
+  const showRecovery = listIsEmpty && showRegistered && trimmedKeyword !== '';
 
   const openAsk = () => {
     askForm.reset({ pstTtl: '', pstCn: '' });
@@ -427,7 +433,7 @@ export default function HelpClient() {
       <TabPanel id={HELP_TABPANEL_ID} aria-labelledby={helpTabId(tab)} className="space-y-6">
         {tab === 'guide' || tab === 'manual' ? (
           <div key={`${tab}-content`} className="space-y-6">
-            {tab === 'manual' && (libraryPending || libraryQuery.isError || libraryCount > 0) && (
+            {showLibrary && (
               <ManualLibrary
                 manuals={libraryManuals}
                 failed={libraryQuery.isError}

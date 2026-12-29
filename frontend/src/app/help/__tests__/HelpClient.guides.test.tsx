@@ -41,6 +41,7 @@ vi.mock('@/app/components/ui/toast', () => ({
 vi.mock('@/app/components/layout/DynamicBreadcrumb', () => ({ DynamicBreadcrumb: () => null }));
 
 import HelpClient from '../HelpClient';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
 const page = <T,>(list: T[]) => ({ list, total: list.length, size: 10, page: 1, totalPage: list.length ? 1 : 0 });
 
@@ -171,6 +172,35 @@ describe('HelpClient 도움말·온라인 매뉴얼 열람', () => {
     expect(await screen.findByText('"없는말"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();
     expect(screen.queryByText('기능별 사용 매뉴얼')).toBeNull();
     expect(screen.getByTestId('empty-recovery-bar')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['사용 매뉴얼', harness.getManualDocuments, harness.getOnlineManuals, '사용 매뉴얼 목록을 불러오지 못했습니다.', () => screen.findByRole('article', { name: '기관 안내' })],
+    ['등록된 매뉴얼', harness.getOnlineManuals, harness.getManualDocuments, '온라인 매뉴얼을 불러오지 못했습니다.', () => screen.findByRole('link', { name: '로그인' })],
+  ] as const)('앱의 조회 설정에서 %s 조회가 서버 오류로 처음부터 실패해도 다른 목록은 보인다', async (_label, broken, working, message, other) => {
+    broken.mockRejectedValue({ response: { status: 503 } });
+    working.mockResolvedValue(working === harness.getManualDocuments ? LIBRARY : page([{ id: '7', title: '기관 안내', description: '설명' }]));
+    const user = userEvent.setup();
+    rtlRender(<QueryClientProvider client={createAppQueryClient()}><HelpClient /></QueryClientProvider>);
+    await user.click(screen.getByRole('tab', { name: /온라인 매뉴얼/ }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(await other()).toBeInTheDocument();
+  });
+
+  it('사용 매뉴얼을 받지 못한 동안에는 검색 결과가 없다고 말하지 않고, 두 목록을 같은 말로 찾는다', async () => {
+    harness.getManualDocuments.mockRejectedValue(new Error('network'));
+    harness.getOnlineManuals.mockResolvedValue(page([]));
+    const user = userEvent.setup();
+    render(<HelpClient />);
+    await user.click(screen.getByRole('tab', { name: /온라인 매뉴얼/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: '도움말 키워드 검색' }), { target: { value: ' 결재 ' } });
+
+    await waitFor(() => expect(harness.getOnlineManuals).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '결재' })));
+    expect(await screen.findByText('사용 매뉴얼 목록을 불러오지 못했습니다.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('온라인 매뉴얼을 불러오는 중…')).toBeNull());
+    expect(screen.queryByText(/검색 결과가 없습니다/)).toBeNull();
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
   });
 
   it('사용 매뉴얼 목록을 받지 못하면 등록된 매뉴얼은 그대로 보이고 목록만 다시 받는다', async () => {

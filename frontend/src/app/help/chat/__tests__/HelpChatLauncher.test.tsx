@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authState = vi.hoisted(() => ({
-  user: null as { id: string; name: string } | null,
+  user: null as { id: string; name: string; authorizationVersion?: string } | null,
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -76,6 +76,21 @@ describe('HelpChatLauncher', () => {
     authState.user = { id: 'USR_2', name: '김철수' };
     rerender(<HelpChatLauncher />);
     expect(document.getElementById('help-chat-dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 열기' }));
+    expect(await screen.findByText('대화 없음')).toBeVisible();
+  });
+
+  it('같은 계정이라도 권한이 바뀌면 앞서 나눈 대화가 남지 않는다', async () => {
+    authState.user = { id: 'USR_1', name: '홍길동', authorizationVersion: 'v1' };
+    const user = userEvent.setup();
+    const { rerender } = render(<HelpChatLauncher />);
+    await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 열기' }));
+    await user.click(await screen.findByRole('button', { name: '질문 테스트' }));
+    await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 닫기' }));
+
+    authState.user = { id: 'USR_1', name: '홍길동', authorizationVersion: 'v2' };
+    rerender(<HelpChatLauncher />);
+    expect(screen.queryByText('나눈 대화')).toBeNull();
     await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 열기' }));
     expect(await screen.findByText('대화 없음')).toBeVisible();
   });
