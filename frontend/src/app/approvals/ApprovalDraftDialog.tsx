@@ -29,7 +29,7 @@ import {
 } from './ApprovalSavedLinesPanel';
 import { ApprovalDraftContentStep } from './ApprovalDraftContentStep';
 import { ApprovalFormFields } from './ApprovalFormFields';
-import { NO_FORM, formFieldName, formValuesSchema, fromFormItems, previewForm, toFormValueRequests, type ApprovalFormValues } from './approval-form-values';
+import { NO_FORM, formFieldName, formValuesSchema, fromFormItems, inputColumns, previewForm, toFormValueRequests, type ApprovalFormValues } from './approval-form-values';
 import { ApprovalDraftLineStep } from './ApprovalDraftLineStep';
 import {
   buildBlockedApproverMessage,
@@ -232,7 +232,12 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const taskTemplate = taskOptions.find(code => code.dtlCd === effectiveTask)?.dtlCdExpln?.trim() ?? '';
   const suggestions = useQuery({ ...approvalQueryOptions.suggestions(effectiveTask), enabled: isOpen && step === 1 && !resubmission });
   const absentById = new Map(checked.map(profile => [profile.esntlId, Boolean(profile.absent)]));
-  const formLabels = Object.fromEntries((selectedForm?.fields ?? []).map(field => [formFieldName(field.key ?? ''), field.label ?? '']));
+  const formLabels = Object.fromEntries((selectedForm?.fields ?? []).flatMap(field => {
+    const name = formFieldName(field.key ?? '');
+    const cells = Array.from({ length: field.maxRows ?? 0 }, (_, row) => inputColumns(field)
+      .map(column => [`${name}.${row}.${column.key ?? ''}`, `${field.label ?? ''} ${row + 1}번째 줄 ${column.label ?? ''}`] as const)).flat();
+    return [[name, field.label ?? ''] as const, ...cells];
+  }));
   const content = { taskSeCd: effectiveTask, docTtl, docCn, reqYmd: reqYmd || undefined };
   // 양식을 쓰지 않을 때도 빈 글로 말한다. 말하지 않으면 양식이 있던 문서를 고쳐 올릴 때 서버가 거절한다.
   const formRequest = { formSeCd: formCode, formValues: toFormValueRequests(selectedForm, formValues) };
@@ -438,6 +443,13 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     leftFormValues.current.set(formCode, formValues);
     setFormCode(code); setFormValues(leftFormValues.current.get(code) ?? {});
   };
+  /** 고친 항목의 오류를 지운다. 표에서는 바뀐 칸이나 줄(`part`)과 표 전체의 오류만 지우고, 줄 번호가 밀렸으면 그 표의 모든 칸 오류를 지운다. */
+  const clearFormErrors = (key: string, part?: string) => {
+    const name = formFieldName(key);
+    const changed = part === undefined ? name : `${name}.${part}`;
+    Object.keys(contentValidation.errors).filter(error => error === name || error === changed || error.startsWith(`${changed}.`))
+      .forEach(contentValidation.clearError);
+  };
   const stopOnUnresolvedForm = () => {
     if (!formUnresolved) return false;
     setStep(0);
@@ -476,7 +488,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     const payload = {
       temporaryDraftSn: temporaryDraft?.temporaryDraftSn,
       request: {
-        taskSeCd: effectiveTask, docTtl, docCn, ...formRequest,
+        taskSeCd: effectiveTask, docTtl, docCn, ...formRequest, formValues: toFormValueRequests(selectedForm, formValues, { keepBlankRows: true }),
         stages: savedStages.map(stage => ({ kind: stage.kind, approverIds: stage.users.map(person => person.esntlId ?? '') })),
         ...(refereeIds.length > 0 ? { references: refereeIds } : {}),
         ...(temporaryDraft ? { version: temporaryDraft.version } : {}),
@@ -830,7 +842,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
                   fieldProps={contentValidation.fieldProps}
                   renderFieldError={fieldError}
                   onFormChange={changeForm}
-                  onValueChange={(key, value) => { touch(); contentValidation.clearError(formFieldName(key)); setFormValues(current => ({ ...current, [key]: value })); }}
+                  onValueChange={(key, value, part) => { touch(); clearFormErrors(key, part); setFormValues(current => ({ ...current, [key]: value })); }}
                 />
               }
               fieldProps={contentValidation.fieldProps}

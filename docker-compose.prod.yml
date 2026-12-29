@@ -79,6 +79,8 @@ services:
       DEPT_JOB_DEADLINE_REMINDER_ENABLED: ${DEPT_JOB_DEADLINE_REMINDER_ENABLED:-true}
       # 일정 미리 알림(등록자가 고른 때에 한 번). 기본 활성이며 알림 기능이 없는 구성에서는 아무에게도 가지 않는다.
       SCHEDULE_REMINDER_ENABLED: ${SCHEDULE_REMINDER_ENABLED:-true}
+      # 문서함 휴지통 비우기(30일이 지난 문서를 매일 새벽에 지운다). 끄면 휴지통이 계속 문서함의 한도를 차지한다.
+      DOCUMENT_BOX_TRASH_ENABLED: ${DOCUMENT_BOX_TRASH_ENABLED:-true}
       # SMS 발송 이력 보존·파기 — 기본 비활성, 개월 수 미지정 시 앱 기본값(6개월) 적용.
       SMS_RETENTION_ENABLED: ${SMS_RETENTION_ENABLED:-false}
       SMS_RETENTION_MONTHS:
@@ -105,6 +107,12 @@ services:
       LOGIN_PASSWORD_HISTORY_COUNT:
       MFA_ACTIVE_KEY_ID:
       MFA_KEYS_JSON:
+      # 통합로그인(기본 꺼짐, docs/04-operations/single-sign-on.md). SSO_ENABLED 는 frontend 와 같은 값이다.
+      SSO_ENABLED:
+      SSO_ISSUER:
+      SSO_CLIENT_ID:
+      SSO_CLIENT_SECRET:
+      SSO_REDIRECT_URI:
       # 주민등록번호 키링 필수(키 손실 시 v2 복호화 불가; 기존 ARIA 암호문은 rrno-reencrypt 프로필로 재암호화, docs/04-operations/crypto-key-rotation.md).
       RRNO_ACTIVE_KEY_ID: ${RRNO_ACTIVE_KEY_ID:?RRNO_ACTIVE_KEY_ID 가 필요합니다 (주민등록번호 키링)}
       RRNO_KEYS_JSON: ${RRNO_KEYS_JSON:?RRNO_KEYS_JSON 이 필요합니다 (주민등록번호 키링)}
@@ -199,6 +207,9 @@ services:
       UI_DENSITY:
       # 화면(업로더·게시판 첨부 설정)의 파일당 상한 — api 가 받는 것과 같은 값이다. 미설정이면 서버 기본값(10MB).
       FILE_UPLOAD_MAX_SIZE:
+      # 로그인 화면과 계정 메뉴에 통합로그인을 보일지 정한다. 인증 서버의 비밀은 api 만 받는다.
+      SSO_ENABLED:
+      SSO_BUTTON_LABEL:
       # [ADR-0060] Next는 공개키(SPKI)만 받으며 ALLOW_DEV_JWT_VERIFY_KEYS는 항상 false다.
       JWT_VERIFY_KEYS_JSON: ${JWT_VERIFY_KEYS_JSON:?JWT_VERIFY_KEYS_JSON 이 필요합니다}
       ALLOW_DEV_JWT_VERIFY_KEYS: "false"

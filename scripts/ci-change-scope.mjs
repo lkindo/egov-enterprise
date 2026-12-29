@@ -435,8 +435,8 @@ export const GENERATOR_TOOL_PATHS = Object.freeze([
   // 기능 선언(매니페스트 v2). 하네스가 생성물 표지(presets.json)와 디렉터리를, 기본 관리자 시드 스키마 검증이 기능 파일을
   // 읽고, 생성기 화면 시험이 카탈로그를 실행한다.
   { path: 'config/modules/', axes: ['backend', 'e2e', 'schema'] },
-  // 생성기 메뉴 스냅숏. 탭 목적지 cross-stack 계약도 읽는다.
-  { path: 'config/project-composer-menus.json', axes: ['backend', 'e2e', 'schema'] },
+  // 생성기 메뉴 스냅숏. 탭 목적지 cross-stack 계약과 왼쪽 메뉴 묶음 시험도 읽는다.
+  { path: 'config/project-composer-menus.json', axes: ['backend', 'e2e', 'frontend', 'schema'] },
   // scripts/ 는 하네스 두 개(FlywaySchemaOwnershipLinterTest·SecretLiteralLinterTest)가 디렉터리째 읽어 backend 를 끄지 못한다.
   { path: 'scripts/composer-modules', axes: ['backend', 'e2e', 'schema'] },
   { path: 'scripts/domain-deletion-plan', axes: ['backend', 'e2e', 'schema'] },

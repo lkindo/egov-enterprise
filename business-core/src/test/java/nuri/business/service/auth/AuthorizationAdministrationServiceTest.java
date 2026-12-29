@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import nuri.business.domain.auth.AuthorizationTerm;
 import nuri.business.security.authorization.PermissionCodes;
 import nuri.business.service.auth.dto.AuthorizationDto.*;
 import nuri.foundation.core.exception.BusinessException;
@@ -78,26 +79,47 @@ class AuthorizationAdministrationServiceTest {
         authenticate("operator_login", "OPERATOR_ID", Set.of());
         List<Runnable> operations = List.of(service::groups, () -> service.group("G_A"),
                 () -> service.memberships("U_1"), service::departments, () -> service.departmentMemberships("D_1"),
-                () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", "v", true)),
+                () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", null, "시험 사유", "v", true)),
                 service::catalog, () -> service.users(null, 0, 20),
                 () -> service.createGroup(new CreateGroup("NEW_GROUP", "New group", null)),
                 () -> service.updateGroup("G_A", new UpdateGroup("Name", null, "v")),
                 () -> service.deleteGroup("G_A", "v"),
-                () -> service.replaceGrants("G_A", new ReplaceGrants(List.of(), "v", true)),
-                () -> service.replaceMemberships("U_1", new ReplaceGroups(List.of(), "v", true)),
+                () -> service.replaceGrants("G_A", new ReplaceGrants(List.of(), "시험 사유", "v", true)),
+                () -> service.replaceMemberships("U_1", new ReplaceGroups(assignments(List.of()), "시험 사유", "v", true)),
                 () -> service.removeDeletedUsers(List.of("U_1")),
                 () -> service.replaceNavigationGrants("G_A", List.of(), "v"),
                 () -> service.grantNewMenuToCompatibilityAdmin(1L),
                 () -> service.removeNavigationGrantsForMenus(List.of(1L)),
                 () -> service.history(0, 20, null, null, null, null, null),
-                () -> service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_1"), List.of(), true)),
+                () -> service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_1"), List.of(), null, "시험 사유", true)),
                 () -> service.copyGroup("G_A", new CopyGroup("COPY_A", "Copy", null, "v")),
                 service::grantMatrix,
                 () -> service.assertGroupVersions(List.of(new GroupVersion("G_A", "v"))),
                 () -> service.navigationVisibilityConflicts(Map.of(1L, 3L), Map.of(), Map.of(), Map.of()),
-                () -> service.applyMenuStructureGrants(List.of(new ResolvedGrantChange("G_A", Set.of(1L), Set.of(), Set.of())), List.of()));
+                () -> service.applyMenuStructureGrants(List.of(new ResolvedGrantChange("G_A", Set.of(1L), Set.of(), Set.of())), List.of(), "시험 사유"));
         for (Runnable operation : operations) error(CommonErrorCode.ACCESS_DENIED, operation);
         assertThat(db.calls).isEmpty();
+    }
+
+    /** 옛 종료일과 최신 이력 번호가 함께 읽혀도 버전이 달라야 그대로 저장한 화면이 새 종료일을 지우지 못한다. */
+    @Test
+    void membershipVersionCoversEndDates() {
+        var open = new java.util.TreeMap<String, String>();
+        open.put("G_A", null);
+        var dated = new java.util.TreeMap<>(Map.of("G_A", "20270101"));
+        assertThat(AuthorizationAdministrationSupport.membershipVersion("U_1", open, 7L))
+                .isNotEqualTo(AuthorizationAdministrationSupport.membershipVersion("U_1", dated, 7L));
+    }
+
+    @Test
+    void assignmentWithoutTheEndDatePropertyIsRejected() {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            assertThat(validator.validate(json.readValue("{\"code\":\"G_A\"}", GroupAssignmentRequest.class)))
+                    .extracting(violation -> violation.getPropertyPath().toString()).containsExactly("endYmd");
+            assertThat(validator.validate(json.readValue("{\"code\":\"G_A\",\"endYmd\":\"\"}", GroupAssignmentRequest.class))).isEmpty();
+        }
     }
 
     @Test
@@ -234,12 +256,12 @@ class AuthorizationAdministrationServiceTest {
         Grant protectedGrant = new Grant("OPERATION", permission);
         authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_READ", "AUTHRT_GRANT"));
         error(CommonErrorCode.ACCESS_DENIED, () -> service.replaceGrants("G_C",
-                new ReplaceGrants(List.of(protectedGrant), service.group("G_C").version(), true)));
+                new ReplaceGrants(List.of(protectedGrant), "시험 사유", service.group("G_C").version(), true)));
         assertThat(db.writes).isEmpty();
 
         db.groups.put("G_C", new GroupData("Protected", null, List.of(protectedGrant)));
         error(CommonErrorCode.ACCESS_DENIED, () -> service.replaceGrants("G_C",
-                new ReplaceGrants(List.of(), service.group("G_C").version(), true)));
+                new ReplaceGrants(List.of(), "시험 사유", service.group("G_C").version(), true)));
         assertThat(db.writes).isEmpty();
     }
 
@@ -248,7 +270,7 @@ class AuthorizationAdministrationServiceTest {
         db.groups.put("G_C", new GroupData("Protected", null, List.of(new Grant("OPERATION", "USER_PASSWORD"))));
         authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_READ", "AUTHRT_GRANT"));
         service.replaceGrants("G_C", new ReplaceGrants(
-                List.of(new Grant("OPERATION", "USER_PASSWORD"), READ), service.group("G_C").version(), true));
+                List.of(new Grant("OPERATION", "USER_PASSWORD"), READ), "시험 사유", service.group("G_C").version(), true));
         assertThat(db.writesTo("tb_authrt_grnt_map")).singleElement()
                 .satisfies(write -> assertThat(write.values()).contains("DEPT_JOB_READ"));
     }
@@ -261,13 +283,13 @@ class AuthorizationAdministrationServiceTest {
     void revokingAnOperationGrantOrMembershipAdvancesSessionCyclesButNavigationDoesNot() {
         db.groups.put("G_C", new GroupData("Ops", null, List.of(READ, new Grant("NAVIGATION", "7"))));
         authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_READ", "AUTHRT_GRANT"));
-        service.replaceGrants("G_C", new ReplaceGrants(List.of(READ), service.group("G_C").version(), true));
+        service.replaceGrants("G_C", new ReplaceGrants(List.of(READ), "시험 사유", service.group("G_C").version(), true));
         assertThat(db.writesTo("tb_user_info")).as("메뉴 표시만 뺐다 — 세션을 끊지 않는다").isEmpty();
 
-        service.replaceGrants("G_C", new ReplaceGrants(List.of(), service.group("G_C").version(), true));
+        service.replaceGrants("G_C", new ReplaceGrants(List.of(), "시험 사유", service.group("G_C").version(), true));
         assertThat(db.writesTo("tb_user_info")).singleElement().satisfies(write -> {
             assertThat(write.sql()).contains("ssn_cycl = ssn_cycl + 1").contains("tb_authrt_user_map");
-            assertThat(write.values()).containsExactly("G_C");
+            assertThat(write.values()).containsExactly("G_C", AuthorizationTerm.today());
         });
     }
 
@@ -277,14 +299,14 @@ class AuthorizationAdministrationServiceTest {
         db.groups.put("G_C", new GroupData("Protected", null, List.of(new Grant("OPERATION", permission))));
         authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_READ", "AUTHRT_ASSIGN"));
         error(CommonErrorCode.ACCESS_DENIED, () -> service.replaceMemberships("U_2",
-                new ReplaceGroups(List.of("G_B", "G_C"), service.memberships("U_2").version(), true)));
+                new ReplaceGroups(assignments(List.of("G_B", "G_C")), "시험 사유", service.memberships("U_2").version(), true)));
         error(CommonErrorCode.ACCESS_DENIED, () -> service.changeDepartmentGroups("D_1",
-                new ChangeDepartmentGroups(List.of("U_2"), "G_C", "ADD", service.departmentMemberships("D_1").version(), true)));
+                new ChangeDepartmentGroups(List.of("U_2"), "G_C", "ADD", null, "시험 사유", service.departmentMemberships("D_1").version(), true)));
         db.memberships.put("U_2", List.of("G_B", "G_C"));
         error(CommonErrorCode.ACCESS_DENIED, () -> service.replaceMemberships("U_2",
-                new ReplaceGroups(List.of("G_B"), service.memberships("U_2").version(), true)));
+                new ReplaceGroups(assignments(List.of("G_B")), "시험 사유", service.memberships("U_2").version(), true)));
         error(CommonErrorCode.ACCESS_DENIED, () -> service.changeDepartmentGroups("D_1",
-                new ChangeDepartmentGroups(List.of("U_2"), "G_C", "REMOVE", service.departmentMemberships("D_1").version(), true)));
+                new ChangeDepartmentGroups(List.of("U_2"), "G_C", "REMOVE", null, "시험 사유", service.departmentMemberships("D_1").version(), true)));
         assertThat(db.writes).isEmpty();
     }
 
@@ -329,25 +351,25 @@ class AuthorizationAdministrationServiceTest {
     @ParameterizedTest
     @MethodSource("invalidGrants")
     void rejectsUnknownMalformedAndDuplicateGrantsBeforeDatabaseAccess(List<Grant> grants) {
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_A", new ReplaceGrants(grants, "v", true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_A", new ReplaceGrants(grants, "시험 사유", "v", true)));
         assertThat(db.calls).isEmpty();
     }
 
     @Test
     void incompleteGrantAndMembershipSnapshotsCannotDeleteExistingAssignments() {
         for (boolean complete : List.of(false, true)) {
-            error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_A", new ReplaceGrants(null, "v", complete)));
-            error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1", new ReplaceGroups(null, "v", complete)));
+            error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_A", new ReplaceGrants(null, "시험 사유", "v", complete)));
+            error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1", new ReplaceGroups(assignments(null), "시험 사유", "v", complete)));
         }
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_A", new ReplaceGrants(List.of(), "v", false)));
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1", new ReplaceGroups(List.of(), "v", false)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_A", new ReplaceGrants(List.of(), "시험 사유", "v", false)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1", new ReplaceGroups(assignments(List.of()), "시험 사유", "v", false)));
         assertThat(db.calls).isEmpty();
     }
 
     @Test
     void replacingGrantsPreservesUnchangedPermissionsAndAuditsOnlyTypedDifferences() {
         String version = service.group("G_A").version();
-        service.replaceGrants("G_A", new ReplaceGrants(List.of(READ, UPDATE), version, true));
+        service.replaceGrants("G_A", new ReplaceGrants(List.of(READ, UPDATE), "시험 사유", version, true));
         var writes = db.writesTo("tb_authrt_grnt_map");
         assertThat(writes).hasSize(2);
         assertThat(writes.get(0).values()).containsExactly("G_A", "NAVIGATION", "1");
@@ -356,15 +378,15 @@ class AuthorizationAdministrationServiceTest {
         assertAudit(db.audits().get(1), "GROUP_GRANT", "ADD", "G_A", null, UPDATE, "grant", null, "DEPT_JOB_UPDATE");
         assertThat(db.managerQueries).isEqualTo(2);
         db.writes.clear();
-        error(CommonErrorCode.CONCURRENT_MODIFICATION, () -> service.replaceGrants("G_A", new ReplaceGrants(List.of(), version, true)));
+        error(CommonErrorCode.CONCURRENT_MODIFICATION, () -> service.replaceGrants("G_A", new ReplaceGrants(List.of(), "시험 사유", version, true)));
         assertThat(db.writes).isEmpty();
     }
 
     @Test
     void emptyCompleteGrantSnapshotRevokesEveryGrantAndMissingNavigationIsRejected() {
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_A", new ReplaceGrants(List.of(new Grant("NAVIGATION", "9")), service.group("G_A").version(), true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_A", new ReplaceGrants(List.of(new Grant("NAVIGATION", "9")), "시험 사유", service.group("G_A").version(), true)));
         assertThat(db.writes).isEmpty();
-        service.replaceGrants("G_A", new ReplaceGrants(List.of(), service.group("G_A").version(), true));
+        service.replaceGrants("G_A", new ReplaceGrants(List.of(), "시험 사유", service.group("G_A").version(), true));
         assertThat(db.writesTo("tb_authrt_grnt_map")).hasSize(2).allSatisfy(w -> assertThat(w.sql()).startsWith("DELETE"));
         assertThat(db.audits()).hasSize(2);
     }
@@ -372,14 +394,14 @@ class AuthorizationAdministrationServiceTest {
     @Test
     void membershipReplacementPreservesOtherGroupsAndRejectsAnonymousDuplicateOrStaleInput() {
         String version = service.memberships("U_1").version();
-        error(CommonErrorCode.CONCURRENT_MODIFICATION, () -> service.replaceMemberships("U_1", new ReplaceGroups(List.of(), "stale", true)));
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1", new ReplaceGroups(List.of("ROLE_ANONYMOUS"), version, true)));
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1", new ReplaceGroups(List.of("G_B", "G_B"), version, true)));
-        error(CommonErrorCode.RESOURCE_NOT_FOUND, () -> service.replaceMemberships("U_1", new ReplaceGroups(List.of("MISSING"), version, true)));
+        error(CommonErrorCode.CONCURRENT_MODIFICATION, () -> service.replaceMemberships("U_1", new ReplaceGroups(assignments(List.of()), "시험 사유", "stale", true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1", new ReplaceGroups(assignments(List.of("ROLE_ANONYMOUS")), "시험 사유", version, true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1", new ReplaceGroups(assignments(List.of("G_B", "G_B")), "시험 사유", version, true)));
+        error(CommonErrorCode.RESOURCE_NOT_FOUND, () -> service.replaceMemberships("U_1", new ReplaceGroups(assignments(List.of("MISSING")), "시험 사유", version, true)));
         assertThat(db.writes).isEmpty();
-        service.replaceMemberships("U_1", new ReplaceGroups(List.of("G_B", "G_C"), version, true));
+        service.replaceMemberships("U_1", new ReplaceGroups(assignments(List.of("G_B", "G_C")), "시험 사유", version, true));
         assertThat(db.writesTo("tb_authrt_user_map")).extracting(Write::values).containsExactly(
-                List.of("U_1", "G_A"), List.of("U_1", "G_C", "operator_login", "operator_login"));
+                List.of("U_1", "G_A"), Arrays.asList("U_1", "G_C", "operator_login", "operator_login", null));
         // [V2_153] 그룹 회수(G_A)는 그 사용자의 세션을 끊는다. 추가(G_C)는 끊지 않는다.
         assertThat(db.writesTo("tb_user_info")).singleElement().satisfies(write -> {
             assertThat(write.sql()).contains("ssn_cycl = ssn_cycl + 1");
@@ -392,35 +414,134 @@ class AuthorizationAdministrationServiceTest {
     @Test
     void departmentDeltasTouchOnlySelectedUsersAndPreserveUnrelatedGroups() {
         String version = service.departmentMemberships("D_1").version();
-        var result = service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", version, true));
+        var result = service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", null, "시험 사유", version, true));
         assertThat(result.complete()).isTrue();
         assertThat(result.departmentId()).isEqualTo("D_1");
         assertThat(db.writesTo("tb_authrt_user_map")).singleElement().satisfies(w ->
-                assertThat(w.values()).containsExactly("U_1", "G_C", "operator_login", "operator_login"));
+                assertThat(w.values()).containsExactly("U_1", "G_C", "operator_login", "operator_login", null));
         db.writes.clear();
-        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_A", "REMOVE", service.departmentMemberships("D_1").version(), true));
+        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_A", "REMOVE", null, "시험 사유", service.departmentMemberships("D_1").version(), true));
         assertThat(db.writesTo("tb_authrt_user_map")).singleElement().satisfies(w ->
                 assertThat(w.values()).containsExactly("U_1", "G_A"));
+    }
+
+    /** 명부를 읽은 뒤 자정을 넘기면 끝난 배정이 명부에는 남고 정리에는 잡힌다. */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ADD", "REMOVE"})
+    void departmentChangeDoesNotReuseAssignmentsThatEndedAfterTheRosterWasRead(String action) {
+        String version = service.departmentMemberships("D_1").version();
+        db.expired.add(new Object[]{"U_1", "G_A", "20260101"});
+        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_A", action, null, "시험 사유", version, true));
+        var writes = db.writesTo("tb_authrt_user_map");
+        assertThat(writes.getFirst().sql()).startsWith("DELETE");
+        assertThat(writes).hasSize("ADD".equals(action) ? 2 : 1);
+        assertThat(db.auditLog).hasSize("ADD".equals(action) ? 2 : 1);
+        assertThat(db.writesTo("tb_user_info")).hasSize(1);
+    }
+
+    private static AuthorizationAdministrationService.ReviewedAssignment reviewed(String user, String group, long history) {
+        return new AuthorizationAdministrationService.ReviewedAssignment(user, group, history);
+    }
+
+    /** 점검이 담은 배정만 거둔다. 이미 없는 배정은 돌려주고, 그사이 다시 배정한 것이 섞이면 아무것도 거두지 않는다. */
+    @Test
+    void reviewRevocationRemovesOnlyTheReviewedAssignments() {
+        db.expired.add(new Object[]{"U_2", "G_C", "20260101"});
+        var absent = service.revokeReviewed(7, List.of(reviewed("U_1", "G_A", 0), reviewed("U_1", "G_C", 0), reviewed("U_2", "G_B", 0)), " 더 쓰지 않음 ");
+        assertThat(absent).containsExactly(reviewed("U_1", "G_C", 0));
+        assertThat(db.writesTo("tb_authrt_user_map")).extracting(Write::values).containsExactly(
+                List.of("U_2", "G_C"), List.of("U_1", "G_A"), List.of("U_2", "G_B"));
+        // 끝난 배정을 지우며 이미 세션을 끊은 사람은 다시 끊지 않는다.
+        assertThat(db.writesTo("tb_user_info")).hasSize(2);
+        assertThat(db.audits().stream().skip(1)).allSatisfy(write -> assertThat(write.values()).contains("정기 점검 7: 더 쓰지 않음"));
+        assertThat(db.managerQueries).isEqualTo(2);
+
+        db.writes.clear();
+        var refused = assertThrows(BusinessException.class, () -> service.revokeReviewed(7, List.of(reviewed("U_1", "G_B", 0), reviewed("U_2", "G_B", 99)), "더 쓰지 않음"));
+        assertThat(refused.getErrorCode()).isEqualTo(CommonErrorCode.CONCURRENT_MODIFICATION);
+        assertThat(refused).hasMessageContaining("User two").hasMessageNotContaining("User one");
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.revokeReviewed(7, List.of(reviewed("U_1", "G_B", 0)), " 짧 "));
+        assertThat(db.writes).isEmpty();
+        authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_ASSIGN"));
+        error(CommonErrorCode.ACCESS_DENIED, () -> service.revokeReviewed(7, List.of(), "더 쓰지 않음"));
+    }
+
+    @Test
+    void reviewRevocationKeepsTheLastManagerAndAsksForBothAdministrationPermissions() {
+        db.groups.put("G_A", new GroupData("Team A", null, List.of(new Grant("OPERATION", "AUTHRT_GRANT"))));
+        service.revokeReviewed(7, List.of(reviewed("U_1", "G_A", 0)), "더 쓰지 않음");
+        assertThat(db.reauthorizationRequests).extracting(request -> request.get(1)).containsExactly("AUTHRT_ASSIGN", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        db.managerCounts.clear(); db.managerCounts.addAll(List.of(managers(1), managers(0)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.revokeReviewed(7, List.of(reviewed("U_1", "G_B", 0)), "더 쓰지 않음"));
+    }
+
+    @Test
+    void changedAssignmentsAreThoseNoLongerHeldAsReviewed() {
+        assertThat(service.changedAssignments(List.of(reviewed("U_1", "G_A", 0), reviewed("U_1", "G_C", 0), reviewed("U_2", "G_B", 5))))
+                .containsExactlyInAnyOrder(reviewed("U_1", "G_C", 0), reviewed("U_2", "G_B", 5));
+        assertThat(service.changedAssignments(List.of())).isEmpty();
+        assertThat(AuthorizationAdministrationService.sensitiveAdministrationPermissions()).contains("AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        authenticate("operator_login", "OPERATOR_ID", Set.of("ACS_CHCK_READ"));
+        error(CommonErrorCode.ACCESS_DENIED, () -> service.changedAssignments(List.of()));
+    }
+
+    @Test
+    void scheduledCleanupRemovesExpiredAssignmentsOnly() {
+        assertThat(service.removeExpiredMemberships(10)).isZero();
+        assertThat(db.calls).noneMatch(sql -> sql.contains("FOR UPDATE"));
+        db.expired.add(new Object[]{"U_1", "G_A", "20260101"});
+        db.expired.add(new Object[]{"U_1", "G_B", "20260102"});
+        assertThat(service.removeExpiredMemberships(10)).isEqualTo(2);
+        assertThat(db.calls).anyMatch(sql -> sql.contains("FOR UPDATE"));
+        assertThat(db.writesTo("tb_user_info")).hasSize(1);
+        assertThat(db.audits()).hasSize(2).allSatisfy(write -> assertThat(write.values()).contains("SYSTEM"));
+        assertThat(db.audits().getFirst().values()).contains("권한 종료일 지남: 2026-01-01까지");
+    }
+
+    @Test
+    void endDatesAreTodayOrLaterAndOnlyForAdditions() {
+        String today = AuthorizationTerm.today();
+        String yesterday = LocalDate.parse(today, DateTimeFormatter.BASIC_ISO_DATE).minusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
+        String version = service.departmentMemberships("D_1").version();
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", yesterday, "시험 사유", version, true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_A", "REMOVE", today, "시험 사유", version, true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of(), List.of("U_1"), today, "시험 사유", true)));
+        assertThat(db.writes).isEmpty();
+        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", today, "시험 사유", version, true));
+        assertThat(db.writesTo("tb_authrt_user_map")).singleElement().satisfies(write ->
+                assertThat(write.values()).containsExactly("U_1", "G_C", "operator_login", "operator_login", today));
+    }
+
+    @Test
+    void reasonsAreTwoToTwoHundredCharactersWithoutPadding() {
+        String version = service.departmentMemberships("D_1").version();
+        for (String reason : Arrays.asList(null, " 짧 ", "가".repeat(201))) {
+            error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", null, reason, version, true)));
+        }
+        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", null, " " + "가".repeat(200) + " ", version, true));
+        assertThat(db.audits()).singleElement().satisfies(write -> assertThat(write.values()).contains("가".repeat(200)));
+        service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_2"), "G_C", "ADD", null, "두자", service.departmentMemberships("D_1").version(), true));
+        assertThat(db.audits()).hasSize(2);
     }
 
     @Test
     void departmentChangeRejectsPartialDuplicateOutsideAndStaleRostersWithoutWrites() {
         String version = service.departmentMemberships("D_1").version();
         List<ChangeDepartmentGroups> invalid = List.of(
-                new ChangeDepartmentGroups(null, "G_C", "ADD", version, true),
-                new ChangeDepartmentGroups(List.of(), "G_C", "ADD", version, true),
-                new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", version, false),
-                new ChangeDepartmentGroups(List.of("U_1"), "G_C", null, version, true),
-                new ChangeDepartmentGroups(List.of("U_1"), "G_C", "REPLACE", version, true),
-                new ChangeDepartmentGroups(List.of("U_1", "U_1"), "G_C", "ADD", version, true),
-                new ChangeDepartmentGroups(List.of("OUTSIDE"), "G_C", "ADD", version, true));
+                new ChangeDepartmentGroups(null, "G_C", "ADD", null, "시험 사유", version, true),
+                new ChangeDepartmentGroups(List.of(), "G_C", "ADD", null, "시험 사유", version, true),
+                new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", null, "시험 사유", version, false),
+                new ChangeDepartmentGroups(List.of("U_1"), "G_C", null, null, "시험 사유", version, true),
+                new ChangeDepartmentGroups(List.of("U_1"), "G_C", "REPLACE", null, "시험 사유", version, true),
+                new ChangeDepartmentGroups(List.of("U_1", "U_1"), "G_C", "ADD", null, "시험 사유", version, true),
+                new ChangeDepartmentGroups(List.of("OUTSIDE"), "G_C", "ADD", null, "시험 사유", version, true));
         for (var request : invalid) error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeDepartmentGroups("D_1", request));
         // 그룹 존재 확인은 공개 메뉴용 그룹 검사보다 먼저다 — 없는 그룹은 그 이름이어도 404 다.
-        error(CommonErrorCode.RESOURCE_NOT_FOUND, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "MISSING", "ADD", version, true)));
-        error(CommonErrorCode.RESOURCE_NOT_FOUND, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "ROLE_ANONYMOUS", "ADD", version, true)));
+        error(CommonErrorCode.RESOURCE_NOT_FOUND, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "MISSING", "ADD", null, "시험 사유", version, true)));
+        error(CommonErrorCode.RESOURCE_NOT_FOUND, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "ROLE_ANONYMOUS", "ADD", null, "시험 사유", version, true)));
         db.groups.put("ROLE_ANONYMOUS", new GroupData("Anonymous", null, List.of()));
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "ROLE_ANONYMOUS", "ADD", version, true)));
-        error(CommonErrorCode.CONCURRENT_MODIFICATION, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", "stale", true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "ROLE_ANONYMOUS", "ADD", null, "시험 사유", version, true)));
+        error(CommonErrorCode.CONCURRENT_MODIFICATION, () -> service.changeDepartmentGroups("D_1", new ChangeDepartmentGroups(List.of("U_1"), "G_C", "ADD", null, "시험 사유", "stale", true)));
         assertThat(db.writes).isEmpty();
     }
 
@@ -435,7 +556,7 @@ class AuthorizationAdministrationServiceTest {
         assertThat(db.managerQueries).isEqualTo(2);
         db.managerCounts.clear(); db.managerCounts.add(managers(1)); db.managerCounts.add(managers(0));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1",
-                new ReplaceGroups(List.of(), service.memberships("U_1").version(), true)));
+                new ReplaceGroups(assignments(List.of()), "시험 사유", service.memberships("U_1").version(), true)));
     }
 
     /**
@@ -543,7 +664,7 @@ class AuthorizationAdministrationServiceTest {
         SecurityContextHolder.clearContext();
         service.assignNewUser("NEW_USER");
         assertThat(db.writesTo("tb_authrt_user_map")).singleElement().satisfies(w ->
-                assertThat(w.values()).containsExactly("NEW_USER", "ROLE_USER", "SYSTEM", "SYSTEM"));
+                assertThat(w.values()).containsExactly("NEW_USER", "ROLE_USER", "SYSTEM", "SYSTEM", null));
         var audit = db.audits().getFirst();
         assertThat(audit.values().get(11)).isNull();
         assertThat(audit.values().get(12)).isEqualTo("SYSTEM");
@@ -570,7 +691,7 @@ class AuthorizationAdministrationServiceTest {
     void navigationReplacementRejectsNewChildOnlyAndPreviouslyOrphanedAssignments() {
         var child=new Grant("NAVIGATION", "2");
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_B",
-                new ReplaceGrants(List.of(child,READ),service.group("G_B").version(),true)));
+                new ReplaceGrants(List.of(child,READ),"시험 사유",service.group("G_B").version(),true)));
         db.groups.put("G_B",new GroupData("Team B",null,List.of(child)));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceNavigationGrants("G_B",List.of(2L),service.group("G_B").version()));
         assertThat(db.writes).isEmpty();
@@ -581,7 +702,7 @@ class AuthorizationAdministrationServiceTest {
         db.menuParents.put("3","2");
         var child=new Grant("NAVIGATION","2"); var leaf=new Grant("NAVIGATION","3");
         db.groups.put("G_A",new GroupData("Team A",null,List.of(NAV_ONE,child,leaf,READ)));
-        service.replaceGrants("G_A",new ReplaceGrants(List.of(child,leaf,READ),service.group("G_A").version(),true));
+        service.replaceGrants("G_A",new ReplaceGrants(List.of(child,leaf,READ),"시험 사유",service.group("G_A").version(),true));
         assertThat(db.writesTo("tb_authrt_grnt_map")).extracting(Write::values).containsExactly(
                 List.of("G_A","NAVIGATION","1"),List.of("G_A","NAVIGATION","2"),List.of("G_A","NAVIGATION","3"));
         assertThat(db.audits()).hasSize(3).allSatisfy(w -> assertThat(w.values().get(3)).isEqualTo("REMOVE"));
@@ -594,15 +715,15 @@ class AuthorizationAdministrationServiceTest {
     @Test
     void navigationStructureAcceptsCompleteTreesAndRejectsMissingParentsAndCycles() {
         var complete=List.of(NAV_ONE,new Grant("NAVIGATION","2"));
-        service.replaceGrants("G_B",new ReplaceGrants(complete,service.group("G_B").version(),true));
+        service.replaceGrants("G_B",new ReplaceGrants(complete,"시험 사유",service.group("G_B").version(),true));
         assertThat(db.writesTo("tb_authrt_grnt_map")).hasSize(2);
         db.writes.clear(); db.menuParents.put("1","9");
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_B",new ReplaceGrants(complete,service.group("G_B").version(),true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_B",new ReplaceGrants(complete,"시험 사유",service.group("G_B").version(),true)));
         db.menuParents.put("1","2");
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_B",new ReplaceGrants(complete,service.group("G_B").version(),true)));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_B",new ReplaceGrants(complete,"시험 사유",service.group("G_B").version(),true)));
         assertThat(db.writes).isEmpty();
         db.menuParents.put("1","0");
-        service.replaceGrants("G_B",new ReplaceGrants(complete,service.group("G_B").version(),true));
+        service.replaceGrants("G_B",new ReplaceGrants(complete,"시험 사유",service.group("G_B").version(),true));
         assertThat(db.writesTo("tb_authrt_grnt_map")).hasSize(2);
     }
 
@@ -684,14 +805,14 @@ class AuthorizationAdministrationServiceTest {
     void membershipChangesNoLongerInvalidateGroupDraftsButGrantChangesStillDo() {
         String groupVersion = service.group("G_C").version();
         String userVersion = service.memberships("U_1").version();
-        service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_1"), List.of(), true));
-        service.replaceMemberships("U_2", new ReplaceGroups(List.of("G_B", "G_C"), service.memberships("U_2").version(), true));
+        service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_1"), List.of(), null, "시험 사유", true));
+        service.replaceMemberships("U_2", new ReplaceGroups(assignments(List.of("G_B", "G_C")), "시험 사유", service.memberships("U_2").version(), true));
         // 구성원 이력(USER_GROUP)은 사용자 축에만 있다 — 그룹의 기능권한 초안은 그대로 저장된다.
         assertThat(service.group("G_C").version()).isEqualTo(groupVersion);
         assertThat(service.memberships("U_1").version()).isNotEqualTo(userVersion);
-        service.replaceGrants("G_C", new ReplaceGrants(List.of(READ), groupVersion, true));
+        service.replaceGrants("G_C", new ReplaceGrants(List.of(READ), "시험 사유", groupVersion, true));
         // 권한 변경은 여전히 그 그룹의 옛 버전을 낡게 만든다.
-        error(CommonErrorCode.CONCURRENT_MODIFICATION, () -> service.replaceGrants("G_C", new ReplaceGrants(List.of(), groupVersion, true)));
+        error(CommonErrorCode.CONCURRENT_MODIFICATION, () -> service.replaceGrants("G_C", new ReplaceGrants(List.of(), "시험 사유", groupVersion, true)));
         assertThat(db.calls).anySatisfy(sql -> assertThat(sql).contains("WHERE authrt_cd=? AND chg_trgt_type_cd<>'USER_GROUP'"));
     }
 
@@ -707,7 +828,7 @@ class AuthorizationAdministrationServiceTest {
         var updated = service.updateGroup("G_A", new UpdateGroup("Renamed", "Description A", before));
         assertThat(updated.name()).isEqualTo("Renamed");
         assertThat(updated.version()).isNotEqualTo(before).isEqualTo(service.group("G_A").version());
-        var replaced = service.replaceGrants("G_B", new ReplaceGrants(List.of(READ), service.group("G_B").version(), true));
+        var replaced = service.replaceGrants("G_B", new ReplaceGrants(List.of(READ), "시험 사유", service.group("G_B").version(), true));
         assertThat(replaced.grants()).containsExactly(READ);
         assertThat(replaced).isEqualTo(service.group("G_B"));
     }
@@ -715,7 +836,7 @@ class AuthorizationAdministrationServiceTest {
     @Test
     void groupMemberDeltaAddsAndRemovesInSortedOrderWithOneAuditRequest() {
         db.simulateMemberships = true;
-        var result = service.changeGroupMembers("G_B", new ChangeGroupMembers(List.of(), List.of("U_2", "U_1"), true));
+        var result = service.changeGroupMembers("G_B", new ChangeGroupMembers(List.of(), List.of("U_2", "U_1"), null, "시험 사유", true));
         assertThat(result.code()).isEqualTo("G_B");
         assertThat(result.removed()).containsExactly(new UserChoice("U_1", "login_one", "User one", "D_1"),
                 new UserChoice("U_2", "login_two", "User two", "D_1"));
@@ -727,12 +848,12 @@ class AuthorizationAdministrationServiceTest {
         assertThat(db.audits().stream().map(w -> w.values().getFirst()).distinct()).hasSize(1);
         db.writes.clear();
         // 한 요청에서 추가와 회수를 함께 — 사용자 정렬 순서대로 처리한다.
-        var mixed = service.changeGroupMembers("G_A", new ChangeGroupMembers(List.of("U_2"), List.of("U_1"), true));
+        var mixed = service.changeGroupMembers("G_A", new ChangeGroupMembers(List.of("U_2"), List.of("U_1"), null, "시험 사유", true));
         assertThat(mixed.added()).extracting(UserChoice::id).containsExactly("U_2");
         assertThat(mixed.removed()).extracting(UserChoice::id).containsExactly("U_1");
         assertThat(mixed.memberCount()).isEqualTo(1);
         assertThat(db.writesTo("tb_authrt_user_map")).extracting(Write::values).containsExactly(
-                List.of("U_1", "G_A"), List.of("U_2", "G_A", "operator_login", "operator_login"));
+                List.of("U_1", "G_A"), Arrays.asList("U_2", "G_A", "operator_login", "operator_login", null));
         assertThat(db.memberships.get("U_1")).isEmpty();
         assertThat(db.memberships.get("U_2")).containsExactly("G_A");
     }
@@ -741,11 +862,11 @@ class AuthorizationAdministrationServiceTest {
     void groupMemberDeltaAddsMembersAndKeepsTheirOtherGroups() {
         db.simulateMemberships = true;
         db.memberships.put("U_2", List.of("G_B"));
-        var result = service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_2", "U_1"), List.of(), true));
+        var result = service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_2", "U_1"), List.of(), null, "시험 사유", true));
         assertThat(result.added()).extracting(UserChoice::id).containsExactly("U_1", "U_2");
         assertThat(result.memberCount()).isEqualTo(2);
         assertThat(db.writesTo("tb_authrt_user_map")).extracting(Write::values).containsExactly(
-                List.of("U_1", "G_C", "operator_login", "operator_login"), List.of("U_2", "G_C", "operator_login", "operator_login"));
+                Arrays.asList("U_1", "G_C", "operator_login", "operator_login", null), Arrays.asList("U_2", "G_C", "operator_login", "operator_login", null));
         assertThat(db.memberships.get("U_1")).containsExactly("G_A", "G_B", "G_C");
         assertThat(db.memberships.get("U_2")).containsExactly("G_B", "G_C");
         assertThat(db.reauthorizationRequests).containsExactly(List.of("OPERATOR_ID", "AUTHRT_ASSIGN"));
@@ -754,14 +875,14 @@ class AuthorizationAdministrationServiceTest {
     @Test
     void groupMemberDeltaRejectsMalformedRequestsBeforeDatabaseAccess() {
         List<ChangeGroupMembers> invalid = List.of(
-                new ChangeGroupMembers(List.of(), List.of(), true),
-                new ChangeGroupMembers(List.of("U_1"), List.of(), false),
-                new ChangeGroupMembers(null, List.of(), true),
-                new ChangeGroupMembers(List.of("U_1", "U_1"), List.of(), true),
-                new ChangeGroupMembers(List.of(), List.of("U_2", "U_2"), true),
-                new ChangeGroupMembers(List.of("U_1"), List.of("U_1"), true),
-                new ChangeGroupMembers(Arrays.asList("U_1", null), List.of(), true),
-                new ChangeGroupMembers(List.of(" "), List.of(), true));
+                new ChangeGroupMembers(List.of(), List.of(), null, "시험 사유", true),
+                new ChangeGroupMembers(List.of("U_1"), List.of(), null, "시험 사유", false),
+                new ChangeGroupMembers(null, List.of(), null, "시험 사유", true),
+                new ChangeGroupMembers(List.of("U_1", "U_1"), List.of(), null, "시험 사유", true),
+                new ChangeGroupMembers(List.of(), List.of("U_2", "U_2"), null, "시험 사유", true),
+                new ChangeGroupMembers(List.of("U_1"), List.of("U_1"), null, "시험 사유", true),
+                new ChangeGroupMembers(Arrays.asList("U_1", null), List.of(), null, "시험 사유", true),
+                new ChangeGroupMembers(List.of(" "), List.of(), null, "시험 사유", true));
         for (var request : invalid) error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeGroupMembers("G_C", request));
         assertThat(db.calls).isEmpty();
     }
@@ -771,32 +892,32 @@ class AuthorizationAdministrationServiceTest {
         // 거부 사유·응답에 대상의 이름·로그인 ID·구성원 여부가 실린다 — 그룹 구성원 조회(AUTHRT_READ)와 같은 정보다.
         authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_ASSIGN"));
         error(CommonErrorCode.ACCESS_DENIED, () -> service.changeGroupMembers("G_A",
-                new ChangeGroupMembers(List.of("U_1"), List.of(), true)));
+                new ChangeGroupMembers(List.of("U_1"), List.of(), null, "시험 사유", true)));
         assertThat(db.calls).isEmpty();
         authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_ASSIGN", "AUTHRT_READ"));
         error(CommonErrorCode.CONCURRENT_MODIFICATION, () -> service.changeGroupMembers("G_A",
-                new ChangeGroupMembers(List.of("U_1"), List.of(), true)));
+                new ChangeGroupMembers(List.of("U_1"), List.of(), null, "시험 사유", true)));
         assertThat(db.writes).isEmpty();
     }
 
     @Test
     void groupMemberDeltaNamesConflictsAndMissingUsersWithoutWrites() {
-        error(CommonErrorCode.RESOURCE_NOT_FOUND, () -> service.changeGroupMembers("MISSING", new ChangeGroupMembers(List.of("U_1"), List.of(), true)));
+        error(CommonErrorCode.RESOURCE_NOT_FOUND, () -> service.changeGroupMembers("MISSING", new ChangeGroupMembers(List.of("U_1"), List.of(), null, "시험 사유", true)));
         var missing = assertThrows(BusinessException.class, () -> service.changeGroupMembers("G_C",
-                new ChangeGroupMembers(List.of("U_1", "U_9"), List.of(), true)));
+                new ChangeGroupMembers(List.of("U_1", "U_9"), List.of(), null, "시험 사유", true)));
         assertThat(missing.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(missing.getMessage()).contains("존재하지 않는 사용자가 있습니다: U_9").doesNotContain("U_1");
         var already = assertThrows(BusinessException.class, () -> service.changeGroupMembers("G_A",
-                new ChangeGroupMembers(List.of("U_1", "U_2"), List.of(), true)));
+                new ChangeGroupMembers(List.of("U_1", "U_2"), List.of(), null, "시험 사유", true)));
         assertThat(already.getErrorCode()).isEqualTo(CommonErrorCode.CONCURRENT_MODIFICATION);
         assertThat(already.getMessage()).contains("이미 구성원인 사용자 User one(login_one)").doesNotContain("login_two");
         var absent = assertThrows(BusinessException.class, () -> service.changeGroupMembers("G_A",
-                new ChangeGroupMembers(List.of(), List.of("U_1", "U_2"), true)));
+                new ChangeGroupMembers(List.of(), List.of("U_1", "U_2"), null, "시험 사유", true)));
         assertThat(absent.getErrorCode()).isEqualTo(CommonErrorCode.CONCURRENT_MODIFICATION);
         assertThat(absent.getMessage()).contains("구성원이 아닌 사용자 User two(login_two)").doesNotContain("login_one");
         db.groups.put("ROLE_ANONYMOUS", new GroupData("Anonymous", null, List.of()));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeGroupMembers("ROLE_ANONYMOUS",
-                new ChangeGroupMembers(List.of("U_1"), List.of(), true)));
+                new ChangeGroupMembers(List.of("U_1"), List.of(), null, "시험 사유", true)));
         assertThat(db.writes).isEmpty();
     }
 
@@ -805,11 +926,11 @@ class AuthorizationAdministrationServiceTest {
     void groupMemberDeltaOnProtectedGroupsRequiresBothAdministrationPermissions(String permission) {
         db.groups.put("G_C", new GroupData("Protected", null, List.of(new Grant("OPERATION", permission))));
         authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_READ", "AUTHRT_ASSIGN"));
-        error(CommonErrorCode.ACCESS_DENIED, () -> service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_2"), List.of(), true)));
+        error(CommonErrorCode.ACCESS_DENIED, () -> service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_2"), List.of(), null, "시험 사유", true)));
         assertThat(db.writes).isEmpty();
         authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_READ", "AUTHRT_ASSIGN", "AUTHRT_GRANT"));
         db.reauthorizationRequests.clear();
-        service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_2"), List.of(), true));
+        service.changeGroupMembers("G_C", new ChangeGroupMembers(List.of("U_2"), List.of(), null, "시험 사유", true));
         assertThat(db.reauthorizationRequests).containsExactly(List.of("OPERATOR_ID", "AUTHRT_ASSIGN"),
                 List.of("OPERATOR_ID", "AUTHRT_GRANT"), List.of("OPERATOR_ID", "AUTHRT_ASSIGN"));
     }
@@ -818,7 +939,7 @@ class AuthorizationAdministrationServiceTest {
     void groupMemberDeltaCannotRemoveTheLastManager() {
         db.managerCounts.clear(); db.managerCounts.add(managers(1)); db.managerCounts.add(managers(0));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeGroupMembers("G_A",
-                new ChangeGroupMembers(List.of(), List.of("U_1"), true)));
+                new ChangeGroupMembers(List.of(), List.of("U_1"), null, "시험 사유", true)));
         assertThat(db.managerQueries).isEqualTo(2);
     }
 
@@ -1032,7 +1153,7 @@ class AuthorizationAdministrationServiceTest {
     @Test
     void menuStructureGrantsApplyNavigationAndOperationsWithoutImplicitAncestors() {
         service.applyMenuStructureGrants(List.of(new ResolvedGrantChange("G_B", Set.of(2L, 1L), Set.of(), Set.of("DEPT_JOB_READ")),
-                new ResolvedGrantChange("G_A", Set.of(), Set.of(1L), Set.of())), List.of());
+                new ResolvedGrantChange("G_A", Set.of(), Set.of(1L), Set.of())), List.of(), "시험 사유");
         assertThat(db.writesTo("tb_authrt_grnt_map")).extracting(Write::values).containsExactly(
                 List.of("G_A", "NAVIGATION", "1"),
                 List.of("G_B", "NAVIGATION", "1", "operator_login", "operator_login"),
@@ -1042,13 +1163,13 @@ class AuthorizationAdministrationServiceTest {
         assertThat(db.managerQueries).isEqualTo(2);
         db.writes.clear();
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.applyMenuStructureGrants(List.of(
-                new ResolvedGrantChange("G_C", Set.of(2L), Set.of(), Set.of())), List.of()));
+                new ResolvedGrantChange("G_C", Set.of(2L), Set.of(), Set.of())), List.of(), "시험 사유"));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.applyMenuStructureGrants(List.of(
-                new ResolvedGrantChange("G_C", Set.of(), Set.of(), Set.of("NOT_REGISTERED"))), List.of()));
+                new ResolvedGrantChange("G_C", Set.of(), Set.of(), Set.of("NOT_REGISTERED"))), List.of(), "시험 사유"));
         db.groups.put("ROLE_ANONYMOUS", new GroupData("Anonymous", null, List.of()));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.applyMenuStructureGrants(List.of(
-                new ResolvedGrantChange("ROLE_ANONYMOUS", Set.of(), Set.of(), Set.of("DEPT_JOB_READ"))), List.of()));
-        service.applyMenuStructureGrants(List.of(new ResolvedGrantChange("ROLE_ANONYMOUS", Set.of(1L), Set.of(), Set.of())), List.of());
+                new ResolvedGrantChange("ROLE_ANONYMOUS", Set.of(), Set.of(), Set.of("DEPT_JOB_READ"))), List.of(), "시험 사유"));
+        service.applyMenuStructureGrants(List.of(new ResolvedGrantChange("ROLE_ANONYMOUS", Set.of(1L), Set.of(), Set.of())), List.of(), "시험 사유");
         assertThat(db.writesTo("tb_authrt_grnt_map")).singleElement().satisfies(write ->
                 assertThat(write.values()).startsWith("ROLE_ANONYMOUS", "NAVIGATION", "1"));
     }
@@ -1057,18 +1178,18 @@ class AuthorizationAdministrationServiceTest {
     void adminGroupChangesIncludeTheCompatibilityGrantOfNewParentsBeforeNormalizing() {
         // 메뉴 1 이 이번 요청의 새 폴더(호환 배정 후보), 2 는 그 아래 새 하위다. 관리자 그룹에 하위만 명시해도 폴더 표시가
         // 저장 뒤 호환 배정으로 생기므로 '상위 메뉴를 함께 선택' 으로 거부하지 않는다.
-        service.applyMenuStructureGrants(List.of(new ResolvedGrantChange("ROLE_ADMIN", Set.of(2L), Set.of(), Set.of())), List.of(1L));
+        service.applyMenuStructureGrants(List.of(new ResolvedGrantChange("ROLE_ADMIN", Set.of(2L), Set.of(), Set.of())), List.of(1L), "시험 사유");
         assertThat(db.writesTo("tb_authrt_grnt_map")).extracting(write -> write.values().subList(0, 3)).containsExactly(
                 List.of("ROLE_ADMIN", "NAVIGATION", "1"), List.of("ROLE_ADMIN", "NAVIGATION", "2"));
         db.writes.clear();
         // 상위를 보지 않는 후보(메뉴 2 의 상위 1 이 선택되지 않음)는 받지 않고, 관리자 그룹이 아닌 그룹에는 후보를 더하지 않는다.
         db.groups.put("ROLE_ADMIN", new GroupData("Administrators", null, List.of()));
         service.applyMenuStructureGrants(List.of(new ResolvedGrantChange("ROLE_ADMIN", Set.of(), Set.of(), Set.of("DEPT_JOB_READ")),
-                new ResolvedGrantChange("G_B", Set.of(3L), Set.of(), Set.of())), List.of(2L, 1L));
+                new ResolvedGrantChange("G_B", Set.of(3L), Set.of(), Set.of())), List.of(2L, 1L), "시험 사유");
         assertThat(db.writesTo("tb_authrt_grnt_map")).extracting(write -> write.values().subList(0, 3)).containsExactly(
                 List.of("G_B", "NAVIGATION", "3"), List.of("ROLE_ADMIN", "NAVIGATION", "1"), List.of("ROLE_ADMIN", "OPERATION", "DEPT_JOB_READ"));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.applyMenuStructureGrants(List.of(
-                new ResolvedGrantChange("ROLE_ADMIN", Set.of(2L), Set.of(), Set.of())), List.of()));
+                new ResolvedGrantChange("ROLE_ADMIN", Set.of(2L), Set.of(), Set.of())), List.of(), "시험 사유"));
     }
 
     @ParameterizedTest
@@ -1076,7 +1197,7 @@ class AuthorizationAdministrationServiceTest {
     void menuStructureProtectedOperationGrantsRequireBothAdministrationPermissions(String permission) {
         authenticate("operator_login", "OPERATOR_ID", Set.of("AUTHRT_READ", "AUTHRT_GRANT"));
         error(CommonErrorCode.ACCESS_DENIED, () -> service.applyMenuStructureGrants(List.of(
-                new ResolvedGrantChange("G_C", Set.of(), Set.of(), Set.of(permission))), List.of()));
+                new ResolvedGrantChange("G_C", Set.of(), Set.of(), Set.of(permission))), List.of(), "시험 사유"));
         assertThat(db.writes).isEmpty();
     }
 
@@ -1113,6 +1234,10 @@ class AuthorizationAdministrationServiceTest {
         /** esntlId → 로그인 ID·이름·부서. 구성원 일괄 변경의 대상 존재 확인이 읽는다. */
         final Map<String, List<String>> users = new TreeMap<>(Map.of(
                 "U_1", List.of("login_one", "User one", "D_1"), "U_2", List.of("login_two", "User two", "D_1")));
+        /** "사용자/그룹" → 종료일. */
+        final Map<String, String> endDates = new TreeMap<>();
+        /** 끝났지만 아직 지우지 않은 배정(사용자, 그룹, 종료일). */
+        final List<Object[]> expired = new ArrayList<>();
         final List<String> calls = new ArrayList<>();
         final List<Write> writes = new ArrayList<>();
         final List<AuditRow> auditLog = new ArrayList<>();
@@ -1161,6 +1286,11 @@ class AuthorizationAdministrationServiceTest {
                 var grant = new Grant((String) values.get(1), (String) values.get(2));
                 if (sql.startsWith("INSERT")) grants.add(grant); else grants.remove(grant);
                 groups.put((String) values.get(0), new GroupData(old.name(), old.description(), grants.stream().sorted().toList()));
+            } else if (sql.startsWith("DELETE FROM tb_authrt_user_map")
+                    && expired.removeIf(row -> row[0].equals(values.get(0)) && row[1].equals(values.get(1)))) {
+                return;
+            } else if (sql.startsWith("UPDATE tb_authrt_user_map")) {
+                endDates.put(values.get(2) + "/" + values.get(3), (String) values.get(0));
             } else if (simulateMemberships && sql.contains("tb_authrt_user_map")) {
                 var current = new ArrayList<>(memberships.getOrDefault((String) values.get(0), List.of()));
                 if (sql.startsWith("INSERT")) current.add((String) values.get(1)); else current.remove((String) values.get(1));
@@ -1190,7 +1320,7 @@ class AuthorizationAdministrationServiceTest {
             }
             if (method.equals("queryForObject")) {
                 if (args[1] == Boolean.class) {
-                    reauthorizationRequests.add(parameters);
+                    reauthorizationRequests.add(parameters.subList(0, 2));
                     if (reauthorizationFailure != null) throw reauthorizationFailure;
                     return databaseAllowed;
                 }
@@ -1215,12 +1345,12 @@ class AuthorizationAdministrationServiceTest {
             }
             if (method.equals("queryForList")) {
                 if (sql.contains("tb_authrt_info")) return sql.contains("FOR UPDATE") ? (lockPresent ? List.of("ROLE_ADMIN") : List.of()) : new ArrayList<>(groups.keySet());
-                if (sql.contains("authrt_cd=? AND scrty_dcsn_trgt_id IN (")) {
+                if (sql.contains("m.scrty_dcsn_trgt_id IN (")) {
+                    assertThat(sql).contains("m.authrt_end_ymd IS NULL OR m.authrt_end_ymd>=?");
                     Object group = parameters.getFirst();
-                    return parameters.subList(1, parameters.size()).stream()
+                    return parameters.subList(2, parameters.size()).stream()
                             .filter(user -> memberships.getOrDefault(user, List.of()).contains(group)).map(String.class::cast).toList();
                 }
-                if (sql.contains("tb_authrt_user_map")) return memberships.getOrDefault(parameters.getFirst(), List.of());
                 if (sql.contains("tb_menu_info")) {
                     Long id = (Long) parameters.getFirst(); menuLocks.add(id);
                     return Set.of(1L, 2L, 3L).contains(id) ? List.of(id) : List.of();
@@ -1240,10 +1370,24 @@ class AuthorizationAdministrationServiceTest {
                 } else if (sql.equals("SELECT authrt_cd,max(authrt_chg_hstry_sn) FROM tb_authrt_chg_hstry WHERE chg_trgt_type_cd<>'USER_GROUP' GROUP BY authrt_cd")) {
                     rows = groups.keySet().stream().map(code -> new Object[]{code,
                             lastAudit(row -> code.equals(row.group()) && !"USER_GROUP".equals(row.target()))}).toList();
-                } else if (sql.startsWith("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd FROM tb_authrt_user_map m")) {
+                } else if (sql.startsWith("SELECT m.authrt_cd,m.authrt_end_ymd FROM tb_authrt_user_map m")) {
+                    assertThat(sql).contains("m.authrt_end_ymd IS NULL OR m.authrt_end_ymd>=?");
+                    String user = (String) parameters.getFirst();
+                    rows = memberships.getOrDefault(user, List.of()).stream().sorted()
+                            .map(group -> new Object[]{group, endDates.get(user + "/" + group)}).toList();
+                } else if (sql.startsWith("SELECT scrty_dcsn_trgt_id,authrt_cd,authrt_end_ymd FROM tb_authrt_user_map")) {
+                    rows = expired.stream().filter(row -> sql.contains("authrt_cd=?") ? row[1].equals(parameters.getFirst())
+                            : !sql.contains("IN (") || parameters.contains(row[0])).toList();
+                    if (sql.contains("LIMIT 1 ")) rows = rows.stream().limit(1).toList();
+                } else if (sql.startsWith("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd,coalesce((SELECT max(h.authrt_chg_hstry_sn)")) {
+                    assertThat(sql).contains("m.authrt_end_ymd IS NULL OR m.authrt_end_ymd>=?");
+                    rows = parameters.stream().skip(1).map(String.class::cast).flatMap(user -> memberships.getOrDefault(user, List.of()).stream()
+                            .map(group -> new Object[]{user, group, 0L})).toList();
+                } else if (sql.startsWith("SELECT m.scrty_dcsn_trgt_id,m.authrt_cd,m.authrt_end_ymd FROM tb_authrt_user_map m")) {
+                    assertThat(sql).contains("m.authrt_end_ymd IS NULL OR m.authrt_end_ymd>=?");
                     rows = users.entrySet().stream().filter(entry -> entry.getValue().get(2).equals(parameters.getFirst()))
                             .flatMap(entry -> memberships.getOrDefault(entry.getKey(), List.of()).stream().sorted()
-                                    .map(group -> new Object[]{entry.getKey(), group})).toList();
+                                    .map(group -> new Object[]{entry.getKey(), group, endDates.get(entry.getKey() + "/" + group)})).toList();
                 } else if (sql.startsWith("SELECT h.scrty_dcsn_trgt_id,max(h.authrt_chg_hstry_sn) FROM tb_authrt_chg_hstry h")) {
                     rows = users.entrySet().stream().filter(entry -> entry.getValue().get(2).equals(parameters.getFirst()))
                             .map(entry -> new Object[]{entry.getKey(), lastAudit(row -> entry.getKey().equals(row.user()))}).toList();
@@ -1309,5 +1453,9 @@ class AuthorizationAdministrationServiceTest {
             }
             return org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation);
         });
+    }
+
+    private static List<GroupAssignmentRequest> assignments(java.util.Collection<String> groups) {
+        return groups == null ? null : groups.stream().map(group -> new GroupAssignmentRequest(group, null)).toList();
     }
 }

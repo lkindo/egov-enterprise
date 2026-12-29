@@ -9,6 +9,7 @@ import type { ApprovalForm, ApprovalFormDefinition } from '@/services/business/u
 import type { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { formatReqYmdForInput } from './approval-draft-helpers';
 import { ApprovalFormSummary } from './ApprovalFormSummary';
+import { ApprovalFormTableInput } from './ApprovalFormTableInput';
 import { NO_FORM, formFieldName, type ApprovalFormValues } from './approval-form-values';
 
 type ValidationFieldProps = ReturnType<ReturnType<typeof useManualFormValidation>['fieldProps']>;
@@ -41,7 +42,8 @@ export function ApprovalFormFields({
   fieldProps: (name: string) => ValidationFieldProps;
   renderFieldError: (name: string) => ReactNode;
   onFormChange: (code: string) => void;
-  onValueChange: (key: string, value: string) => void;
+  /** `part` 는 표에서 바뀐 칸(줄 번호.열 키)이나 줄(줄 번호)이다. */
+  onValueChange: (key: string, value: string, part?: string) => void;
 }) {
   const selected = forms.find((form) => form.code === formCode);
   if (formsError) {
@@ -87,6 +89,17 @@ export function ApprovalFormFields({
             const name = formFieldName(key);
             const id = `approval-draft-form-${key}`;
             const value = values[key] ?? '';
+            if (field.type === 'TABLE') {
+              return (
+                <fieldset key={key} className="min-w-0 space-y-2 sm:col-span-2">
+                  <legend className="text-sm font-semibold">{field.label} ({field.required ? '필수' : '선택'})</legend>
+                  {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
+                  <ApprovalFormTableInput field={field} name={name} value={value} fieldProps={fieldProps} renderFieldError={renderFieldError}
+                    onChange={(next, part) => onValueChange(key, next, part)} />
+                  {renderFieldError(name)}
+                </fieldset>
+              );
+            }
             return (
               <div key={key} className="min-w-0 space-y-2">
                 <label htmlFor={id} className="text-sm font-semibold">

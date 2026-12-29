@@ -92,7 +92,7 @@ public class AuditJournalApiController {
             description = "xlsx 바이너리 스트림",
             content = @Content(mediaType = XlsxExport.XLSX_MEDIA_TYPE,
                     schema = @Schema(type = "string", format = "binary")))
-    @PrivacyAccess(value = "민감 작업 감사 원장 내보내기(행위자 로그인 ID·접속 IP)", reasonParameter = "reason")
+    @PrivacyAccess(value = "민감 작업 감사 원장 내보내기(행위자 로그인 ID·접속 IP)", reasonParameter = "reason", download = true)
     @GetMapping(value = "/export.xlsx", produces = XlsxExport.XLSX_MEDIA_TYPE)
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.AuditJournalApiController#exportAuditJournal')")
     public ResponseEntity<StreamingResponseBody> exportAuditJournal(

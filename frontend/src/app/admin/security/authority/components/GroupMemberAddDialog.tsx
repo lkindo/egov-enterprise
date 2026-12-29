@@ -6,6 +6,8 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { notifyAuthorizationChanged } from '@/lib/auth/authorization-state';
+import { AUTHORIZATION_REASON_REQUIRED, hasAuthorizationReason } from '@/lib/auth/authorization-management-contract';
+import { END_DATE_PROBLEM, endDateFromInput, PARTIAL_END_DATE, partialDateInput } from '@/lib/auth/authorization-term';
 import { failureMessage } from '@/lib/safe-error-log';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
@@ -17,6 +19,7 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { AuthorizationEndDateField, AuthorizationReasonField } from '@/components/admin/authorization/AuthorizationChangeFields';
 import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PagePagination } from '@/components/common/PagePagination';
@@ -49,7 +52,11 @@ export function GroupMemberAddDialog({ code, name, onClose }: { code: string; na
   const [selected, setSelected] = useState<ReadonlyMap<string, Candidate>>(() => new Map());
   const [addPending, setAddPending] = useState(false);
   const addRequestRef = useRef(false);
-  const requestClose = useDirtyCloseGuard(selected.size > 0, onClose);
+  const [endDate, setEndDate] = useState('');
+  const [reason, setReason] = useState('');
+  const reasonReady = hasAuthorizationReason(reason);
+  const termRef = useRef<HTMLDivElement>(null);
+  const requestClose = useDirtyCloseGuard(selected.size > 0 || endDate !== '' || reason !== '', onClose);
 
   const usersKey = (next: number) => [...scope, 'users', keyword, next] as const;
   const users = useQuery({ queryKey: usersKey(page), queryFn: () => authorizationAdminService.getUsers(keyword, page, PAGE_SIZE), retry: false });
@@ -80,11 +87,15 @@ export function GroupMemberAddDialog({ code, name, onClose }: { code: string; na
     .map((member): Candidate => ({ id: member.userId, name: member.userName, loginId: member.loginId }));
 
   const addSelected = async () => {
-    if (!canAssign || selected.size === 0 || addRequestRef.current) return;
+    if (!canAssign || selected.size === 0 || !reasonReady || addRequestRef.current) return;
+    const partial = partialDateInput(termRef.current);
+    if (partial) { toast(PARTIAL_END_DATE, 'error'); partial.focus(); return; }
+    const endYmd = endDateFromInput(endDate);
+    if (endYmd === undefined) { toast(END_DATE_PROBLEM, 'error'); return; }
     addRequestRef.current = true;
     setAddPending(true);
     try {
-      const result = await authorizationAdminService.updateGroupMembers(code, { add: [...selected.keys()], remove: [], complete: true });
+      const result = await authorizationAdminService.updateGroupMembers(code, { add: [...selected.keys()], remove: [], endYmd, reason: reason.trim(), complete: true });
       toast(`구성원 ${result.added.length}명을 추가했습니다. 지금 구성원은 ${result.memberCount}명입니다.`, 'success');
       notifyAuthorizationChanged();
       await invalidateMembershipQueries(queryClient);
@@ -115,7 +126,7 @@ export function GroupMemberAddDialog({ code, name, onClose }: { code: string; na
     <StandardModal isOpen onClose={requestClose} title={`'${name}' 구성원 추가`} maxWidth="2xl" closeDisabled={addPending}
       footer={<>
         <Button type="button" variant="outline" disabled={addPending} onClick={requestClose}>추가 취소</Button>
-        {canAssign && <Button type="button" disabled={selected.size === 0 || addPending} aria-busy={addPending} onClick={() => void addSelected()}>
+        {canAssign && <Button type="button" disabled={selected.size === 0 || !reasonReady || addPending} aria-busy={addPending} onClick={() => void addSelected()}>
           {selected.size}명 추가
         </Button>}
       </>}>
@@ -176,6 +187,13 @@ export function GroupMemberAddDialog({ code, name, onClose }: { code: string; na
               </li>)}
             </ul>}
         </section>
+        <div ref={termRef} className="space-y-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <AuthorizationEndDateField disabled={addPending} value={endDate} onValueChange={setEndDate} />
+            <AuthorizationReasonField className="flex-[1_1_18rem]" disabled={addPending} value={reason} onValueChange={setReason} />
+          </div>
+          <p className="text-xs text-muted-foreground">종료일은 고른 사람 모두에게 적용하며, 비우면 끝나는 날이 없습니다. {!reasonReady && AUTHORIZATION_REASON_REQUIRED}</p>
+        </div>
       </div>
     </StandardModal>
   );

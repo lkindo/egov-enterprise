@@ -63,6 +63,66 @@ describe('useManualFormValidation', () => {
     expect(result.current.errors.count).toBe('수량은 1 이상이어야 합니다.');
   });
 
+  describe('저장이 실패한 직후 입력칸이 아직 잠겨 있을 때', () => {
+    let frames: FrameRequestCallback[];
+    const nextFrame = () => act(() => { frames.splice(0).forEach((frame) => frame(0)); });
+
+    beforeEach(() => {
+      frames = [];
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => frames.push(frame));
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    function LockedForm({ locked }: { locked: boolean }) {
+      const formRef = useRef<HTMLFormElement>(null);
+      const validation = useManualFormValidation(schema, { form: () => formRef.current });
+      return (
+        <>
+          <form ref={formRef} aria-label="저장 폼">
+            <FormErrorSummary errors={validation.errors} onNavigate={validation.focusError} />
+            <input {...validation.fieldProps('title')} aria-label="제목" disabled={locked} />
+            <button type="button" disabled={locked} onClick={() => validation.setFormErrors({ title: '이미 있는 제목입니다.' })}>저장</button>
+            <button type="button" onClick={() => validation.setFormErrors({ title: '이미 있는 제목입니다.' })}>실패 알림</button>
+          </form>
+          <button type="button">다른 곳</button>
+        </>
+      );
+    }
+
+    it('잠금이 풀리면 그 칸으로 초점을 옮긴다', () => {
+      const { rerender } = render(<LockedForm locked />);
+      act(() => screen.getByRole('button', { name: '실패 알림' }).click());
+      nextFrame();
+      nextFrame();
+      expect(screen.getByLabelText('제목')).not.toHaveFocus();
+      rerender(<LockedForm locked={false} />);
+      nextFrame();
+      expect(screen.getByLabelText('제목')).toHaveFocus();
+      expect(frames).toHaveLength(0);
+    });
+
+    it('기다리는 사이 사용자가 옮겨 간 초점을 빼앗지 않는다', () => {
+      const { rerender } = render(<LockedForm locked />);
+      act(() => screen.getByRole('button', { name: '실패 알림' }).click());
+      nextFrame();
+      act(() => screen.getByRole('button', { name: '다른 곳' }).focus());
+      nextFrame();
+      rerender(<LockedForm locked={false} />);
+      nextFrame();
+      expect(screen.getByRole('button', { name: '다른 곳' })).toHaveFocus();
+      expect(frames).toHaveLength(0);
+    });
+
+    it('잠금이 풀리지 않으면 기다리기를 그만두고 오류 요약으로 옮긴다', () => {
+      render(<LockedForm locked />);
+      act(() => screen.getByRole('button', { name: '실패 알림' }).click());
+      let waited = 0;
+      while (frames.length > 0 && waited < 100) { nextFrame(); waited += 1; }
+      expect(waited).toBe(31);
+      expect(screen.getByRole('alert')).toHaveFocus();
+    });
+  });
+
   it('필드 오류 연결 props와 수정 시 오류 해제를 제공한다', () => {
     const { result } = renderHook(() => useManualFormValidation(schema));
 

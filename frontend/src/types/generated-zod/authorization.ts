@@ -4,10 +4,17 @@
 // ==========================================================================
 
 import { z } from 'zod';
-import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema } from './_shared';
+import { DepartmentChoiceRequestSchema, DepartmentChoiceResponseSchema, DepartmentChoiceSchema, FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema } from './_shared';
+
+export const GroupAssignmentRequestSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string().min(0).max(20),
+  endYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")),
+}))();
+export type GroupAssignmentRequest = z.infer<typeof GroupAssignmentRequestSchema>;
 
 export const ReplaceGroupsSchema = /*#__PURE__*/ (() => z.object({
-  groups: z.array(z.string().min(0).max(20)).min(0).max(100),
+  assignments: z.array(z.lazy(() => GroupAssignmentRequestSchema)).min(0).max(100),
+  reason: z.string().min(2).max(200),
   version: z.string().min(0).max(64),
   complete: z.boolean().optional(),
 }))();
@@ -49,6 +56,7 @@ export type GroupSnapshot = z.infer<typeof GroupSnapshotSchema>;
 
 export const ReplaceGrantsSchema = /*#__PURE__*/ (() => z.object({
   grants: z.array(z.lazy(() => GrantSchema)).min(0).max(2000),
+  reason: z.string().min(2).max(200),
   version: z.string().min(0).max(64),
   complete: z.boolean().optional(),
 }))();
@@ -58,6 +66,8 @@ export const ChangeDepartmentGroupsSchema = /*#__PURE__*/ (() => z.object({
   userIds: z.array(z.string().min(0).max(20)).min(0).max(2000),
   groupCode: z.string().min(0).max(20),
   action: z.string().min(1).regex(new RegExp("ADD|REMOVE")),
+  endYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
+  reason: z.string().min(2).max(200),
   version: z.string().min(0).max(64),
   complete: z.boolean().optional(),
 }))();
@@ -110,6 +120,8 @@ export type CopyGroup = z.infer<typeof CopyGroupSchema>;
 export const ChangeGroupMembersSchema = /*#__PURE__*/ (() => z.object({
   add: z.array(z.string().min(0).max(20)).min(0).max(500),
   remove: z.array(z.string().min(0).max(20)).min(0).max(500),
+  endYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
+  reason: z.string().min(2).max(200),
   complete: z.boolean().optional(),
 }))();
 export type ChangeGroupMembers = z.infer<typeof ChangeGroupMembersSchema>;
@@ -172,9 +184,16 @@ export const ApiResponseMembershipSnapshotSchema = /*#__PURE__*/ (() => z.object
 }))();
 export type ApiResponseMembershipSnapshot = z.infer<typeof ApiResponseMembershipSnapshotSchema>;
 
+export const AssignedGroupSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string(),
+  endYmd: z.string().nullable(),
+}))();
+export type AssignedGroup = z.infer<typeof AssignedGroupSchema>;
+
 export const MembershipSnapshotSchema = /*#__PURE__*/ (() => z.object({
   userId: z.string(),
   groups: z.array(z.string()),
+  assignments: z.array(z.lazy(() => AssignedGroupSchema)),
   version: z.string(),
   complete: z.boolean(),
 }))();
@@ -240,6 +259,36 @@ export const GroupSummarySchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type GroupSummary = z.infer<typeof GroupSummarySchema>;
 
+export const ApiResponsePageResponseGroupMemberSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => PageResponseGroupMemberSchema).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponsePageResponseGroupMember = z.infer<typeof ApiResponsePageResponseGroupMemberSchema>;
+
+export const GroupMemberSchema = /*#__PURE__*/ (() => z.object({
+  id: z.string(),
+  userId: z.string(),
+  userNm: z.string(),
+  departmentId: z.string().nullable(),
+  endYmd: z.string().nullable(),
+  lastLoginAt: z.iso.datetime({ offset: true, local: true }).nullable(),
+}))();
+export type GroupMember = z.infer<typeof GroupMemberSchema>;
+
+export const PageResponseGroupMemberSchema = /*#__PURE__*/ (() => z.object({
+  list: z.array(z.lazy(() => GroupMemberSchema)),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+export type PageResponseGroupMember = z.infer<typeof PageResponseGroupMemberSchema>;
+
 export const ApiResponseGrantMatrixSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -267,12 +316,6 @@ export const ApiResponseListDepartmentChoiceSchema = /*#__PURE__*/ (() => z.obje
   errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
 }))();
 export type ApiResponseListDepartmentChoice = z.infer<typeof ApiResponseListDepartmentChoiceSchema>;
-
-export const DepartmentChoiceSchema = /*#__PURE__*/ (() => z.object({
-  id: z.string(),
-  name: z.string(),
-}))();
-export type DepartmentChoice = z.infer<typeof DepartmentChoiceSchema>;
 
 export const ApiResponseCatalogSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
@@ -309,14 +352,26 @@ export const OperationSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type Operation = z.infer<typeof OperationSchema>;
 
+export const GroupAssignmentRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string().min(0).max(20),
+  endYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")),
+}))();
+
+export const GroupAssignmentRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string().min(0).max(20),
+  endYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")),
+}))();
+
 export const ReplaceGroupsRequestSchema = /*#__PURE__*/ (() => z.object({
-  groups: z.array(z.string().min(0).max(20)).min(0).max(100),
+  assignments: z.array(z.lazy(() => GroupAssignmentRequestRequestSchema.strict())).min(0).max(100),
+  reason: z.string().min(2).max(200),
   version: z.string().min(0).max(64),
   complete: z.boolean().optional(),
 }))();
 
 export const ReplaceGroupsResponseSchema = /*#__PURE__*/ (() => z.object({
-  groups: z.array(z.string().min(0).max(20).optional().nullable()).min(0).max(100),
+  assignments: z.array(z.lazy(() => GroupAssignmentRequestResponseSchema)).min(0).max(100),
+  reason: z.string().min(2).max(200),
   version: z.string().min(0).max(64),
   complete: z.boolean().optional().nullable(),
 }))();
@@ -383,12 +438,14 @@ export const GroupSnapshotResponseSchema = /*#__PURE__*/ (() => z.object({
 
 export const ReplaceGrantsRequestSchema = /*#__PURE__*/ (() => z.object({
   grants: z.array(z.lazy(() => GrantRequestSchema.strict())).min(0).max(2000),
+  reason: z.string().min(2).max(200),
   version: z.string().min(0).max(64),
   complete: z.boolean().optional(),
 }))();
 
 export const ReplaceGrantsResponseSchema = /*#__PURE__*/ (() => z.object({
   grants: z.array(z.lazy(() => GrantResponseSchema)).min(0).max(2000),
+  reason: z.string().min(2).max(200),
   version: z.string().min(0).max(64),
   complete: z.boolean().optional().nullable(),
 }))();
@@ -397,6 +454,8 @@ export const ChangeDepartmentGroupsRequestSchema = /*#__PURE__*/ (() => z.object
   userIds: z.array(z.string().min(0).max(20)).min(0).max(2000),
   groupCode: z.string().min(0).max(20),
   action: z.string().min(1).regex(new RegExp("ADD|REMOVE")),
+  endYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
+  reason: z.string().min(2).max(200),
   version: z.string().min(0).max(64),
   complete: z.boolean().optional(),
 }))();
@@ -405,6 +464,8 @@ export const ChangeDepartmentGroupsResponseSchema = /*#__PURE__*/ (() => z.objec
   userIds: z.array(z.string().min(0).max(20).optional().nullable()).min(0).max(2000),
   groupCode: z.string().min(0).max(20),
   action: z.string().min(1).regex(new RegExp("ADD|REMOVE")),
+  endYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
+  reason: z.string().min(2).max(200),
   version: z.string().min(0).max(64),
   complete: z.boolean().optional().nullable(),
 }))();
@@ -490,12 +551,16 @@ export const CopyGroupResponseSchema = /*#__PURE__*/ (() => z.object({
 export const ChangeGroupMembersRequestSchema = /*#__PURE__*/ (() => z.object({
   add: z.array(z.string().min(0).max(20)).min(0).max(500),
   remove: z.array(z.string().min(0).max(20)).min(0).max(500),
+  endYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
+  reason: z.string().min(2).max(200),
   complete: z.boolean().optional(),
 }))();
 
 export const ChangeGroupMembersResponseSchema = /*#__PURE__*/ (() => z.object({
   add: z.array(z.string().min(0).max(20).optional().nullable()).min(0).max(500),
   remove: z.array(z.string().min(0).max(20).optional().nullable()).min(0).max(500),
+  endYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
+  reason: z.string().min(2).max(200),
   complete: z.boolean().optional().nullable(),
 }))();
 
@@ -603,9 +668,20 @@ export const ApiResponseMembershipSnapshotResponseSchema = /*#__PURE__*/ (() => 
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
 }))();
 
+export const AssignedGroupRequestSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string(),
+  endYmd: z.string().nullable(),
+}))();
+
+export const AssignedGroupResponseSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string(),
+  endYmd: z.string().nullable(),
+}))();
+
 export const MembershipSnapshotRequestSchema = /*#__PURE__*/ (() => z.object({
   userId: z.string(),
   groups: z.array(z.string()),
+  assignments: z.array(z.lazy(() => AssignedGroupRequestSchema.strict())),
   version: z.string(),
   complete: z.boolean(),
 }))();
@@ -613,6 +689,7 @@ export const MembershipSnapshotRequestSchema = /*#__PURE__*/ (() => z.object({
 export const MembershipSnapshotResponseSchema = /*#__PURE__*/ (() => z.object({
   userId: z.string(),
   groups: z.array(z.string().optional().nullable()),
+  assignments: z.array(z.lazy(() => AssignedGroupResponseSchema)),
   version: z.string(),
   complete: z.boolean(),
 }))();
@@ -727,6 +804,60 @@ export const GroupSummaryResponseSchema = /*#__PURE__*/ (() => z.object({
   version: z.string().optional().nullable(),
 }))();
 
+export const ApiResponsePageResponseGroupMemberRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => PageResponseGroupMemberRequestSchema.strict()).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponsePageResponseGroupMemberResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.lazy(() => PageResponseGroupMemberResponseSchema).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const GroupMemberRequestSchema = /*#__PURE__*/ (() => z.object({
+  id: z.string(),
+  userId: z.string(),
+  userNm: z.string(),
+  departmentId: z.string().nullable(),
+  endYmd: z.string().nullable(),
+  lastLoginAt: z.iso.datetime({ offset: true, local: true }).nullable(),
+}))();
+
+export const GroupMemberResponseSchema = /*#__PURE__*/ (() => z.object({
+  id: z.string(),
+  userId: z.string(),
+  userNm: z.string(),
+  departmentId: z.string().nullable(),
+  endYmd: z.string().nullable(),
+  lastLoginAt: z.iso.datetime({ offset: true, local: true }).nullable(),
+}))();
+
+export const PageResponseGroupMemberRequestSchema = /*#__PURE__*/ (() => z.object({
+  list: z.array(z.lazy(() => GroupMemberRequestSchema.strict())),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+
+export const PageResponseGroupMemberResponseSchema = /*#__PURE__*/ (() => z.object({
+  list: z.array(z.lazy(() => GroupMemberResponseSchema)),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+
 export const ApiResponseGrantMatrixRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -775,16 +906,6 @@ export const ApiResponseListDepartmentChoiceResponseSchema = /*#__PURE__*/ (() =
   data: z.array(z.lazy(() => DepartmentChoiceResponseSchema)).optional().nullable(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
-}))();
-
-export const DepartmentChoiceRequestSchema = /*#__PURE__*/ (() => z.object({
-  id: z.string(),
-  name: z.string(),
-}))();
-
-export const DepartmentChoiceResponseSchema = /*#__PURE__*/ (() => z.object({
-  id: z.string(),
-  name: z.string(),
 }))();
 
 export const ApiResponseCatalogRequestSchema = /*#__PURE__*/ (() => z.object({

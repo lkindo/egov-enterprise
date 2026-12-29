@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 @Schema(description = "입력 양식의 값")
 public record ApprovalFormValueRequest(
         @Schema(description = "양식 정의의 항목 키", maxLength = 30) @NotBlank @Size(max = 30) String key,
-        @Schema(description = "값. 날짜는 yyyyMMdd, 숫자는 소수점 표기, 선택은 선택지의 value 입니다. 비우면 적지 않은 것과 같습니다",
-                maxLength = 1000) @Size(max = 1000) String value) {
+        @Schema(description = "값. 날짜는 yyyyMMdd, 숫자는 소수점 표기, 선택은 선택지의 value 이고, 표는 줄의 목록(열 키와 칸의 짝)을 담은 "
+                + "JSON 글입니다. 비우면 적지 않은 것과 같습니다. 표가 아닌 항목은 1000자까지입니다",
+                maxLength = 4000) @Size(max = 4000) String value) {
 }

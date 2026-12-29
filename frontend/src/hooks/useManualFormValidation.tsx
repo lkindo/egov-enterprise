@@ -36,6 +36,17 @@ function errorId(namespace: string, name: string) {
   return namespace ? `${namespace}-${fieldId}` : fieldId;
 }
 
+/** 잠긴 입력칸이 풀리기를 기다리는 화면 갱신 횟수. 60Hz 에서 약 0.5초다. */
+const LOCKED_TARGET_FRAMES = 30;
+
+/** 오류가 난 칸이 화면에 있지만 잠겨 있는가. 저장이 실패한 직후에는 저장 중의 잠금이 아직 풀리지 않았을 수 있다. */
+function isLockedTarget(name: string, configured?: FocusTarget, scope?: HTMLFormElement | null): boolean {
+  if (typeof configured === 'function') return configured()?.matches(':disabled') ?? false;
+  const lookup = configured ?? name;
+  return Array.from((scope ?? document).querySelectorAll<HTMLElement>('[name]:disabled, [id]:disabled'))
+    .some((candidate) => candidate.getAttribute('name') === lookup || candidate.id === lookup);
+}
+
 function isUsableTarget(element: HTMLElement | null): element is HTMLElement {
   if (!element || !element.isConnected) return false;
   if (element.matches(':disabled,[hidden],[aria-hidden="true"]')) return false;
@@ -160,17 +171,21 @@ export function useManualFormValidation<TSchema extends z.ZodType>(
 
   const focusFirst = useCallback((nextErrors: Readonly<Record<string, unknown>>) => {
     if (scheduledRef.current !== null) cancelScheduled(scheduledRef.current);
-    scheduledRef.current = schedule(() => {
+    const startedFrom = document.activeElement;
+    const move = (framesLeft: number) => {
       scheduledRef.current = null;
-      const candidates = Object.keys(nextErrors)
-        .map((name) => ({
-          name,
-          target: targetFor(
-            name,
-            focusTargetsRef.current?.[name],
-            ownerFormRef.current ?? configuredOwnerForm(formGetterRef.current),
-          ),
-        }))
+      const scope = ownerFormRef.current ?? configuredOwnerForm(formGetterRef.current);
+      const names = Object.keys(nextErrors);
+      const found = names.map((name) => ({ name, target: targetFor(name, focusTargetsRef.current?.[name], scope) }));
+      if (framesLeft > 0 && found.every(({ target }) => !target)
+        && names.some((name) => isLockedTarget(name, focusTargetsRef.current?.[name], scope))) {
+        // 기다리는 사이 사용자가 다른 곳으로 옮겨 갔으면 초점을 빼앗지 않는다.
+        const active = document.activeElement;
+        if (active !== startedFrom && active !== document.body && active !== null) return;
+        scheduledRef.current = schedule(() => move(framesLeft - 1));
+        return;
+      }
+      const candidates = found
         .sort((left, right) => {
           if (!left.target) return 1;
           if (!right.target) return -1;
@@ -179,7 +194,8 @@ export function useManualFormValidation<TSchema extends z.ZodType>(
         });
       const first = candidates[0]?.name;
       if (first) focusError(first);
-    });
+    };
+    scheduledRef.current = schedule(() => move(LOCKED_TARGET_FRAMES));
   }, [focusError]);
 
   const validate = useCallback((values: z.input<TSchema>): z.output<TSchema> | null => {

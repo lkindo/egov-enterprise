@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { serverTranslator } from '@/i18n/server-locale';
 import { getServerUser } from '@/lib/auth/server-user';
+import { serverSsoLabel } from '@/lib/auth/sso-setting';
 import LoginClient from './LoginClient';
+import SsoCallbackClient from './SsoCallbackClient';
 
 /**
  * 문서 제목도 화면 로케일을 따른다(ADR-0063). 사이트 정체(접미사)는 번역하지 않는다(결정 6). 기본 제목은 같은 폴더의 layout 이 둔다.
@@ -18,6 +20,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: `${t('pageTitle')} | ${SITE_IDENTITY.frameworkName}` };
 }
 
-export default function LoginPage() {
-    return <LoginClient />;
+/** 인증 서버는 답(`state` 와 함께 `code` 나 `error`)을 이 주소로 돌려보낸다(ADR-0086). */
+export default async function LoginPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  const label = serverSsoLabel((await serverTranslator('login'))('ssoTitle'));
+  const { state, code, error } = (await searchParams) ?? {};
+  if (label && state && (code || error)) return <SsoCallbackClient />;
+  return <LoginClient ssoLabel={label} />;
 }

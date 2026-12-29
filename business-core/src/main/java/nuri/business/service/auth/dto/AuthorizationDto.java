@@ -1,10 +1,11 @@
 package nuri.business.service.auth.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
-import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Set;
+import nuri.foundation.core.validation.Ymd;
 
 /** Complete assignment snapshots are distinct from paged search results. */
 public final class AuthorizationDto {
@@ -25,9 +26,14 @@ public final class AuthorizationDto {
             @Schema(requiredMode=Schema.RequiredMode.REQUIRED) List<Grant> grants,
             @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String version,
             @Schema(requiredMode=Schema.RequiredMode.REQUIRED) boolean complete) {}
+    /** 배정된 그룹 하나와 끝나는 날. */
+    public record AssignedGroup(
+            @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String code,
+            @Schema(description="권한종료일자(yyyyMMdd). 이 날까지 유효하고 null 이면 끝나는 날이 없습니다", requiredMode=Schema.RequiredMode.REQUIRED, nullable=true, types={"string","null"}) String endYmd) {}
     public record MembershipSnapshot(
             @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String userId,
             @Schema(requiredMode=Schema.RequiredMode.REQUIRED) List<String> groups,
+            @Schema(description="배정마다의 종료일. groups 와 같은 그룹이 같은 순서로 있습니다", requiredMode=Schema.RequiredMode.REQUIRED) List<AssignedGroup> assignments,
             @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String version,
             @Schema(requiredMode=Schema.RequiredMode.REQUIRED) boolean complete) {}
     public record DepartmentMember(
@@ -45,6 +51,8 @@ public final class AuthorizationDto {
     public record ChangeDepartmentGroups(@NotEmpty @Size(max=2000) List<@NotBlank @Size(max=20) String> userIds,
                                          @NotBlank @Size(max=20) String groupCode,
                                          @NotBlank @Pattern(regexp="ADD|REMOVE") String action,
+                                         @Pattern(regexp=Ymd.OPTIONAL_PATTERN) @Schema(description="권한종료일자(yyyyMMdd). 이 날까지 유효하고 비우면 끝나는 날이 없습니다", nullable=true, types={"string","null"}) String endYmd,
+                                         @NotBlank @Size(min=2, max=200) @Schema(description="바꾸는 사유. 변경 이력에 남습니다", requiredMode=Schema.RequiredMode.REQUIRED) String reason,
                                          @NotBlank @Size(max=64) String version, @AssertTrue boolean complete) {}
     public record CreateGroup(@NotBlank @Size(max=20) @Pattern(regexp="[A-Z][A-Z0-9_]{0,19}")
                               @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String code,
@@ -53,8 +61,15 @@ public final class AuthorizationDto {
     public record UpdateGroup(@NotBlank @Size(max=100) String name, @Size(max=4000) @Schema(nullable=true, types={"string","null"}) String description,
                               @NotBlank @Size(max=64) String version) {}
     public record ReplaceGrants(@NotNull @Size(max=2000) List<@NotNull @Valid Grant> grants,
+                                @NotBlank @Size(min=2, max=200) @Schema(description="바꾸는 사유. 변경 이력에 남습니다", requiredMode=Schema.RequiredMode.REQUIRED) String reason,
                                 @NotBlank @Size(max=64) String version, @AssertTrue boolean complete) {}
-    public record ReplaceGroups(@NotNull @Size(max=100) List<@NotBlank @Size(max=20) String> groups,
+    /** 저장할 배정 하나. */
+    public record GroupAssignmentRequest(@NotBlank @Size(max=20) @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String code,
+                                         @NotNull @Pattern(regexp=Ymd.OPTIONAL_PATTERN)
+                                         @Schema(description="권한종료일자(yyyyMMdd). 이 날까지 유효하고 빈 문자열이면 끝나는 날이 없습니다. 빼고 보내면 거절합니다", requiredMode=Schema.RequiredMode.REQUIRED) String endYmd) {}
+    /** 그룹 코드 목록이 아니라 종료일과의 짝을 받는다. 종료일을 빼고 보내면 받지 않는다 — 종료일을 모르는 호출자의 저장이 종료일을 말없이 지우지 못한다. */
+    public record ReplaceGroups(@NotNull @Size(max=100) @Schema(requiredMode=Schema.RequiredMode.REQUIRED) List<@NotNull @Valid GroupAssignmentRequest> assignments,
+                                @NotBlank @Size(min=2, max=200) @Schema(description="바꾸는 사유. 변경 이력에 남습니다", requiredMode=Schema.RequiredMode.REQUIRED) String reason,
                                 @NotBlank @Size(max=64) String version, @AssertTrue boolean complete) {}
     /**
      * [2026-10-02 D6] 그룹 쪽에서 구성원을 한꺼번에 추가·회수한다. 값은 사용자 식별자(esntlId)다. 그룹 버전 대신
@@ -63,7 +78,17 @@ public final class AuthorizationDto {
     public record ChangeGroupMembers(
             @NotNull @Size(max=500) @Schema(requiredMode=Schema.RequiredMode.REQUIRED) List<@NotBlank @Size(max=20) String> add,
             @NotNull @Size(max=500) @Schema(requiredMode=Schema.RequiredMode.REQUIRED) List<@NotBlank @Size(max=20) String> remove,
+            @Pattern(regexp=Ymd.OPTIONAL_PATTERN) @Schema(description="권한종료일자(yyyyMMdd). 추가하는 사람 모두에게 적용하며 이 날까지 유효하고 비우면 끝나는 날이 없습니다", nullable=true, types={"string","null"}) String endYmd,
+            @NotBlank @Size(min=2, max=200) @Schema(description="바꾸는 사유. 변경 이력에 남습니다", requiredMode=Schema.RequiredMode.REQUIRED) String reason,
             @AssertTrue boolean complete) {}
+    /** 그룹의 구성원 한 사람. 마지막 로그인은 이 목록과 사용자 관리에만 싣는다(사용자 검색·본인 조회에는 없다). */
+    public record GroupMember(
+            @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String id,
+            @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String userId,
+            @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String userNm,
+            @Schema(requiredMode=Schema.RequiredMode.REQUIRED, nullable=true, types={"string","null"}) String departmentId,
+            @Schema(description="권한종료일자(yyyyMMdd). 이 날까지 유효하고 null 이면 끝나는 날이 없습니다", requiredMode=Schema.RequiredMode.REQUIRED, nullable=true, types={"string","null"}) String endYmd,
+            @Schema(description="마지막으로 로그인한 시각. 기록이 없으면 null 입니다", requiredMode=Schema.RequiredMode.REQUIRED, nullable=true, types={"string","null"}) java.time.LocalDateTime lastLoginAt) {}
     /** 구성원 일괄 변경의 결과 — 실제로 추가·회수한 사람과 저장 뒤 구성원 수. */
     public record GroupMembersChange(
             @Schema(requiredMode=Schema.RequiredMode.REQUIRED) String code,

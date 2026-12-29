@@ -9,7 +9,7 @@ import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { WORK_FILL_REGION_CLASS } from '@/app/components/patterns/work-fill';
 import { PagePagination } from '@/components/common/PagePagination';
 import { cn } from '@/lib/utils';
-import { describeChange, formatChangedAt, personLabel } from './AuthorizationHistory';
+import { actorLabel, describeChange, formatChangedAt } from './AuthorizationHistory';
 import { PermissionScrollRegion } from './PermissionScrollRegion';
 import { authorizationKeys } from '@/queries/authorization-keys';
 
@@ -53,7 +53,7 @@ export function GroupChangeHistory({ code, fill = false }: { code: string; fill?
               {history.data.list.map((change) => (
                 <tr key={change.id} className="border-t border-border">
                   <td className={`whitespace-nowrap tabular-nums ${CELL_PAD}`}>{formatChangedAt(change.createdAt)}</td>
-                  <td className={CELL_PAD}>{change.actorId ? personLabel(change.actorNm, change.actorId) : '—'}</td>
+                  <td className={CELL_PAD}>{actorLabel(change)}</td>
                   <td className={`max-w-md whitespace-pre-wrap break-words ${CELL_PAD}`}>{describeChange(change)}</td>
                   <td className={CELL_PAD}>{change.reason || '—'}</td>
                 </tr>

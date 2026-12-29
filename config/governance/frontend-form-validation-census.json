@@ -3,13 +3,13 @@
   "authority": "frontend-form-validation-census",
   "generatedAt": "2026-08-26",
   "expected": {
-    "nativeFormOccurrences": 90,
-    "nativeFormFiles": 84,
+    "nativeFormOccurrences": 102,
+    "nativeFormFiles": 96,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 28,
-    "secondaryActionBoundaries": 114,
-    "candidateCount": 232
+    "secondaryActionBoundaries": 120,
+    "candidateCount": 250
   },
   "entries": [
     {
@@ -1093,6 +1093,60 @@
       ]
     },
     {
+      "key": "native-form:frontend/src/app/admin/security/reviews/StartAuthorizationReviewDialog.tsx#ReviewForm[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/security/reviews/StartAuthorizationReviewDialog.tsx",
+      "owner": "ReviewForm",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:authorizationReviewFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/app/admin/security/reviews/__tests__/AccessReviews.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/security/reviews/StartPrivacyReviewDialog.tsx#StartPrivacyReviewDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/security/reviews/StartPrivacyReviewDialog.tsx",
+      "owner": "StartPrivacyReviewDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:privacyReviewFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/app/admin/security/reviews/__tests__/AccessReviews.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/security/reviews/[id]/ReviewTextDialog.tsx#ReviewTextDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/security/reviews/[id]/ReviewTextDialog.tsx",
+      "owner": "ReviewTextDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:reviewTextSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/app/admin/security/reviews/__tests__/AccessReviews.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
       "key": "native-form:frontend/src/app/admin/survey/components/SurveyCopyDialog.tsx#SurveyCopyDialog[1]",
       "kind": "native-form",
       "file": "frontend/src/app/admin/survey/components/SurveyCopyDialog.tsx",
@@ -1784,6 +1838,23 @@
       "pendingGuard": "synchronous-submit-lock-and-disabled",
       "testEvidence": [
         "frontend/src/components/account/__tests__/MfaSettings.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/account/SsoLinkSettings.tsx#SsoLinkSettings[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/account/SsoLinkSettings.tsx",
+      "owner": "SsoLinkSettings",
+      "classification": "auth",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "local:confirmSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "form-level-auth-error-with-credential-clearing",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/account/__tests__/SsoLinkSettings.test.tsx",
         "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
@@ -2840,7 +2911,7 @@
         "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.test.tsx"
       ],
       "structuredPayloads": [
-        "{ grants: selectedGrants(selection, catalog), version: baseline.version, complete: true }",
+        "{ grants: selectedGrants(selection, catalog), reason: reason.trim(), version: baseline.version, complete: true }",
         "baseline.code"
       ],
       "stateInvariant": "Only a complete, current revision may replace the full selection; filtering preserves hidden assignments and unknown grants block saving."
@@ -2865,7 +2936,7 @@
         "frontend/src/app/admin/security/authority/__tests__/AuthorizationGroupMembers.test.tsx"
       ],
       "structuredPayloads": [
-        "{ add: [], remove: targets.map((member) => member.id), complete: true }",
+        "{ add: [], remove: targets.map((member) => member.id), reason: reason.trim(), complete: true }",
         "code"
       ],
       "stateInvariant": "Revoking removes only the chosen esntlIds from this group after confirmation; other group assignments stay and a concurrent membership change is rejected by name and reloaded."
@@ -2890,7 +2961,7 @@
         "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.test.tsx"
       ],
       "structuredPayloads": [
-        "{ groups: [...selection].sort(), version: baseline.version, complete: true }",
+        "{ assignments, reason: reason.trim(), version: baseline.version, complete: true }",
         "baseline.userId"
       ],
       "stateInvariant": "Only a complete, current revision may replace the full selection; filtering preserves hidden assignments and unknown grants block saving."
@@ -2915,7 +2986,7 @@
         "frontend/src/app/admin/security/authority/__tests__/GroupMemberAddDialog.test.tsx"
       ],
       "structuredPayloads": [
-        "{ add: [...selected.keys()], remove: [], complete: true }",
+        "{ add: [...selected.keys()], remove: [], endYmd, reason: reason.trim(), complete: true }",
         "code"
       ],
       "stateInvariant": "Adding sends only chosen non-member esntlIds (members and unknown memberships are not selectable); other group assignments stay and a concurrent change is rejected by name and reloaded."
@@ -4243,6 +4314,46 @@
       ]
     },
     {
+      "key": "secondary-action:frontend/src/components/admin/user/DeptBulkRegisterDialog.tsx#DeptBulkRegisterDialog.handleRegister[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/components/admin/user/DeptBulkRegisterDialog.tsx",
+      "owner": "DeptBulkRegisterDialog",
+      "handler": "handleRegister",
+      "writeSinks": [
+        "deptAdminService.registerInBulk"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/admin/user/__tests__/BulkRegisterDialogs.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/components/admin/user/UserBulkRegisterDialog.tsx#UserBulkRegisterDialog.handleRegister[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/components/admin/user/UserBulkRegisterDialog.tsx",
+      "owner": "UserBulkRegisterDialog",
+      "handler": "handleRegister",
+      "writeSinks": [
+        "userAdminService.registerInBulk"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/admin/user/__tests__/BulkRegisterDialogs.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/components/business/community/CommunityManageDialog.tsx#CommunityManageDialog.handleClose[1]",
       "kind": "secondary-action",
       "file": "frontend/src/components/business/community/CommunityManageDialog.tsx",
@@ -4547,6 +4658,230 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/components/features/satisfaction/__tests__/SatisfactionSection.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/business/meeting/MeetingEditor.tsx#MeetingEditor[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/meeting/MeetingEditor.tsx",
+      "owner": "MeetingEditor",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:meetingEditorSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/components/business/meeting/__tests__/MeetingEditor.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/business/meeting/MeetingReopenDialog.tsx#MeetingReopenDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/meeting/MeetingReopenDialog.tsx",
+      "owner": "MeetingReopenDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:meetingReopenSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/components/business/meeting/__tests__/MeetingDialogs.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/business/meeting/MeetingStartDialog.tsx#MeetingStartDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/meeting/MeetingStartDialog.tsx",
+      "owner": "MeetingStartDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:meetingStartSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/components/business/meeting/__tests__/MeetingDialogs.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/meetings/[id]/MeetingDetailClient.tsx#MeetingActions.handleRemove[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/meetings/[id]/MeetingDetailClient.tsx",
+      "owner": "MeetingActions",
+      "handler": "handleRemove",
+      "writeSinks": [
+        "meetingService.remove"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/meetings/__tests__/MeetingScreens.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/meetings/[id]/MeetingDetailClient.tsx#TodoRow.handleMakeJob[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/meetings/[id]/MeetingDetailClient.tsx",
+      "owner": "TodoRow",
+      "handler": "handleMakeJob",
+      "writeSinks": [
+        "meetingService.createDeptJob"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/meetings/__tests__/MeetingScreens.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/business/docbox/DocumentBoxFormDialog.tsx#DocumentBoxFormDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/docbox/DocumentBoxFormDialog.tsx",
+      "owner": "DocumentBoxFormDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:documentBoxSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/components/business/docbox/__tests__/DocumentDialogs.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/business/docbox/DocumentEditDialog.tsx#DocumentEditDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/docbox/DocumentEditDialog.tsx",
+      "owner": "DocumentEditDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:documentEditSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/components/business/docbox/__tests__/DocumentDialogs.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/business/docbox/DocumentFolderDialog.tsx#DocumentFolderDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/docbox/DocumentFolderDialog.tsx",
+      "owner": "DocumentFolderDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:documentFolderSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/components/business/docbox/__tests__/DocumentDialogs.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/business/docbox/DocumentUploadDialog.tsx#DocumentUploadDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/docbox/DocumentUploadDialog.tsx",
+      "owner": "DocumentUploadDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:documentUploadSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/components/business/docbox/__tests__/DocumentDialogs.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/business/docbox/DocumentVersionDialog.tsx#DocumentVersionDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/docbox/DocumentVersionDialog.tsx",
+      "owner": "DocumentVersionDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:documentVersionSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/components/business/docbox/__tests__/DocumentDialogs.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/documents/boxes/[id]/DocumentBoxClient.tsx#FolderPath.handleRemove[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/documents/boxes/[id]/DocumentBoxClient.tsx",
+      "owner": "FolderPath",
+      "handler": "handleRemove",
+      "writeSinks": [
+        "documentService.removeFolder"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/documents/__tests__/DocumentScreens.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/components/business/docbox/DocumentBoxRemoveButton.tsx#DocumentBoxRemoveButton.handleRemove[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/components/business/docbox/DocumentBoxRemoveButton.tsx",
+      "owner": "DocumentBoxRemoveButton",
+      "handler": "handleRemove",
+      "writeSinks": [
+        "documentService.removeBox"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/business/docbox/__tests__/DocumentDialogs.test.tsx"
       ]
     }
   ],

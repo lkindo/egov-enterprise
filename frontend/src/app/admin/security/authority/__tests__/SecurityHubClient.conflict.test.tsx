@@ -76,7 +76,7 @@ async function draftGrant() {
   await openTab('기능별 권한');
   await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
 }
-const saveGrants = () => userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
+const saveGrants = () => { fillReason(); return userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' })); };
 const refresh = () => userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
 
 beforeEach(() => {
@@ -96,6 +96,13 @@ beforeEach(() => {
   mocks.getGrantMatrix.mockImplementation(() => Promise.resolve({ catalogVersion: 'catalog-v1', groups: [...server.values()] }));
   mocks.confirm.mockResolvedValue(true);
 });
+
+const REASON = '담당 업무 변경';
+/** 저장할 변경이 있을 때만 나타나는 사유 칸을 채운다. */
+const fillReason = () => {
+  const field = screen.queryByRole('textbox', { name: '바꾸는 사유' });
+  if (field) fireEvent.change(field, { target: { value: REASON } });
+};
 
 describe('권한 작업대 — 저장이 409 로 거부됐을 때', () => {
   it('권한 저장 409: 화면 문장은 서버 사유를 되풀이하지 않고 다시 읽는 길을 말한다 — 스스로 다시 읽지 않고 초안을 남긴다', async () => {
@@ -122,7 +129,7 @@ describe('권한 작업대 — 저장이 409 로 거부됐을 때', () => {
     expect(screen.queryByText(/다른 곳에서 변경되어/)).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).toBeChecked();
     await saveGrants();
-    expect(mocks.saveGroupGrants).toHaveBeenLastCalledWith('CONTENT', { grants: [SAVED_GRANTS[0], { type: 'OPERATION', code: 'BOARD_CREATE' }, SAVED_GRANTS[1]], version: 'v1', complete: true });
+    expect(mocks.saveGroupGrants).toHaveBeenLastCalledWith('CONTENT', { grants: [SAVED_GRANTS[0], { type: 'OPERATION', code: 'BOARD_CREATE' }, SAVED_GRANTS[1]], reason: REASON, version: 'v1', complete: true });
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('기능권한과 메뉴 표시를 저장했습니다.', 'success'));
   });
 

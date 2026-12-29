@@ -2,8 +2,10 @@
 // 다시 만들기: npm run slots:generate · 확인: npm run slots:check
 import type { SlotContributions } from './slots';
 import board from './board/search-sources';
+import docbox from './docbox/search-sources';
 import informalsanction from './informalsanction/search-sources';
+import meeting from './meeting/search-sources';
 import report from './report/search-sources';
 import schedule from './schedule/search-sources';
 
-export const searchSources: readonly SlotContributions<'search-sources'>[] = [board, informalsanction, report, schedule];
+export const searchSources: readonly SlotContributions<'search-sources'>[] = [board, docbox, informalsanction, meeting, report, schedule];

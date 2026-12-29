@@ -854,6 +854,7 @@ describe('저장 — 한 번에, 버전 확인, 중복 실행 차단', () => {
       properties: [],
       deletions: [],
       grants: [],
+      reason: null,
     }, { suppressErrorToast: true });
     const pendingButton = screen.getByRole('button', { name: '변경 저장 중…' });
     expect(pendingButton).toBeDisabled();

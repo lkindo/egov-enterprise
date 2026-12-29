@@ -5,7 +5,7 @@
     "description": "설계서 §7 의 대표 E2E. node scripts/run-isolated-e2e.mjs --representative 가 이 목록을 그대로 돌린다. 정리·클렌징·전체 메뉴 계약이 전제하므로 requiredDomains 가 preset 의 기능 목록과 같고 layout 의 생성물에서만 시작한다.",
     "preset": "demo",
     "layout": "multi-module",
-    "requiredDomains": ["addressbook", "board", "cms", "comment", "community", "dashboard", "event", "help", "informalsanction", "mail", "memoreport", "note", "notification", "promotion", "report", "reservation", "reward", "schedule", "scrap", "showcase", "sms", "survey", "template", "workrequest"],
+    "requiredDomains": ["addressbook", "board", "cms", "comment", "community", "dashboard", "docbox", "event", "help", "informalsanction", "mail", "meeting", "memoreport", "note", "notification", "promotion", "report", "reservation", "reward", "schedule", "scrap", "showcase", "sms", "survey", "template", "workrequest"],
     "specs": [
       { "spec": "e2e/contracts/authentication.spec.ts", "category": "로그인" },
       { "spec": "e2e/journeys/authentication.spec.ts", "category": "로그인" },
@@ -21,6 +21,16 @@
     ]
   },
   "tests": [
+    {
+      "test": "AccessReviewIntegrationTest.java",
+      "category": "fixture-port",
+      "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
+    },
+    {
+      "test": "AccessReviewMigrationIntegrationTest.java",
+      "category": "replacement",
+      "reason": "V2 체인이나 PostgreSQL 카탈로그를 직접 단언한다. 벤더 프로젝트는 기준선에서 시작하므로 벤더 대조 시험으로 대체한다"
+    },
     {
       "test": "AddressBookBigintMigrationIntegrationTest.java",
       "category": "replacement",
@@ -199,6 +209,11 @@
       "reason": "태그를 걷은 본문 열(V2_182)이 PostgreSQL 에만 있다. 그 열이 없는 벤더의 본문 검색은 BoardRepositoryTest 가, 수정 이력의 규칙은 BoardRevisionTest 가 본다"
     },
     {
+      "test": "BulkRegistrationIntegrationTest.java",
+      "category": "fixture-port",
+      "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
+    },
+    {
       "test": "BusinessPolicyIntegrityIntegrationTest.java",
       "category": "fixture-port",
       "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
@@ -280,6 +295,16 @@
     },
     {
       "test": "DiaryBigintMigrationIntegrationTest.java",
+      "category": "replacement",
+      "reason": "V2 체인이나 PostgreSQL 카탈로그를 직접 단언한다. 벤더 프로젝트는 기준선에서 시작하므로 벤더 대조 시험으로 대체한다"
+    },
+    {
+      "test": "DocumentBoxIntegrationTest.java",
+      "category": "fixture-port",
+      "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
+    },
+    {
+      "test": "DocumentBoxMigrationIntegrationTest.java",
       "category": "replacement",
       "reason": "V2 체인이나 PostgreSQL 카탈로그를 직접 단언한다. 벤더 프로젝트는 기준선에서 시작하므로 벤더 대조 시험으로 대체한다"
     },
@@ -427,6 +452,16 @@
       "test": "MailFailureNotificationIntegrationTest.java",
       "category": "fixture-port",
       "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
+    },
+    {
+      "test": "MeetingIntegrationTest.java",
+      "category": "fixture-port",
+      "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
+    },
+    {
+      "test": "MeetingMigrationIntegrationTest.java",
+      "category": "replacement",
+      "reason": "V2 체인이나 PostgreSQL 카탈로그를 직접 단언한다. 벤더 프로젝트는 기준선에서 시작하므로 벤더 대조 시험으로 대체한다"
     },
     {
       "test": "MemoReportBigintMigrationIntegrationTest.java",
@@ -780,6 +815,11 @@
     },
     {
       "test": "ApprovalLeaveAbsenceIntegrationTest.java",
+      "category": "fixture-port",
+      "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
+    },
+    {
+      "test": "SsoLoginIntegrationTest.java",
       "category": "fixture-port",
       "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
     },

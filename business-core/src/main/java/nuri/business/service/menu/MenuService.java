@@ -274,7 +274,7 @@ public class MenuService {
         }
         if (plan.hasGrants()) {
             authorizationAdministrationService.applyMenuStructureGrants(plan.resolvedGrants(createdIds),
-                    plan.compatibilityCandidateIds(createdIds));
+                    plan.compatibilityCandidateIds(createdIds), request.reason());
         }
         for (var creation : plan.creationsParentFirst()) {
             if (!plan.adminAddsExplicitly(creation.key())) {

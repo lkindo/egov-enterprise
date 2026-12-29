@@ -112,6 +112,19 @@ describe('Header account navigation authorization', () => {
     읽지 않은 배지가 있는 알림 벨, 열린 계정 메뉴의 항목. 종전에는 axe 4.14 의 label-content-name-mismatch 를 격리 E2E 에서야
     알았다(#987). 계정 메뉴는 Popover Portal 로 body 에 그려지므로 body 전체를 대상으로 삼는다.
   */
+  it('통합로그인을 쓰는 배포에서만 계정 메뉴에 연결 항목을 보인다', async () => {
+    const first = renderHeader({ id: 'user1', name: '사용자1' } as never);
+    await openAccountMenu();
+    expect(screen.queryByRole('button', { name: '통합로그인 연결' })).not.toBeInTheDocument();
+    first.unmount();
+    document.documentElement.setAttribute('data-sso-label', '통합로그인');
+    try {
+      renderHeader({ id: 'user1', name: '사용자1' } as never);
+      await openAccountMenu();
+      expect(screen.getByRole('button', { name: '통합로그인 연결' })).toBeInTheDocument();
+    } finally { document.documentElement.removeAttribute('data-sso-label'); }
+  });
+
   it('계정 메뉴를 연 머리글과 읽지 않은 알림 벨에 axe 위반이 없다', async () => {
     testState.unreadCount = 3;
     renderHeader({ id: 'menu-reader', name: '메뉴 조회 사용자', role: 'USER', permissions: ['MENU_READ', 'NOTI_READ'], authorizationVersion: 'v2' });

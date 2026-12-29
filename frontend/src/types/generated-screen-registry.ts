@@ -417,6 +417,23 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/admin/operation/document-boxes",
+    "label": "문서함 관리",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["DOC_BOX_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DEPT_READ","action":"READ","source":"display"},
+      {"code":"DOC_BOX_CREATE","action":"CREATE","source":"write"},
+      {"code":"DOC_BOX_DELETE","action":"DELETE","source":"write"},
+      {"code":"DOC_BOX_READ","action":"READ","source":"entry"},
+      {"code":"DOC_BOX_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"USER_READ","action":"READ","source":"display"}
+    ]
+  },
+  {
     "route": "/admin/operation/events",
     "label": "행사 정보 관리",
     "labelSource": "menu",
@@ -593,6 +610,35 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"LOGIN_POL_DELETE","action":"DELETE","source":"write"},
       {"code":"LOGIN_POL_READ","action":"READ","source":"entry"},
       {"code":"LOGIN_POL_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
+    "route": "/admin/security/reviews",
+    "label": "정기 점검",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["ACS_CHCK_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"ACS_CHCK_READ","action":"READ","source":"entry"},
+      {"code":"ACS_CHCK_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
+    "route": "/admin/security/reviews/[id]",
+    "label": "정기 점검 상세",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":["ACS_CHCK_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"ACS_CHCK_READ","action":"READ","source":"entry"},
+      {"code":"ACS_CHCK_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"AUTHRT_ASSIGN","action":"ASSIGN","source":"display"},
+      {"code":"AUTHRT_READ","action":"READ","source":"display"},
+      {"code":"PRIVACY_EXPORT","action":"EXPORT","source":"display"}
     ]
   },
   {
@@ -1248,6 +1294,54 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": []
   },
   {
+    "route": "/documents",
+    "label": "문서함",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["DOC_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DOC_READ","action":"READ","source":"entry"},
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"}
+    ]
+  },
+  {
+    "route": "/documents/[id]",
+    "label": "문서 상세",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":["DOC_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DOC_CREATE","action":"CREATE","source":"write"},
+      {"code":"DOC_DELETE","action":"DELETE","source":"write"},
+      {"code":"DOC_READ","action":"READ","source":"entry"},
+      {"code":"DOC_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"}
+    ]
+  },
+  {
+    "route": "/documents/boxes/[id]",
+    "label": "문서함의 폴더와 문서",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":["DOC_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DOC_CREATE","action":"CREATE","source":"write"},
+      {"code":"DOC_DELETE","action":"DELETE","source":"write"},
+      {"code":"DOC_READ","action":"READ","source":"entry"},
+      {"code":"DOC_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"}
+    ]
+  },
+  {
     "route": "/events",
     "label": "행사 참가",
     "labelSource": "menu",
@@ -1290,6 +1384,38 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":[],"mode":"ANY"},
     "permissions": []
+  },
+  {
+    "route": "/meetings",
+    "label": "회의록",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["MTG_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"MTG_CREATE","action":"CREATE","source":"write"},
+      {"code":"MTG_READ","action":"READ","source":"entry"},
+      {"code":"MTG_READ_ALL","action":"READ_ALL","source":"display"},
+      {"code":"MTG_UPDATE","action":"UPDATE","source":"display"}
+    ]
+  },
+  {
+    "route": "/meetings/[id]",
+    "label": "회의록 상세",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":["MTG_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"},
+      {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},
+      {"code":"MTG_DELETE","action":"DELETE","source":"write"},
+      {"code":"MTG_READ","action":"READ","source":"entry"},
+      {"code":"MTG_UPDATE","action":"UPDATE","source":"write"}
+    ]
   },
   {
     "route": "/note",
@@ -1448,6 +1574,8 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"APPROVAL_READ","action":"READ","source":"display"},
       {"code":"BOARD_READ","action":"READ","source":"display"},
+      {"code":"DOC_READ","action":"READ","source":"display"},
+      {"code":"MTG_READ","action":"READ","source":"display"},
       {"code":"SCHEDULE_READ","action":"READ","source":"display"},
       {"code":"WORK_RPT_READ","action":"READ","source":"display"}
     ]
@@ -1708,6 +1836,10 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "DEPT_JOB_DELETE",
       "DEPT_JOB_READ",
       "DEPT_JOB_UPDATE",
+      "DOC_CREATE",
+      "DOC_DELETE",
+      "DOC_READ",
+      "DOC_UPDATE",
       "EVENT_APPLY",
       "FILE_DELETE",
       "FILE_DOWNLOAD",
@@ -1721,6 +1853,10 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "MEMO_RPT_INSTRUCT",
       "MEMO_RPT_READ",
       "MEMO_RPT_UPDATE",
+      "MTG_CREATE",
+      "MTG_DELETE",
+      "MTG_READ",
+      "MTG_UPDATE",
       "NOTE_DELETE",
       "NOTE_READ",
       "NOTE_SEND",
@@ -1760,7 +1896,12 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
     "screens": [
       "/admin/notifications",
       "/admin/operation/memo-reports",
+      "/documents",
+      "/documents/[id]",
+      "/documents/boxes/[id]",
       "/events",
+      "/meetings",
+      "/meetings/[id]",
       "/reports",
       "/reports/sent",
       "/requests",
@@ -2124,6 +2265,21 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
     ]
   },
   {
+    "id": "access-review",
+    "name": "정기 점검",
+    "description": "권한 배정과 개인정보 조회 기록을 때마다 점검하고 증적을 받는 일을 맡깁니다. 점검에서 권한을 회수하려면 '권한 관리'의 조회와 배정 권한이, 개인정보 조회 기록을 점검하려면 '로그·감사 열람'의 개인정보 로그 권한이 함께 있어야 합니다. 점검받는 사람이 스스로 점검하지 않도록 권한을 배정하는 사람과 다른 사람에게 주기를 권합니다.",
+    "protected": true,
+    "permissions": [
+      "ACS_CHCK_READ",
+      "ACS_CHCK_UPDATE"
+    ],
+    "screens": [
+      "/admin/security/reviews",
+      "/admin/security/reviews/[id]"
+    ],
+    "relatedScreens": []
+  },
+  {
     "id": "log-audit-viewer",
     "name": "로그·감사 열람",
     "description": "감사 담당자에게 접속·시스템·사용자·웹·개인정보 로그의 조회와 내보내기, 민감 작업 감사 원장과 권한 변경 이력 조회, 첨부 무결성 점검, 서버 운영 지표(운영 진단) 조회, 통계·관리자 업무 현황·후속 작업 상태 조회를 맡깁니다.",
@@ -2301,6 +2457,22 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/admin/operation/request-desks"
     ],
     "relatedScreens": []
+  },
+  {
+    "id": "document-box-management",
+    "name": "문서함 관리",
+    "description": "자료 담당자에게 문서함의 등록과 수정, 볼 사람과 저장 한도 정하기를 맡깁니다. 문서의 제목과 내용은 볼 수 없고, 자기에게 새로 열리도록 대상을 바꿀 수도 없습니다. 부서를 대상으로 고르려면 부서 조회 권한도 따로 있어야 합니다. 누구에게 부서 문서를 열지 정하므로 믿을 수 있는 사람에게만 주세요.",
+    "protected": false,
+    "permissions": [
+      "DOC_BOX_CREATE",
+      "DOC_BOX_DELETE",
+      "DOC_BOX_READ",
+      "DOC_BOX_UPDATE"
+    ],
+    "screens": [
+      "/admin/operation/document-boxes"
+    ],
+    "relatedScreens": []
   }
 ];
 
@@ -2324,7 +2496,7 @@ export const PERMISSION_BUNDLES: readonly PermissionBundle[] = GENERATED_BUNDLES
  * 보호 권한 — 서버 SENSITIVE_ADMINISTRATION_PERMISSIONS 와 같은 집합이다(생성기 계약이 대조한다), 코드 순. 그룹에 새로
  * 더하거나 빼는 저장에는 권한 설정(AUTHRT_GRANT)과 권한 배정(AUTHRT_ASSIGN)이 모두 필요하다. 화면은 사본을 두지 않는다.
  */
-export const PROTECTED_PERMISSIONS: readonly PermissionCode[] = ["ADT_LOG_READ", "AUTHRT_ASSIGN", "AUTHRT_GRANT", "MFA_RECOVER", "USER_PASSWORD"];
+export const PROTECTED_PERMISSIONS: readonly PermissionCode[] = ["ACS_CHCK_READ", "ACS_CHCK_UPDATE", "ADT_LOG_READ", "AUTHRT_ASSIGN", "AUTHRT_GRANT", "MFA_RECOVER", "USER_PASSWORD"];
 
 const DYNAMIC_SEGMENT = /^\[[^.[\]]+\]$/;
 

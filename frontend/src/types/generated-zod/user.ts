@@ -4,7 +4,7 @@
 // ==========================================================================
 
 import { z } from 'zod';
-import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema } from './_shared';
+import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema, UserDtoRequestSchema, UserDtoResponseSchema, UserDtoSchema } from './_shared';
 
 export const UserSelfProfileUpdateRequestSchema = /*#__PURE__*/ (() => z.object({
   userNm: z.string().min(1).regex(new RegExp("^[a-zA-Z0-9가-힣\\s]{2,50}$")),
@@ -75,45 +75,6 @@ export const UserResponseSchema = /*#__PURE__*/ (() => z.object({
   role: z.string().optional(),
 }))();
 export type UserResponse = z.infer<typeof UserResponseSchema>;
-
-export const UserDtoSchema = /*#__PURE__*/ (() => z.object({
-  userId: z.string().min(4).max(20).regex(new RegExp("^[a-zA-Z0-9_]+$")),
-  userNm: z.string().min(1).regex(new RegExp("^[a-zA-Z0-9가-힣\\s]{2,50}$")),
-  esntlId: z.string().optional(),
-  pswd: z.string().min(8).max(64).regex(new RegExp("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}$")),
-  role: z.string().min(0).max(50).optional(),
-  emplNo: z.string().min(0).max(20).optional(),
-  gndrCd: z.string().min(0).max(12).optional(),
-  brthYmd: z.string().min(0).max(8).optional(),
-  areaNo: z.string().min(0).max(4).optional(),
-  middleTelno: z.string().min(0).max(4).optional(),
-  endTelno: z.string().min(0).max(4).optional(),
-  mbrTypeCd: z.string().min(0).max(20).optional(),
-  faxNo: z.string().min(0).max(11).optional(),
-  pstinstCd: z.string().min(0).max(12).optional(),
-  ognzId: z.string().min(0).max(20).optional(),
-  groupId: z.string().min(0).max(20).optional(),
-  homeAddr: z.string().min(0).max(200).optional(),
-  daddr: z.string().min(0).max(200).optional(),
-  zip: z.string().min(0).max(5).optional(),
-  officeTelno: z.string().min(0).max(20).optional(),
-  mblTelno: z.string().min(0).max(11).optional(),
-  emlAddr: z.string().min(0).max(50).regex(new RegExp("^$|^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$")).optional(),
-  ofcpsNm: z.string().min(0).max(300).optional(),
-  certDnVl: z.string().min(0).max(100).optional(),
-  userSe: z.string().min(0).max(10).optional(),
-  userSttsCd: z.string().min(0).max(12).optional(),
-  lckYn: z.string().optional(),
-  crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
-  groups: z.array(z.string()),
-  permissions: z.array(z.string()),
-  authorizationVersion: z.string(),
-  passwordChangeRequired: z.boolean().optional(),
-  passwordExpired: z.boolean().optional(),
-  mfaEnabled: z.boolean().optional(),
-  version: z.number().int().min(0).optional(),
-}))();
-export type UserDto = z.infer<typeof UserDtoSchema>;
 
 export const AdminPasswordChangeRequestSchema = /*#__PURE__*/ (() => z.object({
   newPassword: z.string().min(8).max(64).regex(new RegExp("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}$")),
@@ -196,6 +157,7 @@ export const UserListItemDtoSchema = /*#__PURE__*/ (() => z.object({
   userSttsCd: z.string().optional(),
   lckYn: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  lastLoginAt: z.iso.datetime({ offset: true, local: true }).optional(),
   groups: z.array(z.string()),
   permissions: z.array(z.string()),
   authorizationVersion: z.string(),
@@ -347,75 +309,6 @@ export const UserResponseResponseSchema = /*#__PURE__*/ (() => z.object({
   role: z.string().optional().nullable(),
 }))();
 
-export const UserDtoRequestSchema = /*#__PURE__*/ (() => z.object({
-  userId: z.string().min(4).max(20).regex(new RegExp("^[a-zA-Z0-9_]+$")),
-  userNm: z.string().min(1).regex(new RegExp("^[a-zA-Z0-9가-힣\\s]{2,50}$")),
-  esntlId: z.string().optional(),
-  pswd: z.string().min(8).max(64).regex(new RegExp("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}$")),
-  role: z.string().min(0).max(50).optional(),
-  emplNo: z.string().min(0).max(20).optional(),
-  gndrCd: z.string().min(0).max(12).optional(),
-  brthYmd: z.string().min(0).max(8).optional(),
-  areaNo: z.string().min(0).max(4).optional(),
-  middleTelno: z.string().min(0).max(4).optional(),
-  endTelno: z.string().min(0).max(4).optional(),
-  mbrTypeCd: z.string().min(0).max(20).optional(),
-  faxNo: z.string().min(0).max(11).optional(),
-  pstinstCd: z.string().min(0).max(12).optional(),
-  ognzId: z.string().min(0).max(20).optional(),
-  groupId: z.string().min(0).max(20).optional(),
-  homeAddr: z.string().min(0).max(200).optional(),
-  daddr: z.string().min(0).max(200).optional(),
-  zip: z.string().min(0).max(5).optional(),
-  officeTelno: z.string().min(0).max(20).optional(),
-  mblTelno: z.string().min(0).max(11).optional(),
-  emlAddr: z.string().min(0).max(50).regex(new RegExp("^$|^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$")).optional(),
-  ofcpsNm: z.string().min(0).max(300).optional(),
-  certDnVl: z.string().min(0).max(100).optional(),
-  userSe: z.string().min(0).max(10).optional(),
-  userSttsCd: z.string().min(0).max(12).optional(),
-  lckYn: z.string().optional(),
-  crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
-  version: z.number().int().min(0).optional(),
-}))();
-
-export const UserDtoResponseSchema = /*#__PURE__*/ (() => z.object({
-  userId: z.string().min(4).max(20).regex(new RegExp("^[a-zA-Z0-9_]+$")),
-  userNm: z.string().min(1).regex(new RegExp("^[a-zA-Z0-9가-힣\\s]{2,50}$")),
-  esntlId: z.string().optional().nullable(),
-  role: z.string().min(0).max(50).optional().nullable(),
-  emplNo: z.string().min(0).max(20).optional().nullable(),
-  gndrCd: z.string().min(0).max(12).optional().nullable(),
-  brthYmd: z.string().min(0).max(8).optional().nullable(),
-  areaNo: z.string().min(0).max(4).optional().nullable(),
-  middleTelno: z.string().min(0).max(4).optional().nullable(),
-  endTelno: z.string().min(0).max(4).optional().nullable(),
-  mbrTypeCd: z.string().min(0).max(20).optional().nullable(),
-  faxNo: z.string().min(0).max(11).optional().nullable(),
-  pstinstCd: z.string().min(0).max(12).optional().nullable(),
-  ognzId: z.string().min(0).max(20).optional().nullable(),
-  groupId: z.string().min(0).max(20).optional().nullable(),
-  homeAddr: z.string().min(0).max(200).optional().nullable(),
-  daddr: z.string().min(0).max(200).optional().nullable(),
-  zip: z.string().min(0).max(5).optional().nullable(),
-  officeTelno: z.string().min(0).max(20).optional().nullable(),
-  mblTelno: z.string().min(0).max(11).optional().nullable(),
-  emlAddr: z.string().min(0).max(50).regex(new RegExp("^$|^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$")).optional().nullable(),
-  ofcpsNm: z.string().min(0).max(300).optional().nullable(),
-  certDnVl: z.string().min(0).max(100).optional().nullable(),
-  userSe: z.string().min(0).max(10).optional().nullable(),
-  userSttsCd: z.string().min(0).max(12).optional().nullable(),
-  lckYn: z.string().optional().nullable(),
-  crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
-  groups: z.array(z.string().optional().nullable()),
-  permissions: z.array(z.string().optional().nullable()),
-  authorizationVersion: z.string(),
-  passwordChangeRequired: z.boolean().optional().nullable(),
-  passwordExpired: z.boolean().optional().nullable(),
-  mfaEnabled: z.boolean().optional().nullable(),
-  version: z.number().int().min(0).optional().nullable(),
-}))();
-
 export const AdminPasswordChangeRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   newPassword: z.string().min(8).max(64).regex(new RegExp("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}$")),
 }))();
@@ -548,6 +441,7 @@ export const UserListItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   userSttsCd: z.string().optional(),
   lckYn: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  lastLoginAt: z.iso.datetime({ offset: true, local: true }).optional(),
 }))();
 
 export const UserListItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -564,6 +458,7 @@ export const UserListItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   userSttsCd: z.string().optional().nullable(),
   lckYn: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  lastLoginAt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   groups: z.array(z.string().optional().nullable()),
   permissions: z.array(z.string().optional().nullable()),
   authorizationVersion: z.string(),

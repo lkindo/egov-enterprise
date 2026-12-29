@@ -97,10 +97,12 @@ class PrivacyAccessCensusLinterTest {
             "rcptntelno", "recipientphone", "rspdntnm", "rspnsnm",
             "homeaddr", "daddr", "residentregistrationnumber", "rrn", "ssn");
 
-    // The response-contract gate independently owns the binary population. Only aggregate statistics are exempt.
+    // The response-contract gate independently owns the binary population. Only aggregate statistics and blank templates are exempt.
     private static final Map<String, String> BINARY_PRIVACY_EXEMPTIONS = Map.of(
             "nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#exportStats",
-            "문항별 집계만 반출하며 응답자 이름·ID·기타 자유 응답을 포함하지 않는다");
+            "문항별 집계만 반출하며 응답자 이름·ID·기타 자유 응답을 포함하지 않는다",
+            "nuri.api.controller.system.UserBulkApiController#downloadTemplate", "열 이름과 적는 법만 있는 빈 서식이다",
+            "nuri.api.controller.system.DeptBulkApiController#downloadTemplate", "열 이름과 적는 법만 있는 빈 서식이다");
 
     private static final Pattern TYPE_NAME = Pattern.compile("[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)*\\.[A-Z][A-Za-z0-9_]*");
     private static final Pattern METHOD_NAME = Pattern.compile("[a-z][A-Za-z0-9_]*");
@@ -117,6 +119,7 @@ class PrivacyAccessCensusLinterTest {
                 entry -> profile.retainsType(entry.typeName()));
 
         Set<String> actual = new TreeSet<>();
+        Set<String> markedDownloads = new TreeSet<>();
         Set<String> sensitiveGetHandlers = new TreeSet<>();
         Set<String> scannedControllers = new TreeSet<>();
         Set<Class<?>> fieldDerivedSensitiveTypes = scanFieldDerivedSensitiveDtos(loader);
@@ -141,6 +144,7 @@ class PrivacyAccessCensusLinterTest {
                             .as("%s 의 조회 항목 서술은 비어 있을 수 없다", handler)
                             .isNotBlank();
                     actual.add(handler);
+                    if (annotation.download()) markedDownloads.add(handler);
                 }
                 if (isGetHandler(m)
                         && (containsType(m.getGenericReturnType(), expected.sensitiveTypes())
@@ -184,6 +188,8 @@ class PrivacyAccessCensusLinterTest {
         Set<String> binarySensitive = requiredSensitiveBinaryHandlers(ResponseContractLinterTest.binaryAllowedHandlers(),
                 profile::retainsSource);
         requireBinaryPrivacyCoverage(binarySensitive, actual);
+        assertThat(markedDownloads).as("파일을 돌려주는 개인정보 접근만 download = true 여야 기록에서 조회와 내려받기가 갈린다")
+                .isEqualTo(binarySensitive);
         sensitiveGetHandlers.addAll(binarySensitive);
 
         Set<String> expectedSensitiveGetHandlers = new TreeSet<>(expected.handlers());
@@ -514,15 +520,14 @@ class PrivacyAccessCensusLinterTest {
     @Test
     void binaryAnnotationRemovalRemainsRedEvenWhenPrivacyRegistryIsEdited() {
         Set<String> required = requiredSensitiveBinaryHandlers(ResponseContractLinterTest.binaryAllowedHandlers(), ignored -> true);
-        // [2026-10-20] 7 = 첨부 다운로드 1 + 로그 내보내기 5 + 민감 작업 감사 원장 내보내기 1(사유 필수). 설문 통계 반출은 면제다.
-        assertThat(required).hasSize(7).contains("nuri.api.controller.business.file.FileApiController#downloadFile",
+        // 8 = 첨부 다운로드 1 + 로그 내보내기 5 + 민감 작업 감사 원장 내보내기 1 + 정기 점검 증적 1. 설문 통계 반출은 면제다.
+        assertThat(required).hasSize(8).contains("nuri.api.controller.business.file.FileApiController#downloadFile",
                 "nuri.api.controller.foundation.controller.system.log.AuditJournalApiController#exportAuditJournal");
         for (String removed : required) {
             Set<String> weakened = new HashSet<>(required);
             weakened.remove(removed);
             assertThatThrownBy(() -> requireBinaryPrivacyCoverage(required, weakened)).isInstanceOf(AssertionError.class);
         }
-        assertThat(required).doesNotContain(BINARY_PRIVACY_EXEMPTIONS.keySet().iterator().next());
     }
 
     @Test

@@ -20,6 +20,7 @@ import { PasswordReveal } from '@/components/ui/password-reveal';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { MfaChallengePanel } from '@/components/account/MfaChallengePanel';
 import { loginFormSchema } from './login-form-validation';
+import { SsoLoginButton } from './SsoLoginButton';
 import { announceSession } from '@/lib/auth/session-broadcast';
 import {
     serverSignOutNoticesSnapshot,
@@ -77,7 +78,7 @@ export function resolveInternalRedirect(rawRedirect: string | null): string {
     }
 }
 
-function LoginContent() {
+function LoginContent({ ssoLabel }: { ssoLabel: string | null }) {
     const [id, setId] = useState('');
     const [password, setPassword] = useState('');
     // [2026-11-26 ADR-0063] 로그인 화면은 번역을 마친 화면이다 — 고정 문구는 모두 카탈로그(login)에서 그린다.
@@ -115,6 +116,9 @@ function LoginContent() {
     const storedSignOutNotices = React.useSyncExternalStore(subscribeSignOutNotices, signOutNoticesSnapshot, serverSignOutNoticesSnapshot);
     // 카탈로그에 없는 키(다른 판이 남긴 안내·조작된 저장소 값)는 보이지 않는다 — 빈 상태 영역도 만들지 않는다.
     const signOutNotices = React.useMemo(() => storedSignOutNotices.filter((notice) => tRoot.has(notice.key)), [storedSignOutNotices, tRoot]);
+
+    // 통합로그인으로 옮겨 가는 동안에는 비밀번호 로그인을 보내지 않는다. 늦게 온 응답이 앞의 흐름을 끊는다.
+    const [ssoBusy, setSsoBusy] = React.useState(false);
 
     // 이번 제출로 인증된 것인지(=세션 경계), 이미 인증된 상태로 이 페이지를 방문한 것인지 구분한다.
     // 두 경우는 필요한 이동 방식이 다르다(아래 각 주석 참조). ref 이므로 렌더를 유발하지 않는다.
@@ -156,7 +160,7 @@ function LoginContent() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (submittingRef.current || signingOut) return;
+        if (submittingRef.current || signingOut || ssoBusy) return;
         setError('');
         const validated = validation.validate({ userId: id, password });
         if (!validated) return;
@@ -426,12 +430,13 @@ function LoginContent() {
                                     // 다크에서는 surface-inverse 가 카드(card)와 같은 값이라 단추 면이 사라진다 — 다크만 primary 면으로 둔다.
                                     className="w-full rounded-[var(--radius-hub-item)] bg-surface-inverse hover:bg-primary text-surface-inverse-foreground hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground font-bold text-xs tracking-tight transition-colors flex items-center justify-center gap-3"
                                     type="submit"
-                                    disabled={isSubmitting || signingOut}
+                                    disabled={isSubmitting || signingOut || ssoBusy}
                                 >
                                     <LogIn className="h-4 w-4" />
                                     {t('submit')}
                                 </Button>
                                 {signingOut && <p role="status" className="mt-2 text-sm">{t('signingOut')}</p>}
+                                {ssoLabel && <SsoLoginButton label={ssoLabel} redirect={redirectUrl} disabled={isSubmitting || signingOut} onBusyChange={setSsoBusy} />}
                             </div>
                         </CardFooter>
                     </form>}
@@ -442,7 +447,8 @@ function LoginContent() {
     );
 }
 
-export default function LoginClient() {
+/** @param ssoLabel 통합로그인 단추의 이름. 쓰지 않는 배포면 null 이다(ADR-0086) */
+export default function LoginClient({ ssoLabel = null }: { ssoLabel?: string | null }) {
     const t = useTranslations('login');
     return (
         <Suspense fallback={
@@ -451,7 +457,7 @@ export default function LoginClient() {
                 <p role="status">{t('loadingStatus')}</p>
             </div>
         }>
-            <LoginContent />
+            <LoginContent ssoLabel={ssoLabel} />
         </Suspense>
     );
 }

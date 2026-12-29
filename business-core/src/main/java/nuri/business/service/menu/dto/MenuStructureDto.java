@@ -55,7 +55,8 @@ public final class MenuStructureDto {
             @NotNull @Size(max = 2000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Valid MenuPlacement> placements,
             @NotNull @Size(max = 2000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Valid MenuProperties> properties,
             @NotNull @Size(max = 200) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Positive Long> deletions,
-            @NotNull @Size(max = 100) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Valid MenuGroupGrantChange> grants) {}
+            @NotNull @Size(max = 100) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Valid MenuGroupGrantChange> grants,
+            @Size(max = 200) @Schema(description = "바꾸는 사유. 그룹에 기능 권한을 함께 주면 필요합니다", nullable = true, types = {"string", "null"}) String reason) {}
 
     /** 새 메뉴. 위치(상위·순서)는 {@link MenuPlacement} 에 정확히 한 번 둔다. 연결 프로그램은 두지 않는다. */
     public record MenuCreation(

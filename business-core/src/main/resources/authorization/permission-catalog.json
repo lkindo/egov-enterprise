@@ -2378,6 +2378,20 @@
       "defaultGroups": []
     },
     {
+      "code": "ACS_CHCK_READ",
+      "domain": "ACS_CHCK",
+      "action": "READ",
+      "name": "정기 점검 · 조회",
+      "defaultGroups": []
+    },
+    {
+      "code": "ACS_CHCK_UPDATE",
+      "domain": "ACS_CHCK",
+      "action": "UPDATE",
+      "name": "정기 점검 · 수정",
+      "defaultGroups": []
+    },
+    {
       "code": "ADT_LOG_READ",
       "domain": "ADT_LOG",
       "action": "READ",
@@ -2558,6 +2572,141 @@
         "ROLE_ADMIN",
         "ROLE_SYSTEM"
       ]
+    },
+    {
+      "code": "MTG_CREATE",
+      "domain": "MTG",
+      "action": "CREATE",
+      "name": "회의록 · 등록",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "MTG_DELETE",
+      "domain": "MTG",
+      "action": "DELETE",
+      "name": "회의록 · 삭제",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "MTG_READ",
+      "domain": "MTG",
+      "action": "READ",
+      "name": "회의록 · 조회",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "MTG_READ_ALL",
+      "domain": "MTG",
+      "action": "READ_ALL",
+      "name": "회의록 · 조회 대행",
+      "defaultGroups": []
+    },
+    {
+      "code": "MTG_UPDATE",
+      "domain": "MTG",
+      "action": "UPDATE",
+      "name": "회의록 · 수정",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "DOC_CREATE",
+      "domain": "DOC",
+      "action": "CREATE",
+      "name": "문서함 문서 · 등록",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "DOC_DELETE",
+      "domain": "DOC",
+      "action": "DELETE",
+      "name": "문서함 문서 · 삭제",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "DOC_READ",
+      "domain": "DOC",
+      "action": "READ",
+      "name": "문서함 문서 · 조회",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "DOC_UPDATE",
+      "domain": "DOC",
+      "action": "UPDATE",
+      "name": "문서함 문서 · 수정",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "DOC_BOX_CREATE",
+      "domain": "DOC_BOX",
+      "action": "CREATE",
+      "name": "문서함 · 등록",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
+    },
+    {
+      "code": "DOC_BOX_DELETE",
+      "domain": "DOC_BOX",
+      "action": "DELETE",
+      "name": "문서함 · 삭제",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
+    },
+    {
+      "code": "DOC_BOX_READ",
+      "domain": "DOC_BOX",
+      "action": "READ",
+      "name": "문서함 · 조회",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
+    },
+    {
+      "code": "DOC_BOX_UPDATE",
+      "domain": "DOC_BOX",
+      "action": "UPDATE",
+      "name": "문서함 · 수정",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
     }
   ],
   "pagePermissionModes": {
@@ -2613,6 +2762,9 @@
       "SYS_LOG_READ",
       "LOGIN_LOG_READ"
     ],
+    "/admin/operation/document-boxes": [
+      "DOC_BOX_READ"
+    ],
     "/admin/operation/events": [
       "EVENT_READ"
     ],
@@ -2651,6 +2803,12 @@
     ],
     "/admin/security/login-policy": [
       "LOGIN_POL_READ"
+    ],
+    "/admin/security/reviews": [
+      "ACS_CHCK_READ"
+    ],
+    "/admin/security/reviews/[id]": [
+      "ACS_CHCK_READ"
     ],
     "/admin/security/role": [
       "AUTHRT_READ"
@@ -2819,12 +2977,27 @@
     "/approvals/draft": [],
     "/cop/cmy/selectCommunityDetail/[id]": [],
     "/cop/cmy/selectCommunityList": [],
+    "/documents": [
+      "DOC_READ"
+    ],
+    "/documents/[id]": [
+      "DOC_READ"
+    ],
+    "/documents/boxes/[id]": [
+      "DOC_READ"
+    ],
     "/events": [
       "EVENT_APPLY"
     ],
     "/help": [],
     "/help/policies/[type]": [],
     "/login": [],
+    "/meetings": [
+      "MTG_READ"
+    ],
+    "/meetings/[id]": [
+      "MTG_READ"
+    ],
     "/note": [],
     "/pages": [],
     "/pages/[slug]": [],

@@ -1,14 +1,22 @@
 import { AxiosRequestConfig } from 'axios';
 import { ApiService } from '@/services/core/ApiService';
+import { saveBlob } from '@/lib/save-blob';
+import type { components } from '@/types/generated-api';
 import {
+  checkDeptBulkFileOperation,
   deleteDeptOperation,
+  deptBulkTemplateOperation,
   getDeptOperation,
   getDeptTreeOperation,
   insertDeptOperation,
+  registerDeptsInBulkOperation,
   type GeneratedOperationRequest,
   updateDeptOperation,
   updateDeptHierarchyOperation,
 } from '@/types/generated-operations';
+
+/** 부서 일괄 등록 파일의 행 검사 결과. */
+export type DeptBulkCheckRow = components['schemas']['DeptBulkCheckRow'];
 
 export interface Department {
   ognzId: string;
@@ -24,6 +32,25 @@ export interface Department {
 
 /** 부서(조직) 관리 API 클라이언트 — /api/v1/admin/system/departments */
 class DeptAdminService extends ApiService {
+  /** 일괄 등록 서식을 파일로 저장한다. */
+  async downloadBulkTemplate(): Promise<void> {
+    saveBlob(await this.executeGenerated(deptBulkTemplateOperation, { config: { suppressErrorToast: true } }) as Blob, '부서_등록_서식.xlsx');
+  }
+
+  /** 파일을 저장하지 않고 행마다 등록할 수 있는지 검사한다. 실패는 부르는 화면이 보인다. */
+  async checkBulkFile(file: File): Promise<DeptBulkCheckRow[]> {
+    return this.executeGeneratedMultipart(checkDeptBulkFileOperation, {
+      body: { file }, config: { suppressErrorToast: true, timeout: 60_000 },
+    }) as Promise<DeptBulkCheckRow[]>;
+  }
+
+  /** 검사한 부서를 모두 등록하고 새로 만든 수를 돌려준다. 하나라도 어긋나면 아무것도 저장하지 않는다. */
+  async registerInBulk(depts: components['schemas']['DeptBulkRegisterItem'][]): Promise<number> {
+    return this.executeGenerated(registerDeptsInBulkOperation, {
+      body: { depts }, config: { suppressErrorToast: true, timeout: 60_000 },
+    }) as Promise<number>;
+  }
+
   /**
    * 조직도(트리) 전용 전량 조회 — `/tree` 엔드포인트를 사용한다.
    * 페이징 파라미터 없이 서버가 Pageable.unpaged() 로 전량을 반환하므로,

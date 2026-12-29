@@ -13,6 +13,7 @@ import nuri.business.domain.auth.RefreshToken;
 import nuri.business.domain.auth.RefreshTokenDigest;
 import nuri.business.domain.auth.RefreshTokenRepository;
 import nuri.business.domain.login.LoginPolicyRepository;
+import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.iam.EgovAuthenticationProvider;
 import nuri.business.security.util.SecurityUtil;
@@ -79,6 +80,9 @@ public class AuthServiceImpl implements AuthService {
      * 토큰을 들고 온다 — 이 시간 안에는 거부만 하고 세션을 끊지 않는다. 그 뒤에 온 옛 토큰은 재사용(탈취 의심)으로 본다.
      */
     static final Duration REUSE_GRACE = Duration.ofSeconds(60);
+
+    /** 로그인 기록의 접속 방법. 2단계 인증을 거친 로그인은 어느 쪽으로 시작했든 마지막 확인이 이 화면의 인증앱이라 이 값이다. */
+    private static final String PASSWORD_LOGIN = "WEB";
 
     public AuthServiceImpl(
             AuthenticationManager authenticationManager,
@@ -164,27 +168,57 @@ public class AuthServiceImpl implements AuthService {
         assertLoginPolicy(loginId, clientIp);
 
         // 과거 OTP 플래그는 제한 등록으로 이행한다. 평문 secret/inline Integer OTP로 업무 토큰을 발급하지 않는다.
-        boolean legacyOtpRequired = loginPolicyRepository.findById(loginId)
-                .map(policy -> "Y".equals(policy.getOtpUseYn())).orElse(false);
-        var challenge = mfaService.beginLogin(principal, legacyOtpRequired);
+        var challenge = mfaService.beginLogin(principal, legacyOtpRequired(loginId));
         if (challenge != null) return TokenResponse.challenge(challenge);
-        return issueSession(principal, null, clientIp);
+        return issueSession(principal, null, clientIp, true, PASSWORD_LOGIN);
     }
 
-    private TokenResponse issueSession(CustomUserDetails principal, Instant mfaVerifiedAt, String clientIp) {
+    /**
+     * 사용자 행을 먼저 잠그고 상태를 읽는다. 인증 서버에 다녀오는 사이 관리자가 계정을 멈추거나 접속을 제한했으면 여기서 막힌다. 거부는 모두 같은
+     * 응답이고 사유는 로그인 기록에만 남는다.
+     */
+    @Override
+    @Transactional
+    public TokenResponse loginWithExternalIdentity(String esntlId, String clientIp) {
+        String loginId = null;
+        try {
+            User user = userRepository.findByEsntlIdForUpdate(esntlId).orElseThrow(() -> new LoginRejectedException(LoginFailureReason.OTHER));
+            userRepository.refreshForUpdate(user);
+            loginId = user.getUserId();
+            if (user.isLocked() && !user.hasLockExpired(Duration.ofMinutes(lockMinutes))) throw new LoginRejectedException(LoginFailureReason.LOCKED);
+            CustomUserDetails principal = requireCurrentPrincipal(userDetailsService.loadUserByUsername(esntlId), esntlId);
+            assertLoginPolicy(loginId, clientIp);
+            var challenge = mfaService.beginLogin(principal, legacyOtpRequired(loginId));
+            if (challenge != null) return TokenResponse.challenge(challenge);
+            return issueSession(principal, null, clientIp, true, "OIDC");
+        } catch (AuthenticationException rejected) {
+            recordLoginFailure(loginId, clientIp, LoginFailureReason.of(rejected), "OIDC");
+            throw rejected;
+        }
+    }
+
+    private boolean legacyOtpRequired(String loginId) {
+        return loginPolicyRepository.findById(loginId).map(policy -> "Y".equals(policy.getOtpUseYn())).orElse(false);
+    }
+
+    /** @param signIn 로그인으로 여는 세션인가. 로그인한 사람이 인증 수단을 바꿔 다시 받는 세션이면 거짓이다 */
+    private TokenResponse issueSession(CustomUserDetails principal, Instant mfaVerifiedAt, String clientIp, boolean signIn, String method) {
         Integer current = principal.getSessionCycle();
-        if (current == null) return persistSession(principal, mfaVerifiedAt, clientIp, null);
+        if (current == null) return persistSession(principal, mfaVerifiedAt, clientIp, null, method);
         // 비밀번호 대조 중에는 연결을 점유하지 않는다. MFA 완료 시에는 이미 진행 중인 트랜잭션에 참여한다.
         return new TransactionTemplate(transactionManager).execute(status -> {
-            if (userRepository.advanceSessionCycleForLogin(principal.getEsntlId(), current) != 1) {
+            int advanced = signIn
+                    ? userRepository.advanceSessionCycleForLogin(principal.getEsntlId(), current, ServiceTime.now())
+                    : userRepository.advanceSessionCycleForReissue(principal.getEsntlId(), current);
+            if (advanced != 1) {
                 throw new CredentialsExpiredException("Login state changed");
             }
-            return persistSession(principal, mfaVerifiedAt, clientIp, Math.incrementExact(current));
+            return persistSession(principal, mfaVerifiedAt, clientIp, Math.incrementExact(current), method);
         });
     }
 
     private TokenResponse persistSession(CustomUserDetails principal, Instant mfaVerifiedAt, String clientIp,
-                                         Integer sessionCycle) {
+                                         Integer sessionCycle, String method) {
         String esntlId = principal.getEsntlId();
         String loginId = principal.getLoginId();
         String version = principal.getMfaCredentialVersion();
@@ -219,7 +253,7 @@ public class AuthServiceImpl implements AuthService {
 
         // 로그인 감사 기록 — 개인정보 열람 이력과 같은 계열의 법정 기록이다.
         //   비동기(logExecutor)이고 내부에서 예외를 흡수하므로 로그인 응답을 지연·차단하지 않는다.
-        logService.logLogin(loginId, clientIp, "WEB", "N", null);
+        logService.logLogin(loginId, clientIp, method, "N", null);
 
         return TokenResponse.from(accessToken, refreshToken, principal);
     }
@@ -228,7 +262,8 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse confirmMfaEnrollment(String challenge, String code, String clientIp) {
         try {
-            return completeMfa(mfaService.confirmEnrollment(challenge, code, clientIp), clientIp);
+            // 계정 메뉴에서 시작한 등록도 앞 세션을 이미 끊었고 비밀번호와 인증앱 코드를 확인해 새 세션을 연다. 로그인으로 센다.
+            return completeMfa(mfaService.confirmEnrollment(challenge, code, clientIp), clientIp, true);
         } catch (MfaRejectedException rejected) {
             recordMfaCodeFailure(rejected, clientIp);
             throw rejected;
@@ -239,7 +274,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse verifyMfaLogin(String challenge, String code, String recoveryCode, String clientIp) {
         try {
-            return completeMfa(mfaService.verifyLogin(challenge, code, recoveryCode, clientIp), clientIp);
+            return completeMfa(mfaService.verifyLogin(challenge, code, recoveryCode, clientIp), clientIp, true);
         } catch (MfaRejectedException rejected) {
             recordMfaCodeFailure(rejected, clientIp);
             throw rejected;
@@ -259,16 +294,16 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse regenerateMfaRecoveryCodes(String proof, String clientIp) {
-        return completeMfa(mfaService.regenerateRecoveryCodes(proof, clientIp), clientIp);
+        return completeMfa(mfaService.regenerateRecoveryCodes(proof, clientIp), clientIp, false);
     }
 
-    private TokenResponse completeMfa(Completion completed, String clientIp) {
+    private TokenResponse completeMfa(Completion completed, String clientIp, boolean signIn) {
         if (completed.nextChallenge() != null) return TokenResponse.challenge(completed.nextChallenge());
         CustomUserDetails principal = requireCurrentPrincipal(userDetailsService.loadUserByUsername(completed.subject()), completed.subject());
         if (!Objects.equals(principal.getMfaCredentialVersion(), completed.credentialVersion())
                 || completed.verifiedAt() == null) throw new MfaRejectedException();
         assertLoginPolicy(principal.getLoginId(), clientIp);
-        return issueSession(principal, completed.verifiedAt(), clientIp).withRecoveryCodes(completed.recoveryCodes());
+        return issueSession(principal, completed.verifiedAt(), clientIp, signIn, PASSWORD_LOGIN).withRecoveryCodes(completed.recoveryCodes());
     }
 
     /**
@@ -292,8 +327,12 @@ public class AuthServiceImpl implements AuthService {
 
     /** {@code tb_login_log.user_id} 는 20자다 — 입력된 로그인 ID 가 더 길면 잘라 기록한다. */
     private void recordLoginFailure(String loginId, String clientIp, LoginFailureReason reason) {
+        recordLoginFailure(loginId, clientIp, reason, PASSWORD_LOGIN);
+    }
+
+    private void recordLoginFailure(String loginId, String clientIp, LoginFailureReason reason, String method) {
         String recorded = loginId != null && loginId.length() > 20 ? loginId.substring(0, 20) : loginId;
-        logService.logLogin(recorded, clientIp, "WEB", "Y", reason.code());
+        logService.logLogin(recorded, clientIp, method, "Y", reason.code());
     }
 
     /**

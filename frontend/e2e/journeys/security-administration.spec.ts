@@ -6,6 +6,7 @@ import { expect,test } from '../fixtures/browser-test';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { anonymousCsrfRequestState, CSRF_COOKIE, CSRF_HEADER } from '../fixtures/csrf';
 import { deleteDepartment } from '../helpers/department-delete';
+import { screenYmd } from '../helpers/screen-date';
 import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
 /**
  * [2026-10-05 반박 리뷰 반영 — blocker 회귀 방지] 단추 중심의 맨 위 요소가 단추 자신(또는 그 안)인가. 창이 낮을 때(기본 뷰포트
@@ -113,7 +114,7 @@ test.describe('권한 변경과 충돌 제어', () => {
     async function replaceGrants(request: APIRequestContext, headers: Headers, code: string, grants: Grant[]) {
         const before = await group(request, headers, code);
         const response = await request.put(`${AUTHORIZATION}/groups/${code}/grants`, {
-            headers, data: { grants, version: before.version, complete: true },
+            headers, data: { grants, reason: 'E2E 권한 준비', version: before.version, complete: true },
         });
         expect(response.status(), '임시 그룹 기능권한 변경').toBe(200);
         return group(request, headers, code);
@@ -121,7 +122,7 @@ test.describe('권한 변경과 충돌 제어', () => {
     async function replaceGroups(request: APIRequestContext, headers: Headers, userId: string, groups: string[]) {
         const before = await membership(request, headers, userId);
         const response = await request.put(`${AUTHORIZATION}/users/${userId}/groups`, {
-            headers, data: { groups, version: before.version, complete: true },
+            headers, data: { assignments: groups.map((code) => ({ code, endYmd: '' })), reason: 'E2E 권한 준비', version: before.version, complete: true },
         });
         expect(response.status(), '임시 사용자 그룹 배정 변경').toBe(200);
         return membership(request, headers, userId);
@@ -341,7 +342,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                     throw new Error('The selected fixture user is missing from its department.');
                 const rejected = await request.put(`${AUTHORIZATION}/departments/${departmentId}/memberships`, {
                     headers: auth,
-                    data: { userIds: [selected.userId], groupCode: `MISSING_${suffix}`, action: 'ADD', version: before.version, complete: true },
+                    data: { userIds: [selected.userId], groupCode: `MISSING_${suffix}`, action: 'ADD', reason: 'E2E 권한 준비', version: before.version, complete: true },
                 });
                 expect(rejected.status(), '존재하지 않는 그룹은 추가할 수 없음').toBe(404);
                 expect(await departmentSnapshot(request, auth, departmentId)).toEqual(before);
@@ -359,6 +360,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 await editor.getByRole('combobox', { name: '권한 그룹', exact: true }).selectOption(groupCode);
                 await editor.getByRole('list', { name: '부서 전체 구성원', exact: true }).getByRole('listitem')
                     .filter({ hasText: userA }).getByRole('checkbox').check();
+                await editor.getByRole('textbox', { name: '바꾸는 사유', exact: true }).fill('부서 담당 업무 조정');
                 await editor.getByRole('button', { name: '선택한 1명에게 적용', exact: true }).click();
                 const confirmation = page.getByRole('dialog', { name: '부서 사용자 그룹 변경', exact: true });
                 await expect(confirmation.getByText(/다른 그룹은 유지됩니다/)).toBeVisible();
@@ -372,7 +374,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 expect(added.version).not.toBe(before.version);
                 const stale = await request.put(`${AUTHORIZATION}/departments/${departmentId}/memberships`, {
                     headers: auth,
-                    data: { userIds: [selected.userId], groupCode, action: 'REMOVE', version: before.version, complete: true },
+                    data: { userIds: [selected.userId], groupCode, action: 'REMOVE', reason: 'E2E 권한 준비', version: before.version, complete: true },
                 });
                 expect(stale.status(), '오래된 부서 명부는 최신 배정을 덮어쓸 수 없음').toBe(409);
                 expect(await departmentSnapshot(request, auth, departmentId)).toEqual(added);
@@ -380,6 +382,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 await editor.getByRole('combobox', { name: '권한 그룹', exact: true }).selectOption(groupCode);
                 await editor.getByRole('list', { name: '부서 전체 구성원', exact: true }).getByRole('listitem')
                     .filter({ hasText: userA }).getByRole('checkbox').check();
+                await editor.getByRole('textbox', { name: '바꾸는 사유', exact: true }).fill('부서 담당 업무 조정');
                 await editor.getByRole('button', { name: '선택한 1명에게 적용', exact: true }).click();
                 await expect(confirmation.getByText(/회수합니다/)).toBeVisible();
                 const [removed] = await Promise.all([
@@ -574,6 +577,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                     await expect(admcode).toBeChecked();
                     const saved = page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/groups/${groupA}/grants`
                         && response.request().method() === 'PUT');
+                    await editor.getByRole('textbox', { name: '바꾸는 사유', exact: true }).fill('업무 담당 변경');
                     await expectUncovered(editor.getByRole('button', { name: '권한 변경 저장', exact: true }), '기능별 권한 탭의 저장 단추를 표 상자가 덮지 않는다');
                     await editor.getByRole('button', { name: '권한 변경 저장', exact: true }).click();
                     expect((await saved).status(), '그룹 편집 UI 저장').toBe(200);
@@ -581,7 +585,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                     expect(afterUi.grants).toEqual(expect.arrayContaining([...grantsA, { type: 'OPERATION', code: 'ADMCODE_READ' }]));
                     expect(afterUi.grants).toHaveLength(3);
                     const stale = await request.put(`${AUTHORIZATION}/groups/${groupA}/grants`, {
-                        headers: administrator, data: { grants: [], version: beforeUi.version, complete: true },
+                        headers: administrator, data: { grants: [], reason: 'E2E 권한 준비', version: beforeUi.version, complete: true },
                     });
                     expect(stale.status(), '오래된 그룹 버전은 다른 변경을 덮어쓸 수 없음').toBe(409);
                     expect(await group(request, administrator, groupA)).toEqual(afterUi);
@@ -600,7 +604,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 expect((await request.get(`${AUTHORIZATION}/groups`, { headers: user })).status(), '업무 그룹은 권한관리 조회 불가').toBe(403);
                 const protectedGroup = await group(request, administrator, groupA);
                 expect((await request.put(`${AUTHORIZATION}/groups/${groupA}/grants`, {
-                    headers: user, data: { grants: [], version: protectedGroup.version, complete: true },
+                    headers: user, data: { grants: [], reason: 'E2E 권한 준비', version: protectedGroup.version, complete: true },
                 })).status(), '업무 그룹은 권한관리 변경 불가').toBe(403);
                 expect(await group(request, administrator, groupA)).toEqual(protectedGroup);
                 await test.step('메뉴 계층 회수는 하위 표시까지 제거하고 기능 권한과 직접 URL 인가는 별도로 유지한다', async () => {
@@ -656,6 +660,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                     // Leave a leaf (and so its ancestors) selected and then revoke it so the persisted change is observable.
                     await leafCheckbox.check();
                     const saveSelected = page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/groups/${groupA}/grants` && response.request().method() === 'PUT');
+                    await editor.getByRole('textbox', { name: '바꾸는 사유', exact: true }).fill('업무 담당 변경');
                     await expectUncovered(editor.getByRole('button', { name: '권한 변경 저장', exact: true }), '화면별 권한 탭의 저장 단추를 표 상자가 덮지 않는다');
                     await editor.getByRole('button', { name: '권한 변경 저장', exact: true }).click();
                     expect((await saveSelected).status()).toBe(200);
@@ -688,6 +693,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                     await rootCheckbox.click();
                     await expect(rootCheckbox).toHaveAttribute('aria-checked', 'false');
                     const saveRevoked = page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/groups/${groupA}/grants` && response.request().method() === 'PUT');
+                    await editor.getByRole('textbox', { name: '바꾸는 사유', exact: true }).fill('업무 담당 변경');
                     await editor.getByRole('button', { name: '권한 변경 저장', exact: true }).click();
                     expect((await saveRevoked).status()).toBe(200);
                     const withoutNavigation = await group(request, administrator, groupA);
@@ -702,7 +708,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                     const directPage = await request.get('/admin/system/menus', { headers: { Cookie: `accessToken=${token}` }, maxRedirects: 0 });
                     expect(directPage.status(), '기능권한 보유자는 메뉴를 숨겨도 등록 화면 URL에 접근할 수 있다').toBe(200);
                     const orphan = await request.put(`${AUTHORIZATION}/groups/${groupA}/grants`, {
-                        headers: administrator, data: { grants: [...withoutNavigation.grants, { type: 'NAVIGATION', code: String(leaf!.id) }], version: withoutNavigation.version, complete: true },
+                        headers: administrator, data: { grants: [...withoutNavigation.grants, { type: 'NAVIGATION', code: String(leaf!.id) }], reason: 'E2E 권한 준비', version: withoutNavigation.version, complete: true },
                     });
                     expect(orphan.status(), '상위 없이 하위만 부여하는 직접 API 요청은 거절한다').toBe(400);
                     expect(await group(request, administrator, groupA)).toEqual(withoutNavigation);
@@ -768,7 +774,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 expect(new URL(revokedPage.headers().location!, baseURL).searchParams.get('auth_error')).toBe('unauthorized');
                 expect((await request.get(ADMCODES, { headers: user })).status(), '다른 그룹 B의 권한 보존').toBe(200);
                 const staleMembership = await request.put(`${AUTHORIZATION}/users/${esntlId}/groups`, {
-                    headers: administrator, data: { groups: [], version: combined.version, complete: true },
+                    headers: administrator, data: { assignments: [], reason: 'E2E 권한 준비', version: combined.version, complete: true },
                 });
                 expect(staleMembership.status(), '오래된 전체 배정은 현재 B를 지울 수 없음').toBe(409);
                 expect(await membership(request, administrator, esntlId)).toEqual(onlyB);
@@ -918,14 +924,20 @@ test.describe('권한 변경과 충돌 제어', () => {
                 await expect(candidate).toBeEnabled();
                 await candidate.check();
                 const added = page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/groups/${groupCode}/members` && response.request().method() === 'PATCH');
+                await expect(addDialog.getByRole('button', { name: '1명 추가', exact: true }), '사유 없이는 추가하지 못한다').toBeDisabled();
+                const lastDay = `${Number(screenYmd().slice(0, 4)) + 1}-01-31`;
+                await addDialog.getByLabel('종료일', { exact: true }).fill(lastDay);
+                await addDialog.getByRole('textbox', { name: '바꾸는 사유', exact: true }).fill('파견 기간 동안 배정');
                 await addDialog.getByRole('button', { name: '1명 추가', exact: true }).click();
                 expect((await added).status(), '구성원 일괄 추가 UI 저장').toBe(200);
                 await expect(addDialog).toHaveCount(0);
                 const afterAdd = await members(groupCode);
                 expect(afterAdd.list.map(member => member.userId)).toEqual([loginId]);
+                await expect(editor.getByRole('list', { name: '배정된 사용자 목록', exact: true })).toContainText(`${lastDay}까지`);
                 expect((await group(request, auth, groupCode)).version, '구성원 변경은 그룹 버전을 바꾸지 않는다').toBe(initial.version);
 
                 await editor.getByRole('checkbox', { name: `${userName} (${loginId}) 선택`, exact: true }).check();
+                await editor.getByRole('textbox', { name: '바꾸는 사유', exact: true }).fill('업무 담당 변경');
                 await editor.getByRole('button', { name: '선택한 1명 회수', exact: true }).click();
                 const revoked = page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/groups/${groupCode}/members` && response.request().method() === 'PATCH');
                 const confirmation = page.getByRole('dialog', { name: '구성원 회수', exact: true });
@@ -938,6 +950,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 await editor.getByRole('tab', { name: /^기능별 권한/ }).click();
                 await expect(editor.getByRole('checkbox', { name: /\(ADMCODE_READ\)$/ })).toBeChecked();
                 const savedGrants = page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/groups/${groupCode}/grants` && response.request().method() === 'PUT');
+                await editor.getByRole('textbox', { name: '바꾸는 사유', exact: true }).fill('업무 담당 변경');
                 await editor.getByRole('button', { name: '권한 변경 저장', exact: true }).click();
                 expect((await savedGrants).status(), '구성원 변경 뒤 권한 초안 저장').toBe(200);
                 const source = await group(request, auth, groupCode);
@@ -981,7 +994,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                         const remaining = await members(code);
                         if (remaining.list.length > 0) {
                             const released = await request.patch(`${AUTHORIZATION}/groups/${code}/members`, {
-                                headers: auth, data: { add: [], remove: remaining.list.map(member => member.id), complete: true },
+                                headers: auth, data: { add: [], remove: remaining.list.map(member => member.id), reason: 'E2E 권한 준비', complete: true },
                             });
                             if (released.status() !== 200)
                                 cleanupFailures.push(`fixture member cleanup status=${released.status()}`);
@@ -1066,6 +1079,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 // [2026-10-05] 저장 막대는 늘 보이는 한 줄 요약이다.
                 await expect(editor.getByText(/^저장 전 변경: 추가 [1-9]\d* · 회수 0$/)).toBeVisible();
                 const saved = page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/groups/${groupCode}/grants` && response.request().method() === 'PUT');
+                await editor.getByRole('textbox', { name: '바꾸는 사유', exact: true }).fill('업무 담당 변경');
                 await editor.getByRole('button', { name: '권한 변경 저장', exact: true }).click();
                 expect((await saved).status(), '묶음을 더한 권한 저장').toBe(200);
 

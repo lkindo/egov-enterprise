@@ -29,6 +29,7 @@ public class PasswordChangeRequiredGuard implements HandlerInterceptor {
             "POST /api/v1/auth/login", "POST /api/v1/auth/reissue", "POST /api/v1/auth/logout", "GET /api/v1/auth/me",
             "POST /api/v1/auth/mfa/verify", "POST /api/v1/auth/mfa/enrollment/prepare",
             "POST /api/v1/auth/mfa/enrollment/confirm",
+            "POST /api/v1/auth/login/sso/start", "POST /api/v1/auth/login/sso/complete",
             "GET /api/v1/users/me", "PUT /api/v1/users/me/password");
 
     @Override

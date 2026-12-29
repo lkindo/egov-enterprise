@@ -77,6 +77,21 @@ class LoginIdReuseGuardTest {
     }
 
     @Test
+    @DisplayName("여러 로그인 ID 는 컬럼마다 한 번에 묻고, 이미 걸린 ID 는 다음 컬럼에서 다시 묻지 않는다")
+    void findsManyLoginIdsPerColumn() {
+        var guard = new LoginIdReuseGuard(jdbcTemplate, List.of(
+                contributor(new Reference("tb_rpt_info", "frst_rgtr_id")),
+                contributor(new Reference("tb_file_master", "frst_rgtr_id"))), new nuri.foundation.core.persistence.PostgresqlSqlDialect());
+        given(jdbcTemplate.queryForList("SELECT DISTINCT frst_rgtr_id FROM tb_file_master WHERE frst_rgtr_id IN (?,?,?)",
+                String.class, "a", "b", "c")).willReturn(List.of("b"));
+        given(jdbcTemplate.queryForList("SELECT DISTINCT frst_rgtr_id FROM tb_rpt_info WHERE frst_rgtr_id IN (?,?)",
+                String.class, "a", "c")).willReturn(List.of("c"));
+
+        assertThat(guard.findStillReferenced(List.of("a", "b", "", "b", "c"))).containsExactlyInAnyOrder("b", "c");
+        assertThat(guard.findStillReferenced(List.of())).isEmpty();
+    }
+
+    @Test
     @DisplayName("조회가 실패하면 '남은 기록 없음' 으로 보지 않고 예외를 올린다(fail-closed)")
     void propagatesLookupFailure() {
         var guard = new LoginIdReuseGuard(jdbcTemplate, List.of(contributor(new Reference("tb_rpt_info", "user_id"))), new nuri.foundation.core.persistence.PostgresqlSqlDialect());

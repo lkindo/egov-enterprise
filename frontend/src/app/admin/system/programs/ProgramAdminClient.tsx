@@ -50,10 +50,11 @@ import {
 
 /**
  * 화면 목록의 페이지당 건수 기본값(사용자가 바꿀 수 있다 — A1 필수). 앱에 들어 있는 목록이라 화면 안에서 나누고 URL 에는
- * 싣지 않는다. [2026-10-05] 20 → 100 — 화면 목록 전체(92)가 한 쪽에 들어와 표 하나의 안쪽 스크롤로 훑고, 열 정렬도 목록
- * 전체에 걸린다(쪽을 나누면 정렬은 지금 쪽 안에서만 걸리고 표가 그렇다고 말한다 — G5).
+ * 싣지 않는다. 화면 목록 전체가 한 쪽에 들어오게 잡는다 — 표 하나의 안쪽 스크롤로 훑고 열 정렬도 목록 전체에 걸린다(쪽을 나누면
+ * 정렬은 지금 쪽 안에서만 걸리고 표가 그렇다고 말한다 — G5).
  */
-const SCREEN_PAGE_SIZE = 100;
+const SCREEN_PAGE_SIZE = 200;
+const SCREEN_PAGE_SIZES = [10, 20, 50, 100, SCREEN_PAGE_SIZE];
 
 /** 화면 목록 모집단과 별칭은 빌드에 들어 있다 — 렌더마다 다시 거르지 않는다. */
 const LISTED_SCREENS = listedScreens();
@@ -260,6 +261,7 @@ export default function ProgramAdminClient() {
     currentPage,
     totalPages,
     pageSize,
+    pageSizeOptions: SCREEN_PAGE_SIZES,
     onPageSizeChange: (size: number) => { setPageSize(size); setPage(1); },
     onPageChange: (next: number) => setPage(next),
   };

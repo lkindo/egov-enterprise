@@ -147,16 +147,18 @@ public class FileService extends BaseAbstractService {
         private final List<FileStorageService.StoredObject> storedObjects;
         private final List<FileStorageTxCoordinator.UploadedEntry> uploadedEntries;
         private final long totalBytes;
+        private final boolean personal;
 
         private PreparedBoardUpload(Long masterId, boolean createdMaster, String targetPath,
                 List<FileStorageService.StoredObject> storedObjects,
-                List<FileStorageTxCoordinator.UploadedEntry> uploadedEntries, long totalBytes) {
+                List<FileStorageTxCoordinator.UploadedEntry> uploadedEntries, long totalBytes, boolean personal) {
             this.masterId = masterId;
             this.createdMaster = createdMaster;
             this.targetPath = targetPath;
             this.storedObjects = List.copyOf(storedObjects);
             this.uploadedEntries = List.copyOf(uploadedEntries);
             this.totalBytes = totalBytes;
+            this.personal = personal;
         }
 
         public Long masterId() { return masterId; }
@@ -166,6 +168,8 @@ public class FileService extends BaseAbstractService {
         List<FileStorageService.StoredObject> storedObjects() { return storedObjects; }
         List<FileStorageTxCoordinator.UploadedEntry> uploadedEntries() { return uploadedEntries; }
         long totalBytes() { return totalBytes; }
+        /** 올린 사람의 저장 한도에 드는가. */
+        boolean personal() { return personal; }
     }
 
     /**
@@ -189,11 +193,28 @@ public class FileService extends BaseAbstractService {
         uploadValidator.validateUploadBatch(files, creatingGroup, UploadProfile.BOARD);
         if (!FileUploadValidator.hasNonEmptyFile(files)) {
             return new PreparedBoardUpload(
-                    existingFileGroupId, false, "general/" + existingFileGroupId, List.of(), List.of(), 0L);
+                    existingFileGroupId, false, "general/" + existingFileGroupId, List.of(), List.of(), 0L, true);
         }
+        attachmentQuota.precheck(FileUploadValidator.incomingBytes(files));
+        return storeForLaterCommit(existingFileGroupId, files, true);
+    }
 
+    /**
+     * 자기 저장 한도를 따로 세는 업무({@link nuri.business.domain.file.PersonalQuotaExemption})가 파일 하나를 새 묶음으로 올린다. 올린 사람의 한도는 보지
+     * 않으므로 그 업무가 자기 한도를 확정 트랜잭션에서 본다. 확정과 보상은 게시글과 같이 {@link #commitPreparedBoardUpload}·
+     * {@link #compensatePreparedBoardUpload} 로 한다.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public PreparedBoardUpload prepareOutsidePersonalQuota(MultipartFile file) throws IOException {
+        List<MultipartFile> files = List.of(file);
+        uploadValidator.validateUploadBatch(files, true, UploadProfile.GENERAL);
+        return storeForLaterCommit(null, files, false);
+    }
+
+    private PreparedBoardUpload storeForLaterCommit(@Nullable Long existingFileGroupId, List<MultipartFile> files, boolean personal)
+            throws IOException {
+        boolean creatingGroup = existingFileGroupId == null;
         long totalBytes = FileUploadValidator.incomingBytes(files);
-        attachmentQuota.precheck(totalBytes);
         Long targetId = creatingGroup
                 ? required(storageCoordinator.executeWrite(() -> fileMasterRepository.save(FileMaster.create()))
                         .getAtchFileSn(), "자동 생성된 atchFileSn 은 null 일 수 없습니다")
@@ -219,7 +240,7 @@ public class FileService extends BaseAbstractService {
             }
             throw failure;
         }
-        return new PreparedBoardUpload(targetId, creatingGroup, targetPath, storedObjects, uploaded, totalBytes);
+        return new PreparedBoardUpload(targetId, creatingGroup, targetPath, storedObjects, uploaded, totalBytes, personal);
     }
 
     /** 게시글 쓰기 트랜잭션(Phase 3) 안에서 부모 잠금·재인가·할당량 예약 및 상세 메타데이터를 확정한다. */
@@ -234,7 +255,9 @@ public class FileService extends BaseAbstractService {
         if (!checked.createdMaster()) {
             accessPolicy.assertAppendable(managedMaster);
         }
-        attachmentQuota.reserve(checked.totalBytes());
+        if (checked.personal()) {
+            attachmentQuota.reserve(checked.totalBytes());
+        }
         int nextSequence = checked.createdMaster() ? 1 : storageCoordinator.maxFileSequence(managedMaster) + 1;
         storageCoordinator.persistUploadedEntries(
                 managedMaster, checked.targetPath(), checked.uploadedEntries(), nextSequence);
