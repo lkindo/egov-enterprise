@@ -196,8 +196,6 @@ export default function HelpClient() {
     enabled: tab === 'manual',
     retry: false,
     throwOnError: false,
-    // 서버를 새로 배포해야 바뀌는 목록이라 한 번 받으면 다시 묻지 않는다.
-    staleTime: Infinity,
     queryFn: () => helpUserService.getManualDocuments(),
   });
   // 등록된 매뉴얼의 서버 검색과 같이 제목에서 대소문자를 구분해 찾는다.
