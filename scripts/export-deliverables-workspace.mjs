@@ -323,6 +323,16 @@ function readRepoCommit(root) {
   }
 }
 
+function normalizeModuleRequires(requires) {
+  if (!Array.isArray(requires)) return [];
+  return [...new Set(
+    requires
+      .map((entry) => (typeof entry === 'string' ? entry : typeof entry?.to === 'string' ? entry.to : ''))
+      .map((id) => id.trim())
+      .filter(Boolean),
+  )].sort();
+}
+
 /**
  * 저장소 원장(inputs)으로부터 앞단 Fit-Gap·백로그 바인딩용 읽기 전용 스냅숏을 생성한다.
  * 커밋 SHA 와 무관한 결정적 snapshotDigest 를 계산해 원장 변경 여부를 추적한다.
@@ -346,9 +356,9 @@ export function buildContextSnapshot(inputs, options = {}) {
     .map(([, mod]) => ({
       id: mod.id,
       label: mod.label ?? mod.name ?? (mod.id === 'core' ? '공통 기반' : mod.id),
-      group: mod.presentation?.group ?? (mod.id === 'core' ? 'core' : null),
+      group: mod.presentation?.area ?? mod.presentation?.group ?? (mod.id === 'core' ? 'core' : null),
       required: mod.id === 'core' || Boolean(mod.required),
-      requires: Array.isArray(mod.requires) ? [...mod.requires].sort() : [],
+      requires: normalizeModuleRequires(mod.requires),
       routesCount: Array.isArray(mod.owns?.routes) ? mod.owns.routes.length : 0,
       tablesCount: Array.isArray(mod.owns?.tables) ? mod.owns.tables.length : 0,
     }))
@@ -530,7 +540,7 @@ export function computeContextBindings(pack, contextSnapshot) {
       // Presentation and aggregate sizes change as unrelated work lands in the same
       // module. Only existence, required membership and dependency semantics bind UAT.
       const semantic = entry ? { id: entry.id, required: Boolean(entry.required),
-        requires: [...(entry.requires ?? [])].sort((a, b) => JSON.stringify(canonical(a)).localeCompare(JSON.stringify(canonical(b)))) } : null;
+        requires: normalizeModuleRequires(entry.requires) } : null;
       return [id, semantic];
     });
     const targetKeys = new Map((pack.traceLinks ?? []).filter((link) => link.requirementId === req.id)
@@ -2302,7 +2312,7 @@ export function matchRequirementsToContext(pack, contextSnapshot, options = {}) 
       .map((m) => ({
         id: m.id,
         label: m.label,
-        score: (modSet.has(m.id) ? 5 : 0) + scoreTarget(tokens, modSet, [m.id, m.label, m.group]),
+        score: (modSet.has(m.id) ? 5 : 0) + scoreTarget(tokens, modSet, [m.id, m.label]),
       }))
       .filter((m) => m.score > 0)
       .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
@@ -3274,7 +3284,7 @@ export function compareBacklogWithComposition(pack, contextSnapshot, composition
     while (queue.length > 0) {
       const current = queue.shift();
       const mod = moduleMetaMap.get(current);
-      for (const reqMod of mod?.requires ?? []) {
+      for (const reqMod of normalizeModuleRequires(mod?.requires)) {
         if (!closure.has(reqMod)) {
           closure.add(reqMod);
           queue.push(reqMod);
