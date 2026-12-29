@@ -174,4 +174,17 @@ describe('ApprovalHubClient 조회 필터·집중 모드 Esc 분리·0건 복구
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     expect(rejectTextarea).toHaveValue('검토 중인 반려 의견');
   });
+
+  it('역순 기간은 서버 파라미터로 보내지 않고 0건 복구 막대에 기간 해제도 표시하지 않는다', async () => {
+    mocks.getPending.mockResolvedValue({ list: [], total: 0 });
+    renderHub();
+    expect(await screen.findByText('대기 중인 결재가 없습니다.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('요청일 시작일'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('요청일 종료일'), { target: { value: '2026-12-10' } });
+
+    expect(await screen.findByText(/시작일이 종료일보다 늦습니다\./)).toBeInTheDocument();
+    expect(mocks.getPending.mock.calls.some(([params]) => params.fromYmd !== undefined || params.toYmd !== undefined)).toBe(false);
+    expect(screen.queryByRole('button', { name: '기간 해제' })).not.toBeInTheDocument();
+  });
 });

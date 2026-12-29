@@ -54,6 +54,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { useAuth } from '@/contexts/AuthContext';
 import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
 import type { InitialDataPrincipal } from '@/lib/auth/initial-data-principal';
@@ -177,10 +178,13 @@ export default function SmsAdminClient({
   const [searchCondition, setSearchCondition] = useState<'0' | '1'>('1');
   const filterDraft = useFilterDraft({ searchCondition });
 
-  const [page, setPage] = useState(() => {
-    const raw = Number(searchParams.get('page'));
-    return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
-  });
+  const urlPage = parsePositivePage(searchParams.get('page'));
+  const [page, setPage] = useState(urlPage);
+  const [prevUrlPage, setPrevUrlPage] = useState(urlPage);
+  if (urlPage !== prevUrlPage) {
+    setPrevUrlPage(urlPage);
+    setPage(urlPage);
+  }
   // 수신번호·전송내용 검색어는 개인정보 탐색 흔적이므로 세션에 남기지 않고 페이지당 건수만 유지한다.
   const [sessionState, updateSessionState] = useSessionListState('uss-sms', SMS_SESSION_DEFAULTS);
   const pageSize = Number.isInteger(sessionState.pageUnit) && sessionState.pageUnit > 0
