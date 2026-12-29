@@ -26,15 +26,21 @@ import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /**
  * S3 호환 오브젝트 저장소 어댑터. {@code file.storage.type=s3} 일 때만 빈이 된다 — 기본은 로컬 파일 저장소다
@@ -75,6 +81,7 @@ public class S3FileStorageService implements FileStorageService {
 
     static final Duration TRANSFER_TIMEOUT = Duration.ofSeconds(30);
     static final Duration METADATA_TIMEOUT = Duration.ofSeconds(5);
+    private static final int MAX_CONSECUTIVE_EMPTY_LIST_PAGES = 10;
     private static final String UPLOAD_TOKEN_HEADER = "x-amz-meta-upload-token";
     private static final String UPLOAD_IDENTITY_PREFIX = "utok:";
 
@@ -338,32 +345,84 @@ public class S3FileStorageService implements FileStorageService {
         requireOk(response);
     }
 
-    /** 한 단계 아래의 이름(파일·하위 접두)을 돌려준다 — 로컬 저장소의 {@code Files.walk(path, 1)} 과 같은 모양이다. */
+    /** 한 단계 아래의 이름(파일·하위 접두)을 지연 페이징으로 돌려준다 — 소비자가 중단하면 다음 쪽을 요청하지 않는다. */
     @Override
     public Stream<Path> loadAll(String targetPath) {
         String base = key(targetPath, null);
         String prefix = base.isEmpty() ? "" : base + "/";
-        List<Path> names = new ArrayList<>();
-        String token = null;
-        do {
+        return StreamSupport.stream(new LazyListSpliterator(prefix), false);
+    }
+
+    private final class LazyListSpliterator extends Spliterators.AbstractSpliterator<Path> {
+        private final String prefix;
+        private final Deque<Path> buffer = new ArrayDeque<>();
+        private String continuationToken;
+        private boolean finished;
+
+        private LazyListSpliterator(String prefix) {
+            super(Long.MAX_VALUE, Spliterator.ORDERED | Spliterator.NONNULL);
+            this.prefix = prefix;
+        }
+
+        @Override
+        public boolean tryAdvance(Consumer<? super Path> action) {
+            Objects.requireNonNull(action);
+            int emptyPages = 0;
+            while (buffer.isEmpty()) {
+                if (finished) return false;
+                fetchNextPage();
+                if (buffer.isEmpty() && !finished && ++emptyPages >= MAX_CONSECUTIVE_EMPTY_LIST_PAGES) {
+                    log.error("Object storage listing returned too many consecutive empty pages for prefix={}", prefix);
+                    throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+                }
+            }
+            action.accept(buffer.removeFirst());
+            return true;
+        }
+
+        private void fetchNextPage() {
             Map<String, String> query = new LinkedHashMap<>();
             query.put("list-type", "2");
             query.put("delimiter", "/");
             query.put("prefix", prefix);
-            if (token != null) query.put("continuation-token", token);
+            if (continuationToken != null) query.put("continuation-token", continuationToken);
             HttpResponse<byte[]> response = send("GET", "", query, Map.of(), HttpRequest.BodyPublishers.noBody(),
                     HttpResponse.BodyHandlers.ofByteArray(), metadataTimeout);
             requireOk(response);
             Document document = parse(response.body());
-            for (String key : texts(document, "Contents", "Key")) names.add(Path.of(key.substring(prefix.length())));
+            for (String key : texts(document, "Contents", "Key")) {
+                if (!key.startsWith(prefix)) {
+                    log.error("Object storage listing returned key outside requested prefix={}", prefix);
+                    throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+                }
+                String relative = key.substring(prefix.length());
+                if (!relative.isEmpty()) buffer.addLast(Path.of(relative));
+            }
             for (String sub : texts(document, "CommonPrefixes", "Prefix")) {
-                names.add(Path.of(sub.substring(prefix.length()).replaceAll("/+$", "")));
+                if (!sub.startsWith(prefix)) {
+                    log.error("Object storage listing returned sub-prefix outside requested prefix={}", prefix);
+                    throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+                }
+                String relative = sub.substring(prefix.length()).replaceAll("/+$", "");
+                if (!relative.isEmpty()) buffer.addLast(Path.of(relative));
             }
             boolean truncated = texts(document, "ListBucketResult", "IsTruncated").contains("true");
             List<String> next = texts(document, "ListBucketResult", "NextContinuationToken");
-            token = truncated && !next.isEmpty() ? next.getFirst() : null;
-        } while (token != null);
-        return names.stream();
+            String nextToken = null;
+            if (truncated) {
+                if (next.isEmpty() || !StringUtils.hasText(next.getFirst())) {
+                    log.error("Object storage listing returned IsTruncated=true without NextContinuationToken for prefix={}", prefix);
+                    throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+                }
+                nextToken = next.getFirst();
+            }
+            if (nextToken != null && nextToken.equals(continuationToken)) {
+                log.error("Object storage listing repeated continuation token for prefix={}", prefix);
+                throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+            }
+            continuationToken = nextToken;
+            if (continuationToken == null) finished = true;
+        }
     }
 
     @Override

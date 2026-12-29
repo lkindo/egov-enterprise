@@ -698,6 +698,14 @@ test('loadRepositoryContextSnapshot reads the real repository ledgers with all d
   const live = await loadRepositoryContextSnapshot(REPO_ROOT);
   assert.equal(live.summary.modules, expectedModuleCount);
   assert.ok(live.modules.every((m) => typeof m.id === 'string' && typeof m.label === 'string' && m.label.length > 0 && m.label !== m.id));
+  assert.ok(live.modules.every((m) => typeof m.group === 'string' && m.group.length > 0));
+  assert.ok(live.modules.every((m) => Array.isArray(m.requires) && m.requires.every((dep) => typeof dep === 'string' && dep.length > 0)));
+  const liveModMap = new Map(live.modules.map((m) => [m.id, m.requires]));
+  assert.deepEqual(liveModMap.get('help'), ['board']);
+  assert.deepEqual(liveModMap.get('board'), ['comment']);
+  assert.deepEqual(liveModMap.get('comment'), ['board']);
+  assert.deepEqual(liveModMap.get('community'), ['board']);
+  assert.deepEqual(liveModMap.get('scrap'), ['board']);
   assert.match(live.commit, /^[0-9a-f]{40}$/u);
   assert.ok(live.summary.screens > 50);
   assert.ok(live.summary.capabilities > 150);
@@ -715,6 +723,101 @@ test('loadRepositoryContextSnapshot reads the real repository ledgers with all d
     ['sample backlog data is loaded (isSample=true); replace with institutional requirements before exporting deliverables'],
     'sample backlog against live repository snapshot must have zero ledger mismatch warnings',
   );
+});
+
+test('v2 module manifests normalize presentation.area and requires[].to across snapshot, composition check, and UAT bindings', async () => {
+  const v2Inputs = (userReason, target = 'board') => ({
+    ...MOCK_INPUTS,
+    moduleFiles: {
+      ...MOCK_INPUTS.moduleFiles,
+      'help.json': {
+        schemaVersion: 2,
+        id: 'help',
+        label: '도움말',
+        required: false,
+        presentation: { area: 'knowledge' },
+        requires: [{ to: target, userReason }],
+        owns: { routes: ['/help'], tables: [] },
+      },
+      'board.json': {
+        schemaVersion: 2,
+        id: 'board',
+        label: '게시판',
+        required: false,
+        presentation: { area: 'knowledge' },
+        requires: [{ to: 'comment', userReason: '댓글 포함' }],
+        owns: { routes: ['/boards'], tables: [] },
+      },
+      'comment.json': {
+        schemaVersion: 2,
+        id: 'comment',
+        label: '댓글',
+        required: false,
+        presentation: { area: 'knowledge' },
+        requires: [{ to: 'board', userReason: '게시글 필수' }],
+        owns: { routes: [], tables: [] },
+      },
+    },
+  });
+
+  const snapA = buildContextSnapshot(v2Inputs('문구 A'));
+  const snapB = buildContextSnapshot(v2Inputs('문구 B'));
+  const snapChangedTarget = buildContextSnapshot(v2Inputs('문구 B', 'promotion'));
+  assert.equal(snapA.modules.find((m) => m.id === 'help').group, 'knowledge');
+  assert.deepEqual(snapA.modules.find((m) => m.id === 'help').requires, ['board']);
+
+  const pack = readyBacklog(snapA);
+  pack.businessRequirements.find((req) => req.id === 'REQ-SFR-002').moduleCandidates = ['help'];
+  pack.contextBindings = workspaceEngine.computeContextBindings(pack, snapA);
+  acceptAll(pack);
+
+  assert.deepEqual(workspaceEngine.computeContextBindings(pack, snapB), pack.contextBindings);
+
+  // 새 문자열 기준으로 계산된 contextBindings는 구 스냅샷의 { to, userReason } 입력을 읽어도 userReason 문구 변경으로 깨지지 않는다.
+  const legacyRawSnapA = structuredClone(snapA);
+  legacyRawSnapA.modules.find((m) => m.id === 'help').requires = [{ to: 'board', userReason: '구 문구 A' }];
+  const legacyRawSnapB = structuredClone(snapA);
+  legacyRawSnapB.modules.find((m) => m.id === 'help').requires = [{ to: 'board', userReason: '구 문구 B' }];
+  assert.deepEqual(workspaceEngine.computeContextBindings(pack, legacyRawSnapA), pack.contextBindings);
+  assert.deepEqual(workspaceEngine.computeContextBindings(pack, legacyRawSnapB), pack.contextBindings);
+
+  assert.notEqual(workspaceEngine.computeContextBindings(pack, snapChangedTarget)['REQ-SFR-002'], pack.contextBindings['REQ-SFR-002']);
+  const ws = mkdtempSync(join(tmpdir(), 'req-v2-binding-'));
+  try {
+    writeFileSync(join(ws, 'backlog.json'), JSON.stringify(pack));
+    writeFileSync(join(ws, 'context.snapshot.json'), JSON.stringify(snapA));
+    await verifyRequirementsWorkspace(REPO_ROOT, ws, { contextSnapshot: snapB, refreshContext: true });
+    assert.ok(JSON.parse(readFileSync(join(ws, 'backlog.json'), 'utf8')).acceptanceCriteria
+      .filter((ac) => ac.requirementIds.includes('REQ-SFR-002')).every((ac) => ac.acceptanceDisposition === 'accepted'));
+    await verifyRequirementsWorkspace(REPO_ROOT, ws, { contextSnapshot: snapChangedTarget, refreshContext: true });
+    const refreshed = JSON.parse(readFileSync(join(ws, 'backlog.json'), 'utf8'));
+    assert.equal(refreshed.businessRequirements.find((req) => req.id === 'REQ-SFR-002').acceptanceDisposition, 'pending');
+    assert.equal(refreshed.businessRequirements.find((req) => req.id === 'REQ-SFR-001').acceptanceDisposition, 'accepted');
+  } finally {
+    rmSync(ws, { recursive: true, force: true });
+  }
+
+  const areaMatch = matchRequirementsToContext({
+    businessRequirements: [{ id: 'REQ-AREA', title: 'knowledge', description: '', moduleCandidates: [] }],
+  }, snapA);
+  assert.deepEqual(areaMatch.results[0].candidates.modules.map((m) => m.id), []);
+  const labelMatch = matchRequirementsToContext({
+    businessRequirements: [{ id: 'REQ-LABEL', title: '도움말', description: '', moduleCandidates: [] }],
+  }, snapA);
+  assert.deepEqual(labelMatch.results[0].candidates.modules.map((m) => m.id), ['help']);
+
+  const live = await loadRepositoryContextSnapshot(REPO_ROOT);
+  const liveHelpPack = {
+    businessRequirements: [{ id: 'REQ-HELP-LIVE', scopeDisposition: 'included', moduleCandidates: ['help'] }],
+    traceLinks: [],
+  };
+  const missing = compareBacklogWithComposition(liveHelpPack, live, { selectedModules: ['core'] });
+  assert.equal(missing.valid, false);
+  assert.deepEqual(missing.missingModules.map((m) => m.moduleId), ['board', 'comment', 'help']);
+  assert.doesNotMatch(missing.markdown, /\[object Object\]/u);
+  const satisfied = compareBacklogWithComposition(liveHelpPack, live, { selectedModules: ['core', 'help'] });
+  assert.equal(satisfied.valid, true);
+  assert.deepEqual(satisfied.missingModules, []);
 });
 
 test('context snapshot matches full exporter inputs exactly', async () => {

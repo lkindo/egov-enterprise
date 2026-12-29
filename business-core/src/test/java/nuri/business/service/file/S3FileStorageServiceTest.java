@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -309,6 +311,88 @@ class S3FileStorageServiceTest {
         assertThat(queries).hasSize(2);
         assertThat(queries.getFirst()).doesNotContain("continuation-token");
         assertThat(queries.getLast()).contains("continuation-token=a%2B%2F%3D", "prefix=tenant-a%2Fgeneral%2F");
+    }
+
+    @Test
+    @DisplayName("목록 스트림을 중간에 멈추거나 예산 예외가 발생하면 다음 쪽을 요청하지 않는다")
+    void stopsPagingLazilyWhenConsumerTerminatesEarly() {
+        var queries = new CopyOnWriteArrayList<String>();
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            queries.add(exchange.getRequestURI().getRawQuery());
+            String page = queries.size() == 1
+                    ? "<IsTruncated>true</IsTruncated><NextContinuationToken>page-2</NextContinuationToken>"
+                        + "<Contents><Key>tenant-a/general/first.txt</Key></Contents>"
+                    : "<IsTruncated>false</IsTruncated><Contents><Key>tenant-a/general/second.txt</Key></Contents>";
+            respond(exchange, 200, ("<ListBucketResult>" + page + "</ListBucketResult>").getBytes(StandardCharsets.UTF_8));
+        });
+
+        try (Stream<Path> limited = storage.loadAll("general")) {
+            assertThat(limited.limit(1).map(Path::toString).toList()).containsExactly("first.txt");
+        }
+        assertThat(queries).hasSize(1);
+
+        queries.clear();
+        try (Stream<Path> budgeted = storage.loadAll("general")) {
+            assertThatThrownBy(() -> budgeted.peek(ignored -> {
+                throw new IllegalStateException("budget exceeded");
+            }).toList()).isInstanceOf(IllegalStateException.class).hasMessage("budget exceeded");
+        }
+        assertThat(queries).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("빈 truncated 페이지 뒤의 다음 쪽 항목은 정상적으로 이어 읽고, 반복 토큰과 prefix 밖 키는 거부한다")
+    void handlesEmptyTruncatedPageAndRejectsCorruptListingResponses() {
+        var calls = new AtomicInteger();
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            int n = calls.incrementAndGet();
+            String page = n == 1
+                    ? "<IsTruncated>true</IsTruncated><NextContinuationToken>tok-2</NextContinuationToken>"
+                        + "<Contents><Key>tenant-a/general/</Key></Contents>"
+                    : "<IsTruncated>false</IsTruncated><Contents><Key>tenant-a/general/found.txt</Key></Contents>";
+            respond(exchange, 200, ("<ListBucketResult>" + page + "</ListBucketResult>").getBytes(StandardCharsets.UTF_8));
+        });
+        try (Stream<Path> entries = storage.loadAll("general")) {
+            assertThat(entries.map(Path::toString).toList()).containsExactly("found.txt");
+        }
+        assertThat(calls.get()).isEqualTo(2);
+
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            String page = "<IsTruncated>true</IsTruncated><NextContinuationToken>stuck</NextContinuationToken>"
+                    + "<Contents><Key>tenant-a/general/only.txt</Key></Contents>";
+            respond(exchange, 200, ("<ListBucketResult>" + page + "</ListBucketResult>").getBytes(StandardCharsets.UTF_8));
+        });
+        try (Stream<Path> repeated = storage.loadAll("general")) {
+            assertThatThrownBy(repeated::toList).isInstanceOf(BusinessException.class);
+        }
+
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            String page = "<IsTruncated>true</IsTruncated><Contents><Key>tenant-a/general/partial.txt</Key></Contents>";
+            respond(exchange, 200, ("<ListBucketResult>" + page + "</ListBucketResult>").getBytes(StandardCharsets.UTF_8));
+        });
+        try (Stream<Path> missingToken = storage.loadAll("general")) {
+            assertThatThrownBy(missingToken::toList).isInstanceOf(BusinessException.class);
+        }
+
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            String page = "<IsTruncated>false</IsTruncated><Contents><Key>tenant-a/other/escape.txt</Key></Contents>";
+            respond(exchange, 200, ("<ListBucketResult>" + page + "</ListBucketResult>").getBytes(StandardCharsets.UTF_8));
+        });
+        try (Stream<Path> outside = storage.loadAll("general")) {
+            assertThatThrownBy(outside::toList).isInstanceOf(BusinessException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("위험한 목록 경로는 스트림을 소비하지 않아도 호출 즉시 거부한다")
+    void rejectsUnsafeListPathEagerlyWithoutHttpCall() {
+        assertThatThrownBy(() -> storage.loadAll("general/../secret")).isInstanceOf(BusinessException.class);
+        assertThat(requests).isEmpty();
     }
 
     @Test

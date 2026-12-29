@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
@@ -38,6 +39,8 @@ import tools.jackson.databind.ObjectMapper;
 public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
 
     static final String DEV_ONLY_NVIDIA_HOST = "integrate.api.nvidia.com";
+    static final long MAX_RESPONSE_BYTES = 256 * 1024L;
+    static final int MAX_CONCURRENT = 8;
     private static final Pattern THINK_BLOCK = Pattern.compile("(?is)<think>.*?</think>");
     private static final Pattern THINK_OPEN = Pattern.compile("(?is)<think>");
     private static final Pattern THINK_CLOSE = Pattern.compile("(?is)</think>");
@@ -50,6 +53,9 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     private final Duration timeout;
     private final int maxTokens;
     private final double temperature;
+    private final long maxResponseBytes;
+    private final int maxConcurrent;
+    private final Semaphore permits;
     private final String providerLabel;
 
     @Autowired
@@ -89,6 +95,23 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             int maxTokens,
             double temperature,
             boolean allowDevEndpointInProd) {
+        this(mapper, httpClient, prodProfile, baseUrl, apiKey, model, timeoutMs, maxTokens, temperature,
+                allowDevEndpointInProd, MAX_RESPONSE_BYTES, MAX_CONCURRENT);
+    }
+
+    OpenAiCompatibleHelpChatLlmAdapter(
+            ObjectMapper mapper,
+            HttpClient httpClient,
+            boolean prodProfile,
+            String baseUrl,
+            String apiKey,
+            String model,
+            long timeoutMs,
+            int maxTokens,
+            double temperature,
+            boolean allowDevEndpointInProd,
+            long maxResponseBytes,
+            int maxConcurrent) {
         this.mapper = mapper;
         this.httpClient = httpClient;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
@@ -96,6 +119,9 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
         this.timeout = Duration.ofMillis(Math.max(1000L, timeoutMs));
         this.maxTokens = Math.max(64, maxTokens);
         this.temperature = temperature;
+        this.maxResponseBytes = Math.max(64L, maxResponseBytes);
+        this.maxConcurrent = Math.max(1, maxConcurrent);
+        this.permits = new Semaphore(this.maxConcurrent);
         this.endpoint = resolveEndpoint(baseUrl, this.apiKey, this.model, prodProfile, allowDevEndpointInProd);
         this.providerLabel = this.endpoint == null
                 ? ""
@@ -115,6 +141,11 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     @Override
     public Optional<String> generateAnswer(String systemPrompt, List<ChatTurn> history, String userPrompt) {
         if (!isConfigured()) {
+            return Optional.empty();
+        }
+        if (!permits.tryAcquire()) {
+            log.warn("[HelpChatLlm] concurrency limit reached; falling back: maxConcurrent={} provider={}",
+                    maxConcurrent, providerLabel);
             return Optional.empty();
         }
         try {
@@ -143,8 +174,9 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                     .header("Authorization", "Bearer " + apiKey)
                     .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
                     .build();
-            CompletableFuture<HttpResponse<byte[]>> responseFuture =
-                    httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
+            CompletableFuture<HttpResponse<byte[]>> responseFuture = httpClient.sendAsync(
+                    request,
+                    HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), maxResponseBytes));
             HttpResponse<byte[]> response;
             try {
                 response = responseFuture.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
@@ -175,6 +207,8 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             log.warn("[HelpChatLlm] call failed: type={} provider={}",
                     failure.getClass().getSimpleName(), providerLabel);
             return Optional.empty();
+        } finally {
+            permits.release();
         }
     }
 
@@ -211,7 +245,20 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             String model,
             boolean prodProfile,
             boolean allowDevEndpointInProd) {
-        if (baseUrl == null || baseUrl.isBlank() || apiKey.isBlank() || model.isBlank()) {
+        boolean hasBaseUrl = baseUrl != null && !baseUrl.isBlank();
+        boolean hasApiKey = !apiKey.isBlank();
+        boolean hasModel = !model.isBlank();
+        if (!hasBaseUrl && !hasApiKey && !hasModel) {
+            return null;
+        }
+        if (!hasApiKey) {
+            log.info("[HelpChatLlm] API key is blank; running in RETRIEVAL_ONLY mode (baseUrl={}, model={})",
+                    hasBaseUrl, hasModel);
+            return null;
+        }
+        if (!hasBaseUrl || !hasModel) {
+            log.warn("[HelpChatLlm] partial LLM configuration detected (baseUrl={}, apiKey=true, model={}); disabling LLM mode",
+                    hasBaseUrl, hasModel);
             return null;
         }
         URI base;

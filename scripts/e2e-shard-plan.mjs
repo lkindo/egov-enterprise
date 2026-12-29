@@ -150,19 +150,19 @@ export function discoverSpecs(specRoot = SPEC_ROOT) {
 // Audited route owners. Shared inputs and unrecognized dependencies remain full.
 // admin/user is deliberately excluded: identity/organization changes retain full execution.
 export const IMPACT_RULES = [
-  { prefixes: ['frontend/src/app/admin/survey/'], specs: ['journeys/online-polls.spec.ts', 'journeys/public-navigation.spec.ts'] },
-  { prefixes: ['frontend/src/app/approvals/'], specs: ['journeys/approvals.spec.ts', 'journeys/public-navigation.spec.ts'] },
+  { prefixes: ['frontend/src/app/admin/survey/'], specs: ['journeys/online-polls.spec.ts', 'journeys/public-navigation.spec.ts', 'journeys/security-administration.spec.ts'] },
+  { prefixes: ['frontend/src/app/approvals/'], specs: ['journeys/approvals.spec.ts', 'journeys/approval-attachments.spec.ts', 'journeys/notifications.spec.ts', 'journeys/public-navigation.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/collaboration/address-book/'], specs: ['journeys/address-book.spec.ts', 'contracts/address-book-ownership.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/community/boards/'], specs: ['journeys/board-masters.spec.ts', 'journeys/board-articles.spec.ts', 'journeys/community-navigation.spec.ts', 'journeys/help-content.spec.ts', 'journeys/authentication.spec.ts', 'journeys/authorization.spec.ts', 'journeys/global-search.spec.ts', 'journeys/scraps.spec.ts', 'quality/board-draft-recovery.spec.ts', 'quality/stored-xss.spec.ts', 'quality/error-recovery.spec.ts'] },
-  { prefixes: ['frontend/src/app/admin/help/', 'frontend/src/app/help/', 'frontend/src/app/admin/uss/olh/online-manual/'], specs: ['journeys/help-content.spec.ts', 'journeys/public-navigation.spec.ts', 'journeys/community-navigation.spec.ts'] },
+  { prefixes: ['frontend/src/app/admin/help/', 'frontend/src/app/help/', 'frontend/src/app/admin/uss/olh/online-manual/'], specs: ['journeys/help-content.spec.ts', 'journeys/public-navigation.spec.ts', 'journeys/community-navigation.spec.ts', 'journeys/organization-policy.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/operation/rewards/'], specs: ['journeys/rewards.spec.ts', 'journeys/global-search.spec.ts'] },
-  { prefixes: ['frontend/src/app/admin/operation/events/'], specs: ['journeys/event-administration.spec.ts'] },
-  { prefixes: ['frontend/src/app/reports/'], specs: ['journeys/report-box.spec.ts'] },
+  { prefixes: ['frontend/src/app/admin/operation/events/'], specs: ['journeys/event-administration.spec.ts', 'journeys/event-applications.spec.ts'] },
+  { prefixes: ['frontend/src/app/reports/'], specs: ['journeys/report-box.spec.ts', 'journeys/global-search.spec.ts'] },
   { prefixes: ['frontend/src/app/reservations/', 'frontend/src/app/admin/operation/resources/'], specs: ['journeys/reservations.spec.ts'] },
   { prefixes: ['frontend/src/app/documents/', 'frontend/src/app/admin/operation/document-boxes/'], specs: ['journeys/documents.spec.ts'] },
   { prefixes: ['frontend/src/app/meetings/'], specs: ['journeys/meetings.spec.ts'] },
   { prefixes: ['frontend/src/app/requests/', 'frontend/src/app/admin/operation/request-desks/'], specs: ['journeys/work-requests.spec.ts'] },
-  { prefixes: ['frontend/src/app/admin/notifications/'], specs: ['journeys/notifications.spec.ts', 'journeys/report-box.spec.ts', 'journeys/reservations.spec.ts', 'journeys/schedules.spec.ts', 'journeys/work-requests.spec.ts'] },
+  { prefixes: ['frontend/src/app/admin/notifications/'], specs: ['journeys/notifications.spec.ts', 'journeys/report-box.spec.ts', 'journeys/reservations.spec.ts', 'journeys/schedules.spec.ts', 'journeys/work-requests.spec.ts', 'journeys/meetings.spec.ts'] },
   { prefixes: ['frontend/src/app/smart-toolkit/schedule/'], specs: ['contracts/schedules.spec.ts', 'journeys/schedules.spec.ts', 'journeys/approvals.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/system/common-code/'], specs: ['journeys/common-codes.spec.ts', 'quality/visual-baselines.spec.ts'] },
   // 패턴 갤러리(정적 표본) — 렌더 검사(axe·반응형)가 방문한다. 기존 파일 수정만 좁히고 새 표본 파일은 전수다.

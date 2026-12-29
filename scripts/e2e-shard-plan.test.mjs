@@ -74,12 +74,15 @@ test('shadow comparison exposes deliberately omitted failures without enabling s
 
 test('audited cross-route consumers are retained in the candidate population', () => {
   const cases = [
-    ['admin/survey/hub/SurveyHubClient.tsx', ['journeys/online-polls.spec.ts', 'journeys/public-navigation.spec.ts']],
+    ['admin/survey/hub/SurveyHubClient.tsx', ['journeys/online-polls.spec.ts', 'journeys/public-navigation.spec.ts', 'journeys/security-administration.spec.ts']],
     ['admin/survey/components/SurveyQuestionsPanel.tsx', ['journeys/public-navigation.spec.ts']],
-    ['admin/help/KnowledgeHubClient.tsx', ['journeys/help-content.spec.ts', 'journeys/community-navigation.spec.ts']],
+    ['admin/help/KnowledgeHubClient.tsx', ['journeys/help-content.spec.ts', 'journeys/community-navigation.spec.ts', 'journeys/organization-policy.spec.ts']],
     ['admin/community/boards/master/BoardMasterListClient.tsx', ['journeys/help-content.spec.ts', 'journeys/authentication.spec.ts', 'journeys/authorization.spec.ts', 'journeys/global-search.spec.ts', 'journeys/scraps.spec.ts']],
     ['admin/operation/rewards/page.tsx', ['journeys/rewards.spec.ts', 'journeys/global-search.spec.ts']],
-    ['approvals/ApprovalHubClient.tsx', ['journeys/approvals.spec.ts', 'journeys/public-navigation.spec.ts']],
+    ['admin/operation/events/page.tsx', ['journeys/event-administration.spec.ts', 'journeys/event-applications.spec.ts']],
+    ['admin/notifications/page.tsx', ['journeys/notifications.spec.ts', 'journeys/meetings.spec.ts']],
+    ['reports/ReportBoxClient.tsx', ['journeys/report-box.spec.ts', 'journeys/global-search.spec.ts']],
+    ['approvals/ApprovalHubClient.tsx', ['journeys/approvals.spec.ts', 'journeys/approval-attachments.spec.ts', 'journeys/notifications.spec.ts', 'journeys/public-navigation.spec.ts']],
   ];
   for (const [file, owners] of cases) {
     const plan = buildImpactShadowPlan([{ status: 'M', path: `frontend/src/app/${file}` }]);

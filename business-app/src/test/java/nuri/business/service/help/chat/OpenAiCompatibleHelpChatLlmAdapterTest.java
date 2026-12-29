@@ -240,4 +240,123 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
             server.stop(0);
         }
     }
+
+    @Test
+    @DisplayName("응답 크기 상한을 넘는 본문은 Optional.empty()로 폴백하고 상한 이내는 정상 파싱한다")
+    void enforcesMaxResponseBytesAgainstLoopbackServer() throws Exception {
+        byte[] okBody = "{\"choices\":[{\"message\":{\"content\":\"정상\"}}]}".getBytes(StandardCharsets.UTF_8);
+        byte[] oversizedBody = ("{\"choices\":[{\"message\":{\"content\":\"" + "x".repeat(400) + "\"}}]}")
+                .getBytes(StandardCharsets.UTF_8);
+        java.util.concurrent.atomic.AtomicReference<byte[]> responsePayload =
+                new java.util.concurrent.atomic.AtomicReference<>(okBody);
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            byte[] payload = responsePayload.get();
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, payload.length);
+            try (java.io.OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
+                    mapper, HttpClient.newHttpClient(), false,
+                    "http://127.0.0.1:" + port + "/v1", "test-key", "local-model",
+                    5000, 256, 0.2, false, 256L, 2);
+
+            assertThat(adapter.generateAnswer("sys", List.of(), "hi")).contains("정상");
+            responsePayload.set(oversizedBody);
+            assertThat(adapter.generateAnswer("sys", List.of(), "hi")).isEmpty();
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("동시 호출 상한을 넘으면 sendAsync를 호출하지 않고 즉시 폴백하며 정상·타임아웃 종료 후 허가권을 반납한다")
+    @SuppressWarnings("unchecked")
+    void enforcesConcurrencyLimitAndReleasesPermits() throws Exception {
+        HttpClient http = mock(HttpClient.class);
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        HttpResponse<byte[]> okResponse = mock(HttpResponse.class);
+        when(okResponse.statusCode()).thenReturn(200);
+        when(okResponse.body()).thenReturn("{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}".getBytes(StandardCharsets.UTF_8));
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenAnswer(invocation ->
+                CompletableFuture.supplyAsync(() -> {
+                    entered.countDown();
+                    try {
+                        release.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return okResponse;
+                }));
+
+        OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
+                mapper, http, false, "https://api.example.com/v1", "k", "m",
+                5000, 512, 0.2, false, 4096L, 1);
+
+        CompletableFuture<java.util.Optional<String>> first =
+                CompletableFuture.supplyAsync(() -> adapter.generateAnswer("sys", List.of(), "q1"));
+        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(adapter.generateAnswer("sys", List.of(), "q2")).isEmpty();
+        verify(http, org.mockito.Mockito.times(1)).sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+
+        release.countDown();
+        assertThat(first.get(5, TimeUnit.SECONDS)).contains("ok");
+
+        CompletableFuture<HttpResponse<byte[]>> timedOutFuture = mock(CompletableFuture.class);
+        when(timedOutFuture.get(eq(5000L), eq(TimeUnit.MILLISECONDS))).thenThrow(new TimeoutException("slow"));
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(timedOutFuture);
+        assertThat(adapter.generateAnswer("sys", List.of(), "q3")).isEmpty();
+
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(CompletableFuture.completedFuture(okResponse));
+        assertThat(adapter.generateAnswer("sys", List.of(), "q4")).contains("ok");
+    }
+
+    @Test
+    @DisplayName("전면 미설정은 무로그, API 키 공백은 INFO, API 키 설정 상태에서 일부 누락은 비밀값 없이 WARN 로그를 남긴다")
+    void warnsOnlyOnPartialConfigurationWithoutLeakingSecret() {
+        HttpClient http = mock(HttpClient.class);
+        String secretValue = "super-secret-api-key-999";
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(OpenAiCompatibleHelpChatLlmAdapter.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender =
+                new ch.qos.logback.core.read.ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThat(new OpenAiCompatibleHelpChatLlmAdapter(mapper, http, false, "", "", "", 5000, 512, 0.2, false)
+                    .isConfigured()).isFalse();
+            assertThat(appender.list).isEmpty();
+
+            assertThat(new OpenAiCompatibleHelpChatLlmAdapter(mapper, http, false,
+                    "https://api.example.com/v1", "", "model-z", 5000, 512, 0.2, false)
+                    .isConfigured()).isFalse();
+            assertThat(appender.list).hasSize(1);
+            assertThat(appender.list.getFirst().getLevel()).isEqualTo(ch.qos.logback.classic.Level.INFO);
+            assertThat(appender.list.getFirst().getFormattedMessage())
+                    .contains("API key is blank")
+                    .contains("baseUrl=true, model=true");
+
+            appender.list.clear();
+            assertThat(new OpenAiCompatibleHelpChatLlmAdapter(mapper, http, false,
+                    "https://api.example.com/v1", secretValue, "", 5000, 512, 0.2, false)
+                    .isConfigured()).isFalse();
+            assertThat(appender.list).hasSize(1);
+            assertThat(appender.list.getFirst().getLevel()).isEqualTo(ch.qos.logback.classic.Level.WARN);
+            String message = appender.list.getFirst().getFormattedMessage();
+            assertThat(message)
+                    .contains("partial LLM configuration")
+                    .contains("baseUrl=true, apiKey=true, model=false")
+                    .doesNotContain(secretValue);
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
 }
