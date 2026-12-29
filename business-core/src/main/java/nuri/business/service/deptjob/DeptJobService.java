@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -240,10 +241,39 @@ public class DeptJobService extends BaseAbstractService {
      */
     public Map<Long, Optional<String>> visibleStatuses(Collection<Long> deptTaskSns) {
         Map<Long, Optional<String>> statuses = new HashMap<>();
-        if (!deptTaskSns.isEmpty()) {
-            boolean reader = SecurityUtil.hasPermission("DEPT_JOB_READ");
-            deptJobRepository.findAllById(deptTaskSns).forEach(job -> statuses.put(job.getDeptTaskSn(),
-                    reader && canView(job) ? Optional.of(job.getDeptTaskSttsCd()) : Optional.empty()));
+        if (deptTaskSns.isEmpty()) {
+            return statuses;
+        }
+        List<DeptJob> jobs = deptJobRepository.findAllById(deptTaskSns);
+        if (!SecurityUtil.hasPermission("DEPT_JOB_READ")) {
+            jobs.forEach(job -> statuses.put(job.getDeptTaskSn(), Optional.empty()));
+            return statuses;
+        }
+        boolean admin = isDeptJobAdmin();
+        Set<Long> boxIdsToCheck = new HashSet<>();
+        if (!admin) {
+            for (DeptJob job : jobs) {
+                if (!isAssignee(job) && !isRegistrar(job) && job.getDeptTaskBoxSn() != null) {
+                    boxIdsToCheck.add(job.getDeptTaskBoxSn());
+                }
+            }
+        }
+        Set<Long> myDeptBoxIds = Set.of();
+        if (!boxIdsToCheck.isEmpty()) {
+            String myDept = currentDeptId().orElse(null);
+            if (myDept != null) {
+                myDeptBoxIds = new HashSet<>();
+                for (DeptJobBox box : deptJobBoxRepository.findAllById(boxIdsToCheck)) {
+                    if (myDept.equals(box.getDeptId())) {
+                        myDeptBoxIds.add(box.getDeptTaskBoxSn());
+                    }
+                }
+            }
+        }
+        for (DeptJob job : jobs) {
+            boolean visible = admin || isAssignee(job) || isRegistrar(job)
+                    || (job.getDeptTaskBoxSn() != null && myDeptBoxIds.contains(job.getDeptTaskBoxSn()));
+            statuses.put(job.getDeptTaskSn(), visible ? Optional.of(job.getDeptTaskSttsCd()) : Optional.empty());
         }
         return statuses;
     }

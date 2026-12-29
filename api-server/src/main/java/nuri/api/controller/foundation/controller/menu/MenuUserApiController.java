@@ -41,9 +41,9 @@ public class MenuUserApiController {
     @GetMapping("/head")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.menu.MenuUserApiController#getHeadMenu')")
     public ResponseEntity<ApiResponse<MenuListResponse>> getHeadMenu() {
-        log.info("getHeadMenu called");
+        log.debug("getHeadMenu called");
         List<MenuDto> resultList = menuService.getMenuHierarchy();
-        log.info("getHeadMenu returned {} items", resultList.size());
+        log.debug("getHeadMenu returned {} items", resultList.size());
         return ResponseEntity.ok(ApiResponse.success(MenuListResponse.of(resultList)));
     }
 
@@ -52,9 +52,9 @@ public class MenuUserApiController {
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.menu.MenuUserApiController#getLeftMenu')")
     public ResponseEntity<ApiResponse<MenuListResponse>> getLeftMenu(
             @RequestParam("menuNo") Long menuNo) {
-        log.info("getLeftMenu called with menuNo={}", menuNo);
+        log.debug("getLeftMenu called with menuNo={}", menuNo);
         List<MenuDto> resultList = menuService.getSubMenus(menuNo);
-        log.info("getLeftMenu returned {} items", resultList.size());
+        log.debug("getLeftMenu returned {} items", resultList.size());
         return ResponseEntity.ok(ApiResponse.success(MenuListResponse.of(resultList)));
     }
 

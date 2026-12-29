@@ -507,6 +507,15 @@ class MenuServiceTest {
         verify(menuRepository).countByMenuNmContainingIgnoreCase("공지");
         assertThat(filteredList).extracting(MenuDto::getMenuNo).containsExactly(10L);
         assertThat(filteredTotal).isEqualTo(1);
+
+        clearInvocations(menuRepository);
+        when(menuRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(menu), expectedPageable, 60L));
+        var page = menuService.selectMenuManagePage(blankSearch);
+        verify(menuRepository).findAll(expectedPageable);
+        verify(menuRepository, never()).count();
+        assertThat(page.getContent()).extracting(MenuDto::getMenuNo).containsExactly(10L);
+        assertThat(page.getTotalElements()).isEqualTo(60L);
     }
 
     @Test

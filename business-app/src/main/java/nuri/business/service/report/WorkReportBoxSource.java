@@ -1,5 +1,6 @@
 package nuri.business.service.report;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -127,11 +128,28 @@ public class WorkReportBoxSource implements ReportBoxSource {
         String readToken = answerable ? readToken(report, snapshot) : null;
         String authorNm = namesByLoginId(List.of(report)).get(report.getFrstRgtrId());
         int receiverCount = Math.toIntExact(receivers.stream().filter(receiver -> receiver.getRcvrId() != null).count());
-        List<Receiver> shown = describe(mine ? receivers : List.of(received.orElseThrow()));
-        ReportBoxDetail detail = new ReportBoxDetail(ReportBoxKind.WORK, reportSn, report.getRptTtl(), report.getRptYmd(), report.getRptCn(),
-                report.getCrtDt(), authorNm, mine, receiverCount, shown, report.getAtchFileSn(), snapshot == null ? null : attachmentsOf(snapshot), answerable, readToken);
-        received.filter(receiver -> receiver.getInqDt() == null)
-                .ifPresent(receiver -> receiverRepository.recordFirstRead(receiver.getRcvrSn(), ServiceTime.now()));
+        String rptTtl = report.getRptTtl();
+        String rptYmd = report.getRptYmd();
+        String rptCn = report.getRptCn();
+        LocalDateTime crtDt = report.getCrtDt();
+        Long atchFileSn = report.getAtchFileSn();
+        List<Attachment> attachments = snapshot == null ? null : attachmentsOf(snapshot);
+        LocalDateTime recordedReadAt = null;
+        if (!mine) {
+            WorkReportReceiver target = received.orElseThrow();
+            if (target.getInqDt() == null) {
+                LocalDateTime now = ServiceTime.now();
+                int updated = receiverRepository.recordFirstRead(target.getRcvrSn(), now);
+                recordedReadAt = updated > 0
+                        ? now
+                        : receiverRepository.findByRptpSnAndRcvrId(reportSn, me())
+                                .map(WorkReportReceiver::getInqDt)
+                                .orElse(null);
+            }
+        }
+        List<Receiver> shown = describe(mine ? receivers : List.of(received.orElseThrow()), recordedReadAt);
+        ReportBoxDetail detail = new ReportBoxDetail(ReportBoxKind.WORK, reportSn, rptTtl, rptYmd, rptCn,
+                crtDt, authorNm, mine, receiverCount, shown, atchFileSn, attachments, answerable, readToken);
         return Optional.of(detail);
     }
 
@@ -206,14 +224,18 @@ public class WorkReportBoxSource implements ReportBoxSource {
         return report.getAtchFileSn() == null || SecurityUtil.hasPermission("FILE_READ") || SecurityUtil.hasPermission("FILE_READ_ALL");
     }
 
-    private List<Receiver> describe(List<WorkReportReceiver> receivers) {
+    private List<Receiver> describe(List<WorkReportReceiver> receivers, LocalDateTime recordedMyReadAt) {
         Map<String, String> names = namesByEsntlId(receivers.stream().map(WorkReportReceiver::getRcvrId).filter(Objects::nonNull).collect(Collectors.toSet()));
         String me = me();
         return receivers.stream()
                 // 계정이 지워진 사람은 의견을 남겼을 때만 보인다.
                 .filter(receiver -> receiver.getRcvrId() != null || receiver.answered())
-                .map(receiver -> new Receiver(receiver.getRcvrId() == null ? null : names.get(receiver.getRcvrId()), me.equals(receiver.getRcvrId()),
-                        receiver.getInqDt(), receiver.getOpnnCn(), receiver.getOpnnRegDt())).toList();
+                .map(receiver -> {
+                    boolean isMe = me.equals(receiver.getRcvrId());
+                    LocalDateTime inqDt = receiver.getInqDt() != null ? receiver.getInqDt() : (isMe ? recordedMyReadAt : null);
+                    return new Receiver(receiver.getRcvrId() == null ? null : names.get(receiver.getRcvrId()), isMe,
+                            inqDt, receiver.getOpnnCn(), receiver.getOpnnRegDt());
+                }).toList();
     }
 
     private Map<String, String> namesByLoginId(List<WorkReport> reports) {

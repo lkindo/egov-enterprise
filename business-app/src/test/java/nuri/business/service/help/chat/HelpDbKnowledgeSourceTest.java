@@ -8,12 +8,13 @@ import nuri.business.domain.help.OnlineManualRepository;
 import nuri.foundation.core.help.HelpKnowledgeEntry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DisplayName("HelpDbKnowledgeSource 테스트")
@@ -45,8 +46,8 @@ class HelpDbKnowledgeSourceTest {
         when(emptyHpcm.getHlpDfn()).thenReturn("   ");
         when(emptyHpcm.getHlpExpln()).thenReturn(null);
 
-        when(hpcmRepo.findAll(any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(validHtml, titleOnly, contentOnly, emptyHpcm)));
+        when(hpcmRepo.findTop200ByOrderByHlpDfnAscHlpSnAsc())
+                .thenReturn(List.of(validHtml, titleOnly, contentOnly, emptyHpcm));
 
         OnlineManual both = mock(OnlineManual.class);
         when(both.getOnlnMnlSn()).thenReturn(10L);
@@ -78,8 +79,8 @@ class HelpDbKnowledgeSourceTest {
         when(emptyManual.getOnlnMnlDfn()).thenReturn("");
         when(emptyManual.getOnlnMnlExpln()).thenReturn(null);
 
-        when(manualRepo.findAll(any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(both, pathOnly, descOnly, titleOnlyManual, emptyManual)));
+        when(manualRepo.findTop200ByOrderByOnlnMnlNmAscOnlnMnlSnAsc())
+                .thenReturn(List.of(both, pathOnly, descOnly, titleOnlyManual, emptyManual));
 
         HelpDbKnowledgeSource source = new HelpDbKnowledgeSource(hpcmRepo, manualRepo);
         assertThat(source.isDynamic()).isTrue();
@@ -111,5 +112,7 @@ class HelpDbKnowledgeSourceTest {
         assertThat(entries.get(5).content()).isEqualTo("설명 C");
         assertThat(entries.get(6).title()).isEqualTo("매뉴얼 D");
         assertThat(entries.get(6).content()).isEmpty();
+        verify(hpcmRepo, never()).findAll(any(Pageable.class));
+        verify(manualRepo, never()).findAll(any(Pageable.class));
     }
 }

@@ -20,6 +20,7 @@ import javax.xml.parsers.ParserConfigurationException;
 import nuri.business.core.bulk.BulkRow;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.openxml4j.exceptions.OpenXML4JException;
 import org.apache.poi.openxml4j.exceptions.OpenXML4JRuntimeException;
 import org.apache.poi.openxml4j.opc.OPCPackage;
@@ -119,8 +120,8 @@ public final class XlsxImport {
                 parser.parse(new InputSource(sheet));
             }
             return handler.result();
-        } catch (IOException | OpenXML4JException | OpenXML4JRuntimeException | SAXException
-                 | ParserConfigurationException | IllegalArgumentException malformed) {
+        } catch (IOException | OpenXML4JException | OpenXML4JRuntimeException | POIXMLException | SAXException
+                 | ParserConfigurationException | IllegalArgumentException | IndexOutOfBoundsException malformed) {
             // 파일에서 나온 말을 사유나 로그에 싣지 않는다 — 올린 자료에 개인정보가 들어 있다.
             throw unreadable();
         }
@@ -224,20 +225,35 @@ public final class XlsxImport {
                 case "row" -> {
                     String declared = attributes.getValue("r");
                     rowNo = declared == null ? rowNo + 1 : Integer.parseInt(declared);
+                    if (rowNo < 1) {
+                        throw unreadable();
+                    }
                     nextColumn = 0;
                     hiddenRow = isTrue(attributes.getValue("hidden"));
                     cells = new HashMap<>();
                 }
                 case "col" -> {
                     if (isTrue(attributes.getValue("hidden"))) {
-                        hiddenColumns.set(Integer.parseInt(attributes.getValue("min")) - 1,
-                                Math.min(Integer.parseInt(attributes.getValue("max")), LAST_COLUMN));
+                        String minAttr = attributes.getValue("min");
+                        String maxAttr = attributes.getValue("max");
+                        if (minAttr == null || maxAttr == null) {
+                            throw unreadable();
+                        }
+                        int min = Integer.parseInt(minAttr);
+                        int max = Integer.parseInt(maxAttr);
+                        if (min < 1 || max < min || min > LAST_COLUMN) {
+                            throw unreadable();
+                        }
+                        hiddenColumns.set(min - 1, Math.min(max, LAST_COLUMN));
                     }
                 }
                 case "mergeCell" -> throw invalid("병합한 칸(" + attributes.getValue("ref") + ")이 있습니다. 병합을 풀고 칸마다 값을 적어 주세요.");
                 case "c" -> {
                     String reference = attributes.getValue("r");
                     column = reference == null ? nextColumn : new CellReference(reference).getCol();
+                    if (column < 0 || column >= LAST_COLUMN) {
+                        throw unreadable();
+                    }
                     nextColumn = column + 1;
                     type = Objects.toString(attributes.getValue("t"), "n");
                     String styleIndex = attributes.getValue("s");
@@ -351,7 +367,24 @@ public final class XlsxImport {
             }
             String raw = value.toString();
             return switch (type) {
-                case "s" -> raw.isEmpty() ? CellValue.EMPTY : text(strings.getItemAt(Integer.parseInt(raw.trim())).getString());
+                case "s" -> {
+                    if (raw.isEmpty()) {
+                        yield CellValue.EMPTY;
+                    }
+                    int idx = Integer.parseInt(raw.trim());
+                    if (idx < 0) {
+                        throw unreadable();
+                    }
+                    try {
+                        var item = strings.getItemAt(idx);
+                        if (item == null) {
+                            throw unreadable();
+                        }
+                        yield text(item.getString());
+                    } catch (IndexOutOfBoundsException | NullPointerException | IllegalStateException missing) {
+                        throw unreadable();
+                    }
+                }
                 case "inlineStr", "str" -> text(raw);
                 case "n" -> raw.isBlank() ? CellValue.EMPTY : problem(isDateStyled() ? DATE_CELL : NUMBER_CELL);
                 case "b" -> problem("참·거짓 칸입니다. 글로 적어 주세요.");

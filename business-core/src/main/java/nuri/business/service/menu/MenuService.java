@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.jspecify.annotations.NonNull;
@@ -315,7 +316,7 @@ public class MenuService {
         return Collections.emptyList();
     }
 
-    public List<MenuDto> selectMenuManageList(@NonNull BaseSearchDto searchVO) {
+    public Page<MenuDto> selectMenuManagePage(@NonNull BaseSearchDto searchVO) {
         // 같은 상위·같은 순서의 메뉴가 쪽 경계에서 두 쪽에 나오거나 빠지지 않게 고유키를 마지막에 둔다.
         Pageable pageable = Objects.requireNonNull(searchVO.toPageable(
                 Sort.by(Sort.Order.asc("upMenuSn"), Sort.Order.asc("menuOrdr"), Sort.Order.asc("menuSn"))));
@@ -323,9 +324,11 @@ public class MenuService {
         var page = keyword.isEmpty()
                 ? menuRepository.findAll(pageable)
                 : menuRepository.findByMenuNmContainingIgnoreCase(keyword, pageable);
-        return page.getContent().stream()
-                .map(this::toManageDto)
-                .collect(Collectors.toList());
+        return page.map(this::toManageDto);
+    }
+
+    public List<MenuDto> selectMenuManageList(@NonNull BaseSearchDto searchVO) {
+        return selectMenuManagePage(searchVO).getContent();
     }
 
 

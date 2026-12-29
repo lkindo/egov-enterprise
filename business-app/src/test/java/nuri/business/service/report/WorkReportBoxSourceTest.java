@@ -132,18 +132,39 @@ class WorkReportBoxSourceTest {
     @DisplayName("받은 사람은 자기 것과 받는 사람 수만 보고, 처음 열 때 보고를 잠근 상태에서 읽은 때를 적는다")
     void receiverSeesOnlyThemselves() {
         lee.answer("다른 사람의 의견", ServiceTime.now());
+        given(receivers.recordFirstRead(eq(1L), any())).willReturn(1);
         signIn("kim", "WORK_RPT_READ_ALL");
 
         ReportBoxDetail detail = source.open(SN).orElseThrow();
 
         assertThat(detail.mine()).isFalse();
         assertThat(detail.receiverCount()).isEqualTo(2);
-        assertThat(detail.receivers()).singleElement().satisfies(me -> assertThat(me.me()).isTrue());
+        assertThat(detail.receivers()).singleElement().satisfies(me -> {
+            assertThat(me.me()).isTrue();
+            assertThat(me.readAt()).isNotNull();
+        });
         assertThat(detail.toString()).doesNotContain("다른 사람의 의견", "lee");
         assertThat(detail.answerable()).isTrue();
         var order = inOrder(reports, receivers);
         order.verify(reports).refreshForUpdate(report);
-        order.verify(receivers).recordFirstRead(eq(1L), any());
+        order.verify(receivers).recordFirstRead(eq(1L), eq(detail.receivers().getFirst().readAt()));
+    }
+
+    @Test
+    @DisplayName("다른 요청이 먼저 열람을 기록해 갱신 건수가 0이면 DB에 저장된 최초 열람 시각을 다시 읽어 반환한다")
+    void receiverSeesExistingDbReadAtWhenConcurrentOpenWonRace() {
+        java.time.LocalDateTime existingReadAt = ServiceTime.now().minusMinutes(1);
+        WorkReportReceiver alreadyRead = WorkReportReceiver.of(SN, "E_kim");
+        ReflectionTestUtils.setField(alreadyRead, "rcvrSn", 1L);
+        ReflectionTestUtils.setField(alreadyRead, "inqDt", existingReadAt);
+        given(receivers.findByRptpSnAndRcvrId(SN, "E_kim")).willReturn(Optional.of(kim)).willReturn(Optional.of(alreadyRead));
+        given(receivers.recordFirstRead(eq(1L), any())).willReturn(0);
+        signIn("kim");
+
+        ReportBoxDetail detail = source.open(SN).orElseThrow();
+
+        assertThat(detail.receivers()).singleElement()
+                .satisfies(me -> assertThat(me.readAt()).isEqualTo(existingReadAt));
     }
 
     @Test

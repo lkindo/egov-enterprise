@@ -575,6 +575,7 @@ test('port connection detection reads implementations and Spring bean injection 
     { path: 'business-app/src/main/java/nuri/business/service/a/AImpl.java', code: '@Component class AImpl implements Typed<java.util.List<String>>, x.Port {}' },
     { path: 'business-core/src/main/java/nuri/business/service/core/CoreImpl.java', code: '@Component class CoreImpl implements Port {}' },
     { path: 'business-core/src/main/java/nuri/business/service/core/Consumer.java', code: '@Service class Consumer { private final ObjectProvider<x.Port> port; }' },
+    { path: 'business-core/src/main/java/nuri/business/domain/core/CustomRepositoryImpl.java', code: 'public class CustomRepositoryImpl { public CustomRepositoryImpl(ObjectProvider<x.Port> ports) {} }' },
     { path: 'business-app/src/main/java/nuri/business/service/b/B.java', code: '@Service class B { private final Map<String, Typed<String>> typed; }' },
     { path: 'business-app/src/main/java/nuri/business/service/a/Self.java', code: '@Service class Self { private final java.util.List<Port> ports; }' },
     // 빈이 아닌 클래스가 그 타입을 쓰는 것(예외 객체의 필드)은 연결이 아니다.
@@ -586,7 +587,10 @@ test('port connection detection reads implementations and Spring bean injection 
   assert.deepEqual([...interfaces].sort(), ['Port', 'Typed']);
   // core 구현(CoreImpl)은 늘 있으므로 연결이 아니고, 같은 기능 안의 주입(Self)도 연결이 아니다.
   assert.deepEqual(connections.map(portKey), ['b>a (Typed)', 'core>a (Port)']);
-  assert.deepEqual(connections.find(row => row.port === 'Port').consumers, [{ path: 'business-core/src/main/java/nuri/business/service/core/Consumer.java', line: 1 }]);
+  assert.deepEqual(connections.find(row => row.port === 'Port').consumers, [
+    { path: 'business-core/src/main/java/nuri/business/service/core/Consumer.java', line: 1 },
+    { path: 'business-core/src/main/java/nuri/business/domain/core/CustomRepositoryImpl.java', line: 1 },
+  ]);
 });
 
 test('every computed Java port connection is an integration or a registration-only connection, exactly once', () => {
@@ -601,7 +605,7 @@ test('every computed Java port connection is an integration or a registration-on
     'core>board (AttachmentSourceContributor)', 'core>board (CommonCodeUsageContributor)', 'core>board (DashboardItemProvider)',
     'core>board (LoginIdReferenceContributor)',
     'core>board (PostStatisticsContributor)', 'core>cms (AttachmentSourceContributor)', 'core>comment (LoginIdReferenceContributor)',
-    'core>community (CommunityBoardAccessPort)', 'core>docbox (AttachmentSourceContributor)', 'core>event (LoginIdReferenceContributor)',
+    'core>community (CommunityBoardAccessPort)', 'core>docbox (AttachmentSourceContributor)', 'core>docbox (PersonalQuotaExemption)', 'core>event (LoginIdReferenceContributor)',
     'core>informalsanction (AttachmentSourceContributor)',
     'core>informalsanction (CommonCodeUsageContributor)',
     // [2026-11-25] 결재 결과의 문자·메일 요청이 영속 작업이 됐다(SanctionExternalNotificationWorkHandler).
