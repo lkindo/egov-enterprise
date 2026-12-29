@@ -332,7 +332,7 @@ function selectsPitFromOutside(file, extraInputs, readSource, readBaseSource) {
 }
 
 const SCHEMA_RELEVANT = [
-  /^api-server\/src\/main\/resources\/db\/migration\//,
+  /^api-server\/src\/main\/resources\/db\/(?:migration|cutover)\//,
   /^api-server\/src\/test\/java\/nuri\/api\/schema\//,
   /^api-server\/src\/test\/resources\/application-tc\.yml$/,
   /^(?:business-core|business-app|foundation)\/src\/main\/java\/.*\/domain\//,

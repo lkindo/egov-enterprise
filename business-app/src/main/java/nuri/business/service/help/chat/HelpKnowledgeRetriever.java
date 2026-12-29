@@ -52,7 +52,7 @@ public class HelpKnowledgeRetriever {
 
     private final List<HelpKnowledgeSource> staticSources;
     private final List<HelpKnowledgeSource> dynamicSources;
-    private volatile List<HelpKnowledgeEntry> cachedStaticEntries;
+    private volatile List<IndexedDoc> cachedStaticDocs;
 
     @Autowired
     public HelpKnowledgeRetriever(List<HelpKnowledgeSource> sources) {
@@ -79,8 +79,8 @@ public class HelpKnowledgeRetriever {
         if (question == null || question.isBlank() || topK < 1) {
             return List.of();
         }
-        List<HelpKnowledgeEntry> corpus = loadAuthorizedCorpus(allowAdmin);
-        if (corpus.isEmpty()) {
+        List<IndexedDoc> docs = loadAuthorizedDocs(allowAdmin);
+        if (docs.isEmpty()) {
             return List.of();
         }
 
@@ -92,21 +92,13 @@ public class HelpKnowledgeRetriever {
             return List.of();
         }
 
-        List<IndexedDoc> docs = new ArrayList<>(corpus.size());
         Map<String, Integer> docFreq = new HashMap<>();
-        for (HelpKnowledgeEntry entry : corpus) {
-            String titleNorm = normalizeText(entry.title() + " " + entry.section());
-            String bodyNorm = normalizeText(entry.content());
-            Set<String> titleTerms = tokenize(titleNorm);
-            Set<String> bodyTerms = tokenize(bodyNorm);
-            Set<String> allTerms = new LinkedHashSet<>(titleTerms);
-            allTerms.addAll(bodyTerms);
+        for (IndexedDoc doc : docs) {
             for (String term : queryTerms) {
-                if (allTerms.contains(term)) {
+                if (doc.allTerms().contains(term)) {
                     docFreq.merge(term, 1, Integer::sum);
                 }
             }
-            docs.add(new IndexedDoc(entry, titleNorm, bodyNorm, titleTerms, bodyTerms));
         }
 
         int totalDocs = docs.size();
@@ -191,39 +183,56 @@ public class HelpKnowledgeRetriever {
                 .toList();
     }
 
-    private List<HelpKnowledgeEntry> loadAuthorizedCorpus(boolean allowAdmin) {
-        List<HelpKnowledgeEntry> all = new ArrayList<>(loadStaticEntries());
+    private List<IndexedDoc> loadAuthorizedDocs(boolean allowAdmin) {
+        List<IndexedDoc> staticDocs = loadStaticDocs();
+        List<IndexedDoc> all = new ArrayList<>(staticDocs.size());
+        for (IndexedDoc doc : staticDocs) {
+            if (allowAdmin || !"admin".equalsIgnoreCase(doc.entry().audience())) {
+                all.add(doc);
+            }
+        }
         for (HelpKnowledgeSource source : dynamicSources) {
             try {
-                all.addAll(source.loadEntries());
+                for (HelpKnowledgeEntry entry : source.loadEntries()) {
+                    if (allowAdmin || !"admin".equalsIgnoreCase(entry.audience())) {
+                        all.add(index(entry));
+                    }
+                }
             } catch (RuntimeException failure) {
                 log.warn("[HelpKnowledgeRetriever] dynamic source failed: source={} type={}",
                         source.getClass().getSimpleName(), failure.getClass().getSimpleName());
             }
         }
-        if (allowAdmin) {
-            return all;
-        }
-        return all.stream()
-                .filter(entry -> !"admin".equalsIgnoreCase(entry.audience()))
-                .toList();
+        return all;
     }
 
-    private List<HelpKnowledgeEntry> loadStaticEntries() {
-        List<HelpKnowledgeEntry> snapshot = cachedStaticEntries;
+    private List<IndexedDoc> loadStaticDocs() {
+        List<IndexedDoc> snapshot = cachedStaticDocs;
         if (snapshot != null) {
             return snapshot;
         }
         synchronized (this) {
-            if (cachedStaticEntries == null) {
-                List<HelpKnowledgeEntry> loaded = new ArrayList<>();
+            if (cachedStaticDocs == null) {
+                List<IndexedDoc> loaded = new ArrayList<>();
                 for (HelpKnowledgeSource source : staticSources) {
-                    loaded.addAll(source.loadEntries());
+                    for (HelpKnowledgeEntry entry : source.loadEntries()) {
+                        loaded.add(index(entry));
+                    }
                 }
-                cachedStaticEntries = List.copyOf(loaded);
+                cachedStaticDocs = List.copyOf(loaded);
             }
-            return cachedStaticEntries;
+            return cachedStaticDocs;
         }
+    }
+
+    private static IndexedDoc index(HelpKnowledgeEntry entry) {
+        String titleNorm = normalizeText(entry.title() + " " + entry.section());
+        String bodyNorm = normalizeText(entry.content());
+        Set<String> titleTerms = Set.copyOf(tokenize(titleNorm));
+        Set<String> bodyTerms = Set.copyOf(tokenize(bodyNorm));
+        Set<String> union = new LinkedHashSet<>(titleTerms);
+        union.addAll(bodyTerms);
+        return new IndexedDoc(entry, titleNorm, bodyNorm, titleTerms, bodyTerms, Set.copyOf(union));
     }
 
     private static double idf(int totalDocs, int docFreq) {
@@ -351,7 +360,8 @@ public class HelpKnowledgeRetriever {
             String titleNorm,
             String bodyNorm,
             Set<String> titleTerms,
-            Set<String> bodyTerms) {
+            Set<String> bodyTerms,
+            Set<String> allTerms) {
     }
 
     private record ScoredEntry(HelpKnowledgeEntry entry, double score) {

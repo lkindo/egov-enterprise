@@ -208,4 +208,39 @@ class HelpKnowledgeRetrieverTest {
         assertThat(retriever.retrieve("비밀번호변경", "/", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
     }
+
+    @Test
+    @DisplayName("정적 문서는 1회만 인덱싱·캐시하고, 일반 사용자 검색에서 관리자 문서 어휘가 IDF·순위를 바꾸지 않는다")
+    void cachesIndexedStaticDocsAndIsolatesAdminVocabularyFromNonAdminIdf() {
+        HelpKnowledgeEntry userA = new HelpKnowledgeEntry(
+                "MANUAL", "user:a", "연차 신청", "휴가",
+                "연차 신청과 취소를 안내합니다.", "user", List.of("/leave"));
+        HelpKnowledgeEntry userB = new HelpKnowledgeEntry(
+                "MANUAL", "user:b", "연차 취소", "휴가",
+                "연차 신청과 취소를 안내합니다.", "user", List.of("/leave"));
+        HelpKnowledgeEntry adminDoc = new HelpKnowledgeEntry(
+                "MANUAL", "admin:x", "연차 신청 승인", "관리",
+                "관리자가 연차 신청을 승인합니다.", "admin", List.of("/admin/leave"));
+        java.util.concurrent.atomic.AtomicInteger staticLoads = new java.util.concurrent.atomic.AtomicInteger();
+        HelpKnowledgeRetriever withAdmin = new HelpKnowledgeRetriever(List.of(() -> {
+            staticLoads.incrementAndGet();
+            return List.of(userA, userB, adminDoc);
+        }));
+        HelpKnowledgeRetriever withoutAdmin = new HelpKnowledgeRetriever(List.of(
+                () -> List.of(userA, userB)));
+
+        List<HelpKnowledgeEntry> first = withAdmin.retrieve("연차 취소 신청", "/", false);
+        List<HelpKnowledgeEntry> second = withAdmin.retrieve("연차 취소 신청", "/", false);
+        List<HelpKnowledgeEntry> baseline = withoutAdmin.retrieve("연차 취소 신청", "/", false);
+        List<HelpKnowledgeEntry> adminView = withAdmin.retrieve("연차 취소 신청", "/", true);
+
+        assertThat(staticLoads.get()).isEqualTo(1);
+        assertThat(first).extracting(HelpKnowledgeEntry::sourceId)
+                .containsExactly("user:a", "user:b")
+                .isEqualTo(second.stream().map(HelpKnowledgeEntry::sourceId).toList())
+                .isEqualTo(baseline.stream().map(HelpKnowledgeEntry::sourceId).toList());
+        // 관리자 문서("신청")가 IDF 집계에 포함되는 allowAdmin=true에서는 반대로 user:b("취소")가 앞선다.
+        assertThat(adminView).extracting(HelpKnowledgeEntry::sourceId)
+                .startsWith("user:b", "user:a");
+    }
 }

@@ -32,10 +32,10 @@ public class MenuApiController {
     public ResponseEntity<ApiResponse<PageResponse<MenuDto>>> getMenuList(
             @Valid @ModelAttribute BaseSearchDto searchDto) {
 
-        List<MenuDto> list = menuService.selectMenuManageList(searchDto);
-        int total = menuService.selectMenuManageListTotCnt(searchDto);
+        org.springframework.data.domain.Page<MenuDto> page = menuService.selectMenuManagePage(searchDto);
 
-        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(list, searchDto.getPageIndex(), searchDto.getPageUnit(), total)));
+        return ResponseEntity.ok(ApiResponse.success(
+                PageResponse.of(page.getContent(), searchDto.getPageIndex(), searchDto.getPageUnit(), page.getTotalElements())));
     }
 
     @Operation(summary = "메뉴 전체 트리 조회", description = "시스템 메뉴를 트리 구조 구성을 위한 전체 목록으로 조회합니다.")

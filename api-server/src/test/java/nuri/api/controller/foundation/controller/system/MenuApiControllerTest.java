@@ -41,13 +41,13 @@ class MenuApiControllerTest extends BaseControllerTest {
     @DisplayName("메뉴 목록 조회 성공")
     void testGetMenus() throws Exception {
         // Given
-        when(menuService.selectMenuManageList(any())).thenReturn(Collections.emptyList());
-        when(menuService.selectMenuManageListTotCnt(any())).thenReturn(0);
+        when(menuService.selectMenuManagePage(any())).thenReturn(org.springframework.data.domain.Page.empty());
 
         // When & Then
         mockMvc.perform(get("/api/v1/admin/system/menus"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+        verify(menuService, never()).selectMenuManageListTotCnt(any());
     }
 
     @Test

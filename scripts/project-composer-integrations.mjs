@@ -279,6 +279,9 @@ export function deriveEventTriples(root, ownerOf, sources = deriveEventSources(r
 
 // 스프링 빈 표지. 포트는 빈이 주입받아야 연결된다 — 빈이 아닌 클래스가 그 타입을 쓰는 것(예외 객체의 ErrorCode 필드)은 연결이 아니다.
 const SPRING_BEAN = /@(?:[\w$]+\.)*(?:Service|Component|Repository|Controller|RestController|Configuration)\b/u;
+const CUSTOM_REPOSITORY_IMPL = /(?:^|\/)[A-Z][\w$]*RepositoryImpl\.java$/u;
+const isSpringBean = file => SPRING_BEAN.test(file.code)
+  || (CUSTOM_REPOSITORY_IMPL.test(file.path) && /\bclass\s+[A-Z][\w$]*RepositoryImpl\b/u.test(file.code));
 const PORT_ROOT = /^(?:foundation|business-core)\//u;
 
 /** `implements` 절의 타입 단순 이름(최상위 쉼표로 나눈다). 클래스·레코드·열거형 선언만 본다. */
@@ -306,7 +309,7 @@ function implementedTypes(code) {
  * Java 포트 연결(11단계 C2, GAP-COMPOSE-001 포트 부분). foundation·business-core 의 인터페이스를 업무 기능 소유의 클래스가 구현하고,
  * 그 구현과 소유가 다른 스프링 빈이 주입 지점(ObjectProvider·List·Optional·Collection·Set·Iterable·Map<String, P>, 필드·생성자
  * 매개변수)으로 받으면 (받는 소유 → 구현 소유, 포트)는 연결이다. 구현 기능이 빠지면 받는 쪽은 그 구현 없이 돈다. 직접 implements 만
- * 보고, 빈 판정은 표지 애노테이션으로 한다 — 놓치면 연동이 숨으므로 넓게 세고, 거짓 연결은 '분류되지 않은 연결'로 드러나 사람이 판정한다.
+ * 보고, 빈 판정은 표지 애노테이션과 스프링 데이터가 자동 구현하는 *RepositoryImpl 규칙으로 한다 — 놓치면 연동이 숨으므로 넓게 세고, 거짓 연결은 '분류되지 않은 연결'로 드러나 사람이 판정한다.
  * `interfaces` 는 포트가 될 수 있는 인터페이스 이름 전부다(선언된 포트 이름이 Java 포트인지 가른다).
  */
 export function derivePortConnections(root, ownerOf, files = javaSourceFiles(root)) {
@@ -334,7 +337,7 @@ export function derivePortConnections(root, ownerOf, files = javaSourceFiles(roo
     const injection = new RegExp(`(?:ObjectProvider|List|Optional|Collection|Set|Iterable)\\s*<\\s*${type}\\s*>`
       + `|Map\\s*<\\s*String\\s*,\\s*${type}\\s*>|(?<![\\w$.])${type}\\s+[a-z_$][\\w$]*\\s*[;,)=]`, 'u');
     const excluded = new Set([...interfaces.get(port), ...implemented.map(row => row.file.path)]);
-    for (const consumer of files.filter(file => !excluded.has(file.path) && SPRING_BEAN.test(file.code))) {
+    for (const consumer of files.filter(file => !excluded.has(file.path) && isSpringBean(file))) {
       const found = injection.exec(consumer.code);
       if (!found) continue;
       const from = owner(consumer);

@@ -10,8 +10,6 @@ import nuri.business.domain.help.OnlineManualRepository;
 import nuri.foundation.core.help.HelpKnowledgeEntry;
 import nuri.foundation.core.help.HelpKnowledgeSource;
 import nuri.foundation.core.util.RichTextHtmlSanitizer;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,11 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class HelpDbKnowledgeSource implements HelpKnowledgeSource {
 
-    static final int MAX_ROWS_PER_TABLE = 200;
-
-    private static final Sort HPCM_ORDER = Sort.by(Sort.Order.asc("hlpDfn"), Sort.Order.asc("hlpSn"));
-    private static final Sort MANUAL_ORDER = Sort.by(Sort.Order.asc("onlnMnlNm"), Sort.Order.asc("onlnMnlSn"));
-
     private final HpcmRepository hpcmRepository;
     private final OnlineManualRepository onlineManualRepository;
 
@@ -40,7 +33,7 @@ public class HelpDbKnowledgeSource implements HelpKnowledgeSource {
     @Override
     public List<HelpKnowledgeEntry> loadEntries() {
         List<HelpKnowledgeEntry> entries = new ArrayList<>();
-        for (Hpcm hpcm : hpcmRepository.findAll(PageRequest.of(0, MAX_ROWS_PER_TABLE, HPCM_ORDER)).getContent()) {
+        for (Hpcm hpcm : hpcmRepository.findTop200ByOrderByHlpDfnAscHlpSnAsc()) {
             String title = trim(hpcm.getHlpDfn());
             String content = RichTextHtmlSanitizer.toPlainText(hpcm.getHlpExpln());
             if (!title.isBlank() || !content.isBlank()) {
@@ -48,8 +41,7 @@ public class HelpDbKnowledgeSource implements HelpKnowledgeSource {
                         "user", List.of("/help")));
             }
         }
-        for (OnlineManual manual : onlineManualRepository
-                .findAll(PageRequest.of(0, MAX_ROWS_PER_TABLE, MANUAL_ORDER)).getContent()) {
+        for (OnlineManual manual : onlineManualRepository.findTop200ByOrderByOnlnMnlNmAscOnlnMnlSnAsc()) {
             String title = trim(manual.getOnlnMnlNm());
             String path = RichTextHtmlSanitizer.toPlainText(manual.getOnlnMnlDfn());
             String desc = RichTextHtmlSanitizer.toPlainText(manual.getOnlnMnlExpln());

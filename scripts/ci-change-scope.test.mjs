@@ -408,6 +408,7 @@ test('runtime persistence configuration selects the real PostgreSQL schema gate'
   for (const file of [
     'api-server/src/main/resources/application.yml',
     'api-server/src/main/resources/application-prod.yml',
+    'api-server/src/main/resources/db/cutover/authorization-contract.sql',
   ]) {
     assert.equal(classifyChangedFiles([file]).schema, true, `${file} must select schema validation`);
   }

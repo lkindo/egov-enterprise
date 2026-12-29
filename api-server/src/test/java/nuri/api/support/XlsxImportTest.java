@@ -226,6 +226,42 @@ class XlsxImportTest {
                 .isInstanceOf(BusinessException.class).hasMessageContaining("너무 많습니다");
     }
 
+    @Test
+    @DisplayName("기형 OOXML 인덱스·범위(<col>, <c>, <row>, 공유 문자열)는 500 대신 400(읽을 수 없습니다)으로 거절한다")
+    void rejectsMalformedOoxmlIndicesAndRangesAsInvalidInput() throws IOException {
+        String main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        byte[] base = workbook(sheet -> {
+            text(sheet, 0, "아이디");
+            text(sheet, 1, "kim01");
+        });
+        String validStrings = "<sst xmlns=\"" + main + "\" count=\"2\" uniqueCount=\"2\"><si><t>아이디</t></si><si><t>kim01</t></si></sst>";
+        String forgedStrings = "<sst xmlns=\"" + main + "\" count=\"100\" uniqueCount=\"100\"><si><t>아이디</t></si><si><t>kim01</t></si></sst>";
+        List<Map<String, String>> malformedCases = List.of(
+                Map.of("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + main + "\"><cols><col min=\"0\" max=\"1\" hidden=\"1\"/></cols><sheetData/></worksheet>"),
+                Map.of("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + main + "\"><cols><col min=\"5\" max=\"2\" hidden=\"1\"/></cols><sheetData/></worksheet>"),
+                Map.of("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + main + "\"><cols><col min=\"20000\" max=\"20001\" hidden=\"1\"/></cols><sheetData/></worksheet>"),
+                Map.of("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + main + "\"><sheetData><row r=\"1\"><c r=\"1\" t=\"inlineStr\"><is><t>아이디</t></is></c></row></sheetData></worksheet>"),
+                Map.of("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + main + "\"><sheetData><row r=\"0\"><c r=\"A1\" t=\"inlineStr\"><is><t>아이디</t></is></c></row></sheetData></worksheet>"),
+                Map.of("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + main + "\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>99</v></c></row></sheetData></worksheet>",
+                        "xl/sharedStrings.xml", validStrings),
+                Map.of("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + main + "\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>99</v></c></row></sheetData></worksheet>",
+                        "xl/sharedStrings.xml", forgedStrings));
+        for (Map<String, String> replacement : malformedCases) {
+            byte[] corrupted = rezip(base, replacement, Set.of());
+            assertThatThrownBy(() -> XlsxImport.read(corrupted, COLUMNS, 10))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("읽을 수 없습니다");
+        }
+
+        // 선택 속성 uniqueCount가 없는 정상 공유 문자열표는 그대로 읽혀야 한다.
+        byte[] withoutUniqueCount = rezip(base, Map.of(
+                "xl/sharedStrings.xml", "<sst xmlns=\"" + main + "\"><si><t>아이디</t></si><si><t>kim01</t></si></sst>"),
+                Set.of());
+        assertThat(XlsxImport.read(withoutUniqueCount, COLUMNS, 10))
+                .extracting(row -> row.value("아이디"))
+                .containsExactly("kim01");
+    }
+
     private static void assertRejected(Consumer<Sheet> content, String reason) {
         assertThatThrownBy(() -> read(content)).isInstanceOf(BusinessException.class).hasMessageContaining(reason);
     }

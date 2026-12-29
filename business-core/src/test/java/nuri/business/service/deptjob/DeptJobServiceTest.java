@@ -2120,4 +2120,68 @@ class DeptJobServiceTest {
                 assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
                         null, null, false, "0", null, false, DeptJobListStatus.DONE, null, null, "DOING")).getErrorCode());
     }
+
+    @Test
+    @DisplayName("visibleStatuses: 타인 업무 여러 건은 사용자·업무함을 한 번씩만 조회해 같은 부서만 상태를 반환하고, 무권한·관리자는 추가 조회를 생략한다")
+    void visibleStatuses_batchesDeptAndBoxLookupsAndPreservesAuth() {
+        DeptJob sameBox1 = DeptJob.builder().deptTaskSn(10L).deptTaskBoxSn(1L).picId("OTHER").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(sameBox1, "deptTaskSttsCd", "1");
+        org.springframework.test.util.ReflectionTestUtils.setField(sameBox1, "frstRgtrId", "other");
+        DeptJob sameBox2 = DeptJob.builder().deptTaskSn(11L).deptTaskBoxSn(1L).picId("OTHER").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(sameBox2, "deptTaskSttsCd", "2");
+        org.springframework.test.util.ReflectionTestUtils.setField(sameBox2, "frstRgtrId", "other");
+        DeptJob otherBox = DeptJob.builder().deptTaskSn(12L).deptTaskBoxSn(2L).picId("OTHER").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(otherBox, "deptTaskSttsCd", "3");
+        org.springframework.test.util.ReflectionTestUtils.setField(otherBox, "frstRgtrId", "other");
+        DeptJob noBox = DeptJob.builder().deptTaskSn(13L).deptTaskBoxSn(null).picId("OTHER").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(noBox, "deptTaskSttsCd", "1");
+        org.springframework.test.util.ReflectionTestUtils.setField(noBox, "frstRgtrId", "other");
+        List<DeptJob> jobs = List.of(sameBox1, sameBox2, otherBox, noBox);
+        DeptJobBox box1 = DeptJobBox.builder().deptTaskBoxSn(1L).deptId("DEPT1").build();
+        DeptJobBox box2 = DeptJobBox.builder().deptTaskBoxSn(2L).deptId("DEPT2").build();
+        User viewer = User.builder().esntlId("E_VIEWER").ognzId("DEPT1").build();
+
+        when(deptJobRepository.findAllById(anyCollection())).thenReturn(jobs);
+        when(userRepository.findByEsntlId("E_VIEWER")).thenReturn(Optional.of(viewer));
+        when(deptJobBoxRepository.findAllById(anyCollection())).thenReturn(List.of(box1, box2));
+
+        CustomUserDetails reader = CustomUserDetails.builder().userId("viewer").esntlId("E_VIEWER").userNm("viewer")
+                .password("test").permissions(List.of("DEPT_JOB_READ")).enabled(true).lockAt("N")
+                .authorizationVersion(nuri.business.security.authorization.PermissionCodes.CATALOG_VERSION).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(reader, null, reader.getAuthorities()));
+        var result = deptJobService.visibleStatuses(List.of(10L, 11L, 12L, 13L));
+        assertEquals(Optional.of("1"), result.get(10L));
+        assertEquals(Optional.of("2"), result.get(11L));
+        assertEquals(Optional.empty(), result.get(12L));
+        assertEquals(Optional.empty(), result.get(13L));
+        verify(userRepository, times(1)).findByEsntlId("E_VIEWER");
+        verify(deptJobBoxRepository, times(1)).findAllById(java.util.Set.of(1L, 2L));
+        verify(deptJobBoxRepository, never()).findById(any());
+
+        clearInvocations(userRepository);
+        clearInvocations(deptJobBoxRepository);
+        CustomUserDetails noRead = CustomUserDetails.builder().userId("viewer").esntlId("E_VIEWER").userNm("viewer")
+                .password("test").permissions(List.of()).enabled(true).lockAt("N")
+                .authorizationVersion(nuri.business.security.authorization.PermissionCodes.CATALOG_VERSION).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(noRead, null, noRead.getAuthorities()));
+        var denied = deptJobService.visibleStatuses(List.of(10L, 11L, 12L, 13L));
+        assertTrue(denied.values().stream().allMatch(Optional::isEmpty));
+        verifyNoInteractions(deptJobBoxRepository);
+        verify(userRepository, never()).findByEsntlId(anyString());
+
+        clearInvocations(userRepository);
+        clearInvocations(deptJobBoxRepository);
+        CustomUserDetails admin = CustomUserDetails.builder().userId("admin").esntlId("E_ADMIN").userNm("admin")
+                .password("test").permissions(List.of("DEPT_JOB_READ", "DEPT_JOB_UPDATE_ALL")).enabled(true).lockAt("N")
+                .authorizationVersion(nuri.business.security.authorization.PermissionCodes.CATALOG_VERSION).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(admin, null, admin.getAuthorities()));
+        var adminView = deptJobService.visibleStatuses(List.of(10L, 11L, 12L, 13L));
+        assertEquals(Optional.of("3"), adminView.get(12L));
+        assertEquals(Optional.of("1"), adminView.get(13L));
+        verifyNoInteractions(deptJobBoxRepository);
+        verify(userRepository, never()).findByEsntlId(anyString());
+    }
 }
