@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,11 +12,19 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 
 vi.mock('../HelpChatPanel', () => ({
-  HelpChatPanel: ({ onClose }: { onClose: () => void }) => (
-    <div id="help-chat-dialog" role="dialog" aria-label="매뉴얼 도우미 채팅">
-      <button type="button" onClick={onClose}>닫기 테스트</button>
-    </div>
-  ),
+  HelpChatPanel: function FakePanel({ isOpen, side, onSideChange, onClose }: {
+    isOpen: boolean; side: 'left' | 'right'; onSideChange: (side: 'left' | 'right') => void; onClose: () => void;
+  }) {
+    const [talk, setTalk] = useState('대화 없음');
+    return (
+      <div id="help-chat-dialog" role="dialog" aria-label="매뉴얼 도우미 채팅" data-open={isOpen}>
+        <p>{talk}</p>
+        <button type="button" onClick={() => setTalk('나눈 대화')}>질문 테스트</button>
+        <button type="button" onClick={() => onSideChange(side === 'right' ? 'left' : 'right')}>옮기기 테스트</button>
+        <button type="button" onClick={onClose}>닫기 테스트</button>
+      </div>
+    );
+  },
 }));
 
 import { HelpChatLauncher } from '../HelpChatLauncher';
@@ -49,5 +58,43 @@ describe('HelpChatLauncher', () => {
     await user.click(screen.getByRole('button', { name: '닫기 테스트' }));
     expect(screen.queryByRole('dialog', { name: '매뉴얼 도우미 채팅' })).toBeNull();
     expect(screen.getByRole('button', { name: '매뉴얼 도우미 열기' })).toHaveFocus();
+  });
+
+  it('닫았다 다시 열면 나누던 대화가 이어지고, 다른 계정으로 바뀌면 남지 않는다', async () => {
+    authState.user = { id: 'USR_1', name: '홍길동' };
+    const user = userEvent.setup();
+    const { rerender } = render(<HelpChatLauncher />);
+    await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 열기' }));
+    await user.click(await screen.findByRole('button', { name: '질문 테스트' }));
+
+    await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 닫기' }));
+    expect(screen.getByText('나눈 대화')).not.toBeVisible();
+    expect(document.getElementById('help-chat-dialog')).toHaveAttribute('data-open', 'false');
+    await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 열기' }));
+    expect(screen.getByText('나눈 대화')).toBeVisible();
+
+    authState.user = { id: 'USR_2', name: '김철수' };
+    rerender(<HelpChatLauncher />);
+    expect(document.getElementById('help-chat-dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 열기' }));
+    expect(await screen.findByText('대화 없음')).toBeVisible();
+  });
+
+  it('왼쪽으로 옮기면 접히는 메뉴 옆에 서고, 닫았다 열어도 그 자리에 있다', async () => {
+    authState.user = { id: 'USR_1', name: '홍길동' };
+    const user = userEvent.setup();
+    render(<HelpChatLauncher />);
+    await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 열기' }));
+    const dock = (await screen.findByRole('dialog')).parentElement!;
+    expect(dock).toHaveClass('right-5');
+
+    await user.click(screen.getByRole('button', { name: '옮기기 테스트' }));
+    expect(dock).toHaveClass('left-5', 'lg:left-[calc(var(--app-sidebar-inset)+1.25rem)]');
+    expect(dock).not.toHaveClass('right-5');
+
+    await user.click(screen.getByRole('button', { name: '닫기 테스트' }));
+    await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 열기' }));
+    expect(dock).toBeVisible();
+    expect(dock).toHaveClass('left-5');
   });
 });

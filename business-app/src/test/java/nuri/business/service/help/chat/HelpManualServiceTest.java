@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 import nuri.business.service.help.chat.dto.HelpManualDocumentDto;
 import nuri.business.service.help.chat.dto.HelpManualSectionDto;
 import nuri.business.service.help.chat.dto.HelpManualShotDto;
+import nuri.business.service.help.chat.dto.HelpManualSummaryDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.security.service.CustomUserDetails;
@@ -61,7 +62,7 @@ class HelpManualServiceTest {
 
             **그림 R-2. 찍지 않은 창**
             """);
-    private static final ManualDocument MEMO = ManualDocument.parse("memoreport/user-memo.md", "---\naudience: user\n---\n## 1. 개요\n메모");
+    private static final ManualDocument MEMO = ManualDocument.parse("memoreport/user-memo.md", "---\naudience: user\norder: 20\n---\n## 1. 개요\n메모");
     private static final ManualDocument WORK = ManualDocument.parse("report/user-work.md", "---\naudience: user\n---\n## 1. 개요\n업무");
     private static final ManualDocument ADMIN = ManualDocument.parse("core/admin-guide.md", "---\naudience: admin\n---\n## 1. 개요\n<!-- shot: admin-list -->\n\n**그림 A-1. 관리**\n");
 
@@ -83,6 +84,20 @@ class HelpManualServiceTest {
     @AfterEach
     void clear() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("목록은 공통 기능, 원고가 정한 순서로 주고, 관리자 매뉴얼은 본문을 읽을 수 있는 사람에게만 보인다")
+    void listsReadableManualsInOrder() {
+        signIn("BOARD_READ");
+        assertThat(service.getManualDocuments()).containsExactly(
+                new HelpManualSummaryDto("memoreport-user-memo", "user-memo", false),
+                new HelpManualSummaryDto("report-user-report-box", "보고함", false),
+                new HelpManualSummaryDto("report-user-work", "user-work", false));
+
+        signIn("HELP_READ");
+        assertThat(service.getManualDocuments()).hasSize(4)
+                .first().isEqualTo(new HelpManualSummaryDto("core-admin-guide", "admin-guide", true));
     }
 
     @Test

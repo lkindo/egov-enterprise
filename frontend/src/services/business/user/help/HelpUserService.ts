@@ -6,6 +6,7 @@ import {
   askHelpChatOperation,
   createPostOperation,
   getManualDocumentOperation,
+  getManualDocumentsOperation,
   getManualShotOperation,
   getPostsOperation,
   getPublicFaqDetailOperation,
@@ -31,6 +32,7 @@ export type HelpChatCitation = components['schemas']['HelpChatCitation'];
 export type HelpChatResponse = components['schemas']['HelpChatResponse'];
 export type HelpManualDocument = components['schemas']['HelpManualDocumentDto'];
 export type HelpManualShot = components['schemas']['HelpManualShotDto'];
+export type HelpManualSummary = components['schemas']['HelpManualSummaryDto'];
 
 export interface FAQ {
   faqId: string;
@@ -256,6 +258,11 @@ class HelpUserService extends ApiService {
   /** 지금 정책보다 앞서 적용되던 판들. 최근 것이 먼저이고, 지금 판은 들어 있지 않다. */
   async getPublicPolicyRevisions(type: string, config?: AxiosRequestConfig): Promise<PublicPolicyRevision[]> {
     return this.executeGenerated(getPublicPolicyRevisionsOperation, { path: { type }, config });
+  }
+
+  /** 지금 사용자가 읽을 수 있는 매뉴얼의 목록. 순서는 서버가 정한다. */
+  async getManualDocuments(config?: AxiosRequestConfig): Promise<HelpManualSummary[]> {
+    return this.executeGenerated(getManualDocumentsOperation, { config });
   }
 
   /** 챗봇이 근거로 쓰는 매뉴얼 한 편. 볼 권한이 없는 관리자 매뉴얼은 없는 매뉴얼과 같은 404 다. */

@@ -6,4 +6,6 @@
  */
 export const helpKeys = {
   listRoot: ['help', 'list'] as const,
+  /** 서버와 함께 배포되는 매뉴얼의 목록. 관리 화면의 저장·삭제로 바뀌지 않아 listRoot 밖에 둔다. */
+  manualDocuments: ['help', 'manual-documents'] as const,
 };

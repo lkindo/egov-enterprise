@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { RotateCcw, Send, X } from 'lucide-react';
+import { ArrowLeftToLine, ArrowRightToLine, RotateCcw, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { FormErrorSummary } from '@/components/ui/form';
@@ -63,7 +63,15 @@ function toHistoryTurns(messages: ChatMessage[]): HelpChatTurn[] {
   }));
 }
 
-export function HelpChatPanel({ onClose }: { onClose: () => void }) {
+interface HelpChatPanelProps {
+  /** 닫혀 있는 동안에도 대화를 지키려고 숨긴 채 남아 있다. */
+  isOpen: boolean;
+  side: 'left' | 'right';
+  onSideChange: (side: 'left' | 'right') => void;
+  onClose: () => void;
+}
+
+export function HelpChatPanel({ isOpen, side, onSideChange, onClose }: HelpChatPanelProps) {
   const { user } = useAuth();
   const pathname = usePathname();
   const userId = user?.id ?? '';
@@ -97,7 +105,6 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
   };
 
   useEffect(() => {
-    inputRef.current?.focus();
     return () => {
       sessionEpochRef.current += 1;
       abortControllerRef.current?.abort();
@@ -122,8 +129,13 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
   }, [userId, setFormErrors]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [messages, isPending]);
+    if (isOpen) inputRef.current?.focus();
+  }, [isOpen]);
+
+  // 숨어 있는 동안에는 스크롤되지 않으므로 다시 열 때도 마지막 대화로 간다.
+  useEffect(() => {
+    if (isOpen) endRef.current?.scrollIntoView?.({ block: 'end' });
+  }, [messages, isPending, isOpen]);
 
   const resetConversation = () => {
     cancelInFlight();
@@ -213,6 +225,9 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const otherSide = side === 'right' ? 'left' : 'right';
+  const moveLabel = otherSide === 'left' ? '왼쪽으로 옮기기' : '오른쪽으로 옮기기';
+
   return (
     <section
       id={HELP_CHAT_DIALOG_ID}
@@ -241,6 +256,18 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
               <RotateCcw size={16} aria-hidden="true" />
             </Button>
           )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={moveLabel}
+            title={moveLabel}
+            onClick={() => onSideChange(otherSide)}
+          >
+            {otherSide === 'left'
+              ? <ArrowLeftToLine size={16} aria-hidden="true" />
+              : <ArrowRightToLine size={16} aria-hidden="true" />}
+          </Button>
           <Button
             type="button"
             variant="ghost"

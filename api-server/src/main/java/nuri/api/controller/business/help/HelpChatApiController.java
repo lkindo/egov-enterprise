@@ -3,12 +3,14 @@ package nuri.api.controller.business.help;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import nuri.business.service.help.chat.HelpChatService;
 import nuri.business.service.help.chat.HelpManualService;
 import nuri.business.service.help.chat.dto.HelpChatRequest;
 import nuri.business.service.help.chat.dto.HelpChatResponse;
 import nuri.business.service.help.chat.dto.HelpManualDocumentDto;
+import nuri.business.service.help.chat.dto.HelpManualSummaryDto;
 import nuri.foundation.core.response.ApiResponse;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
@@ -41,6 +43,13 @@ public class HelpChatApiController {
     public ResponseEntity<ApiResponse<HelpChatResponse>> askHelpChat(
             @Valid @RequestBody HelpChatRequest request) {
         return ResponseEntity.ok(ApiResponse.success(helpChatService.ask(request)));
+    }
+
+    @Operation(summary = "매뉴얼 목록 조회", description = "지금 사용자가 읽을 수 있는 매뉴얼의 목록입니다. 관리자 매뉴얼은 관리 권한이 있을 때만 들어 있습니다.")
+    @GetMapping("/manual-documents")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.help.HelpChatApiController#getManualDocuments')")
+    public ResponseEntity<ApiResponse<List<HelpManualSummaryDto>>> getManualDocuments() {
+        return ResponseEntity.ok(ApiResponse.success(helpManualService.getManualDocuments()));
     }
 
     @Operation(summary = "매뉴얼 본문 조회", description = "챗봇이 근거로 쓰는 매뉴얼 한 편을 절마다 나누어 돌려줍니다. 관리자 매뉴얼은 관리 권한이 없으면 404입니다.")

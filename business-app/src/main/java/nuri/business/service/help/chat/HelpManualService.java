@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import nuri.business.service.help.chat.ManualDocument.Section;
 import nuri.business.service.help.chat.dto.HelpManualDocumentDto;
 import nuri.business.service.help.chat.dto.HelpManualSectionDto;
 import nuri.business.service.help.chat.dto.HelpManualShotDto;
+import nuri.business.service.help.chat.dto.HelpManualSummaryDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import org.springframework.core.io.Resource;
@@ -26,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * 챗봇이 근거로 삼는 정적 매뉴얼의 본문을 읽는다.
+ * 챗봇이 근거로 삼는 정적 매뉴얼의 목록과 본문을 읽는다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -37,7 +39,21 @@ public class HelpManualService {
     /** PNG 머리의 폭과 높이까지. */
     private static final int PNG_SIZE_BYTES = 24;
 
+    /** 누구나 쓰는 공통 기능을 앞에 두고, 나머지는 원고가 정한 순서를 따른다. */
+    private static final Comparator<ManualDocument> LIST_ORDER = Comparator
+            .comparing((ManualDocument document) -> !document.relativePath().startsWith("core/"))
+            .thenComparingInt(ManualDocument::order)
+            .thenComparing(ManualDocument::relativePath);
+
     private final StaticManualKnowledgeSource manuals;
+
+    /** 지금 사용자가 읽을 수 있는 매뉴얼의 목록. 관리자 매뉴얼은 본문과 같은 권한이 있을 때만 들어 있다. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<HelpManualSummaryDto> getManualDocuments() {
+        return readableDocuments().stream().sorted(LIST_ORDER)
+                .map(document -> new HelpManualSummaryDto(document.id(), document.title(), document.adminOnly()))
+                .toList();
+    }
 
     /**
      * 매뉴얼 한 편. 관리자 매뉴얼은 챗봇과 같은 권한으로만 읽고, 권한이 없으면 있다는 사실도 알리지 않는다.

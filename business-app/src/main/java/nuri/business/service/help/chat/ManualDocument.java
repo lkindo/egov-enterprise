@@ -13,9 +13,11 @@ import org.springframework.util.StringUtils;
  * <p>챗봇의 근거 링크와 매뉴얼 화면이 같은 절 위치({@link Section#anchor()})를 쓰도록 문서를 나누는 일은 여기서만 한다.
  */
 public record ManualDocument(
-        String id, String relativePath, String title, String audience, List<String> routes, List<Section> sections) {
+        String id, String relativePath, String title, String audience, int order, List<String> routes, List<Section> sections) {
 
     private static final String VIEW_PATH = "/help/manuals/";
+    /** {@code order} 가 없는 원고의 순서. {@code scripts/manual-build.mjs} 와 같다. */
+    private static final int DEFAULT_ORDER = 100;
     private static final Pattern FRONTMATTER_PATTERN = Pattern.compile("\\A---\\r?\\n([\\s\\S]*?)\\r?\\n---\\r?\\n?");
     private static final Pattern HTML_COMMENT_PATTERN = Pattern.compile("<!--[\\s\\S]*?-->");
     /** 사진 지시자와 바로 아래의 굵은 사진 설명. */
@@ -39,6 +41,7 @@ public record ManualDocument(
         String audience = "admin";
         String title = fileName(relativePath);
         String workflow = title;
+        int order = DEFAULT_ORDER;
         List<String> routes = new ArrayList<>();
 
         Matcher frontmatter = FRONTMATTER_PATTERN.matcher(body);
@@ -65,6 +68,8 @@ public record ManualDocument(
                     title = value(trimmed);
                 } else if (trimmed.startsWith("workflow:") && !value(trimmed).isBlank()) {
                     workflow = value(trimmed);
+                } else if (trimmed.matches("order: *\\d{1,6}")) {
+                    order = Integer.parseInt(value(trimmed));
                 } else if (trimmed.equals("routes:")) {
                     inRoutes = true;
                 }
@@ -73,7 +78,7 @@ public record ManualDocument(
 
         body = SHOT_PATTERN.matcher(body).replaceAll("![$2](shot:$1)");
         body = HTML_COMMENT_PATTERN.matcher(body).replaceAll("");
-        return new ManualDocument(documentId(relativePath, workflow), relativePath, title, audience, List.copyOf(routes),
+        return new ManualDocument(documentId(relativePath, workflow), relativePath, title, audience, order, List.copyOf(routes),
                 split(body, "## ", new Section("section-0", "개요", ""), "section-"));
     }
 
