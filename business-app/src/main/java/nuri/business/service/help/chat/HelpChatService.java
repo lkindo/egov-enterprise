@@ -48,6 +48,9 @@ public class HelpChatService {
             "ADT_LOG_READ",
             "BBS_MST_READ");
 
+    /** 주소만으로는 열리지 않는 화면. 게시글 상세는 글 번호가 있어야 하고, 로그인 화면은 로그인한 사용자를 업무 홈으로 보낸다. */
+    private static final Set<String> CONTEXT_ONLY_ROUTES = Set.of("/admin/community/boards/detail", "/login");
+
     private static final String SYSTEM_PROMPT = """
             당신은 이 시스템의 사이트 사용 매뉴얼·도움말·공개 FAQ·시스템 정책 안내 도우미입니다.
             반드시 아래에 제공된 [근거] 내용 안에서만 간결하고 정확한 한국어(~니다/~해 주세요 체)로 답해 주세요.
@@ -99,10 +102,7 @@ public class HelpChatService {
 
         String question = request.question().trim();
         String currentRoute = normalizeCurrentRoute(request.currentRoute());
-        // 역할 문자열 추론 없이 명시된 관리 권한 보유 여부로만 관리자 매뉴얼을 허용한다(백엔드 헌법 제8조 §2).
-        boolean allowAdmin = ADMIN_MANUAL_PERMISSIONS.stream().anyMatch(SecurityUtil::hasPermission);
-
-        List<HelpKnowledgeEntry> hits = retriever.retrieve(question, currentRoute, allowAdmin);
+        List<HelpKnowledgeEntry> hits = retriever.retrieve(question, currentRoute, canReadAdminManuals());
         if (hits.isEmpty()) {
             logOutcome(MODE_OUT_OF_SCOPE, 0, 0, startNanos);
             return new HelpChatResponse(OUT_OF_SCOPE_ANSWER, MODE_OUT_OF_SCOPE, null, "검색 결과 없음", List.of());
@@ -136,6 +136,11 @@ public class HelpChatService {
                 null,
                 "AI 모델이 설정되지 않아 관련 매뉴얼·정책 발췌 결과를 안내합니다.",
                 citations);
+    }
+
+    /** 역할 문자열 추론 없이 명시된 관리 권한 보유 여부로만 관리자 매뉴얼을 허용한다(백엔드 헌법 제8조 §2). */
+    static boolean canReadAdminManuals() {
+        return ADMIN_MANUAL_PERMISSIONS.stream().anyMatch(SecurityUtil::hasPermission);
     }
 
     static String normalizeCurrentRoute(String raw) {
@@ -250,6 +255,7 @@ public class HelpChatService {
                     entry.title(),
                     entry.section(),
                     route,
+                    entry.documentPath().isEmpty() ? null : entry.documentPath(),
                     buildExcerpt(entry.content(), question)));
             if (citations.size() >= MAX_CITATIONS) {
                 break;
@@ -288,15 +294,16 @@ public class HelpChatService {
     }
 
     private static String firstConcreteRoute(List<String> routes) {
-        for (String route : routes) {
-            if (route != null && !route.contains("[") && !route.contains("]")) {
-                String normalized = normalizeCurrentRoute(route);
-                if (normalized != null) {
-                    return normalized;
-                }
-            }
-        }
-        return null;
+        return concreteRoutes(routes).stream().findFirst().orElse(null);
+    }
+
+    /** 주소만으로 열 수 있는 화면 경로. 번호 자리({@code [id]})가 있는 곳은 뺀다. */
+    static List<String> concreteRoutes(List<String> routes) {
+        return routes.stream()
+                .filter(route -> route != null && !route.contains("[") && !route.contains("]"))
+                .map(HelpChatService::normalizeCurrentRoute)
+                .filter(route -> route != null && !CONTEXT_ONLY_ROUTES.contains(route))
+                .toList();
     }
 
     private static String sourceLabel(String sourceType) {

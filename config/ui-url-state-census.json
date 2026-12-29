@@ -11,7 +11,8 @@
       "content-page-path",
       "status-filter",
       "opened-record",
-      "sso-answer"
+      "sso-answer",
+      "manual-document"
     ],
     "classRegistryStatus": "class-governed",
     "accountableOwner": "repository-owner",
@@ -31,24 +32,24 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "e056045c69ef9eba93c5ed51a5dc9ec31398067d00825d5ec85259b55b14668d"
+    "inventoryHash": "54633715582fc222a6b8e72c738d125c245c9f4dcd747d6a47e1dd26a7cc92b1"
   },
   "summary": {
-    "records": 608,
-    "syntaxOccurrences": 699,
-    "ambiguousRecords": 556,
-    "unverifiedRecords": 608,
+    "records": 614,
+    "syntaxOccurrences": 706,
+    "ambiguousRecords": 562,
+    "unverifiedRecords": 614,
     "exactPopulations": {
-      "filesystemRoutes": 132,
-      "dynamicRoutePatterns": 18,
+      "filesystemRoutes": 133,
+      "dynamicRoutePatterns": 19,
       "configRedirects": 11,
       "pageRedirects": 15
     },
     "byKind": {
       "config-redirect": 11,
-      "dynamic-segment": 18,
+      "dynamic-segment": 19,
       "form-producer": 91,
-      "navigation-producer": 306,
+      "navigation-producer": 311,
       "page-redirect": 15,
       "query-builder": 32,
       "query-consumer": 68,
@@ -57,7 +58,7 @@
       "url-observer": 5
     },
     "bySurface": {
-      "navigation": 599,
+      "navigation": 605,
       "request-telemetry": 9
     }
   },
@@ -18699,7 +18700,7 @@
       "evidence": {
         "source": "frontend/src/app/help/chat/HelpChatPanel.tsx",
         "detector": "href-navigation",
-        "occurrenceCount": 1
+        "occurrenceCount": 2
       }
     },
     {
@@ -18890,6 +18891,251 @@
       },
       "evidence": {
         "source": "frontend/src/app/help/HelpClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-B7CC95353B96E9",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/app/help/manuals/[documentId]/ManualMarkdown.tsx",
+      "producerFile": "frontend/src/app/help/manuals/[documentId]/ManualMarkdown.tsx",
+      "consumerFile": null,
+      "routePattern": "/help/manuals/[documentId]",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/manuals/[documentId]/ManualMarkdown.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-9D50F4BF650B66",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/help/manuals/[documentId]/ManualMarkdown.tsx",
+      "producerFile": "frontend/src/app/help/manuals/[documentId]/ManualMarkdown.tsx",
+      "consumerFile": null,
+      "routePattern": "/help/manuals/[documentId]",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/manuals/[documentId]/ManualMarkdown.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-47FA00219EB80F",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/help/manuals/[documentId]/ManualScreenLinks.tsx",
+      "producerFile": "frontend/src/app/help/manuals/[documentId]/ManualScreenLinks.tsx",
+      "consumerFile": null,
+      "routePattern": "/help/manuals/[documentId]",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/manuals/[documentId]/ManualScreenLinks.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-1A19C4F7074BFD",
+      "surface": "navigation",
+      "kind": "dynamic-segment",
+      "operation": "consume-path-segment",
+      "source": "frontend/src/app/help/manuals/[documentId]/page.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/help/manuals/[documentId]/page.tsx",
+      "routePattern": "/help/manuals/[documentId]",
+      "targetCandidate": "/help/manuals/[documentId]",
+      "stateItems": [
+        {
+          "name": "[documentId]",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "Filesystem route accepts one or more dynamic path segments; locator semantics are not inferred from the segment name.",
+      "riskSignals": [
+        "double-encoded-segment",
+        "record-locator-unverified",
+        "slash-or-traversal-injection"
+      ],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/help/manuals/[documentId]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/manuals/[documentId]/page.tsx",
+        "detector": "filesystem-route-parser",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-F6EF0526FD2348",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/app/help/manuals/[documentId]/page.tsx",
+      "producerFile": "frontend/src/app/help/manuals/[documentId]/page.tsx",
+      "consumerFile": null,
+      "routePattern": "/help/manuals/[documentId]",
+      "targetCandidate": "/help",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/help",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/manuals/[documentId]/page.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-09A1B61F79A921",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/help/manuals/[documentId]/page.tsx",
+      "producerFile": "frontend/src/app/help/manuals/[documentId]/page.tsx",
+      "consumerFile": null,
+      "routePattern": "/help/manuals/[documentId]",
+      "targetCandidate": "#[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "#[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/manuals/[documentId]/page.tsx",
         "detector": "href-navigation",
         "occurrenceCount": 1
       }

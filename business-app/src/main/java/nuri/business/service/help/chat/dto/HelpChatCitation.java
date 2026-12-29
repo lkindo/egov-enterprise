@@ -19,6 +19,9 @@ public record HelpChatCitation(
         @Schema(description = "관련 내부 화면 경로(있을 때만)")
         String route,
 
+        @Schema(description = "근거 본문을 읽는 내부 화면 경로. 매뉴얼은 근거로 쓴 절을 연다(있을 때만)")
+        String documentPath,
+
         @Schema(description = "근거 발췌문")
         String excerpt) {
 }

@@ -509,6 +509,7 @@ export { deleteMailOperation } from './generated-operations/mail';
 export { getMailDeliveryStatusOperation } from './generated-operations/mail';
 export { getPublicManualsOperation } from './generated-operations/help';
 export { getPublicHpcmListOperation } from './generated-operations/help';
+export { getManualDocumentOperation } from './generated-operations/help';
 export { checkHealthOperation } from './generated-operations/system-health';
 export { getOpenEventsOperation } from './generated-operations/event-participation';
 export { getDocumentsOperation } from './generated-operations/document';

@@ -1367,6 +1367,16 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/help/manuals/[documentId]",
+    "label": "매뉴얼",
+    "labelSource": "route-ledger",
+    "shellAccess": "authenticated",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":[],"mode":"ANY"},
+    "permissions": []
+  },
+  {
     "route": "/help/policies/[type]",
     "label": "약관 및 정책",
     "labelSource": "route-ledger",

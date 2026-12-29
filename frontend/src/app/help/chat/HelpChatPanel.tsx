@@ -261,7 +261,7 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
         role="log"
         aria-live="polite"
         aria-label="대화 내용"
-        className="flex-1 space-y-3 overflow-y-auto px-3 py-3 text-sm"
+        className="relative flex-1 space-y-3 overflow-y-auto px-3 py-3 text-sm"
       >
         {messages.length === 0 ? (
           <div className="space-y-2">
@@ -312,17 +312,29 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
                   {msg.citations.map((citation, index) => {
                     const sourceLabel = SOURCE_LABELS[citation.sourceType ?? ''] ?? '안내';
                     const title = citation.title || sourceLabel;
-                    const route = isSafeInternalRoute(citation.route) ? citation.route : null;
-                    const clickable = route !== null && canOpenPage(user, route);
+                    const screenPath = isSafeInternalRoute(citation.route) && canOpenPage(user, citation.route) ? citation.route : null;
+                    const documentPath = isSafeInternalRoute(citation.documentPath) ? citation.documentPath : null;
+                    const titlePath = documentPath ?? screenPath;
                     return (
                       <li key={`${msg.id}-c-${index}`} className="flex items-start gap-1.5 text-muted-foreground">
                         <span className="shrink-0 font-medium text-foreground">[{sourceLabel}]</span>
-                        {clickable ? (
-                          <Link href={route} className="text-primary underline underline-offset-2">
+                        {titlePath ? (
+                          // 매뉴얼은 읽던 화면과 대화를 그대로 두도록 새 창으로 연다.
+                          <Link
+                            href={titlePath}
+                            {...(documentPath ? { target: '_blank', rel: 'noopener' } : {})}
+                            className="text-primary underline underline-offset-2"
+                          >
                             {title}
+                            {documentPath && <>{' '}<span className="sr-only">(새 창)</span></>}
                           </Link>
                         ) : (
                           <span>{title}</span>
+                        )}
+                        {documentPath && screenPath && (
+                          <Link href={screenPath} className="shrink-0 underline underline-offset-2">
+                            화면 열기{' '}<span className="sr-only">({title})</span>
+                          </Link>
                         )}
                       </li>
                     );

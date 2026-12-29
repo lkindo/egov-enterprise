@@ -707,6 +707,36 @@ test.describe('지식 분류와 안내 페이지', () => {
     await expect(button(page, tag + '수정 삭제')).toHaveCount(0);
   });
 
+  test('매뉴얼 도우미의 근거에서 매뉴얼의 해당 절을 읽고 관련 화면을 연다', async ({ userPage: page }) => {
+    await openScreen(page, '/help');
+    await click(page, '매뉴얼 도우미 열기');
+    const chat = page.getByRole('dialog', { name: '매뉴얼 도우미 채팅' });
+    await textbox(chat, '매뉴얼 질문').fill('문서함에 문서를 올리는 방법');
+    const answer = await waitForAction(page, /help\/chat$/, () => click(chat, '질문 전송'), 'POST');
+    const source = (await answer.json()).data.citations.find((citation: { sourceType: string }) => citation.sourceType === 'MANUAL');
+    const [path, anchor] = source.documentPath.split('#') as [string, string];
+    const row = chat.getByRole('list', { name: '근거 문서' }).getByRole('listitem').filter({ hasText: source.title }).first();
+
+    const [manual] = await Promise.all([page.waitForEvent('popup'), row.getByRole('link', { name: source.title + ' (새 창)', exact: true }).click()]);
+    await expect(manual).toHaveURL(new RegExp(path + '#' + anchor + '$'));
+    await expect(manual.getByRole('heading', { level: 1 })).toHaveText(source.title);
+    const section = manual.locator('#' + anchor);
+    await expect(section).toHaveText(source.section.split(' > ').at(-1).replaceAll('`', ''));
+    await expect(section).toBeInViewport();
+    await expect(section).toBeFocused();
+    await manual.getByRole('navigation', { name: '목차' }).getByRole('link').last().click();
+    await expect(manual.locator('h2').last()).toBeFocused();
+    await expect(manual.locator('h2').last()).toBeInViewport();
+    await manual.getByRole('navigation', { name: '관련 화면' }).getByRole('link', { name: '문서함 열기', exact: true }).click();
+    await expect(manual).toHaveURL(/\/documents$/);
+    await expect(manual.getByRole('heading', { level: 1, name: '문서함', exact: true })).toBeVisible();
+    await manual.close();
+
+    await row.getByRole('link', { name: `화면 열기 (${source.title})`, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(source.route + '$'));
+    await expect(page.getByRole('heading', { level: 1, name: '문서함', exact: true })).toBeVisible();
+  });
+
   test('개인정보 처리방침에서 제목과 본문을 읽는다', async ({ adminPage: page }) => {
     await openScreen(page, '/help/policies/PRIVACY');
     await expect(page.getByRole('heading', { name: /개인정보 처리/ }).first()).toBeVisible();

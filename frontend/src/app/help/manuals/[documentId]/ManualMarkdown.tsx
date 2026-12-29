@@ -1,0 +1,106 @@
+import { Fragment, type ReactNode } from 'react';
+import Link from 'next/link';
+import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked';
+
+const isInternalPath = (href: string) => href.startsWith('/') && !href.startsWith('//') && !href.includes('\\');
+
+function renderInline(tokens: Token[] | undefined): ReactNode[] {
+  return ((tokens ?? []) as MarkedToken[]).map((token, index) => {
+    switch (token.type) {
+      case 'text':
+        return <Fragment key={index}>{token.tokens ? renderInline(token.tokens) : token.text}</Fragment>;
+      case 'strong':
+        return <strong key={index}>{renderInline(token.tokens)}</strong>;
+      case 'em':
+        return <em key={index}>{renderInline(token.tokens)}</em>;
+      case 'codespan':
+        return <code key={index} className="break-words rounded bg-muted px-1 font-sans">{token.text}</code>;
+      case 'link':
+        return isInternalPath(token.href)
+          ? <Link key={index} href={token.href} className="text-primary underline underline-offset-2">{renderInline(token.tokens)}</Link>
+          : <Fragment key={index}>{renderInline(token.tokens)}</Fragment>;
+      case 'br':
+        return <br key={index} />;
+      case 'escape':
+        return <Fragment key={index}>{token.text}</Fragment>;
+      default:
+        return <Fragment key={index}>{token.raw}</Fragment>;
+    }
+  });
+}
+
+function ManualTable({ table, label }: { table: Tokens.Table; label: string }) {
+  return (
+    <div className="my-4 overflow-x-auto" role="region" aria-label={label} tabIndex={0}>
+      <table className="w-full min-w-160 border-collapse text-sm">
+        <thead>
+          <tr>
+            {table.header.map((cell, index) => (
+              <th key={index} scope="col" className="border border-border bg-muted px-3 py-2 text-left align-top font-semibold">
+                {renderInline(cell.tokens)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row, rowIndex) => (
+            <tr key={rowIndex}>
+              {row.map((cell, index) => (
+                <td key={index} className="border border-border px-3 py-2 align-top">{renderInline(cell.tokens)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function renderBlocks(tokens: Token[], label: string): ReactNode[] {
+  let tables = 0;
+  return (tokens as MarkedToken[]).map((token, index) => {
+    switch (token.type) {
+      case 'space':
+        return null;
+      case 'paragraph':
+        return <p key={index} className="my-3 leading-relaxed">{renderInline(token.tokens)}</p>;
+      case 'text':
+        return <Fragment key={index}>{token.tokens ? renderInline(token.tokens) : token.text}</Fragment>;
+      case 'list': {
+        const List = token.ordered ? 'ol' : 'ul';
+        return (
+          <List
+            key={index}
+            {...(token.ordered && typeof token.start === 'number' ? { start: token.start } : {})}
+            className={token.ordered ? 'my-3 list-decimal space-y-1 pl-6' : 'my-3 list-disc space-y-1 pl-6'}
+          >
+            {token.items.map((item, itemIndex) => <li key={itemIndex}>{renderBlocks(item.tokens, label)}</li>)}
+          </List>
+        );
+      }
+      case 'table':
+        tables += 1;
+        return <ManualTable key={index} table={token} label={`${label} 표 ${tables}`} />;
+      case 'blockquote':
+        return (
+          <blockquote key={index} className="my-3 border-l-4 border-primary bg-primary/5 px-4 py-1">
+            {renderBlocks(token.tokens, label)}
+          </blockquote>
+        );
+      case 'code':
+        return <pre key={index} className="my-3 overflow-x-auto rounded-md bg-muted p-3 font-mono text-sm">{token.text}</pre>;
+      default:
+        return <p key={index} className="my-3 leading-relaxed">{token.raw}</p>;
+    }
+  });
+}
+
+/** 제목처럼 한 줄인 글을 그린다. */
+export function ManualInline({ markdown }: { markdown: string }) {
+  return <>{renderInline(Lexer.lexInline(markdown))}</>;
+}
+
+/** 매뉴얼 본문을 화면 요소로 그린다. HTML 문자열을 거치지 않으므로 본문에 적힌 태그는 글자로 보인다. */
+export function ManualMarkdown({ markdown, label }: { markdown: string; label: string }) {
+  return <>{renderBlocks(Lexer.lex(markdown), label)}</>;
+}
