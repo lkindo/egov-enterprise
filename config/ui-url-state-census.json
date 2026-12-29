@@ -11,7 +11,8 @@
       "content-page-path",
       "status-filter",
       "opened-record",
-      "sso-answer"
+      "sso-answer",
+      "manual-document"
     ],
     "classRegistryStatus": "class-governed",
     "accountableOwner": "repository-owner",
