@@ -5,8 +5,8 @@ status: active
 authority: adr-index
 scope: repository
 sensitivity: public-repo-safe
-verified_at: 2026-11-29
-verified_against: 13892445fe439d9f3de59cc1381702e9b9870b14
+verified_at: 2026-12-30
+verified_against: a547382ff1626be2c8d8593be57693908da4fcd2
 canonical_sources:
   - ../../AGENTS.md
   - ../../docs/02-architecture/decisions/README.md
