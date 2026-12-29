@@ -199,6 +199,35 @@
   }
 }
 
+/* --- 인쇄용 문서(data-print-document) ---
+   body 바로 아래에 둔 문서로, 화면에서는 보이지 않고 인쇄할 때는 그것만 보인다. 화면의 색·밀도와 무관하게 흰 바탕에 검은 글자다.
+   무레이어라 유틸리티 클래스보다 앞선다. */
+[data-print-document] { display: none; }
+
+@media print {
+  html:has(> body > [data-print-document]),
+  body:has(> [data-print-document]) { height: auto; min-height: 0; overflow: visible; background: white; }
+  body:has(> [data-print-document]) > :not([data-print-document]) { display: none !important; }
+
+  [data-print-document] { display: block; background: white; color: black; color-scheme: light; font-size: 10.5pt; line-height: 1.5; }
+  [data-print-document] * { border-color: black; color: black; }
+  [data-print-document] h1 { margin: 0 0 4mm; font-size: 18pt; font-weight: 700; overflow-wrap: anywhere; }
+  [data-print-document] h2 { margin: 6mm 0 2mm; font-size: 12pt; font-weight: 700; break-after: avoid; }
+  [data-print-document] h3 { margin: 3mm 0 1mm; font-weight: 600; break-after: avoid; }
+  [data-print-document] [data-print-status] { display: inline-block; margin-bottom: 3mm; border: 0.5mm solid; padding: 1mm 4mm; font-size: 14pt; font-weight: 700; }
+  [data-print-document] table { width: 100%; border-collapse: collapse; }
+  [data-print-document] caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-print-document] thead { display: table-header-group; }
+  [data-print-document] tfoot { display: table-row-group; }
+  [data-print-document] :is(th, td) { border: 0.2mm solid; padding: 1mm 2mm; overflow-wrap: anywhere; }
+  [data-print-document] th[scope="row"]:first-child:not([colspan]) { width: 28mm; text-align: left; }
+  [data-print-document] tr { break-inside: avoid; }
+  [data-print-document] [data-print-sign] { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+  [data-print-document] [data-print-sign] > li { display: flex; flex-direction: column; width: 36mm; margin: 0 -0.2mm -0.2mm 0; border: 0.2mm solid; padding: 1mm 2mm; text-align: center; overflow-wrap: anywhere; break-inside: avoid; }
+  [data-print-document] [data-print-text] { white-space: pre-wrap; overflow-wrap: anywhere; }
+  [data-print-document] footer { margin-top: 8mm; border-top: 0.2mm solid; padding-top: 1mm; font-size: 9pt; }
+}
+
 /* --- 밀도 축(data-density) 오버라이드 (D1) ---
    밀도는 브랜드와 직교하고 컬러 모드에 불변이므로 프로필 파일이 아니라 여기 한 곳에서
    같은 커스텀 프로퍼티를 덮어쓴다. comfortable(기본)은 오버라이드가 전혀 없어 프로필

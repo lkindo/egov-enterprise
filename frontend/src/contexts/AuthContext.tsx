@@ -11,6 +11,7 @@ import { advanceAuthorizationRequestEpoch, AUTHORIZATION_CHANGED_EVENT, markSign
 import { signedOutLoginPath } from '@/lib/auth/sign-out-state';
 import { runBeforeSignOut, runOnSessionLost } from '@/lib/auth/before-sign-out';
 import type { AuthLoginData } from '@/lib/auth/auth-bff-contract';
+import type { SsoAnswer } from '@/lib/auth/sso-bff-contract';
 import { LOGIN_UNAVAILABLE_MESSAGE, loginErrorMessage } from '@/lib/auth/login-error';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { announceSession, listenSession } from '@/lib/auth/session-broadcast';
@@ -35,6 +36,8 @@ interface AuthContextType {
   signingOut: boolean;
   mfaPending: boolean;
   login: (credentials: LoginCredentials) => Promise<AuthLoginData>;
+  /** 인증 서버에서 돌아온 값으로 통합로그인을 끝낸다. 세션을 여는 절차는 비밀번호 로그인과 같다. */
+  completeSsoLogin: (answer: SsoAnswer) => Promise<AuthLoginData>;
   logout: (options?: LogoutOptions) => Promise<void>;
   /** {@code afterAuthorizationChange} 는 서버가 권한 변경(버전 충돌 등)을 알린 뒤의 확인이다 — 답을 받지 못하면 이전 권한을 남기지 않는다. */
   checkAuth: (options?: AuthCheckOptions) => Promise<void>;
@@ -258,7 +261,7 @@ export function AuthProvider({
     setLoading(false);
   }, [commitUser, invalidateAuthCheck]);
 
-  const login = useCallback(async (credentials: LoginCredentials) => {
+  const signInWith = useCallback(async (request: () => Promise<AuthLoginData>) => {
     if (pendingSignOuts.current.length) throw new Error(LOGIN_UNAVAILABLE_MESSAGE);
     mfaPending.current = false;
     setMfaPending(false);
@@ -277,14 +280,8 @@ export function AuthProvider({
     setLoading(true);
     commitUser(null);
     try {
-      // 백엔드 기대 필드명 변환: id -> userId
-      const loginData = {
-        userId: credentials.id,
-        password: credentials.password,
-      };
-      
       // Next.js Route Handler 로그인 호출 (토큰은 쿠키로 설정됨)
-      const result = await authService.login(loginData);
+      const result = await request();
       if (epoch !== requestEpoch.current) throw new Error('Superseded authentication attempt');
       awaitingSignIn.current = false;
       // 공유 세션 쿠키가 이 응답으로 바뀌었다 — 다른 탭이 이전 계정 상태로 남지 않게 현재 사용자 확인보다 먼저 알린다(결정 17).
@@ -309,6 +306,10 @@ export function AuthProvider({
       if (epoch === requestEpoch.current) setLoading(false);
     }
   }, [clearTransientRetry, commitUser, enterMfaChallenge]);
+
+  // 백엔드 기대 필드명 변환: id -> userId
+  const login = useCallback((credentials: LoginCredentials) => signInWith(() => authService.login({ userId: credentials.id, password: credentials.password })), [signInWith]);
+  const completeSsoLogin = useCallback((answer: SsoAnswer) => signInWith(() => authService.completeSsoLogin(answer)), [signInWith]);
 
   /**
    * 세션이 끝났을 때의 정리 — 이 탭의 로그아웃이 끝날 때와 다른 탭의 로그아웃 알림을 받았을 때 같다. 그 전에 시작된 확인은 아직 끝나지 않은
@@ -456,8 +457,8 @@ export function AuthProvider({
 
   // 값이 바뀔 때만 새 객체다 — 이 공급자는 앱 전체를 감싸므로 바뀌지 않은 값으로 아래 경계를 깨우지 않는다.
   const value = useMemo(
-    () => ({ user, loading, signingOut, mfaPending: isMfaPending, login, logout, checkAuth, enterMfaChallenge }),
-    [user, loading, signingOut, isMfaPending, login, logout, checkAuth, enterMfaChallenge],
+    () => ({ user, loading, signingOut, mfaPending: isMfaPending, login, completeSsoLogin, logout, checkAuth, enterMfaChallenge }),
+    [user, loading, signingOut, isMfaPending, login, completeSsoLogin, logout, checkAuth, enterMfaChallenge],
   );
 
   return (

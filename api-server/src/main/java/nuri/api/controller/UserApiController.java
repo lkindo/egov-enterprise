@@ -152,7 +152,9 @@ public class UserApiController {
                 UserListFilter.of(userSttsCd, ognzId, lckYn, absentOnly),
                 org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort));
         // 입력 규칙이 없는 목록 전용 응답으로 옮긴다 — 가린 이메일이 UserDto 의 이메일 형식 규칙에 걸리지 않게(UserListItemDto).
-        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result.map(nuri.business.service.user.dto.UserListItemDto::from))));
+        var lastLogins = userService.getLastLoginTimes(result.map(UserDto::esntlId).toList());
+        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result.map(user ->
+                nuri.business.service.user.dto.UserListItemDto.from(user, lastLogins.get(user.esntlId()))))));
     }
 
     /**

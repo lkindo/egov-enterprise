@@ -14,7 +14,7 @@ describe('generated server fetch transport', () => {
   });
   it('mutation descriptor 또는 transport override는 요청 전에 거부한다', async () => {
     const fetchMock = vi.fn(); vi.stubGlobal('fetch', fetchMock);
-    await expect(executeGeneratedFetchOperation(authzReplaceGrantsOperation, { path: { code: 'CONTENT' }, body: { grants: [], version: 'v1', complete: true } }, { baseUrl: 'http://backend/api/v1' })).rejects.toThrow();
+    await expect(executeGeneratedFetchOperation(authzReplaceGrantsOperation, { path: { code: 'CONTENT' }, body: { grants: [], reason: '담당 업무 변경', version: 'v1', complete: true } }, { baseUrl: 'http://backend/api/v1' })).rejects.toThrow();
     await expect(executeGeneratedFetchOperation(getCurrentUserOperation, { config: { headers: { Authorization: 'override' } } }, { baseUrl: 'http://backend/api/v1' })).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
   });

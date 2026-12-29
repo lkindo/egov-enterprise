@@ -75,6 +75,10 @@ public class User extends BaseEntity implements Serializable {
     @Column(name = "last_lgt_dt", insertable = false, updatable = false)
     private LocalDateTime lastLgtDt;
 
+    /** 최종로그인일시(V2_186). 세션을 연 시각이고 기록이 없으면 null 이다. 로그아웃 시각과 같은 이유로 읽기 전용이다 — 쓰기는 로그인의 UPDATE 만 한다. */
+    @Column(name = "last_lgn_dt", insertable = false, updatable = false)
+    private LocalDateTime lastLgnDt;
+
     /**
      * 세션차수(V2_153). 토큰은 발급 때의 값을 담고, 이 값이 늘면 그 전에 발급된 access·refresh token 이 모두 거부된다
      * (JwtTokenProvider). 읽기 전용 매핑이다 — 쓰기는 {@code UserRepository#advanceSessionCycle} 의 원자적 UPDATE 만 한다.

@@ -50,7 +50,7 @@ public class SensitiveResponseAuditAspect {
             return context;
         }
         SensitiveAuditPort.Context identified = new SensitiveAuditPort.Context(context.requestId(), context.operation(),
-                context.actorLoginId(), context.actorEsntlId(), context.clientIp(), context.description(), subject);
+                context.actorLoginId(), context.actorEsntlId(), context.clientIp(), context.description(), subject, context.download());
         attributes.getRequest().setAttribute(SensitiveAuditPort.REQUEST_ATTRIBUTE, identified);
         return identified;
     }

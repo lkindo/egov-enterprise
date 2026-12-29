@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -113,6 +113,13 @@ beforeEach(() => {
   mocks.confirm.mockResolvedValue(true);
 });
 
+const REASON = '담당 업무 변경';
+/** 저장할 변경이 있을 때만 나타나는 사유 칸을 채운다. */
+const fillReason = () => {
+  const field = screen.queryByRole('textbox', { name: '바꾸는 사유' });
+  if (field) fireEvent.change(field, { target: { value: REASON } });
+};
+
 describe('권한 묶음 적용(G2)', () => {
   it('묶음을 초안에 더하면 요약·탭 변경 수가 늘고, 저장은 기존 권한 변경 저장이 상위 메뉴까지 명시적으로 보낸다', async () => {
     const editor = await openGroup(/콘텐츠 담당.*CONTENT/, '콘텐츠 담당 권한 설정');
@@ -138,6 +145,7 @@ describe('권한 묶음 적용(G2)', () => {
     expect(within(again).getByRole('button', { name: '선택한 묶음을 초안에 추가' })).toBeDisabled();
     await userEvent.click(within(again).getByRole('button', { name: '묶음 적용 취소' }));
 
+    fillReason();
     await userEvent.click(within(editor).getByRole('button', { name: '권한 변경 저장' }));
     await waitFor(() => expect(mocks.saveGroupGrants).toHaveBeenCalledTimes(1));
     expect(mocks.saveGroupGrants).toHaveBeenCalledWith('CONTENT', {
@@ -145,7 +153,7 @@ describe('권한 묶음 적용(G2)', () => {
         { type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'MENU_READ' }, { type: 'OPERATION', code: 'MENU_UPDATE' }, { type: 'OPERATION', code: 'ADMCODE_READ' },
         { type: 'NAVIGATION', code: 'AREA' }, { type: 'NAVIGATION', code: 'SECTION' }, { type: 'NAVIGATION', code: 'MENUS' }, { type: 'NAVIGATION', code: 'ADMCODES' },
       ],
-      version: 'c1', complete: true,
+      reason: REASON, version: 'c1', complete: true,
     });
   });
 

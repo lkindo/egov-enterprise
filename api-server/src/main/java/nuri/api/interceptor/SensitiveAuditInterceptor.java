@@ -70,7 +70,7 @@ public class SensitiveAuditInterceptor implements AsyncHandlerInterceptor {
         Context context = new Context(UUID.randomUUID().toString(), operation(method),
                 actorLoginId.orElse("ANONYMOUS"),
                 actorLoginId.isPresent() ? SecurityUtil.getCurrentEsntlId().orElse(null) : null,
-                clientIp.resolve(request), description, null);
+                clientIp.resolve(request), description, null, isDownload(method));
         audit.attempted(context); // Failure escapes before any sensitive handler/body is run.
         request.setAttribute(SensitiveAuditPort.REQUEST_ATTRIBUTE, context);
         request.setAttribute(FINISHED, new AtomicBoolean());
@@ -225,6 +225,11 @@ public class SensitiveAuditInterceptor implements AsyncHandlerInterceptor {
                     "사유를 " + REASON_MIN_LENGTH + "~" + REASON_MAX_LENGTH + "자로 입력하세요.");
         }
         return description + " — 사유: " + reason;
+    }
+
+    private static boolean isDownload(HandlerMethod method) {
+        var privacy = method.getMethodAnnotation(PrivacyAccess.class);
+        return privacy != null && privacy.download();
     }
 
     private static String operation(HandlerMethod method) {

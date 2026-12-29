@@ -53,6 +53,10 @@ export type ApprovalTaskType = components['schemas']['CommonCodeDto'];
 /** 기안할 때 고르는 입력 양식의 정의. 화면은 항목을 이 정의대로 그린다. */
 export type ApprovalFormDefinition = components['schemas']['ApprovalFormDefinition'];
 export type ApprovalFormField = components['schemas']['ApprovalFormField'];
+/** 표 항목의 열. */
+export type ApprovalFormColumn = components['schemas']['ApprovalFormColumn'];
+/** 문서에 올린 표 — 올릴 때의 열과, 계산 열까지 채운 줄. */
+export type ApprovalFormTable = components['schemas']['ApprovalFormTableDto'];
 /** 문서에 올린 입력 양식의 이름과 값. */
 export type ApprovalForm = components['schemas']['ApprovalFormDto'];
 /** 기안 요청 본문. 신청자는 서버가 인증 주체로 채우므로 여기에 없다. */

@@ -27,6 +27,7 @@
 | [부서 업무 및 업무함 관리](core/user-dept-job-manage.md) | 사용자 | 공통 기반 | 부서 업무 조회·등록·상세·수정·담당자 바꾸기·삭제, 업무함 관리 및 버전·참조 제약 |
 | [사용자·부서·부재·분류 그룹 관리](core/admin-user-department-manage.md) | 관리자 | 공통 기반 | 계정 관리·마스킹·일괄 작업·잠금/초기화, 조직도 계층 저장, 부재·대리결재, 분류 그룹 |
 | [권한 그룹·부서별 배정·메뉴 현황 관리](core/admin-authority-access-manage.md) | 관리자 | 공통 기반 | 화면별·기능별 권한, 묶음 적용, 복수 그룹·`OPERATION`/`NAVIGATION`, 부서별 배정, 그룹별 메뉴 현황 |
+| [권한과 개인정보 조회 기록 정기 점검](core/admin-access-reviews.md) | 관리자 | 공통 기반 | 권한 배정·개인정보 조회 기록의 점검 시작, 줄마다 판정과 회수, 조치 기록, 완료와 증적 엑셀 |
 | [로그인 보안 정책·시스템 정책·조직 정책](core/admin-login-security-policy.md) | 관리자 | 공통 기반 | 사이트 전체 2단계 인증 스위치, 사용자별 IP·시간 제한, 시스템 정책 upsert·개정 이력, 조직 정책 허브 |
 | [시스템 메뉴 관리 및 화면 관리](core/admin-system-menu-program.md) | 관리자 | 공통 기반 | 단일 초안 원자 메뉴 구조 저장·3단계 깊이·표시 충돌 검사, 읽기 전용 화면 목록·메뉴 핸드오프 |
 | [통합 코드·행정 구역·공공기관 코드 관리](core/admin-code-master-manage.md) | 관리자 | 공통 기반 | 표준 코드 논리 삭제·`제품이 읽음`·변경 이력, 행정 구역 물리 삭제·계층, 기관 코드 조회·수신 확인 |
@@ -65,6 +66,9 @@
 | [월간 일정 캘린더 및 부서 일정 관리](schedule/user-schedule-calendar.md) | 사용자 | 일정 | 월간 캘린더, 개인·부서·전사 공유, 첨부파일, 직접 URL 부서 일정 |
 | [회의실·차량 예약과 변경·취소](reservation/user-room-vehicle-reservation.md) | 사용자 | 회의실·차량 예약 | 하루 시간표, 겹치지 않는 예약, 내 예약의 변경·취소, 예약 담당자의 취소 사유 |
 | [예약 자원(회의실·차량) 관리와 예약 담당자](reservation/admin-reservation-resources.md) | 관리자 | 회의실·차량 예약 | 회의실·차량 등록·수정, 사용 안 함 전환, 예약 담당자 권한 묶음 |
+| [회의록 쓰기·확정과 맡은 할 일](meeting/user-meeting-minutes.md) | 사용자 | 회의록 | 안건과 할 일 적기, 확정·확인·다시 열기, 할 일을 부서 업무로 만들기 |
+| [문서함에 문서 두기](docbox/user-document-boxes.md) | 사용자 | 문서함 | 폴더와 문서 올리기, 새 버전, 옮기기, 휴지통과 되돌리기 |
+| [문서함과 볼 사람 관리](docbox/admin-document-boxes.md) | 관리자 | 문서함 | 문서함 등록·수정·삭제, 볼 부서와 사람, 저장 한도 |
 | [업무 요청과 접수함](workrequest/user-work-requests.md) | 사용자 | 업무 요청 | 창구에 요청, 접수함에서 맡기·넘기기·반려·완료, 대화와 다시 열기 |
 | [요청 창구와 담당자 관리](workrequest/admin-request-desks.md) | 관리자 | 업무 요청 | 창구 등록·수정, 담당자 지정과 변경 기록, 사용 안 함 전환 |
 | [보고함에서 받은 보고 읽기·의견 남기기](report/user-report-box.md) | 사용자 | 업무 보고 | 업무 보고와 메모 보고를 한곳에서 읽기, 의견, 읽은 사람 확인 |

@@ -5,6 +5,13 @@ import nuri.business.service.auth.dto.TokenResponse;
 
 public interface AuthService {
     TokenResponse login(LoginRequest request, String clientIp);
+
+    /**
+     * 통합로그인으로 확인한 사람의 세션을 연다(ADR-0086). 비밀번호 단계만 대신하므로 계정 상태·잠금·접속 제한·2단계 인증은 비밀번호 로그인과 같다.
+     *
+     * @param esntlId 본인이 이어 둔 계정
+     */
+    TokenResponse loginWithExternalIdentity(String esntlId, String clientIp);
     TokenResponse confirmMfaEnrollment(String challenge, String code, String clientIp);
     TokenResponse verifyMfaLogin(String challenge, String code, String recoveryCode, String clientIp);
     TokenResponse regenerateMfaRecoveryCodes(String proof, String clientIp);

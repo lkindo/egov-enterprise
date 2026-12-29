@@ -234,7 +234,7 @@ describe('ProgramAdminClient Component', () => {
   /*
    * [2026-10-04 프로그램 목록 퇴역] '이전 프로그램' 탭·표·등록 폼과 그 탭의 `?page=` 주소 동기화를 걷었다. 화면 관리는
    * 화면 목록 하나다 — 탭 목록도 탭 패널도 없고, 쪽을 넘겨도 주소를 바꾸지 않는다. 탭을 되살리면 이 테스트가 실패한다.
-   * [2026-10-05] 기본 페이지당 건수가 100 이라 화면 목록 전체가 한 쪽이다 — 쪽을 넘기려면 건수를 줄인다.
+   * 기본 페이지당 건수로는 화면 목록 전체가 한 쪽이다 — 쪽을 넘기려면 건수를 줄인다.
    */
   it('탭 없이 화면 목록 하나만 보이고, 쪽을 넘겨도 주소는 그대로다', () => {
     window.history.replaceState(null, '', '/admin/system/programs');
@@ -258,15 +258,15 @@ describe('ProgramAdminClient Component', () => {
   describe('화면 목록', () => {
     const LISTED = LISTED_SCREENS.length;
 
-    it('화면 목록 전체를 한 쪽에 세고(기본 100개씩), 진입 권한은 이름 칩과 코드로 보인다', () => {
+    it('화면 목록 전체를 한 쪽에 세고(기본 200개씩), 진입 권한은 이름 칩과 코드로 보인다', () => {
       renderClient(<ProgramAdminClient />);
       // 메뉴 조회 권한이 없으면 처음 보기는 전체다.
       expect(chip('전체')).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent(`총 ${LISTED.toLocaleString()}건`);
-      expect(LISTED).toBeLessThanOrEqual(100);
+      expect(LISTED).toBeLessThanOrEqual(200);
       expect(screen.getByTestId('화면 목록-count')).toHaveTextContent(`${LISTED} items`);
       expect(screen.getByTestId('화면 목록-page')).toHaveTextContent('1/1');
-      expect(screen.getByTestId('화면 목록-page-size')).toHaveTextContent('100');
+      expect(screen.getByTestId('화면 목록-page-size')).toHaveTextContent('200');
 
       searchScreens('/admin/system/programs');
       expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 1건');

@@ -93,15 +93,17 @@ class InputContractMirrorLinterTest {
             org.junit.jupiter.api.Assertions.assertTrue(validator.validate(
                     new AuthorizationDto.CreateGroup("TEAM", "name", "description")).isEmpty());
             org.junit.jupiter.api.Assertions.assertTrue(validator.validate(
-                    new AuthorizationDto.ReplaceGrants(List.of(new AuthorizationDto.Grant("OPERATION", "BOARD_READ")), "v1", true)).isEmpty());
+                    new AuthorizationDto.ReplaceGrants(List.of(new AuthorizationDto.Grant("OPERATION", "BOARD_READ")), "사유 시험", "v1", true)).isEmpty());
             for (Object invalid : List.of(
                     new AuthorizationDto.CreateGroup("X".repeat(21), "name", "description"),
                     new AuthorizationDto.CreateGroup("TEAM", "X".repeat(101), "description"),
                     new AuthorizationDto.CreateGroup("TEAM", "name", "X".repeat(4001)),
-                    new AuthorizationDto.ReplaceGrants(List.of(new AuthorizationDto.Grant("UNKNOWN", "BOARD_READ")), "v1", true),
-                    new AuthorizationDto.ReplaceGrants(List.of(new AuthorizationDto.Grant("OPERATION", "X".repeat(21))), "v1", true),
-                    new AuthorizationDto.ReplaceGrants(java.util.Collections.singletonList(null), "v1", true),
-                    new AuthorizationDto.ReplaceGrants(List.of(), "v1", false))) {
+                    new AuthorizationDto.ReplaceGrants(List.of(new AuthorizationDto.Grant("UNKNOWN", "BOARD_READ")), "사유 시험", "v1", true),
+                    new AuthorizationDto.ReplaceGrants(List.of(new AuthorizationDto.Grant("OPERATION", "X".repeat(21))), "사유 시험", "v1", true),
+                    new AuthorizationDto.ReplaceGrants(java.util.Collections.singletonList(null), "사유 시험", "v1", true),
+                    new AuthorizationDto.ReplaceGrants(List.of(), " ", "v1", true),
+                    new AuthorizationDto.ReplaceGrants(List.of(), "가".repeat(201), "v1", true),
+                    new AuthorizationDto.ReplaceGrants(List.of(), "사유 시험", "v1", false))) {
                 org.junit.jupiter.api.Assertions.assertFalse(validator.validate(invalid).isEmpty(), invalid.getClass().getSimpleName());
             }
         }

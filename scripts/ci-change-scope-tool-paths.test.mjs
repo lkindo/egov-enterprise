@@ -548,7 +548,7 @@ test('actual workspace engine inputs select packaged-test and conservative templ
   }
 });
 
-test('generator scripts and feature declarations keep only the axes their readers run in and still skip migration, PIT and frontend', () => {
+test('generator scripts and feature declarations keep only the axes their readers run in and still skip migration, PIT and, except for the menu snapshot, frontend', () => {
   for (const file of ['scripts/project-composer-diff.mjs', 'scripts/reusable-source-java.mjs', 'config/modules/board.json',
     'scripts/generate-reusable-base-db.mjs', 'scripts/verify-reusable-base.mjs', 'config/project-composer-menus.json']) {
     const entry = generatorToolEntry(file);
@@ -556,7 +556,9 @@ test('generator scripts and feature declarations keep only the axes their reader
     const result = classifyChangedFiles([file]);
     assert.deepEqual(result.unknownFiles, [], file);
     for (const axis of TABLE_AXES) assert.equal(result[axis], entry.axes.includes(axis), `${file}: ${axis}`);
-    for (const field of HEAVY_UNRELATED) assert.equal(result[field], false, `${file}: ${field}`);
+    // 메뉴 자료는 왼쪽 메뉴 묶음의 화면 시험도 읽는다.
+    const expected = file === 'config/project-composer-menus.json' ? ['frontend'] : [];
+    assert.deepEqual(HEAVY_UNRELATED.filter(field => result[field]), expected, file);
     assert.deepEqual(result.reusableProfiles, PRESET_IDS, file);
     assert.equal(result.reusableCustom, true, file);
   }

@@ -482,6 +482,22 @@
       "routeGate": "OPERATION_PERMISSION"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/system/departments/bulk/check",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#checkFile",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.DeptBulkApiController#checkFile')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/departments/bulk",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#registerDepts",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.DeptBulkApiController#registerDepts')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/admin/system/departments/batch-hierarchy",
       "handler": "nuri.api.controller.system.DeptApiController#updateDeptHierarchy",
@@ -786,6 +802,22 @@
       "handler": "nuri.api.controller.UserApiController#insertUser",
       "policy": "ADMIN_OR_SYSTEM",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#insertUser')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/users/bulk/check",
+      "handler": "nuri.api.controller.system.UserBulkApiController#checkFile",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.UserBulkApiController#checkFile')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/users/bulk",
+      "handler": "nuri.api.controller.system.UserBulkApiController#registerUsers",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.UserBulkApiController#registerUsers')",
       "routeGate": "OPERATION_PERMISSION"
     },
     {
@@ -2029,6 +2061,66 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/auth/login/sso/start",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLogin",
+      "policy": "PUBLIC",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoStartLogin')",
+      "routeGate": "PUBLIC_FILTER"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/complete",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLogin",
+      "policy": "PUBLIC",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLogin')",
+      "routeGate": "PUBLIC_FILTER"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/start",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLink",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoStartLink')",
+      "routeGate": "EXPLICIT_AUTHENTICATED",
+      "guardRef": "SsoService#startLink",
+      "handlerRequiredTokens": [
+        "sso.startLink(body)"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/complete",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLink",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLink')",
+      "routeGate": "EXPLICIT_AUTHENTICATED",
+      "guardRef": "SsoService#completeLink",
+      "handlerRequiredTokens": [
+        "sso.completeLink(body)"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/remove",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlink",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoUnlink')",
+      "routeGate": "EXPLICIT_AUTHENTICATED",
+      "guardRef": "SsoService#unlink",
+      "handlerRequiredTokens": [
+        "sso.unlink(body)"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/system/users/{userId}/sso-link",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlinkUser",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.SsoApiController#ssoUnlinkUser')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/system/content-pages",
       "handler": "nuri.api.controller.business.cms.CmsPageAdminApiController#createPage",
       "policy": "ADMIN_OR_SYSTEM",
@@ -2346,6 +2438,233 @@
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.workrequest.RequestDeskAdminApiController#updateRequestDesk')",
       "routeGate": "OPERATION_PERMISSION",
       "guardRef": "RequestDeskService#updateDesk"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/meetings",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeeting",
+      "policy": "AUTHENTICATED",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#createMeeting')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#updateMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#updateMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#deleteMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#deleteMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/confirm",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#confirmMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#confirmMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/reopen",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#reopenMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#reopenMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/acknowledge",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#acknowledgeMeeting",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#acknowledgeMeeting')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#assertParty"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/completion",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#completeMeetingTodo",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#completeMeetingTodo')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingProgressService#completeTodo"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/dept-job",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeetingDeptJob",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#createMeetingDeptJob')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "MeetingAccess#lockMine"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#createDocumentFolder",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxApiController#createDocumentFolder')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders/{docFldrSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#renameDocumentFolder",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxApiController#renameDocumentFolder')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders/{docFldrSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#deleteDocumentFolder",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxApiController#deleteDocumentFolder')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/documents/with-file",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#createDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#createDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/documents/{kpngDocSn}/versions/with-file",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#createDocumentVersion",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#createDocumentVersion')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#updateDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#updateDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#discardDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#discardDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/documents/{kpngDocSn}/restore",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#restoreDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#restoreDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/documents/{kpngDocSn}/permanent",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#purgeDocument",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentApiController#purgeDocument')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentAccess#lockWritable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/operation/document-boxes",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#createDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxAdminApiController#createDocumentBox')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentBoxAdminService#createDocumentBox"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#updateDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxAdminApiController#updateDocumentBox')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentBoxAdminService#updateDocumentBox"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#deleteDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.docbox.DocumentBoxAdminApiController#deleteDocumentBox')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DocumentBoxAdminService#deleteDocumentBox"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/access-reviews/authorization",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startAuthorizationReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#startAuthorizationReview')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/access-reviews/privacy",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startPrivacyReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#startPrivacyReview')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/targets",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#decideAccessReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#decideAccessReview')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/targets/{targetId}/action",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#recordAccessReviewAction",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#recordAccessReviewAction')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/complete",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#completeAccessReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#completeAccessReview')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/cancel",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#cancelAccessReview",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AccessReviewApiController#cancelAccessReview')",
+      "routeGate": "OPERATION_PERMISSION"
     }
   ],
   "serviceGuardPolicies": [
@@ -3564,6 +3883,72 @@
       ]
     },
     {
+      "target": "UserService#registerUsers",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_CREATE"
+        }
+      ]
+    },
+    {
+      "target": "UserBulkCheckService#check",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_CREATE"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_READ"
+        }
+      ]
+    },
+    {
+      "target": "DeptBulkService#check",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_CREATE"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_READ"
+        }
+      ]
+    },
+    {
+      "target": "DeptBulkService#register",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_CREATE"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_READ"
+        }
+      ]
+    },
+    {
       "target": "UserService#deleteUser",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [
@@ -4604,6 +4989,12 @@
           "UserService#registerUser": [
             "USER_CREATE"
           ],
+          "UserService#registerUsers": [
+            "USER_CREATE"
+          ],
+          "DeptBulkService#register": [
+            "DEPT_CREATE"
+          ],
           "UserService#signup": [
             "USER_CREATE"
           ],
@@ -4633,9 +5024,42 @@
           ],
           "UserService#updatePasswordByAdmin": [
             "USER_PASSWORD"
+          ],
+          "AccessReviewService#decide": [
+            "AUTHRT_ASSIGN"
+          ],
+          "AuthorizationAdministrationService#revokeReviewed": [
+            "AUTHRT_ASSIGN"
+          ],
+          "SsoService#unlinkOf": [
+            "USER_UPDATE"
           ]
         }
       }
+    },
+    {
+      "target": "SsoService#linkOf",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_READ"
+        }
+      ]
+    },
+    {
+      "target": "SsoService#unlinkOf",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_UPDATE"
+        }
+      ]
     },
     {
       "target": "InformalSanctionService#resubmitInformalSanction",
@@ -5203,6 +5627,192 @@
           "count": 1,
           "identityAxis": "PERMISSION",
           "permission": "DMND_CNTER_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#assertCanChange",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ACS_CHCK_READ"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ACS_CHCK_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#assertCanSeePrivacy",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "PRIVACY_READ"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#decide",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "AUTHRT_READ"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#evidence",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "PRIVACY_EXPORT"
+        }
+      ]
+    },
+    {
+      "target": "AccessReviewService#visibleTypes",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ACS_CHCK_READ"
+        }
+      ]
+    },
+    {
+      "target": "AuthorizationAdministrationService#changedAssignments",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ACS_CHCK_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "AuthorizationAdministrationService#revokeReviewed",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "AUTHRT_READ"
+        }
+      ]
+    },
+    {
+      "target": "UserService#getLastLoginTimes",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "USER_READ"
+        }
+      ]
+    },
+    {
+      "target": "MeetingService#getMeetings",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "MTG_READ_ALL"
+        }
+      ]
+    },
+    {
+      "target": "MeetingProgressService#createDeptJob",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_JOB_CREATE"
+        }
+      ]
+    },
+    {
+      "target": "DocumentBoxAdminService#getDocumentBoxes",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_READ"
+        }
+      ]
+    },
+    {
+      "target": "DocumentBoxAdminService#getDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_READ"
+        }
+      ]
+    },
+    {
+      "target": "DocumentBoxAdminService#createDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_CREATE"
+        }
+      ]
+    },
+    {
+      "target": "DocumentBoxAdminService#updateDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "DocumentBoxAdminService#deleteDocumentBox",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DOC_BOX_DELETE"
         }
       ]
     }
@@ -6086,9 +6696,19 @@
       "policy": "PARTICIPANT_OR_ADMIN",
       "denyReferences": 1,
       "requiredTokens": [
-        "isDeptJobAdmin() || isAssignee(deptJob)",
-        "myDept.equals(box.getDeptId())",
+        "if (!canView(deptJob)) {",
         "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "DeptJobService#canView",
+      "source": "business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "isDeptJobAdmin() || isAssignee(deptJob) || isRegistrar(deptJob)",
+        "myDept.equals(box.getDeptId())"
       ],
       "forbiddenTokens": []
     },
@@ -6427,6 +7047,52 @@
       "forbiddenTokens": []
     },
     {
+      "target": "MfaService#confirmOwner",
+      "source": "business-core/src/main/java/nuri/business/service/auth/mfa/MfaService.java",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "lockUser(currentSubject())",
+        "verifyPassword(user, credential, password, preverified)",
+        "if (credential.isActive()) verifyTotp(user, credential, null, code)"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "SsoService#startLink",
+      "source": "business-core/src/main/java/nuri/business/service/auth/sso/SsoService.java",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "mfaService.confirmOwner(confirm.password(), confirm.code())",
+        "issue(Purpose.LINK, currentAccount(), currentCycle())"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "SsoService#completeLink",
+      "source": "business-core/src/main/java/nuri/business/service/auth/sso/SsoService.java",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "open(request.ticket(), Purpose.LINK)",
+        "!account.equals(ticket.subject()) || !currentCycle().equals(ticket.sessionCycle())",
+        "if (user.getSessionCycle() != cycle) throw invalidLink();"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "SsoService#unlink",
+      "source": "business-core/src/main/java/nuri/business/service/auth/sso/SsoService.java",
+      "policy": "SELF_WITH_CREDENTIAL",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "mfaService.confirmOwner(confirm.password(), confirm.code())",
+        "String account = currentAccount();"
+      ],
+      "forbiddenTokens": []
+    },
+    {
       "target": "LoginPolicyManageService#insertLoginPolicy",
       "source": "business-core/src/main/java/nuri/business/service/login/LoginPolicyManageService.java",
       "policy": "ADMIN_OR_SYSTEM",
@@ -6722,6 +7388,157 @@
       ],
       "forbiddenTokens": [
         "SecurityUtil.hasRole("
+      ]
+    },
+    {
+      "target": "AccessReviewService#actorLogin",
+      "source": "business-core/src/main/java/nuri/business/service/auth/AccessReviewService.java",
+      "policy": "AUTHENTICATED",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "SecurityUtil.getCurrentLoginId()",
+        ".orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED))"
+      ],
+      "forbiddenTokens": [
+        ".orElse(\"anonymous\")",
+        ".orElse(\"SYSTEM\")"
+      ]
+    },
+    {
+      "target": "AccessReviewService#assertCanSeePrivacy",
+      "source": "business-core/src/main/java/nuri/business/service/auth/AccessReviewService.java",
+      "policy": "ADMIN_OR_SYSTEM",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "SecurityUtil.assertPermission(\"PRIVACY_READ\")",
+        "SecurityUtil.isInSystemGroup()",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED)"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "MeetingAccess#lockMine",
+      "source": "business-app/src/main/java/nuri/business/service/meeting/MeetingAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "Meeting meeting = lockMeeting(mtgSn);",
+        "if (!currentUser().equals(meeting.getUserInsdIdntfr())) {",
+        "throw missing()"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "MeetingAccess#assertParty",
+      "source": "business-app/src/main/java/nuri/business/service/meeting/MeetingAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "if (!meetings.isParty(Objects.requireNonNull(mtgSn), me)) {",
+        "throw missing()"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "MeetingProgressService#completeTodo",
+      "source": "business-app/src/main/java/nuri/business/service/meeting/MeetingProgressService.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "access.assertParty(mtgSn, me);",
+        "if (!me.equals(todo.getPicId())) {",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED)"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "MeetingService#getMeeting",
+      "source": "business-app/src/main/java/nuri/business/service/meeting/MeetingService.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "if (!party && !SecurityUtil.hasPermission(\"MTG_READ_ALL\")) {",
+        "throw MeetingAccess.missing()",
+        "party ? meeting.getAtchFileSn() : null"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole("
+      ]
+    },
+    {
+      "target": "DocumentAccess#lockWritable",
+      "source": "business-app/src/main/java/nuri/business/service/docbox/DocumentAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "boxes.findByIdForUpdate(Objects.requireNonNull(docBoxSn))",
+        "assertWritable(box);"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "DocumentAccess#assertWritable",
+      "source": "business-app/src/main/java/nuri/business/service/docbox/DocumentAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "if (!standing.reads()) {",
+        "throw missing()",
+        "if (!standing.writes()) {",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED)",
+        "if (!box.inUse()) {"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "DocumentAccess#assertReadable",
+      "source": "business-app/src/main/java/nuri/business/service/docbox/DocumentAccess.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "if (!standing(docBoxSn).reads()) {",
+        "throw missing()"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "DocumentService#getDocument",
+      "source": "business-app/src/main/java/nuri/business/service/docbox/DocumentService.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "if (document.trashed() ? !standing.writes() : !standing.reads()) {",
+        "throw DocumentAccess.missing()",
+        "document.trashed() ? null : line.atchFileSn()"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
       ]
     }
   ],
@@ -7407,6 +8224,27 @@
       "permission": "DEPT_CREATE"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/system/departments/bulk/template",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#downloadTemplate",
+      "access": "PERMISSION",
+      "permission": "DEPT_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/departments/bulk/check",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#checkFile",
+      "access": "PERMISSION",
+      "permission": "DEPT_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/departments/bulk",
+      "handler": "nuri.api.controller.system.DeptBulkApiController#registerDepts",
+      "access": "PERMISSION",
+      "permission": "DEPT_CREATE"
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/admin/system/departments/batch-hierarchy",
       "handler": "nuri.api.controller.system.DeptApiController#updateDeptHierarchy",
@@ -7990,6 +8828,27 @@
       "method": "POST",
       "path": "/api/v1/admin/system/users",
       "handler": "nuri.api.controller.UserApiController#insertUser",
+      "access": "PERMISSION",
+      "permission": "USER_CREATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/system/users/bulk/template",
+      "handler": "nuri.api.controller.system.UserBulkApiController#downloadTemplate",
+      "access": "PERMISSION",
+      "permission": "USER_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/users/bulk/check",
+      "handler": "nuri.api.controller.system.UserBulkApiController#checkFile",
+      "access": "PERMISSION",
+      "permission": "USER_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/system/users/bulk",
+      "handler": "nuri.api.controller.system.UserBulkApiController#registerUsers",
       "access": "PERMISSION",
       "permission": "USER_CREATE"
     },
@@ -9758,6 +10617,62 @@
       "permission": "LOGIN_POL_UPDATE"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/start",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLogin",
+      "access": "PUBLIC",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/complete",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLogin",
+      "access": "PUBLIC",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/sso/link",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoLink",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/start",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoStartLink",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/complete",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoCompleteLink",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login/sso/link/remove",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlink",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/system/users/{userId}/sso-link",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoLinkOfUser",
+      "access": "PERMISSION",
+      "permission": "USER_READ"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/system/users/{userId}/sso-link",
+      "handler": "nuri.api.controller.foundation.auth.SsoApiController#ssoUnlinkUser",
+      "access": "PERMISSION",
+      "permission": "USER_UPDATE"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/approvals/line-suggestions",
       "handler": "nuri.api.controller.business.approval.ApprovalApiController#getLineSuggestions",
@@ -10281,6 +11196,296 @@
       "handler": "nuri.api.controller.business.workrequest.RequestDeskAdminApiController#updateRequestDesk",
       "access": "PERMISSION",
       "permission": "DMND_CNTER_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/meetings",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#getMeetings",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/meetings/my-todos",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#getMyMeetingTodos",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#getMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/meetings",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_CREATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#updateMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/meetings/{mtgSn}",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#deleteMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_DELETE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/confirm",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#confirmMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/reopen",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#reopenMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/acknowledge",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#acknowledgeMeeting",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/completion",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#completeMeetingTodo",
+      "access": "PERMISSION",
+      "permission": "MTG_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/meetings/{mtgSn}/todos/{mtgTodoSn}/dept-job",
+      "handler": "nuri.api.controller.business.meeting.MeetingApiController#createMeetingDeptJob",
+      "access": "PERMISSION",
+      "permission": "MTG_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/document-boxes",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#getDocumentBoxes",
+      "access": "PERMISSION",
+      "permission": "DOC_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#getDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#createDocumentFolder",
+      "access": "PERMISSION",
+      "permission": "DOC_CREATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders/{docFldrSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#renameDocumentFolder",
+      "access": "PERMISSION",
+      "permission": "DOC_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/document-boxes/{docBoxSn}/folders/{docFldrSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxApiController#deleteDocumentFolder",
+      "access": "PERMISSION",
+      "permission": "DOC_DELETE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/documents",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#getDocuments",
+      "access": "PERMISSION",
+      "permission": "DOC_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#getDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/documents/with-file",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#createDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_CREATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/documents/{kpngDocSn}/versions/with-file",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#createDocumentVersion",
+      "access": "PERMISSION",
+      "permission": "DOC_UPDATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#updateDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/documents/{kpngDocSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#discardDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_DELETE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/documents/{kpngDocSn}/restore",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#restoreDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/documents/{kpngDocSn}/permanent",
+      "handler": "nuri.api.controller.business.docbox.DocumentApiController#purgeDocument",
+      "access": "PERMISSION",
+      "permission": "DOC_DELETE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/operation/document-boxes",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#getManagedDocumentBoxes",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#getManagedDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/operation/document-boxes",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#createDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_CREATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#updateDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/operation/document-boxes/{docBoxSn}",
+      "handler": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController#deleteDocumentBox",
+      "access": "PERMISSION",
+      "permission": "DOC_BOX_DELETE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#accessReviews",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/last-completions",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#lastCompletions",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/scope",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#scope",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/access-reviews/authorization",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startAuthorizationReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/access-reviews/privacy",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#startPrivacyReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE",
+      "excludedGroups": [
+        "ROLE_SYSTEM"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/{id}",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#accessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/{id}/targets",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#accessReviewTargets",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/targets",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#decideAccessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/targets/{targetId}/action",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#recordAccessReviewAction",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/complete",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#completeAccessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/access-reviews/{id}/cancel",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#cancelAccessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/access-reviews/{id}/evidence.xlsx",
+      "handler": "nuri.api.controller.foundation.controller.system.AccessReviewApiController#exportAccessReview",
+      "access": "PERMISSION",
+      "permission": "ACS_CHCK_READ"
     }
   ]
 }

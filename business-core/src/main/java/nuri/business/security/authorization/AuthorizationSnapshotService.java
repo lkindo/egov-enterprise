@@ -7,11 +7,12 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
+import nuri.business.domain.auth.AuthorizationTerm;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Current assignments, read on every authentication without a role fallback or ACL cache. */
+/** Current unexpired assignments, read on every authentication without a role fallback or ACL cache. */
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
@@ -34,9 +35,9 @@ public class AuthorizationSnapshotService {
                 FROM tb_authrt_user_map u
                 JOIN tb_authrt_info a ON a.authrt_cd=u.authrt_cd
                 LEFT JOIN tb_authrt_grnt_map g ON g.authrt_cd=u.authrt_cd
-                WHERE u.scrty_dcsn_trgt_id IN (:ids)
+                WHERE u.scrty_dcsn_trgt_id IN (:ids) AND (u.authrt_end_ymd IS NULL OR u.authrt_end_ymd>=:today)
                 ORDER BY u.scrty_dcsn_trgt_id,u.authrt_cd,g.authrt_type_cd,g.authrt_grnt_cd
-                """,java.util.Map.of("ids",states.keySet()),(org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                """,java.util.Map.of("ids",states.keySet(),"today",AuthorizationTerm.today()),(org.springframework.jdbc.core.RowCallbackHandler) rs -> {
             var state=states.get(rs.getString(1));
             String group=rs.getString(2), kind=rs.getString(3), code=rs.getString(4);
             state.groups.add(group);

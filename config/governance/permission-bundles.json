@@ -17,10 +17,12 @@
         "DASHBOARD_READ",
         "DEPT_BOX_READ",
         "DEPT_JOB_CREATE", "DEPT_JOB_DELETE", "DEPT_JOB_READ", "DEPT_JOB_UPDATE",
+        "DOC_CREATE", "DOC_DELETE", "DOC_READ", "DOC_UPDATE",
         "EVENT_APPLY",
         "FILE_DELETE", "FILE_DOWNLOAD", "FILE_READ", "FILE_UPLOAD",
         "MAIL_DELETE", "MAIL_READ", "MAIL_SEND",
         "MEMO_RPT_CREATE", "MEMO_RPT_DELETE", "MEMO_RPT_INSTRUCT", "MEMO_RPT_READ", "MEMO_RPT_UPDATE",
+        "MTG_CREATE", "MTG_DELETE", "MTG_READ", "MTG_UPDATE",
         "NOTE_DELETE", "NOTE_READ", "NOTE_SEND",
         "NOTI_ACK", "NOTI_CREATE", "NOTI_DELETE", "NOTI_READ",
         "POLL_READ", "POLL_VOTE",
@@ -144,6 +146,15 @@
       ]
     },
     {
+      "id": "access-review",
+      "name": "정기 점검",
+      "description": "권한 배정과 개인정보 조회 기록을 때마다 점검하고 증적을 받는 일을 맡깁니다. 점검에서 권한을 회수하려면 '권한 관리'의 조회와 배정 권한이, 개인정보 조회 기록을 점검하려면 '로그·감사 열람'의 개인정보 로그 권한이 함께 있어야 합니다. 점검받는 사람이 스스로 점검하지 않도록 권한을 배정하는 사람과 다른 사람에게 주기를 권합니다.",
+      "protected": true,
+      "permissions": [
+        "ACS_CHCK_READ", "ACS_CHCK_UPDATE"
+      ]
+    },
+    {
       "id": "log-audit-viewer",
       "name": "로그·감사 열람",
       "description": "감사 담당자에게 접속·시스템·사용자·웹·개인정보 로그의 조회와 내보내기, 민감 작업 감사 원장과 권한 변경 이력 조회, 첨부 무결성 점검, 서버 운영 지표(운영 진단) 조회, 통계·관리자 업무 현황·후속 작업 상태 조회를 맡깁니다.",
@@ -212,6 +223,15 @@
       "permissions": [
         "DMND_CNTER_CREATE", "DMND_CNTER_READ", "DMND_CNTER_UPDATE"
       ]
+    },
+    {
+      "id": "document-box-management",
+      "name": "문서함 관리",
+      "description": "자료 담당자에게 문서함의 등록과 수정, 볼 사람과 저장 한도 정하기를 맡깁니다. 문서의 제목과 내용은 볼 수 없고, 자기에게 새로 열리도록 대상을 바꿀 수도 없습니다. 부서를 대상으로 고르려면 부서 조회 권한도 따로 있어야 합니다. 누구에게 부서 문서를 열지 정하므로 믿을 수 있는 사람에게만 주세요.",
+      "protected": false,
+      "permissions": [
+        "DOC_BOX_CREATE", "DOC_BOX_DELETE", "DOC_BOX_READ", "DOC_BOX_UPDATE"
+      ]
     }
   ],
   "excluded": [
@@ -234,6 +254,10 @@
     {
       "code": "FILE_READ_ALL",
       "reason": "첨부파일 관리자 열람 권한이다. FileAccessPolicy.assertReadable 은 연결된 업무의 조회 권한도 요구한다. BOARD_READ와 함께 있으면 비밀글·회원 전용 커뮤니티 게시판·논리 삭제된 글의 첨부까지 열 수 있다. 사용 중지 파일, 아직 어디에도 붙지 않은 남의 업로드, 개인 귀속 첨부, 열람할 수 없는 일정·임시저장 결재 첨부는 대행 권한으로 열 수 없다. 그래서 '다른 사람 업무 자료 대행'에 넣으면 대행할 자료의 첨부는 열지 못하면서 게시판 비밀글 첨부를 여는, 묶음 설명과 반대인 권한이 된다. 필요한 그룹에 기능별 권한 표에서 따로 준다."
+    },
+    {
+      "code": "MTG_READ_ALL",
+      "reason": "모든 회의록의 본문을 여는 권한이다. 회의록은 적은 사람과 참석자만 보게 정했다(ADR-0087). '다른 사람 업무 자료 대행'에 넣으면 회의록을 고치지도 첨부를 열지도 못하는 권한이 이미 그 묶음을 받은 사람에게까지 넓어진다. 필요한 그룹에 기능별 권한 표에서 따로 준다."
     },
     {
       "code": "TASK_DMND_READ_ALL",

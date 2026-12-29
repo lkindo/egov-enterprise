@@ -3920,6 +3920,88 @@
       "unverifiedFields": []
     },
     {
+      "route": "/admin/operation/document-boxes",
+      "source": "frontend/src/app/admin/operation/document-boxes/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "documents-api",
+      "supportedActions": [
+        "create",
+        "delete",
+        "edit",
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "문서함 관리",
+      "menuExposure": "visible",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "docbox.administration",
+          "status": "live",
+          "dataSource": "documents-api",
+          "actions": [
+            "create",
+            "delete",
+            "edit",
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM",
+          "visibleLabel": "문서함의 대상과 한도 등록·수정·삭제",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/documents.spec.ts",
+              "test": "관리자가 문서함을 열어 주면 문서와 새 버전을 올리고, 지운 문서를 되돌리거나 영구 삭제한다",
+              "actions": [
+                "create",
+                "delete",
+                "edit",
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxAdminApiController.java",
+            "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+            "business-app/src/main/java/nuri/business/service/docbox/DocumentBoxAdminService.java",
+            "frontend/e2e/journeys/documents.spec.ts",
+            "frontend/src/app/admin/operation/document-boxes/DocumentBoxesAdminClient.tsx",
+            "frontend/src/app/admin/operation/document-boxes/page.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/admin/operation/document-boxes/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
       "route": "/admin/operation/events",
       "source": "frontend/src/app/admin/operation/events/page.tsx",
       "sourceShellAccess": "admin-system",
@@ -5743,6 +5825,239 @@
         "frontend/src/proxy.ts"
       ],
       "unverifiedFields": []
+    },
+    {
+      "route": "/admin/security/reviews",
+      "source": "frontend/src/app/admin/security/reviews/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "UNVERIFIED"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "access-reviews-api",
+      "supportedActions": [
+        "create",
+        "filter",
+        "view-list"
+      ],
+      "profileOwners": [
+        "approval",
+        "collaboration",
+        "core",
+        "demo",
+        "survey"
+      ],
+      "directProjectionProfiles": [
+        "approval",
+        "collaboration",
+        "core",
+        "demo",
+        "survey"
+      ],
+      "journeys": [],
+      "visibleLabel": "정기 점검",
+      "menuExposure": "visible",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "access-review.list",
+          "status": "live",
+          "dataSource": "access-reviews-api",
+          "actions": [
+            "create",
+            "filter",
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "EXPLICIT_GRANT_ONLY",
+          "visibleLabel": "점검 목록과 시작",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/access-reviews.spec.ts",
+              "test": "권한 점검을 시작해 한 사람은 유지하고 한 사람은 회수한 뒤 완료하고 증적을 받는다",
+              "actions": [
+                "create",
+                "filter",
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AccessReviewApiController.java",
+            "api-server/src/test/java/nuri/api/schema/AccessReviewIntegrationTest.java",
+            "business-core/src/main/java/nuri/business/service/auth/AccessReviewService.java",
+            "frontend/e2e/journeys/access-reviews.spec.ts",
+            "frontend/src/app/admin/security/reviews/AccessReviewsClient.tsx",
+            "frontend/src/app/admin/security/reviews/StartAuthorizationReviewDialog.tsx",
+            "frontend/src/app/admin/security/reviews/StartPrivacyReviewDialog.tsx",
+            "frontend/src/app/admin/security/reviews/page.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/admin/security/reviews/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": [
+        "roles"
+      ],
+      "review": {
+        "owner": "product/UX + domain owner",
+        "reviewBy": "2027-03-05",
+        "reason": "Remaining field (roles): the page permission has no default group by design (ADR-0084), so no default-installation persona opens this page until an institution grants the permission explicitly."
+      }
+    },
+    {
+      "route": "/admin/security/reviews/[id]",
+      "source": "frontend/src/app/admin/security/reviews/[id]/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "UNVERIFIED"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "access-reviews-api",
+      "supportedActions": [
+        "cancel",
+        "edit",
+        "export",
+        "revoke",
+        "search",
+        "submit",
+        "view-detail"
+      ],
+      "profileOwners": [
+        "approval",
+        "collaboration",
+        "core",
+        "demo",
+        "survey"
+      ],
+      "directProjectionProfiles": [
+        "approval",
+        "collaboration",
+        "core",
+        "demo",
+        "survey"
+      ],
+      "journeys": [],
+      "visibleLabel": "정기 점검 상세",
+      "menuExposure": "not-menued",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "access-review.decide",
+          "status": "live",
+          "dataSource": "access-reviews-api",
+          "actions": [
+            "edit",
+            "revoke",
+            "search",
+            "view-detail"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "EXPLICIT_GRANT_ONLY",
+          "visibleLabel": "줄마다 판정과 회수",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/access-reviews.spec.ts",
+              "test": "권한 점검을 시작해 한 사람은 유지하고 한 사람은 회수한 뒤 완료하고 증적을 받는다",
+              "actions": [
+                "edit",
+                "revoke",
+                "search",
+                "view-detail"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AccessReviewApiController.java",
+            "api-server/src/test/java/nuri/api/schema/AccessReviewIntegrationTest.java",
+            "business-core/src/main/java/nuri/business/service/auth/AccessReviewService.java",
+            "frontend/e2e/journeys/access-reviews.spec.ts",
+            "frontend/src/app/admin/security/reviews/[id]/AccessReviewClient.tsx",
+            "frontend/src/app/admin/security/reviews/[id]/ReviewTextDialog.tsx",
+            "frontend/src/app/admin/security/reviews/[id]/page.tsx"
+          ]
+        },
+        {
+          "id": "access-review.finish",
+          "status": "live",
+          "dataSource": "access-reviews-api",
+          "actions": [
+            "cancel",
+            "export",
+            "submit"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "EXPLICIT_GRANT_ONLY",
+          "visibleLabel": "완료·취소와 증적",
+          "primaryTask": false,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/access-reviews.spec.ts",
+              "test": "권한 점검을 시작해 한 사람은 유지하고 한 사람은 회수한 뒤 완료하고 증적을 받는다",
+              "actions": [
+                "cancel",
+                "export",
+                "submit"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AccessReviewApiController.java",
+            "api-server/src/test/java/nuri/api/schema/AccessReviewIntegrationTest.java",
+            "business-core/src/main/java/nuri/business/service/auth/AccessReviewService.java",
+            "frontend/e2e/journeys/access-reviews.spec.ts",
+            "frontend/src/app/admin/security/reviews/[id]/AccessReviewClient.tsx",
+            "frontend/src/app/admin/security/reviews/[id]/ReviewTextDialog.tsx",
+            "frontend/src/app/admin/security/reviews/[id]/page.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/admin/security/reviews/[id]/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": [
+        "roles"
+      ],
+      "review": {
+        "owner": "product/UX + domain owner",
+        "reviewBy": "2027-03-05",
+        "reason": "Remaining field (roles): the page permission has no default group by design (ADR-0084), so no default-installation persona opens this page until an institution grants the permission explicitly."
+      }
     },
     {
       "route": "/admin/security/role",
@@ -12323,6 +12638,243 @@
       "unverifiedFields": []
     },
     {
+      "route": "/documents",
+      "source": "frontend/src/app/documents/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "documents-api",
+      "supportedActions": [
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "문서함",
+      "menuExposure": "visible",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "docbox.list",
+          "status": "live",
+          "dataSource": "documents-api",
+          "actions": [
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM|USER",
+          "visibleLabel": "볼 수 있는 문서함 목록",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/documents.spec.ts",
+              "test": "관리자가 문서함을 열어 주면 문서와 새 버전을 올리고, 지운 문서를 되돌리거나 영구 삭제한다",
+              "actions": [
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentBoxApiController.java",
+            "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+            "business-app/src/main/java/nuri/business/service/docbox/DocumentService.java",
+            "frontend/e2e/journeys/documents.spec.ts",
+            "frontend/src/app/documents/DocumentBoxesClient.tsx",
+            "frontend/src/app/documents/page.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/documents/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
+      "route": "/documents/[id]",
+      "source": "frontend/src/app/documents/[id]/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "documents-api",
+      "supportedActions": [
+        "delete",
+        "edit",
+        "view-detail"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "문서 상세",
+      "menuExposure": "not-menued",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "docbox.document",
+          "status": "live",
+          "dataSource": "documents-api",
+          "actions": [
+            "delete",
+            "edit",
+            "view-detail"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "PARTICIPANT",
+          "visibleLabel": "문서의 버전·새 버전 올리기·수정·지우기",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/documents.spec.ts",
+              "test": "관리자가 문서함을 열어 주면 문서와 새 버전을 올리고, 지운 문서를 되돌리거나 영구 삭제한다",
+              "actions": [
+                "delete",
+                "edit",
+                "view-detail"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentApiController.java",
+            "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+            "business-app/src/main/java/nuri/business/service/docbox/DocumentService.java",
+            "business-app/src/main/java/nuri/business/service/docbox/DocumentUploadService.java",
+            "frontend/e2e/journeys/documents.spec.ts",
+            "frontend/src/app/documents/[id]/DocumentDetailClient.tsx",
+            "frontend/src/app/documents/[id]/page.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/documents/[id]/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
+      "route": "/documents/boxes/[id]",
+      "source": "frontend/src/app/documents/boxes/[id]/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "documents-api",
+      "supportedActions": [
+        "create",
+        "delete",
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "문서함의 폴더와 문서",
+      "menuExposure": "not-menued",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "docbox.browse",
+          "status": "live",
+          "dataSource": "documents-api",
+          "actions": [
+            "create",
+            "delete",
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "PARTICIPANT",
+          "visibleLabel": "폴더와 문서 목록·올리기·휴지통",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/documents.spec.ts",
+              "test": "관리자가 문서함을 열어 주면 문서와 새 버전을 올리고, 지운 문서를 되돌리거나 영구 삭제한다",
+              "actions": [
+                "create",
+                "delete",
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/docbox/DocumentApiController.java",
+            "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+            "business-app/src/main/java/nuri/business/service/docbox/DocumentPurgeService.java",
+            "business-app/src/main/java/nuri/business/service/docbox/DocumentService.java",
+            "business-app/src/main/java/nuri/business/service/docbox/DocumentUploadService.java",
+            "frontend/e2e/journeys/documents.spec.ts",
+            "frontend/src/app/documents/boxes/[id]/DocumentBoxClient.tsx",
+            "frontend/src/app/documents/boxes/[id]/page.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/documents/boxes/[id]/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
       "route": "/events",
       "source": "frontend/src/app/events/page.tsx",
       "sourceShellAccess": "admin-system",
@@ -12755,6 +13307,196 @@
         "config/modules/presets.json",
         "frontend/next.config.ts",
         "frontend/src/app/login/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
+      "route": "/meetings",
+      "source": "frontend/src/app/meetings/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "meetings-api",
+      "supportedActions": [
+        "create",
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "회의록",
+      "menuExposure": "visible",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "meeting.list",
+          "status": "live",
+          "dataSource": "meetings-api",
+          "actions": [
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM|USER",
+          "visibleLabel": "회의록 목록과 내 할 일",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/meetings.spec.ts",
+              "test": "안건을 적어 확정하면 참석자가 확인하고, 할 일을 부서 업무로 만들고, 다시 열어 고친다",
+              "actions": [
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/meeting/MeetingApiController.java",
+            "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java",
+            "business-app/src/main/java/nuri/business/service/meeting/MeetingService.java",
+            "frontend/e2e/journeys/meetings.spec.ts",
+            "frontend/src/app/meetings/MeetingsClient.tsx",
+            "frontend/src/app/meetings/page.tsx"
+          ]
+        },
+        {
+          "id": "meeting.create",
+          "status": "live",
+          "dataSource": "meetings-api",
+          "actions": [
+            "create"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM|USER",
+          "visibleLabel": "회의록 쓰기",
+          "primaryTask": false,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/meetings.spec.ts",
+              "test": "안건을 적어 확정하면 참석자가 확인하고, 할 일을 부서 업무로 만들고, 다시 열어 고친다",
+              "actions": [
+                "create"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/meeting/MeetingApiController.java",
+            "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java",
+            "business-app/src/main/java/nuri/business/service/meeting/MeetingService.java",
+            "frontend/e2e/journeys/meetings.spec.ts",
+            "frontend/src/app/meetings/page.tsx",
+            "frontend/src/components/business/meeting/MeetingStartDialog.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/meetings/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
+      "route": "/meetings/[id]",
+      "source": "frontend/src/app/meetings/[id]/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "meetings-api",
+      "supportedActions": [
+        "edit",
+        "submit",
+        "view-detail"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "회의록 상세",
+      "menuExposure": "not-menued",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "meeting.detail",
+          "status": "live",
+          "dataSource": "meetings-api",
+          "actions": [
+            "edit",
+            "submit",
+            "view-detail"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "owner|PARTICIPANT",
+          "visibleLabel": "회의록 상세·수정·확정과 참석자의 확인",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-28",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/meetings.spec.ts",
+              "test": "안건을 적어 확정하면 참석자가 확인하고, 할 일을 부서 업무로 만들고, 다시 열어 고친다",
+              "actions": [
+                "edit",
+                "submit",
+                "view-detail"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/meeting/MeetingApiController.java",
+            "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java",
+            "business-app/src/main/java/nuri/business/service/meeting/MeetingProgressService.java",
+            "business-app/src/main/java/nuri/business/service/meeting/MeetingService.java",
+            "frontend/e2e/journeys/meetings.spec.ts",
+            "frontend/src/app/meetings/[id]/MeetingDetailClient.tsx",
+            "frontend/src/app/meetings/[id]/page.tsx",
+            "frontend/src/components/business/meeting/MeetingEditor.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/meetings/[id]/page.tsx",
         "frontend/src/proxy.ts"
       ],
       "unverifiedFields": []

@@ -82,11 +82,11 @@ DB 전환 승인: [ADR-0046](02-architecture/decisions/ADR-0046-empty-numeric-tr
 백엔드 전체·온라인·이관 커버리지 하한과 검증 범위는 [ADR-0068](02-architecture/decisions/ADR-0068-backend-coverage-thresholds.md)을 따른다.
 부서 업무의 상태·마감일·댓글·마감 알림은 [ADR-0069](02-architecture/decisions/ADR-0069-department-task-status-deadline-and-comments.md)를 따른다.
 
-일정의 시각·참석자·참석 응답·미리 알림은 [ADR-0070](02-architecture/decisions/ADR-0070-schedule-time-attendees-and-reminders.md)을, 반복 일정은 [ADR-0071](02-architecture/decisions/ADR-0071-recurring-schedules.md)을 따른다. 회의실·차량 예약은 [ADR-0072](02-architecture/decisions/ADR-0072-room-and-vehicle-reservations.md)를, 업무 보고의 받는 사람과 보고함은 [ADR-0073](02-architecture/decisions/ADR-0073-work-reports-with-recipients-and-report-box.md)을, 결재 입력 양식과 휴가 신청은 [ADR-0074](02-architecture/decisions/ADR-0074-approval-input-forms-and-leave-requests.md)를 따른다. 창구로 보내는 업무 요청은 [ADR-0078](02-architecture/decisions/ADR-0078-work-request-desks.md)을 따른다.
+일정의 시각·참석자·참석 응답·미리 알림은 [ADR-0070](02-architecture/decisions/ADR-0070-schedule-time-attendees-and-reminders.md)을, 반복 일정은 [ADR-0071](02-architecture/decisions/ADR-0071-recurring-schedules.md)을 따른다. 회의실·차량 예약은 [ADR-0072](02-architecture/decisions/ADR-0072-room-and-vehicle-reservations.md)를, 업무 보고의 받는 사람과 보고함은 [ADR-0073](02-architecture/decisions/ADR-0073-work-reports-with-recipients-and-report-box.md)을, 결재 입력 양식과 휴가 신청은 [ADR-0074](02-architecture/decisions/ADR-0074-approval-input-forms-and-leave-requests.md)를 따른다. 창구로 보내는 업무 요청은 [ADR-0078](02-architecture/decisions/ADR-0078-work-request-desks.md)을, 회의록은 [ADR-0087](02-architecture/decisions/ADR-0087-meeting-minutes.md)을, 부서 문서함은 [ADR-0088](02-architecture/decisions/ADR-0088-document-box.md)을 따른다.
 
 ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decisions/README.md)가 정본이며, 저장소 전역 활성 운영 결정과 `Do-Not-Break` 체크리스트는 [공용 결정 인덱스](../.agent/memory/decisions.md)에 있다. 운영 결정 번호(DEC)는 규칙·경계에 새로 만들지 않고 번호가 필요한 사용자 승인에만 쓰며([AGENTS.md](../AGENTS.md#documentation-and-memory)), 아직 규범 문서로 옮기지 않은 결정의 원문은 [운영 결정 보관 원문](archived/operational-decisions-history.md)에 남아 있다.
 
-첨부 열람과 파일 관리자 권한은 [ADR-0067](02-architecture/decisions/ADR-0067-attachment-read-permissions.md)을 참고한다.
+권한을 바꾸는 사유와 종료일은 [ADR-0083](02-architecture/decisions/ADR-0083-authorization-change-reason-and-end-date.md)을, 권한과 개인정보 조회 기록의 정기 점검은 [ADR-0084](02-architecture/decisions/ADR-0084-periodic-access-review.md)를 따른다. 첨부 열람과 파일 관리자 권한은 [ADR-0067](02-architecture/decisions/ADR-0067-attachment-read-permissions.md)을 참고한다.
 
 ## 03-guides — 개발 지침
 
@@ -141,6 +141,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [release-runbook.md](04-operations/release-runbook.md) | `v*` 태그 릴리스 — 태그가 하는 일과 하지 않는 일, 버전 번호의 정본, 자르는 시점(최소 월 1회), 사전 점검·태그·확인 절차, 도입자 이행 노트 항목 |
 | [upload-malware-scanning.md](04-operations/upload-malware-scanning.md) | 업로드 악성코드 검사 — 기본 형식 검사의 한계, 운영 기동 조건(검사기 등록 또는 `FILE_UPLOAD_ALLOW_UNSCANNED=true`), 검사기 계약과 ClamAV 연동 |
 | [mfa-operations.md](04-operations/mfa-operations.md) | TOTP 등록·로그인·분실 복구, 키 설정·백업, 세션 폐기·감사와 보호계정 단계 적용 경계 |
+| [single-sign-on.md](04-operations/single-sign-on.md) | 통합로그인(OpenID Connect) 켜는 법 — 인증 서버에 등록할 값, 환경 변수, 켜기 전 확인, 인증 서버를 바꾸거나 멈췄을 때 |
 | [authorization-cutover-runbook.md](04-operations/authorization-cutover-runbook.md) | 구 writer 중지·백업·V2_98/99·검증·수동 Contract·새 앱 기동 및 복구 경계 |
 | [migration-recovery-runbook.md](04-operations/migration-recovery-runbook.md) | 대상 DB 환경 결속·스키마 허용 목록·실행 증거·부분 적재 재개·백업을 통한 전체 롤백 |
 | [migration-release-log.md](04-operations/migration-release-log.md) | 마이그레이션이 어느 릴리스로 언제 배포됐는지의 기록 — Contract waiver의 선행 Expand 관측 기간 근거 |

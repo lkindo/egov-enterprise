@@ -51,6 +51,25 @@ export function exportFileDate(now: Date = new Date()): string {
   return `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
 }
 
+/** 행을 CSV(UTF-8 BOM) 파일로 내려받는다. 파일 이름에 한국 날짜를 붙인다. */
+export function downloadCsv(data: ReadonlyArray<object>, headers: ReadonlyArray<{ label: string; key: string }>, filename: string): void {
+  const lines = [
+    headers.map((header) => toCsvCell(header.label)).join(','),
+    ...data.map((row) => headers.map((header) => toCsvCell((row as Record<string, unknown>)[header.key])).join(',')),
+  ];
+  // BOM 이 없으면 Windows 엑셀이 한글을 깨진 글자로 연다.
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' }));
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', `${filename}_${exportFileDate()}.csv`);
+  link.style.visibility = 'hidden';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  // 클릭 처리 뒤에 놓도록 다음 차례로 미룬다. 놓지 않으면 파일 전체가 문서가 닫힐 때까지 메모리에 남는다.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 /**
  * 표 데이터를 CSV(UTF-8 BOM)로 내려받는 버튼.
  *
@@ -66,38 +85,10 @@ export function DataExportExcel<T extends object = object>({
   className,
   disabled = false,
 }: DataExportExcelProps<T>) {
-  const downloadExcel = () => {
-    // 1. Create CSV header
-    const csvRows = [];
-    csvRows.push(headers.map(h => toCsvCell(h.label)).join(','));
-
-    // 2. Add data rows
-    for (const row of data) {
-      const values = headers.map(h => toCsvCell((row as Record<string, unknown>)[h.key]));
-      csvRows.push(values.join(','));
-    }
-
- // 3. Create blob and download (with BOM for Excel Korean support)
- const csvContent = "\uFEFF" + csvRows.join('\n');
- const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
- const url = URL.createObjectURL(blob);
- const link = document.createElement('a');
-
- link.setAttribute('href', url);
- link.setAttribute('download', `${filename}_${exportFileDate()}.csv`);
- link.style.visibility = 'hidden';
- document.body.appendChild(link);
- link.click();
- document.body.removeChild(link);
- // [2026-11-24] 내려받기를 시작했으면 Blob URL 을 놓는다 — 종전에는 내보낼 때마다 파일 전체가 문서가 닫힐 때까지 메모리에 남았다.
- //   클릭 처리 뒤에 놓도록 다음 차례로 미룬다(FileService·감사 원장 내보내기와 같은 방식).
- setTimeout(() => URL.revokeObjectURL(url), 0);
- };
-
  return (
  <button
  type="button"
- onClick={downloadExcel}
+ onClick={() => downloadCsv(data, headers, filename)}
  disabled={disabled}
  className={className || "flex items-center gap-2 px-3 py-2 text-sm font-semibold border rounded-md hover:bg-accent transition-colors disabled:pointer-events-none disabled:opacity-50"}
  >

@@ -103,6 +103,7 @@
     "contracts/request-denial.spec.ts": 37,
     "contracts/schedules.spec.ts": 937,
     "contracts/work-reports.spec.ts": 852,
+    "journeys/access-reviews.spec.ts": 14408,
     "journeys/address-book.spec.ts": 17536,
     "journeys/application-shell.spec.ts": 15447,
     "journeys/approval-attachments.spec.ts": 13728,
@@ -117,11 +118,13 @@
     "journeys/community-operators.spec.ts": 11267,
     "journeys/department-hierarchy.spec.ts": 9565,
     "journeys/department-work.spec.ts": 11520,
+    "journeys/documents.spec.ts": 23553,
     "journeys/event-administration.spec.ts": 8859,
     "journeys/event-applications.spec.ts": 10888,
     "journeys/global-search.spec.ts": 15745,
     "journeys/help-content.spec.ts": 27499,
     "journeys/mail.spec.ts": 25211,
+    "journeys/meetings.spec.ts": 18172,
     "journeys/menu-administration.spec.ts": 11511,
     "journeys/notes.spec.ts": 15066,
     "journeys/notifications.spec.ts": 15323,
@@ -276,6 +279,57 @@
       "reportPath": "build/isolated-e2e/d3632f0f8bf4e932a9da496b/results.json",
       "reportSha256": "018ae84fc82e794ff22dbc65dbc754bea64e0539c80e774214e72cc215b049a0",
       "note": "업무 요청의 새 업무 흐름 시험만 로컬에서 재었다. 다음 성공한 CI 관측으로 바꾼다."
+    },
+    {
+      "scope": [
+        "journeys/access-reviews.spec.ts"
+      ],
+      "status": "provisional-local-supplement",
+      "executionKind": "local-isolated",
+      "runId": "d8965a247d6a8153250aeac8",
+      "sourceCommit": "8f0a8728d9133937dd952a31193c804fb157e4ea",
+      "capturedAt": "2026-12-28T14:08:07.892Z",
+      "runner": "Windows / local isolated Playwright",
+      "workers": 1,
+      "weightMethod": "observed-passed-attempt-duration-sum",
+      "observedPassedAttemptDurationMs": 14408,
+      "reportPath": "build/isolated-e2e/d8965a247d6a8153250aeac8/results.json",
+      "reportSha256": "e32b953b324d317f7f09ee4efe694f6e155ef5f28ca2477dc6b8858a55decd44",
+      "note": "정기 점검의 새 업무 흐름 시험을 로컬에서 재었다. 다음 성공한 CI 관측으로 바꾼다."
+    },
+    {
+      "scope": [
+        "journeys/documents.spec.ts"
+      ],
+      "status": "provisional-local-supplement",
+      "executionKind": "local-isolated",
+      "runId": "c8e3ea52f0907169268008fd",
+      "sourceCommit": "701e86ac65464d63594f66cbfeb9c1666a894ace",
+      "capturedAt": "2026-12-28T14:19:39.443Z",
+      "runner": "Windows / local isolated Playwright",
+      "workers": 1,
+      "weightMethod": "observed-passed-attempt-duration-sum",
+      "observedPassedAttemptDurationMs": 23553,
+      "reportPath": "build/isolated-e2e/c8e3ea52f0907169268008fd/results.json",
+      "reportSha256": "c073c06f30cbabb6c23d4cccad1496ebc4251756aed4a27fe6d359d0ac9d36d3",
+      "note": "문서함의 새 업무 흐름 시험을 로컬에서 재었다. 다음 성공한 CI 관측으로 바꾼다."
+    },
+    {
+      "scope": [
+        "journeys/meetings.spec.ts"
+      ],
+      "status": "provisional-local-supplement",
+      "executionKind": "local-isolated",
+      "runId": "c8e3ea52f0907169268008fd",
+      "sourceCommit": "701e86ac65464d63594f66cbfeb9c1666a894ace",
+      "capturedAt": "2026-12-28T14:19:39.443Z",
+      "runner": "Windows / local isolated Playwright",
+      "workers": 1,
+      "weightMethod": "observed-passed-attempt-duration-sum",
+      "observedPassedAttemptDurationMs": 18172,
+      "reportPath": "build/isolated-e2e/c8e3ea52f0907169268008fd/results.json",
+      "reportSha256": "c073c06f30cbabb6c23d4cccad1496ebc4251756aed4a27fe6d359d0ac9d36d3",
+      "note": "회의록의 새 업무 흐름 시험을 로컬에서 재었다. 다음 성공한 CI 관측으로 바꾼다."
     }
   ]
 }

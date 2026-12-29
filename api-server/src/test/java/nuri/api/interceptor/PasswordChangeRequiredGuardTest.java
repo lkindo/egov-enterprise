@@ -70,6 +70,10 @@ class PasswordChangeRequiredGuardTest {
         assertThat(pass("POST", "/api/v1/auth/mfa/verify")).isTrue();
         assertThat(pass("POST", "/api/v1/auth/mfa/enrollment/prepare")).isTrue();
         assertThat(pass("POST", "/api/v1/auth/mfa/enrollment/confirm")).isTrue();
+        assertThat(pass("POST", "/api/v1/auth/login/sso/start")).isTrue();
+        assertThat(pass("POST", "/api/v1/auth/login/sso/complete")).isTrue();
+        assertThatThrownBy(() -> pass("POST", "/api/v1/auth/login/sso/link/start")).as("잇기는 로그인 단계가 아니다")
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

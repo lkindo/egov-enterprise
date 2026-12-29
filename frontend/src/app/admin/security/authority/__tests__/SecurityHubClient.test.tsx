@@ -53,7 +53,9 @@ const treeCatalog = { ...catalog, navigation: [
   { code: 'SIBLING', name: '통계 메뉴', parentCode: 'ROOT', route: null, useYn: 'Y' },
   { code: 'OTHER', name: '다른 메뉴', parentCode: null, route: null, useYn: 'Y' },
 ] };
-const membership = { userId: 'ESNTL_A', groups: ['CONTENT'], version: 'member-v1', complete: true };
+/** 종료일 없는 배정. */
+const assignedTo = (groups: string[]) => ({ groups, assignments: groups.map((code) => ({ code, endYmd: null })) });
+const membership = { userId: 'ESNTL_A', ...assignedTo(['CONTENT']), version: 'member-v1', complete: true };
 const page = (list: unknown[], total = list.length) => ({ list, total, page: 1, size: 20, totalPage: Math.ceil(total / 20) });
 
 /*
@@ -146,13 +148,20 @@ function resetMocks() {
   mocks.deleteGroup.mockResolvedValue(undefined);
   mocks.saveUserGroups.mockResolvedValue(undefined);
   mocks.getUsers.mockResolvedValue(page([{ id: 'ESNTL_A', userId: 'login-a', userNm: '사용자 가' }, { id: 'ESNTL_B', userId: 'login-b', userNm: '사용자 나' }]));
-  mocks.getMemberships.mockImplementation((id: string) => Promise.resolve(id === 'ESNTL_A' ? membership : { userId: id, groups: ['SURVEY'], version: 'member-b', complete: true }));
+  mocks.getMemberships.mockImplementation((id: string) => Promise.resolve(id === 'ESNTL_A' ? membership : { userId: id, ...assignedTo(['SURVEY']), version: 'member-b', complete: true }));
   mocks.getHistory.mockResolvedValue(page([]));
   mocks.getGroupMembers.mockResolvedValue(page([]));
   mocks.getDepartments.mockResolvedValue([]);
   mocks.getGrantMatrix.mockImplementation(() => Promise.resolve({ catalogVersion: 'catalog-v1', groups: [...server.values()] }));
   mocks.confirm.mockResolvedValue(true);
 }
+
+const REASON = '담당 업무 변경';
+/** 저장할 변경이 있을 때만 나타나는 사유 칸을 채운다. */
+const fillReason = () => {
+  const field = screen.queryByRole('textbox', { name: '바꾸는 사유' });
+  if (field) fireEvent.change(field, { target: { value: REASON } });
+};
 
 describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEditor', () => {
   beforeEach(resetMocks);
@@ -202,8 +211,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     // 탭 상태는 URL 에 싣지 않는다.
     expect(window.location.hash).toBe('');
     expect(window.location.search).toBe('');
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'BOARD_CREATE' }], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'BOARD_CREATE' }], reason: REASON, version: 'v1', complete: true });
   });
 
   /*
@@ -231,8 +241,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await untilEditable(BOARD_CREATE);
     expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).toBeChecked();
     expect(screen.queryByText(/다른 곳에서 변경되어/)).not.toBeInTheDocument();
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'BOARD_CREATE' }, { type: 'NAVIGATION', code: 'MENU_1' }], version: 'content-r1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'BOARD_CREATE' }, { type: 'NAVIGATION', code: 'MENU_1' }], reason: REASON, version: 'content-r1', complete: true });
 
     // 권한 저장 응답의 이름·설명이 폼 기준선과 같으므로 기본 정보도 그 version 을 이어받는다 — 저장 뒤에도 잠기지 않는다.
     await openTab('기본 정보');
@@ -267,14 +278,16 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await untilEditable(BOARD_CREATE);
     expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).not.toBeChecked();
     await userEvent.click(screen.getByRole('checkbox', { name: QESTNR_READ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'QESTNR_READ' }], version: 'content-r1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'QESTNR_READ' }], reason: REASON, version: 'content-r1', complete: true });
   });
 
   it('권한 저장 응답의 이름이 폼 기준선과 다르면 기본 정보만 최신 정보 적용을 요구한다', async () => {
     await openGroup('기능별 권한');
     saveGroupGrants.mockImplementationOnce((code: string, body: { grants: Grant[] }) => Promise.resolve(commit(code, { grants: body.grants, name: '다른 이름' })));
     await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
     expect(await screen.findByText(/그룹명·설명이 다른 곳에서 변경되었습니다/)).toHaveAttribute('role', 'status');
     await openTab('기본 정보');
@@ -283,6 +296,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await openTab('기능별 권한');
     await untilEditable(QESTNR_READ);
     await userEvent.click(screen.getByRole('checkbox', { name: QESTNR_READ }));
+    fillReason();
     expect(screen.getByRole('button', { name: '권한 변경 저장' })).not.toHaveAttribute('aria-disabled');
   });
 
@@ -334,8 +348,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.queryByRole('checkbox', { name: BOARD_READ })).not.toBeInTheDocument();
     expect(screen.getByText(/표시 1 \/ 전체 2개 영역/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('checkbox', { name: QESTNR_READ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'QESTNR_READ' }, { type: 'NAVIGATION', code: 'MENU_1' }], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'QESTNR_READ' }, { type: 'NAVIGATION', code: 'MENU_1' }], reason: REASON, version: 'v1', complete: true });
   });
 
   it('바꾼 칸 수가 저장 전 요약 수와 같고, 칸은 저장 버튼이나 Ctrl+S 로만 저장된다', async () => {
@@ -349,9 +364,10 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.getByText(/저장 전 변경: 추가/)).toHaveTextContent('저장 전 변경: 추가 1 · 회수 1');
     expect(screen.getByText(/이 표에서 바꾼 칸 2개/)).toHaveAttribute('aria-live', 'polite');
     screen.getByRole('checkbox', { name: BOARD_CREATE }).focus();
+    fillReason();
     await userEvent.keyboard('{Control>}s{/Control}');
     expect(saveGroupGrants).toHaveBeenCalledTimes(1);
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_CREATE' }, { type: 'NAVIGATION', code: 'MENU_1' }], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_CREATE' }, { type: 'NAVIGATION', code: 'MENU_1' }], reason: REASON, version: 'v1', complete: true });
   });
 
   it('저장할 변경이 없으면 권한 변경 저장 버튼이 비활성이고, 변경이 생겼다 사라지면 다시 비활성이 된다', async () => {
@@ -361,11 +377,13 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).toBeEnabled();
     expect(save).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
+    fillReason();
     expect(save).not.toHaveAttribute('aria-disabled');
     await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
     expect(save).toHaveAttribute('aria-disabled', 'true');
     await openTab('화면별 권한');
     await userEvent.click(screen.getByRole('checkbox', { name: menuCell('게시판', 'MENU_1') }));
+    fillReason();
     expect(save).not.toHaveAttribute('aria-disabled');
     await userEvent.click(screen.getByRole('checkbox', { name: menuCell('게시판', 'MENU_1') }));
     expect(save).toHaveAttribute('aria-disabled', 'true');
@@ -375,15 +393,17 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
   it('Ctrl+S 는 변경이 없으면 저장하지 않고, 화면별 권한 표에서도 같은 저장을 부른다', async () => {
     await openGroup('기능별 권한');
     screen.getByRole('checkbox', { name: BOARD_READ }).focus();
+    fillReason();
     await userEvent.keyboard('{Control>}s{/Control}');
     expect(saveGroupGrants).not.toHaveBeenCalled();
     await openTab('화면별 권한');
     const menu = screen.getByRole('checkbox', { name: menuCell('게시판', 'MENU_1') });
     await userEvent.click(menu);
     menu.focus();
+    fillReason();
     await userEvent.keyboard('{Control>}s{/Control}');
     expect(saveGroupGrants).toHaveBeenCalledTimes(1);
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }], reason: REASON, version: 'v1', complete: true });
   });
 
   it('줄 일괄 선택은 보호 권한을 빼고 초안에만 더한다', async () => {
@@ -395,8 +415,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.getByRole('checkbox', { name: /\(AUTHRT_READ\)$/ })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /\(AUTHRT_GRANT\)$/ })).not.toBeChecked();
     expect(saveGroupGrants).not.toHaveBeenCalled();
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'AUTHRT_READ' }, { type: 'NAVIGATION', code: 'MENU_1' }], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'AUTHRT_READ' }, { type: 'NAVIGATION', code: 'MENU_1' }], reason: REASON, version: 'v1', complete: true });
   });
 
   it('공개 메뉴 그룹은 기능권한을 더할 수 없고 일괄 선택도 해제만 하며, 복제·구성원 추가를 두지 않는다', async () => {
@@ -443,8 +464,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await userEvent.click(screen.getByRole('button', { name: '입력 취소 · 최신 정보 적용' }));
     expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).not.toBeChecked();
     await userEvent.click(screen.getByRole('checkbox', { name: QESTNR_READ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'QESTNR_READ' }], version: 'v2', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'QESTNR_READ' }], reason: REASON, version: 'v2', complete: true });
   });
 
   it('권한 저장의 같은 tick 중복 요청을 막고 실패 후 선택을 보존한다', async () => {
@@ -453,6 +475,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await openGroup('기능별 권한');
     await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
     const save = screen.getByRole('button', { name: '권한 변경 저장' });
+    fillReason();
     act(() => { fireEvent.click(save); fireEvent.click(save); });
     expect(saveGroupGrants).toHaveBeenCalledTimes(1);
     expect(save).toHaveAttribute('aria-busy', 'true');
@@ -566,6 +589,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     // 삭제는 탭 밖 저장 줄에 있다. 잠긴 그룹 정보 저장을 보려고 기본 정보 탭을 연다.
     await openGroup('기본 정보');
     const submit = screen.getByRole('button', { name: '그룹 삭제' });
+    fillReason();
     act(() => { fireEvent.click(submit); fireEvent.click(submit); });
     await waitFor(() => expect(deleteGroup).toHaveBeenCalledTimes(1));
     expect(submit).toBeDisabled();
@@ -588,6 +612,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await openMembership();
     await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
     const submit = screen.getByRole('button', { name: '사용자 그룹 저장' });
+    fillReason();
     act(() => { fireEvent.click(submit); fireEvent.click(submit); });
     expect(saveUserGroups).toHaveBeenCalledTimes(1);
     expect(submit).toBeDisabled();
@@ -604,6 +629,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     const readsBefore = mocks.getMemberships.mock.calls.length;
     mocks.getMemberships.mockResolvedValue({ ...membership, version: 'member-v2' });
     await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
 
     await waitFor(() => expect(screen.getByText('배정 정보가 변경되었습니다. 최신 정보를 적용한 뒤 다시 편집하세요.')).toBeInTheDocument());
@@ -617,6 +643,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await openMembership();
     mocks.getMemberships.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
     await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
 
     const readFailed = "배정을 다시 불러오지 못해 저장을 잠갔습니다. 위의 '새로 조회'로 다시 시도하세요.";
@@ -656,12 +683,13 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     const otherScreen = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', mocks.version), 'department-memberships', 'D1'], queryFn: otherScreenRead });
     const stop = otherScreen.subscribe(() => undefined);
     // 같은 종류의 다른 사용자 배정 — 무효화 키에서 사용자를 빠뜨리면 이 조회가 다시 읽힌다.
-    const otherUserRead = vi.fn().mockResolvedValue({ userId: 'ESNTL_B', groups: ['SURVEY'], version: 'member-b', complete: true });
+    const otherUserRead = vi.fn().mockResolvedValue({ userId: 'ESNTL_B', ...assignedTo(['SURVEY']), version: 'member-b', complete: true });
     const otherUser = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', mocks.version), 'membership', 'ESNTL_B'], queryFn: otherUserRead });
     const stopOtherUser = otherUser.subscribe(() => undefined);
     await waitFor(() => expect(otherScreenRead).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(otherUserRead).toHaveBeenCalledTimes(1));
     await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
     await waitFor(() => expect(saveUserGroups).toHaveBeenCalledTimes(1));
 
@@ -718,9 +746,10 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(within(region).getByRole('checkbox', { name: /콘텐츠 담당/ })).toBeChecked();
     expect(within(region).getByRole('checkbox', { name: /설문 담당/ })).not.toBeChecked();
     await userEvent.click(within(region).getByRole('checkbox', { name: /설문 담당/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
     expect(mocks.getMemberships).toHaveBeenCalledWith('ESNTL_A');
-    expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', { groups: ['CONTENT', 'SURVEY'], version: 'member-v1', complete: true });
+    expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', { assignments: [{ code: 'CONTENT', endYmd: '' }, { code: 'SURVEY', endYmd: '' }], reason: REASON, version: 'member-v1', complete: true });
   });
 
   it('사용자 검색 페이지가 바뀌어도 현재 사용자의 전체 그룹 선택을 지우지 않는다', async () => {
@@ -730,8 +759,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await userEvent.click(screen.getByRole('button', { name: '조회' }));
     await waitFor(() => expect(mocks.getUsers).toHaveBeenLastCalledWith('다른 사용자', 1, expect.any(Number)));
     await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
-    expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', expect.objectContaining({ groups: ['CONTENT', 'SURVEY'] }));
+    expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', expect.objectContaining({ assignments: [{ code: 'CONTENT', endYmd: '' }, { code: 'SURVEY', endYmd: '' }] }));
   });
 
   it('사용자 검색 결과의 선택 항목은 주색 안쪽 고리·연한 주색 면·굵기로 가르고, 미선택 항목에는 그 단서가 없다', async () => {
@@ -841,8 +871,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     const alert = screen.getByText(/메뉴만 선택되어 있고 기능권한이 없습니다/);
     expect(alert).toHaveAttribute('role', 'alert');
     expect(alert).toBeVisible();
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'NAVIGATION', code: 'MENU_1' }], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'NAVIGATION', code: 'MENU_1' }], reason: REASON, version: 'v1', complete: true });
   });
 
   it('배정한 메뉴 가운데 이 그룹의 기능권한으로 들어갈 수 없는 화면을 저장 전에 알리고, 저장은 막지 않는다', async () => {
@@ -861,6 +892,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     // 다른 그룹이 그 권한을 줄 수 있으므로 저장을 막는 오류가 아니다.
     await openTab('기능별 권한');
     await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
+    fillReason();
     expect(screen.getByRole('button', { name: '권한 변경 저장' })).not.toHaveAttribute('aria-disabled');
   });
 
@@ -952,11 +984,12 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(within(picker).getByRole('button', { name: /AUTHRT_READ/ })).toHaveTextContent('· 권장');
     await userEvent.click(within(picker).getByRole('button', { name: /AUTHRT_AUDIT/ }));
 
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
     expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', {
       grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'MENU_READ' }, { type: 'OPERATION', code: 'AUTHRT_AUDIT' },
         ...entryCatalog.navigation.map((menu) => ({ type: 'NAVIGATION', code: menu.code }))],
-      version: 'v1', complete: true,
+      reason: REASON, version: 'v1', complete: true,
     });
   });
 
@@ -978,6 +1011,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     // 다시 추가한 뒤 저장하면 '저장하세요'도 더는 사실이 아니다.
     await userEvent.click(screen.getByRole('button', { name: /^메뉴 관리 진입 권한 추가/ }));
     expect(screen.getByText(added)).toBeVisible();
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
     expect(saveGroupGrants).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByText(added)).not.toBeInTheDocument());
@@ -986,6 +1020,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await untilEditable(menuCell('게시판', 'MENU_1'));
     expect(screen.getByRole('button', { name: '권한 변경 저장' })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(screen.getByRole('checkbox', { name: menuCell('게시판', 'MENU_1') }));
+    fillReason();
     expect(screen.getByRole('button', { name: '권한 변경 저장' })).not.toHaveAttribute('aria-disabled');
   });
 
@@ -1090,8 +1125,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.getByRole('button', { name: '업무 메뉴 하위 메뉴 펼치기' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('checkbox', { name: menuCell('게시글 목록', 'LEAF') })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('checkbox', { name: menuCell('업무 메뉴', 'ROOT') }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'NAVIGATION', code: 'OTHER' }], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'NAVIGATION', code: 'OTHER' }], reason: REASON, version: 'v1', complete: true });
   });
 
   it('하위 메뉴를 키보드로 선택하면 모든 상위 메뉴만 함께 저장하고 형제는 선택하지 않는다', async () => {
@@ -1105,8 +1141,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.getByRole('checkbox', { name: menuCell('업무 메뉴', 'ROOT') })).toBePartiallyChecked();
     for (const [name, code] of [['게시판 관리', 'BRANCH'], ['게시글 목록', 'LEAF']]) expect(screen.getByRole('checkbox', { name: menuCell(name!, code!) })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: menuCell('통계 메뉴', 'SIBLING') })).not.toBeChecked();
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, ...['ROOT', 'BRANCH', 'LEAF'].map((code) => ({ type: 'NAVIGATION', code }))], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, ...['ROOT', 'BRANCH', 'LEAF'].map((code) => ({ type: 'NAVIGATION', code }))], reason: REASON, version: 'v1', complete: true });
   });
 
   /*
@@ -1128,8 +1165,9 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await userEvent.click(screen.getByRole('button', { name: '게시판 관리 하위 메뉴 펼치기' }));
     expect(screen.getByRole('checkbox', { name: menuCell('게시글 목록', 'LEAF') })).toBeChecked();
     expect(screen.getByText(/영역·섹션 줄의 메뉴 표시 칸은 그 아래 메뉴 전체를 한 번에 켜고 끕니다/)).toBeInTheDocument();
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenLastCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, ...['ROOT', 'BRANCH', 'LEAF', 'SIBLING'].map((code) => ({ type: 'NAVIGATION', code }))], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenLastCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, ...['ROOT', 'BRANCH', 'LEAF', 'SIBLING'].map((code) => ({ type: 'NAVIGATION', code }))], reason: REASON, version: 'v1', complete: true });
     // 다시 누르면 그 아래 전체를 끈다.
     await untilEditable(menuCell('업무 메뉴', 'ROOT'));
     await userEvent.click(screen.getByRole('checkbox', { name: menuCell('업무 메뉴', 'ROOT') }));
@@ -1159,9 +1197,10 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(gapReason).toBeVisible();
     await userEvent.click(screen.getByRole('checkbox', { name: repair === 'parent' ? menuCell('게시판 관리', 'BRANCH') : menuCell('게시글 목록', 'LEAF') }));
     expect(screen.queryByText(/상위 메뉴가 선택되지 않은 메뉴가 있습니다/)).not.toBeInTheDocument();
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
     const navigation = repair === 'parent' ? ['ROOT', 'BRANCH', 'LEAF'] : [];
-    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'BOARD_CREATE' }, ...navigation.map((code) => ({ type: 'NAVIGATION', code }))], version: 'v1', complete: true });
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'BOARD_CREATE' }, ...navigation.map((code) => ({ type: 'NAVIGATION', code }))], reason: REASON, version: 'v1', complete: true });
   });
 
   it('조회 권한만 있어도 메뉴 계층은 펼칠 수 있지만 선택을 바꾸거나 저장할 수 없다', async () => {
@@ -1380,6 +1419,7 @@ describe('SecurityHub: 그룹 복제·변경 이력·메뉴 미리보기', () =>
     fireEvent.change(screen.getByRole('textbox', { name: '그룹명' }), { target: { value: '편집 중 그룹' } });
     await openTab('기능별 권한');
     await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('기능권한과 메뉴 표시를 저장했습니다.', 'success'));
     const reads = mocks.getGroup.mock.calls.length;
@@ -1463,7 +1503,7 @@ describe('SecurityHub: 그룹 복제·변경 이력·메뉴 미리보기', () =>
     mocks.getCatalog.mockResolvedValue(previewCatalog);
     putGroup({ ...snapshot, grants: [{ type: 'NAVIGATION', code: 'AREA' }, { type: 'NAVIGATION', code: 'MENUS' }] });
     putGroup({ ...groups[1]!, complete: true, grants: [{ type: 'NAVIGATION', code: 'AREA' }, { type: 'NAVIGATION', code: 'NOTES' }] });
-    mocks.getMemberships.mockResolvedValue({ ...membership, groups: ['CONTENT', 'SURVEY'] });
+    mocks.getMemberships.mockResolvedValue({ ...membership, ...assignedTo(['CONTENT', 'SURVEY']) });
     await openMembership();
     await userEvent.click(screen.getByRole('button', { name: '메뉴 미리보기' }));
     const dialog = await screen.findByRole('dialog', { name: '사용자 가 메뉴 미리보기' });
@@ -1580,6 +1620,7 @@ describe('SecurityHub: 한 화면 작업대', () => {
     await openGroup('기능별 권한');
     await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
     const save = screen.getByRole('button', { name: '권한 변경 저장' });
+    fillReason();
     await userEvent.click(save);
     // 저장하는 동안은 disabled + aria-busy 다(쓰기 잠금 계약). 브라우저는 disabled 가 된 포커스 요소에서 포커스를 body 로 보낼 수 있다 —
     // jsdom 은 그러지 않고 disabled 단추의 blur 도 무시하므로, 잠깐 둔 단추를 거쳐 포커스를 body 로 보내 흉내 낸다.

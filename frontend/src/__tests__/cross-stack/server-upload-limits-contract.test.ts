@@ -76,7 +76,7 @@ describe('server upload limits contract', () => {
     expect(nextConfig).toMatch(/async\s+rewrites\s*\(\)\s*\{[\s\S]*?\bfallback\s*:\s*\[[\s\S]*?source\s*:\s*['"]\/api\/v1\/:path\*['"]/);
 
     const proxySource = readFileSync(join(SRC_DIR, 'proxy.ts'), 'utf8');
-    expect(proxySource).toContain('files|admin/(?:system|content|operation)/files|boards/[^/]+/posts(?:/[^/]+)?/with-files');
+    expect(proxySource).toContain('files|admin/(?:system|content|operation)/files|boards/[^/]+/posts(?:/[^/]+)?/with-files|documents(?:/[^/]+/versions)?/with-file)$');
 
     for (const routeFile of [
       'src/app/api/v1/files/route.ts',
@@ -85,12 +85,14 @@ describe('server upload limits contract', () => {
       'src/app/api/v1/admin/operation/files/route.ts',
       'src/app/api/v1/boards/[bbsId]/posts/with-files/route.ts',
       'src/app/api/v1/boards/[bbsId]/posts/[pstSn]/with-files/route.ts',
+      'src/app/api/v1/documents/with-file/route.ts',
+      'src/app/api/v1/documents/[kpngDocSn]/versions/with-file/route.ts',
     ]) {
       expect(existsSync(join(REPO_DIR, 'frontend', routeFile)), `${routeFile} 가 존재해야 한다`).toBe(true);
     }
 
     const edgeTemplate = readFileSync(join(REPO_DIR, 'config/edge/default.conf.template'), 'utf8');
     expect(edgeTemplate).toMatch(/^\s*client_max_body_size\s+2m\s*;/m);
-    expect(edgeTemplate).toMatch(/location\s+~\s+\^\/api\/v1\/\(\?:files\|admin\/\(\?:system\|content\|operation\)\/files\|boards\/\[\^\/\]\+\/posts\(\?:\/\[\^\/\]\+\)\?\/with-files\)\$\s*\{[\s\S]*?client_max_body_size\s+\$\{EDGE_CLIENT_MAX_BODY_SIZE\};[\s\S]*?proxy_request_buffering\s+off;/);
+    expect(edgeTemplate).toMatch(/location\s+~\s+\^\/api\/v1\/\(\?:files\|admin\/\(\?:system\|content\|operation\)\/files\|boards\/\[\^\/\]\+\/posts\(\?:\/\[\^\/\]\+\)\?\/with-files\|documents\(\?:\/\[\^\/\]\+\/versions\)\?\/with-file\)\$\s*\{[\s\S]*?client_max_body_size\s+\$\{EDGE_CLIENT_MAX_BODY_SIZE\};[\s\S]*?proxy_request_buffering\s+off;/);
   });
 });

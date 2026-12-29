@@ -371,7 +371,7 @@ export async function provisionRepresentativeAccounts({ apiUrl, admin, user = nu
   const holds = (grants, code) => grants.some(grant => grant.type === 'OPERATION' && grant.code === code);
   const grants = [...snapshot.grants, ...wanted.filter(code => !holds(snapshot.grants, code)).map(code => ({ type: 'OPERATION', code }))];
   verifyOwner();
-  expectStatus(await call('PUT', `${groupUrl}/grants`, { token, body: { grants, version: snapshot.version, complete: true } }), 200, '대표 묶음 픽스처: 관리자 권한 변경');
+  expectStatus(await call('PUT', `${groupUrl}/grants`, { token, body: { grants, reason: '격리 시험 준비', version: snapshot.version, complete: true } }), 200, '대표 묶음 픽스처: 관리자 권한 변경');
   const after = await call('GET', groupUrl, { token });
   expectStatus(after, 200, '대표 묶음 픽스처: 관리자 그룹 재조회');
   if (!wanted.every(code => holds(after.envelope?.data?.grants ?? [], code))) throw fail('대표 묶음 픽스처: 관리자 권한이 반영되지 않았다.');

@@ -24,6 +24,7 @@ const workKeys = sectionKeys([
   ['navTasksSchedule', work.tasksSchedule],
   ['navApprovalsReports', work.approvalsReports],
   ['navAlertsSearch', work.alertsSearch],
+  ['navMeetingsDocuments', work.meetingsDocuments],
 ]);
 const logKeys = sectionKeys([
   ['status', logs.status],

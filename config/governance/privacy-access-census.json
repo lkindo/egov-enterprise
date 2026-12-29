@@ -62,12 +62,25 @@
       "note": "[2026-10-20] 민감 작업 감사 원장 전체 결과 xlsx — 행위자 로그인 ID·접속 IP 를 담는다. 사유(reason)가 필수이고 원장 설명에 함께 남는다."
     },
     {
+      "controller": "nuri.api.controller.foundation.controller.system.AccessReviewApiController",
+      "method": "exportAccessReview",
+      "note": "정기 점검 증적 xlsx. 점검한 사람들의 이름·로그인 ID·부서와 개인정보 조회 건수를 담는다. 사유(reason)가 필수다."
+    },
+    {
       "controller": "nuri.api.controller.foundation.controller.system.service.survey.SurveyResponseAdminApiController",
       "method": "getResponses"
     },
     {
       "controller": "nuri.api.controller.foundation.controller.system.service.survey.SurveyResponseAdminApiController",
       "method": "getResponse"
+    },
+    {
+      "controller": "nuri.api.controller.business.meeting.MeetingApiController",
+      "method": "getMeeting"
+    },
+    {
+      "controller": "nuri.api.controller.business.docbox.DocumentBoxAdminApiController",
+      "method": "getManagedDocumentBox"
     }
   ],
   "sensitiveGetExemptions": [

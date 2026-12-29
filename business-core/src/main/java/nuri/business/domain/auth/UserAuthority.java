@@ -38,6 +38,10 @@ public class UserAuthority extends BaseEntity implements Serializable {
     @Column(length = 12)
     private String mbrTypeCd;
 
+    /** 권한종료일자(yyyyMMdd). 이 날까지 유효하고 비면 끝나는 날이 없다. 쓰기는 권한 관리의 SQL 만 한다. */
+    @Column(name = "authrt_end_ymd", length = 8, insertable = false, updatable = false)
+    private String authrtEndYmd;
+
     private UserAuthority(@NonNull String scrtyDcsnTrgtId, @NonNull String authrtId, String mbrTypeCd) {
         this.scrtyDcsnTrgtId = scrtyDcsnTrgtId;
         this.authrtId = authrtId;

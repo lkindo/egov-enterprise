@@ -13,6 +13,7 @@ export function useUserOrgDialogs(actionRequestRef: RefObject<UserOrgWriteOperat
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isDeptModalOpen, setIsDeptModalOpen] = useState(false);
+  const [bulkRegister, setBulkRegister] = useState<'user' | 'dept' | null>(null);
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
 
   // Bulk Actions State
@@ -81,6 +82,13 @@ export function useUserOrgDialogs(actionRequestRef: RefObject<UserOrgWriteOperat
     setIsBulkMoveModalOpen(false);
   };
 
+  /** 엑셀로 한꺼번에 등록하는 창을 연다. */
+  const openBulkRegister = (target: 'user' | 'dept') => {
+    if (actionRequestRef.current) return;
+    setBulkRegister(target);
+  };
+  const closeBulkRegister = () => setBulkRegister(null);
+
   /** 표에서 고른 사용자로 일괄 상태 변경·부서 이동 대화상자를 연다. */
   const openBulkStatus = (items: UserManage[]) => {
     if (actionRequestRef.current) return;
@@ -122,5 +130,8 @@ export function useUserOrgDialogs(actionRequestRef: RefObject<UserOrgWriteOperat
     handleCloseBulkMoveModal,
     openBulkStatus,
     openBulkMove,
+    bulkRegister,
+    openBulkRegister,
+    closeBulkRegister,
   };
 }

@@ -367,7 +367,7 @@ export async function ensureOperationGrants(api, adminToken, {
   if (changed) {
     await api.call('PUT', `/admin/authorization/groups/${encodeURIComponent(groupCode)}/grants`, {
       token: adminToken,
-      body: { grants: [...mergedMap.values()], version: snap.version, complete: true },
+      body: { grants: [...mergedMap.values()], reason: '사용자 설명서 화면 준비', version: snap.version, complete: true },
     });
   }
   const toAdd = [];
@@ -383,7 +383,7 @@ export async function ensureOperationGrants(api, adminToken, {
   if (toAdd.length > 0) {
     await api.call('PATCH', `/admin/authorization/groups/${encodeURIComponent(groupCode)}/members`, {
       token: adminToken,
-      body: { add: toAdd, remove: [], complete: true },
+      body: { add: toAdd, remove: [], reason: '사용자 설명서 화면 준비', complete: true },
     });
   }
 }

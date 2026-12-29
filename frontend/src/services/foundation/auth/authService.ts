@@ -12,6 +12,7 @@ import {
  type AuthLoginData,
  type AuthServerLogout,
 } from '@/lib/auth/auth-bff-contract';
+import type { SsoAnswer } from '@/lib/auth/sso-bff-contract';
 import {
  getCurrentUserOperation,
  type GeneratedOperationRequest,
@@ -101,14 +102,11 @@ function axiosErrorResponseData(error: unknown): unknown {
  return error.response.data;
 }
 
-export const authService = {
- /** 로그인 (Next.js Route Handler를 통해 HttpOnly 쿠키 바인딩) */
- login: async (loginData: GeneratedOperationRequest<'login'>): Promise<LoginResponse> => {
-   // 동일 도메인 Next.js API Route Handler로 라우팅
+/** 로그인 요청의 답을 읽는다. 비밀번호 로그인과 통합로그인의 BFF 는 성공·실패 모두 같은 모양으로 답한다. */
+async function readLogin(send: () => Promise<{ data: unknown }>): Promise<LoginResponse> {
    let response;
    try {
-     // 백엔드 문구의 언어는 지금 화면(로그인)의 로케일이다(ADR-0063). BFF 가 ko·en 만 넘긴다.
-     response = await axios.post<unknown>('/api/auth/login', loginData, { ...ROUTE_HANDLER, headers: { 'Accept-Language': effectiveBrowserLocale() } });
+     response = await send();
    } catch (error: unknown) {
      const responseData = axiosErrorResponseData(error);
      const failure = authLoginResponseSchema.safeParse(responseData);
@@ -119,7 +117,19 @@ export const authService = {
    const parsed = authLoginResponseSchema.parse(response.data);
    if (!parsed.success) throw new Error(parsed.message);
    return authLoginDataSchema.parse(parsed.data);
- },
+}
+
+// 백엔드 문구의 언어는 지금 화면(로그인)의 로케일이다(ADR-0063). BFF 가 ko·en 만 넘긴다.
+const loginTransport = () => ({ ...ROUTE_HANDLER, headers: { 'Accept-Language': effectiveBrowserLocale() } });
+
+export const authService = {
+ /** 로그인 (Next.js Route Handler를 통해 HttpOnly 쿠키 바인딩) */
+ login: (loginData: GeneratedOperationRequest<'login'>): Promise<LoginResponse> =>
+   readLogin(() => axios.post<unknown>('/api/auth/login', loginData, loginTransport())),
+
+ /** 인증 서버에서 돌아온 값으로 통합로그인을 끝낸다. 응답은 비밀번호 로그인과 같다. */
+ completeSsoLogin: (answer: SsoAnswer): Promise<LoginResponse> =>
+   readLogin(() => axios.post<unknown>('/api/auth/login/sso/complete', answer, { ...loginTransport(), xsrfCookieName: 'XSRF-TOKEN', xsrfHeaderName: 'X-XSRF-TOKEN' })),
 
  /** 로그아웃 (Next.js Route Handler를 통해 로컬/원격 세션 쿠키 해제). 서버 쪽 로그아웃이 확인됐는지를 돌려준다. */
  logout: async (options?: LogoutOptions): Promise<AuthServerLogout> => {

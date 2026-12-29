@@ -31,6 +31,10 @@ public enum LoginFailureReason {
     SERVICE_FAILURE("AUTH_SERVICE"),
     /** 회전으로 이미 바뀐 refresh token 이 유예 시간 뒤에 다시 와 그 사용자의 세션을 끊었다(탈취 의심). */
     REFRESH_REUSE("RFSH_REUSE"),
+    /** 통합로그인에서 돌아온 값이나 토큰이 맞지 않거나 인증 서버가 답하지 않았다. 사람을 정하지 못한 실패다. */
+    SSO_REJECTED("SSO_REJECTED"),
+    /** 통합로그인 계정이 어느 사용자에게도 이어져 있지 않다. */
+    SSO_UNLINKED("SSO_UNLINKED"),
     OTHER("AUTH_FAILED");
 
     private final String code;

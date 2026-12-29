@@ -13,11 +13,13 @@ import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.department.dto.DeptManageDto;
 import nuri.business.service.department.dto.DeptManageMapper;
+import nuri.business.service.department.event.DepartmentDeletionEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.IdGenerationUtil;
 import org.jspecify.annotations.NonNull;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -29,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeptManageService {
 
     /** 조직 계층 탐색 시 데이터 이상(순환 등)으로 인한 무한 루프를 막는 상한. */
-    private static final int MAX_HIERARCHY_DEPTH = 50;
+    static final int MAX_HIERARCHY_DEPTH = 50;
     /** 조직도 일괄 저장 요청의 최대 항목 수 — 전체 조직 행 잠금을 잡은 트랜잭션 안에서 무제한 반복 처리로 잠금 보유 시간이 길어지는 것을 막는다. */
     public static final int MAX_HIERARCHY_BATCH_SIZE = 500;
 
@@ -39,6 +41,8 @@ public class DeptManageService {
     private final UserRepository userRepository;
     /** 부서 삭제 시 그 부서를 담당으로 둔 업무함 잔존 여부 확인용(tb_dept_job_bx.dept_id 에 DB FK 가 없다). */
     private final DeptJobBoxRepository deptJobBoxRepository;
+
+    private final ApplicationEventPublisher eventPublisher;
 
     public Page<DeptManageDto> getDeptManageList(String keyword, @NonNull Pageable pageable) {
         return deptManageRepository.searchDeptManages(keyword, pageable).map(deptManageMapper::toDto);
@@ -193,6 +197,7 @@ public class DeptManageService {
                     "이 부서를 담당으로 둔 업무함이 " + boxCount + "개 있어 삭제할 수 없습니다. 업무함의 담당 부서를 먼저 바꾸세요.");
         }
 
+        eventPublisher.publishEvent(new DepartmentDeletionEvent(ognzId));
         deptManageRepository.deleteById(ognzId);
     }
 

@@ -85,6 +85,23 @@ public enum AttachmentSource {
             "atch_file_sn = ?", "EXISTS (SELECT 1 FROM tb_dmnd_cnter_pic p WHERE p.dmnd_cnter_sn = tb_task_dmnd_info.dmnd_cnter_sn AND p.pic_id = ?)"),
 
     /**
+     * 회의록. 개인 귀속 — 작성자(소유자)와 참석자만 연다(ADR-0087). 참석자는 <b>열람 전용 당사자</b>이고 두 축 모두 esntlId 다. 전체 조회 권한이
+     * 있는 사람은 본문만 보고 첨부는 열지 못한다. 참석자에서 빠지면 바로 열 수 없다.
+     */
+    MEETING("tb_mtg_info", Sensitivity.PERSONAL, null, null, "user_insd_idntfr = ?",
+            "atch_file_sn = ?", "EXISTS (SELECT 1 FROM tb_mtg_atd a WHERE a.mtg_sn = tb_mtg_info.mtg_sn AND a.user_insd_idntfr = ?)"),
+
+    /**
+     * 문서함의 문서 버전. 개인 귀속으로 두어 관리자 우회와 파일 API 의 개별 삭제를 막는다(ADR-0088). 소유자는 없다 — 문서는 부서의 것이라 올린 사람도
+     * 대상에서 빠지면 열지 못한다. 문서함의 대상(전 직원·지금 바로 속한 부서·사람)만 <b>열람 전용 당사자</b>이고, 휴지통에 있는 동안에는 누구도 열지
+     * 못한다. 판정 조건은 {@code DocumentBoxTargetRepository.MINE} 과 같다.
+     */
+    DOCUMENT("tb_kpng_doc_ver", Sensitivity.PERSONAL, null, null, null,
+            "atch_file_sn = ?", "EXISTS (SELECT 1 FROM tb_kpng_doc_info d JOIN tb_doc_box_trgt t ON t.doc_box_sn = d.doc_box_sn"
+                    + " JOIN tb_user_info u ON u.esntl_id = ? WHERE d.kpng_doc_sn = tb_kpng_doc_ver.kpng_doc_sn AND d.del_dt IS NULL"
+                    + " AND (t.trgt_se_cd = 'ALL' OR t.user_insd_idntfr = u.esntl_id OR t.ognz_id = u.ognz_id))"),
+
+    /**
      * 메모보고. 개인 귀속 — 작성자(소유자)와 보고를 받은 수신자만 연다.
      *
      * <p>수신자({@code rptr_id}, esntlId 축 — {@code MemoReportService.createMemoReport} 가 활성 사용자의

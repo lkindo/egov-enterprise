@@ -60,6 +60,13 @@ beforeEach(() => {
   mocks.confirm.mockResolvedValue(true);
 });
 
+const REASON = '담당 업무 변경';
+/** 저장할 변경이 있을 때만 나타나는 사유 칸을 채운다. */
+const fillReason = () => {
+  const field = screen.queryByRole('textbox', { name: '바꾸는 사유' });
+  if (field) fireEvent.change(field, { target: { value: REASON } });
+};
+
 describe('권한 그룹 구성원 탭', () => {
   it('구성원의 이름·로그인 ID·부서를 보이고, 행에서 그 사람의 전체 배정 편집으로 간다', async () => {
     const { onEditMember } = renderMembers();
@@ -78,12 +85,13 @@ describe('권한 그룹 구성원 탭', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: '사용자 가 (login-a) 선택' }));
     await userEvent.click(screen.getByRole('checkbox', { name: '사용자 나 (login-b) 선택' }));
     const revoke = screen.getByRole('button', { name: '선택한 2명 회수' });
+    fillReason();
     act(() => { fireEvent.click(revoke); fireEvent.click(revoke); });
     await waitFor(() => expect(updateGroupMembers).toHaveBeenCalled());
     expect(updateGroupMembers).toHaveBeenCalledTimes(1);
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmText: '2명 회수', variant: 'destructive', message: expect.stringContaining('다른 그룹 배정은 그대로 유지됩니다') }));
-    expect(updateGroupMembers).toHaveBeenCalledWith('CONTENT', { add: [], remove: ['ESNTL_A', 'ESNTL_B'], complete: true });
+    expect(updateGroupMembers).toHaveBeenCalledWith('CONTENT', { add: [], remove: ['ESNTL_A', 'ESNTL_B'], reason: REASON, complete: true });
     expect(revoke).toBeDisabled();
     expect(revoke).toHaveAttribute('aria-busy', 'true');
     act(() => rejectWrite(new Error('마지막 활성 권한관리자의 권한은 회수할 수 없습니다.')));
@@ -96,8 +104,10 @@ describe('권한 그룹 구성원 탭', () => {
     renderMembers();
     await userEvent.click(await screen.findByRole('checkbox', { name: '사용자 가 (login-a) 선택' }));
     mocks.confirm.mockResolvedValueOnce(false);
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명 회수' }));
     expect(mocks.updateGroupMembers).not.toHaveBeenCalled();
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명 회수' }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('구성원 1명을 회수했습니다. 남은 구성원은 1명입니다.', 'success'));
     await waitFor(() => expect(mocks.getGroupMembers).toHaveBeenCalledTimes(2));
@@ -108,6 +118,7 @@ describe('권한 그룹 구성원 탭', () => {
     mocks.updateGroupMembers.mockRejectedValue(conflict('다른 곳에서 구성원이 바뀌었습니다(구성원이 아닌 사용자 사용자 가(login-a)). 구성원 목록을 다시 불러온 뒤 저장해 주세요.'));
     renderMembers();
     await userEvent.click(await screen.findByRole('checkbox', { name: '사용자 가 (login-a) 선택' }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명 회수' }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('다른 곳에서 구성원이 바뀌었습니다'), 'error'));
     await waitFor(() => expect(mocks.getGroupMembers).toHaveBeenCalledTimes(2));
@@ -120,14 +131,16 @@ describe('권한 그룹 구성원 탭', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: '사용자 나 (login-b) 선택' }));
     // 그 사이 다른 곳에서 사용자 가가 빠졌다 — 다시 읽은 목록에는 사용자 나만 있다.
     mocks.getGroupMembers.mockResolvedValue(page([members[1]], 1));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 2명 회수' }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('구성원이 아닌 사용자 사용자 가(login-a)'), 'error'));
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: '사용자 가 (login-a) 선택' })).not.toBeInTheDocument());
     // 목록에는 그 사람의 체크박스가 없지만 회수할 사람 목록에서 풀 수 있다.
     const chosen = screen.getByRole('region', { name: '회수할 사람' });
     await userEvent.click(within(chosen).getByRole('button', { name: '사용자 가 · login-a 선택 해제' }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명 회수' }));
-    await waitFor(() => expect(updateGroupMembers).toHaveBeenLastCalledWith('CONTENT', { add: [], remove: ['ESNTL_B'], complete: true }));
+    await waitFor(() => expect(updateGroupMembers).toHaveBeenLastCalledWith('CONTENT', { add: [], remove: ['ESNTL_B'], reason: REASON, complete: true }));
     expect(updateGroupMembers).toHaveBeenCalledTimes(2);
   });
 
@@ -144,6 +157,7 @@ describe('권한 그룹 구성원 탭', () => {
     await screen.findByRole('heading', { name: '배정된 사용자 (21명)' });
     await userEvent.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
     await userEvent.click(await screen.findByRole('checkbox', { name: '사용자 21 (login-21) 선택' }));
+    fillReason();
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명 회수' }));
     // 2페이지는 이제 비었다 — 앞 페이지(남은 마지막 페이지)로 돌아가 남은 20명을 보인다.
     expect(await screen.findByRole('checkbox', { name: '사용자 1 (login-1) 선택' })).toBeInTheDocument();

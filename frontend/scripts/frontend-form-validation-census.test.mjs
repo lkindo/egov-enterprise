@@ -48,6 +48,23 @@ test('shared MFA forms require a real auth-service binding and remain fail-close
   } finally { subject.cleanup(); }
 });
 
+test('SSO link forms are auth only through the real service import and an owner-confirming call', () => {
+  const form = (name, call) => `export function ${name}(){ return <form onSubmit={() => ${call}}><input /></form>; }`;
+  const real = "import { ssoService } from '@/services/foundation/auth/ssoService';\n";
+  const subject = fixture({
+    'frontend/src/components/account/Link.tsx': real + form('Link', "ssoService.startLink({password:'x'})"),
+    'frontend/src/components/account/Cut.tsx': real + form('Cut', "ssoService.unlink({password:'x'})"),
+    'frontend/src/components/account/Admin.tsx': real + form('Admin', "ssoService.unlinkUser('u')"),
+    'frontend/src/components/account/Fake.tsx': 'const ssoService = { startLink() {} };\n' + form('Fake', 'ssoService.startLink()'),
+    'frontend/src/components/account/Mixed.tsx': "import { mfaService } from '@/services/foundation/auth/mfaService';\nconst ssoService = { unlink() {} };\n" + form('Mixed', 'ssoService.unlink(mfaService)'),
+  });
+  try {
+    const entries = createDraftManifest(subject.discovery).entries;
+    const auth = entries.filter(({ classification }) => classification === 'auth').map(({ owner }) => owner).sort();
+    assert.deepEqual(auth, ['Cut', 'Link']);
+  } finally { subject.cleanup(); }
+});
+
 test('service submission cancellation is a write sink rather than an untracked local cancel action', () => {
   const subject = fixture({
     'frontend/src/Submission.tsx': `

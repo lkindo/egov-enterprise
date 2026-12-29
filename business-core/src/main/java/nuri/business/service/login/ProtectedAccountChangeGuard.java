@@ -32,7 +32,8 @@ public interface ProtectedAccountChangeGuard {
 
     /**
      * 쓰기(와 flush) 뒤에 부른다. 앞서 관리자가 있었는데 이제 없거나, 로그인할 수 있는 관리자가 남지 않았는데 이 변경으로 자격을
-     * 잃은 사람 가운데 지금 잠금으로는 로그인할 수 있는 사람이 있으면 INVALID_INPUT_VALUE 로 거부해 트랜잭션을 되돌린다.
+     * 잃은 사람 가운데 지금 잠금으로는 로그인할 수 있는 사람이 있으면 INVALID_INPUT_VALUE 로 거부해 트랜잭션을 되돌린다. 종료일 없는
+     * 관리자가 있었는데 이제 없을 때도 같다.
      *
      * @param previous 쓰기 전에 {@link #managerCounts()} 로 읽은 값
      */
@@ -45,11 +46,19 @@ public interface ProtectedAccountChangeGuard {
      * (잠금 시각 + 잠금 분이 지났거나 잠금 시각이 없음)이다 — 다른 관리자가 잠긴 동안 로그인할 수 있는 마지막 관리자를
      * 회수하지 못하게 한다. 수가 아니라 명단을 비교해 자격을 잃은 사람을 가려내고, 그 사람의 잠금은 쓰기 뒤 시각으로 다시 본다 —
      * 처음 읽은 뒤 다른 트랜잭션의 로그인 실패로 누가 잠기거나 잠금이 풀려도 그것을 이 변경 탓으로 판정하지 않는다.
+     * {@code permanent} 는 종료일 없는 배정만으로 자격을 갖춘 사람이다 — 모두 기간이 정해진 관리자만 남으면 그 날이 지난 뒤 아무도
+     * 권한을 고칠 수 없다.
      */
-    record ManagerCounts(java.util.Set<String> managers, java.util.Set<String> unlocked) {
+    record ManagerCounts(java.util.Set<String> managers, java.util.Set<String> unlocked, java.util.Set<String> permanent) {
         public ManagerCounts {
             managers = java.util.Set.copyOf(managers);
             unlocked = java.util.Set.copyOf(unlocked);
+            permanent = java.util.Set.copyOf(permanent);
+        }
+
+        /** 종료일이 정해진 관리자가 없는 명단. */
+        public ManagerCounts(java.util.Set<String> managers, java.util.Set<String> unlocked) {
+            this(managers, unlocked, managers);
         }
 
         public long total() {

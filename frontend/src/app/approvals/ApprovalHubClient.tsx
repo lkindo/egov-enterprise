@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { Textarea } from '@/components/ui/textarea';
 import { FormErrorSummary } from '@/components/ui/form';
-import { Check, X, Plus, Trash2, MessageSquareReply, Copy, PencilLine } from 'lucide-react';
+import { Check, Copy, MessageSquareReply, PencilLine, Plus, Printer, Trash2, X } from 'lucide-react';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
@@ -30,6 +30,8 @@ import { ApprovalDraftDialog } from './ApprovalDraftDialog';
 import { ApprovalHubNavigation, ApprovalHubToolbar } from './ApprovalHubNavigation';
 import { ApprovalQueueList } from './ApprovalQueueList';
 import { ApprovalDetailNotices, ApprovalDocumentView } from './ApprovalDocumentSections';
+import { ApprovalPrintDocument } from './ApprovalPrintDocument';
+import { useApprovalPrint } from './useApprovalPrint';
 import { APPROVAL_UNDO_MS } from './approval-undo-queue';
 import { useApprovalUndoQueue } from './useApprovalUndoQueue';
 import { useApprovalFocusMode } from './useApprovalFocusMode';
@@ -431,6 +433,9 @@ export default function ApprovalHubClient() {
   const canCancel = Boolean(detailQuery.data?.canWithdraw) && canCancelPermission && detailFresh;
   const canResubmit = Boolean(detailQuery.data?.canResubmit) && canDraft && detailFresh;
   const canClone = canDraft && Boolean(detailQuery.data) && detailQuery.data?.aplcntId === user?.esntlId && Boolean(detailQuery.data?.stages?.length);
+  const { print, printing, printData } = useApprovalPrint({
+    queryClient, toast, authScopeKey, shown: canReadApprovals ? detailQuery.data : undefined, printedBy: user?.name || user?.id || '',
+  });
   // 기안 권한이 없으면 없는 버튼을 가리키지 않는다.
   const emptyMessage = activeTab === 'SUBMITTED' && !canDraft ? '올린 결재가 없습니다.' : EMPTY_MESSAGES[activeTab];
   const isAgreement = selectedItem ? isAgreementStage(selectedItem) : false;
@@ -852,6 +857,9 @@ export default function ApprovalHubClient() {
           {canClone && <Button type="button" variant="ghost" disabled={isActionPending} onClick={() => openDraft({ template: selectedItem })}>
             <Copy aria-hidden="true" /> 복제해서 새로 기안
           </Button>}
+          {detailQuery.data && <Button type="button" variant="ghost" disabled={printing || !detailFresh} aria-busy={printing || undefined} onClick={() => { void print(); }}>
+            <Printer aria-hidden="true" /> 인쇄
+          </Button>}
           </div>
           <ApprovalDocumentView
             document={selectedItem}
@@ -866,6 +874,7 @@ export default function ApprovalHubClient() {
         </div>
       ) : undefined}
     />
+    {printData && <ApprovalPrintDocument data={printData} />}
     {/* 열릴 때만 마운트한다 — 닫았다 다시 열면 폼이 빈 상태로 시작한다. */}
     {isDraftOpen ? (
       <ApprovalDraftDialog

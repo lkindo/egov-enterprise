@@ -13,6 +13,7 @@ import {
   X,
   ShieldCheck,
   KeyRound,
+  Link2,
   Paperclip,
   UserCog,
   CircleDot,
@@ -23,6 +24,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
+import { useSsoLabel } from '@/hooks/use-sso-label';
 import { useLayout } from '@/contexts/LayoutContext';
 import { setSidebarCollapsed, useSidebarCollapsed } from '@/lib/layout/use-sidebar-collapsed';
 import { ACCOUNT_MFA_OPEN_EVENT, requestCommandCenter } from '@/lib/navigation/command-center-bridge';
@@ -98,6 +100,9 @@ export function Header({
   const showUsage = isUsageOpen && canPermission(user, 'FILE_READ');
   const [isMfaOpen, setMfaOpen] = useState(false);
   const [isMfaLocked, setMfaLocked] = useState(false);
+  const ssoLabel = useSsoLabel();
+  const [isSsoOpen, setSsoOpen] = useState(false);
+  const [isSsoLocked, setSsoLocked] = useState(false);
   // [결정 18] 사용자 상세의 '추가 인증 복구 승인' 이 대상을 인계한 뒤 이 대화상자를 연다.
   useEffect(() => {
     const open = () => {
@@ -135,7 +140,7 @@ export function Header({
     }
   };
 
-  const anyModalOpen = profileInitial !== null || isPasswordOpen || isMfaOpen || showUsage;
+  const anyModalOpen = profileInitial !== null || isPasswordOpen || isMfaOpen || isSsoOpen || showUsage;
   const modalChunk = useLazyComponent(
     anyModalOpen,
     () => import('@/app/components/ui/standard-modal').then((mod) => mod.StandardModal),
@@ -151,6 +156,10 @@ export function Header({
   const mfaChunk = useLazyComponent(
     isMfaOpen,
     () => import('@/components/account/MfaSettings').then((mod) => mod.MfaSettings),
+  );
+  const ssoChunk = useLazyComponent(
+    isSsoOpen,
+    () => import('@/components/account/SsoLinkSettings').then((mod) => mod.SsoLinkSettings),
   );
   const usageChunk = useLazyComponent(
     showUsage,
@@ -179,11 +188,18 @@ export function Header({
     setMfaOpen(false);
   };
 
+  const closeSsoModal = () => {
+    if (isSsoLocked) return;
+    if (ssoChunk.status === 'error') ssoChunk.retry();
+    setSsoOpen(false);
+  };
+
   const closeActiveModals = () => {
     if (modalChunk.status === 'error') modalChunk.retry();
     closeProfileModal();
     closePasswordModal();
     closeMfaModal();
+    closeSsoModal();
     closeUsage();
   };
 
@@ -196,6 +212,7 @@ export function Header({
   const ProfileEditForm = profileFormChunk.Component;
   const ChangePasswordForm = passwordFormChunk.Component;
   const MfaSettings = mfaChunk.Component;
+  const SsoLinkSettings = ssoChunk.Component;
   const MyAttachments = usageChunk.Component;
 
   // 서버 prefetch 가 비어 있으면(토큰 부재·백엔드 장애) 클라이언트가 직접 조회해 GNB 를 복구한다.
@@ -449,6 +466,14 @@ export function Header({
                       }}>
                         <ShieldCheck size={14} aria-hidden="true" /> {t('manageMfa')}
                       </Button>
+                      {ssoLabel && (
+                        <Button variant="ghost" className="w-full justify-start text-sm gap-2 font-medium" onClick={() => {
+                          setAccountMenuOpen(false);
+                          setSsoOpen(true);
+                        }}>
+                          <Link2 size={14} aria-hidden="true" /> {t('manageSso')}
+                        </Button>
+                      )}
                       {/* [2026-10-01] 온보딩은 저절로 열리지 않는다 — 여기서 언제든 다시 본다. */}
                       <Button variant="ghost" aria-label={t('userGuide')} className="w-full justify-start text-sm gap-2 font-medium" onClick={requestOnboarding}>
                         <CircleDot size={14} aria-hidden="true" /> {t('userGuide')}
@@ -601,6 +626,19 @@ export function Header({
                       <MyAttachments key={user?.id} />
                     ) : usageChunk.status === 'error' ? (
                       <LazyChunkAlert message={t('usageLoadError')} onRetry={usageChunk.retry} onClose={closeUsage} />
+                    ) : (
+                      <p role="status" className="text-sm text-muted-foreground">{t('loadingEllipsis')}</p>
+                    )}
+                  </LocalChunkErrorBoundary>
+                </StandardModal>
+              )}
+              {isSsoOpen && (
+                <StandardModal isOpen onClose={closeSsoModal} closeDisabled={isSsoLocked} title={t('manageSso')} maxWidth="md">
+                  <LocalChunkErrorBoundary resetKey={isSsoOpen} message={t('ssoFormLoadError')} onRetry={ssoChunk.retry} onClose={closeSsoModal}>
+                    {SsoLinkSettings ? (
+                      <SsoLinkSettings onCloseLockChange={setSsoLocked} />
+                    ) : ssoChunk.status === 'error' ? (
+                      <LazyChunkAlert message={t('ssoFormLoadError')} onRetry={ssoChunk.retry} onClose={closeSsoModal} />
                     ) : (
                       <p role="status" className="text-sm text-muted-foreground">{t('loadingEllipsis')}</p>
                     )}
