@@ -35,7 +35,7 @@ export default async function ManualPage({ params }: { params: Promise<{ documen
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <PageBreadcrumbSlot items={[{ label: '도움말', href: '/help' }]} currentLabel={title} />
+      <PageBreadcrumbSlot items={[{ label: '도움말', href: '/help' }, { label: title }]} currentLabel={title} />
       <HubHeader headingLevel={1} title={title} icon={BookOpen} />
       {loaded ? (
         <>

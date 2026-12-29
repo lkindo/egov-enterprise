@@ -40,6 +40,8 @@ describe('매뉴얼 화면', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('도움말 센터 이용');
     expect(screen.getByRole('heading', { level: 2, name: '1. 개요' })).toHaveAttribute('id', 'section-1');
     expect(screen.getByRole('heading', { level: 3, name: '2.1 목록(/help)' })).toHaveAttribute('id', 'section-2-1');
+    expect(screen.getByRole('link', { name: '도움말' })).toHaveAttribute('href', '/help');
+    expect(screen.getByText('도움말 센터 이용', { selector: '[aria-current="page"]' })).toBeInTheDocument();
     const contents = within(screen.getByRole('navigation', { name: '목차' })).getAllByRole('link');
     expect(contents.map((link) => link.getAttribute('href'))).toEqual(['#section-1', '#section-2']);
   });
