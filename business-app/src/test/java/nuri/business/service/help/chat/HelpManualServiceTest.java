@@ -1,16 +1,25 @@
 package nuri.business.service.help.chat;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import nuri.business.service.help.chat.dto.HelpManualDocumentDto;
 import nuri.business.service.help.chat.dto.HelpManualSectionDto;
+import nuri.business.service.help.chat.dto.HelpManualShotDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -47,15 +56,27 @@ class HelpManualServiceTest {
             | 번호 | 설명 |
             |---|---|
             | ① | **제목** |
+
+            <!-- shot: report-form -->
+
+            **그림 R-2. 찍지 않은 창**
             """);
     private static final ManualDocument MEMO = ManualDocument.parse("memoreport/user-memo.md", "---\naudience: user\n---\n## 1. 개요\n메모");
     private static final ManualDocument WORK = ManualDocument.parse("report/user-work.md", "---\naudience: user\n---\n## 1. 개요\n업무");
-    private static final ManualDocument ADMIN = ManualDocument.parse("core/admin-guide.md", "---\naudience: admin\n---\n## 1. 개요\n관리");
+    private static final ManualDocument ADMIN = ManualDocument.parse("core/admin-guide.md", "---\naudience: admin\n---\n## 1. 개요\n<!-- shot: admin-list -->\n\n**그림 A-1. 관리**\n");
 
+    private static final byte[] PICTURE = ByteBuffer.allocate(40).putInt(16, 1280).putInt(20, 860).array();
+
+    /** 찍어 둔 사진은 목록 화면 하나다. */
     private final HelpManualService service = new HelpManualService(new StaticManualKnowledgeSource() {
         @Override
         List<ManualDocument> documents() {
             return List.of(GUIDE, MEMO, WORK, ADMIN);
+        }
+
+        @Override
+        Resource shot(ManualDocument document, String shotId) {
+            return shotId.endsWith("-list") ? new ByteArrayResource(PICTURE) : null;
         }
     });
 
@@ -79,12 +100,58 @@ class HelpManualServiceTest {
     }
 
     @Test
-    @DisplayName("서비스에 없는 사진의 설명은 빼고 나머지 본문은 그대로 둔다")
-    void dropsFigureCaptions() {
+    @DisplayName("찍은 사진은 크기와 함께 본문에 두고, 찍지 않은 사진은 설명까지 뺀다")
+    void keepsTakenPicturesOnly() {
         signIn();
 
-        assertThat(service.getManualDocument("report-user-report-box").sections().getLast().body())
-                .isEqualTo("| 번호 | 설명 |\n|---|---|\n| ① | **제목** |");
+        HelpManualDocumentDto manual = service.getManualDocument("report-user-report-box");
+
+        assertThat(manual.sections().getLast().body())
+                .isEqualTo("![그림 R-1. 보고함 목록](shot:report-list)\n\n| 번호 | 설명 |\n|---|---|\n| ① | **제목** |");
+        assertThat(manual.shots()).containsExactly(new HelpManualShotDto("report-list", 1280, 860));
+    }
+
+    @Test
+    @DisplayName("사진은 그 매뉴얼을 읽을 수 있고 그 매뉴얼이 부르는 것만 준다")
+    void servesOnlyPicturesOfReadableManuals() {
+        signIn();
+        assertThat(service.getManualShot("report-user-report-box", "report-list")).isNotNull();
+        for (String[] hidden : new String[][] {{"core-admin-guide", "admin-list"}, {"report-user-report-box", "admin-list"},
+                {"report-user-report-box", "report-form"}, {"report-user-report-box", "../report-list"}}) {
+            assertThatThrownBy(() -> service.getManualShot(hidden[0], hidden[1])).as(String.join("/", hidden))
+                    .isInstanceOfSatisfying(BusinessException.class, missing ->
+                            assertThat(missing.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND));
+        }
+
+        signIn("HELP_READ");
+        assertThat(service.getManualShot("core-admin-guide", "admin-list")).isNotNull();
+    }
+
+    @Test
+    @DisplayName("실린 매뉴얼이 부르는 사진은 모두 찍혀 있다")
+    void everyShippedPictureExists() throws IOException {
+        signIn("HELP_READ");
+        StaticManualKnowledgeSource manuals = new StaticManualKnowledgeSource();
+        HelpManualService shipped = new HelpManualService(manuals);
+
+        assertThat(manuals.documents()).allSatisfy(document ->
+                assertThat(shipped.getManualDocument(document.id()).shots()).as(document.relativePath())
+                        .extracting(HelpManualShotDto::shotId).containsExactlyElementsOf(document.shotIds()));
+
+        // 본문을 나누는 규칙이 원고의 사진을 놓치면 위의 대조는 양쪽에서 함께 빠져 통과한다.
+        try (Stream<Path> files = Files.walk(StaticManualKnowledgeSource.resolveFallbackDir())) {
+            long written = files.filter(file -> file.toString().endsWith(".md") && !file.endsWith("README.md"))
+                    .flatMap(file -> readLines(file).stream()).filter(line -> line.startsWith("<!-- shot:")).count();
+            assertThat(manuals.documents().stream().mapToLong(document -> document.shotIds().size()).sum()).isEqualTo(written);
+        }
+    }
+
+    private static List<String> readLines(Path file) {
+        try {
+            return Files.readAllLines(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

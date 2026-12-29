@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked';
+import type { HelpManualShot } from '@/services/business/user/help/HelpUserService';
+import { ManualShot } from './ManualShot';
 
 const isInternalPath = (href: string) => href.startsWith('/') && !href.startsWith('//') && !href.includes('\\');
 
@@ -56,14 +58,27 @@ function ManualTable({ table, label }: { table: Tokens.Table; label: string }) {
   );
 }
 
-function renderBlocks(tokens: Token[], label: string): ReactNode[] {
+/** 사진을 그리는 데 필요한 것과 표의 이름. */
+interface ManualContext {
+  label: string;
+  documentId: string;
+  shots: readonly HelpManualShot[];
+}
+
+function renderBlocks(tokens: Token[], context: ManualContext): ReactNode[] {
   let tables = 0;
   return (tokens as MarkedToken[]).map((token, index) => {
     switch (token.type) {
       case 'space':
         return null;
-      case 'paragraph':
+      case 'paragraph': {
+        const picture = token.tokens[0] as MarkedToken | undefined;
+        if (picture?.type === 'image') {
+          const shot = context.shots.find((item) => picture.href === `shot:${item.shotId}`);
+          return shot ? <ManualShot key={index} documentId={context.documentId} shot={shot} alt={picture.text.replace(/[`*]/g, '')} caption={<ManualInline markdown={picture.text} />} /> : null;
+        }
         return <p key={index} className="my-3 leading-relaxed">{renderInline(token.tokens)}</p>;
+      }
       case 'text':
         return <Fragment key={index}>{token.tokens ? renderInline(token.tokens) : token.text}</Fragment>;
       case 'list': {
@@ -74,17 +89,17 @@ function renderBlocks(tokens: Token[], label: string): ReactNode[] {
             {...(token.ordered && typeof token.start === 'number' ? { start: token.start } : {})}
             className={token.ordered ? 'my-3 list-decimal space-y-1 pl-6' : 'my-3 list-disc space-y-1 pl-6'}
           >
-            {token.items.map((item, itemIndex) => <li key={itemIndex}>{renderBlocks(item.tokens, label)}</li>)}
+            {token.items.map((item, itemIndex) => <li key={itemIndex}>{renderBlocks(item.tokens, context)}</li>)}
           </List>
         );
       }
       case 'table':
         tables += 1;
-        return <ManualTable key={index} table={token} label={`${label} 표 ${tables}`} />;
+        return <ManualTable key={index} table={token} label={`${context.label} 표 ${tables}`} />;
       case 'blockquote':
         return (
           <blockquote key={index} className="my-3 border-l-4 border-primary bg-primary/5 px-4 py-1">
-            {renderBlocks(token.tokens, label)}
+            {renderBlocks(token.tokens, context)}
           </blockquote>
         );
       case 'code':
@@ -101,6 +116,6 @@ export function ManualInline({ markdown }: { markdown: string }) {
 }
 
 /** 매뉴얼 본문을 화면 요소로 그린다. HTML 문자열을 거치지 않으므로 본문에 적힌 태그는 글자로 보인다. */
-export function ManualMarkdown({ markdown, label }: { markdown: string; label: string }) {
-  return <>{renderBlocks(Lexer.lex(markdown), label)}</>;
+export function ManualMarkdown({ markdown, ...context }: { markdown: string } & ManualContext) {
+  return <>{renderBlocks(Lexer.lex(markdown), context)}</>;
 }

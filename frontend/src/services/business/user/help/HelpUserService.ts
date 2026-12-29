@@ -6,6 +6,7 @@ import {
   askHelpChatOperation,
   createPostOperation,
   getManualDocumentOperation,
+  getManualShotOperation,
   getPostsOperation,
   getPublicFaqDetailOperation,
   getPublicFaqsOperation,
@@ -29,6 +30,7 @@ export type HelpChatRequestBody = components['schemas']['HelpChatRequest'];
 export type HelpChatCitation = components['schemas']['HelpChatCitation'];
 export type HelpChatResponse = components['schemas']['HelpChatResponse'];
 export type HelpManualDocument = components['schemas']['HelpManualDocumentDto'];
+export type HelpManualShot = components['schemas']['HelpManualShotDto'];
 
 export interface FAQ {
   faqId: string;
@@ -259,6 +261,11 @@ class HelpUserService extends ApiService {
   /** 챗봇이 근거로 쓰는 매뉴얼 한 편. 볼 권한이 없는 관리자 매뉴얼은 없는 매뉴얼과 같은 404 다. */
   async getManualDocument(documentId: string, config?: AxiosRequestConfig): Promise<HelpManualDocument> {
     return this.executeGenerated(getManualDocumentOperation, { path: { documentId }, config });
+  }
+
+  /** 매뉴얼의 화면 사진 한 장. `<img src>` 로는 인증 헤더를 실을 수 없어 바이트로 받는다. */
+  async getManualShot(documentId: string, shotId: string, config?: AxiosRequestConfig): Promise<Blob> {
+    return this.executeGenerated(getManualShotOperation, { path: { documentId, shotId }, config });
   }
 
   /** 매뉴얼·도움말·공개 FAQ·시스템 정책 근거 경량 RAG 채팅 질의. 서버 폴백(기본 10초)을 기다리도록 브라우저 타임아웃을 25초로 둔다. */

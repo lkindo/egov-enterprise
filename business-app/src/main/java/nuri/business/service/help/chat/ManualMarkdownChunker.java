@@ -45,9 +45,11 @@ public final class ManualMarkdownChunker {
         return entries;
     }
 
+    /** 링크는 글자만, 사진은 설명만 남긴다. */
     private static Section withoutLinks(Section section) {
+        String text = ManualDocument.IMAGE_PATTERN.matcher(section.content()).replaceAll("\n\n**$1**");
         return new Section(section.anchor(), MARKDOWN_LINK_PATTERN.matcher(section.heading()).replaceAll("$1"),
-                MARKDOWN_LINK_PATTERN.matcher(section.content()).replaceAll("$1"));
+                MARKDOWN_LINK_PATTERN.matcher(text).replaceAll("$1"));
     }
 
     private static List<Section> ensureMaxSize(Section section) {

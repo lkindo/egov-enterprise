@@ -10,6 +10,10 @@ import nuri.business.service.help.chat.dto.HelpChatRequest;
 import nuri.business.service.help.chat.dto.HelpChatResponse;
 import nuri.business.service.help.chat.dto.HelpManualDocumentDto;
 import nuri.foundation.core.response.ApiResponse;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,5 +48,15 @@ public class HelpChatApiController {
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.help.HelpChatApiController#getManualDocument')")
     public ResponseEntity<ApiResponse<HelpManualDocumentDto>> getManualDocument(@PathVariable String documentId) {
         return ResponseEntity.ok(ApiResponse.success(helpManualService.getManualDocument(documentId)));
+    }
+
+    @Operation(summary = "매뉴얼 사진 조회", description = "매뉴얼 본문이 부르는 화면 사진 한 장입니다. 본문과 같은 권한으로 읽습니다.")
+    @GetMapping(value = "/manual-documents/{documentId}/shots/{shotId}", produces = MediaType.IMAGE_PNG_VALUE)
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.help.HelpChatApiController#getManualShot')")
+    public ResponseEntity<Resource> getManualShot(@PathVariable String documentId, @PathVariable String shotId) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(shotId + ".png").build().toString())
+                .body(helpManualService.getManualShot(documentId, shotId));
     }
 }

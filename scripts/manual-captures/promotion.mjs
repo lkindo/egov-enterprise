@@ -196,7 +196,11 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       route: '/',
       expectRoute: { pathname: '/' },
       cropLocator: bannerRegion,
-      badges: [],
+      badges: [
+        { num: '①', locator: bannerRegion, offsetX: 12, offsetY: 12 },
+        { num: '②', locator: bannerRegion.getByRole('link', { name: /자세히 보기/ }).first() },
+        { num: '③', locator: bannerRegion.locator('button[aria-current="true"]') },
+      ],
     });
     await userCtx1.close();
 
@@ -262,8 +266,9 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       fullPage: true,
       badges: [
         { num: '①', locator: adminPage.getByRole('button', { name: '배너 설정', exact: true }) },
-        { num: '②', locator: adminPage.getByRole('button', { name: '신규 배너 등록', exact: true }), anchor: 'top-right' },
-        { num: '③', locator: bannerTable },
+        { num: '②', locator: adminPage.getByRole('textbox', { name: '배너 명칭', exact: true }) },
+        { num: '③', locator: adminPage.getByRole('button', { name: '신규 배너 등록', exact: true }), anchor: 'top-right' },
+        { num: '④', locator: bannerTable },
       ],
     });
 

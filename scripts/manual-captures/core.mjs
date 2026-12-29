@@ -8,10 +8,12 @@ import {
   captureShot,
   createApiClient,
   dismissNoticePopups,
+  ensureOperationGrants,
   fail,
   kstYmd,
   loginViaUi,
   pause,
+  withCapturePage,
 } from './_shared.mjs';
 
 export const moduleId = 'core';
@@ -948,8 +950,8 @@ async function captureCoreShots({ apiUrl, chromium, webUrl, credentials, seeded,
       route: '/admin/system/menus',
       expectRoute: { pathname: '/admin/system/menus', dialog: true },
       badges: [
-        { num: '①', locator: moveDialog.getByRole('group', { name: '놓을 순서' }), anchor: 'top-left' },
-        { num: '②', locator: moveDialog.getByRole('button', { name: '맨 뒤에 두기', exact: true }), anchor: 'top-right' },
+        { num: '①', locator: moveDialog.getByRole('list').first() },
+        { num: '②', locator: moveDialog.getByRole('group', { name: '놓을 순서' }) },
         { num: '③', locator: moveDialog.getByRole('button', { name: '선택한 위치로 메뉴 옮기기', exact: true }), anchor: 'top-right' },
       ],
     });
@@ -1286,7 +1288,31 @@ async function captureCoreShots({ apiUrl, chromium, webUrl, credentials, seeded,
   return { manifestShots, browserVersion };
 }
 
+/** 정기 점검(46·47). 점검 권한을 새로 배정하면 앞의 로그인이 무효가 되므로 나머지를 모두 찍은 뒤 새로 로그인한다. */
+async function captureAccessReviews({ apiUrl, credentials, ...context }) {
+  const api = await createApiClient(apiUrl);
+  await ensureOperationGrants(api, await api.login(credentials.admin.id, credentials.admin.password), {
+    groupCode: 'MANUAL_ACCESS_REVIEW', groupName: '정기 점검 담당', description: '권한과 개인정보 조회 기록의 정기 점검',
+    operationCodes: ['ACS_CHCK_READ', 'ACS_CHCK_UPDATE'], assignUserIds: [credentials.admin.id],
+  });
+  const token = await api.login(credentials.admin.id, credentials.admin.password);
+  const { summary } = (await api.call('POST', '/admin/access-reviews/authorization', {
+    token, body: { name: '관리 권한 정기 점검', groupCodes: ['ROLE_ADMIN', 'MANUAL_ACCESS_REVIEW'], departmentId: null },
+  })).data;
+  await withCapturePage({ ...context, credentials: credentials.admin, audience: 'admin' }, async ({ page, open, shoot }) => {
+    await open('/admin/security/reviews', '정기 점검');
+    await page.getByRole('row').filter({ hasText: summary.name }).waitFor();
+    await shoot('core-admin-access-reviews', '정기 점검 목록 화면', '/admin/security/reviews');
+
+    await open(`/admin/security/reviews/${summary.id}`, summary.name);
+    await page.getByRole('table', { name: '점검할 줄' }).getByRole('row').nth(1).waitFor();
+    await shoot('core-admin-access-review-detail', '권한 점검 상세 화면', '/admin/security/reviews/[id]');
+  });
+}
+
 export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
   const seeded = await seedCoreData(apiUrl, credentials);
-  return captureCoreShots({ apiUrl, chromium, webUrl, credentials, seeded, shotsDir });
+  const result = await captureCoreShots({ apiUrl, chromium, webUrl, credentials, seeded, shotsDir });
+  await captureAccessReviews({ apiUrl, webUrl, chromium, credentials, shotsDir, manifestShots: result.manifestShots });
+  return result;
 }

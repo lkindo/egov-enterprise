@@ -4,11 +4,13 @@
  */
 import {
   CONTEXT_OPTIONS,
+  DEMO_USER_NAME,
   captureShot,
   createApiClient,
   dismissNoticePopups,
   loginViaUi,
   pause,
+  searchInPicker,
 } from './_shared.mjs';
 
 export const moduleId = 'sms';
@@ -110,11 +112,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
 
     // 4. sms-04-recipient-picker-users
     await composeDlg.locator('[data-testid="sms-recipient-picker-btn"]').click();
-    const pickerDlg = adminPage.getByRole('dialog').last();
-    await pickerDlg.waitFor({ state: 'visible', timeout: 10_000 });
-    const searchInput = pickerDlg.getByRole('textbox').first();
-    await searchInput.fill('일반').catch(() => null);
-    await pause(500);
+    await searchInPicker(adminPage, '수신자 찾기', DEMO_USER_NAME);
     await captureShot(adminPage, shotsDir, manifestShots, {
       id: 'sms-04-recipient-picker-users',
       file: 'sms-04-recipient-picker-users.png',

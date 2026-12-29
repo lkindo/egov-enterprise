@@ -273,3 +273,22 @@ export const getManualDocumentOperation = /*#__PURE__*/ (() => {
   responseForbiddenPaths: [],
   });
 })();
+
+export const getManualShotOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getManualShot",
+  method: "get",
+  path: "/api/v1/help/manual-documents/{documentId}/shots/{shotId}",
+  requestKind: "none",
+  responseKind: "binary",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "documentId": z.string(), "shotId": z.string() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: null,
+  envelopeSchema: null,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();

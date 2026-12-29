@@ -228,6 +228,25 @@
   [data-print-document] footer { margin-top: 8mm; border-top: 0.2mm solid; padding-top: 1mm; font-size: 9pt; }
 }
 
+/* --- 그대로 인쇄하는 화면(data-print-page) ---
+   화면에 보이는 그 내용만 남긴다. 바깥 틀은 숨기고, 그 내용을 품은 틀은 여백·높이·스크롤을 풀어 쪽이 이어지게 한다. */
+@media print {
+  body:has([data-print-page]) :not([data-print-page], [data-print-page] *, :has([data-print-page])),
+  [data-print-page] :is([data-print-hide], button) { display: none; }
+  html:has([data-print-page]), body:has([data-print-page]), body :has([data-print-page]) {
+    display: block; position: static; height: auto; min-height: 0; max-width: none; margin: 0; padding: 0; overflow: visible; background: white;
+  }
+  [data-print-page] { color-scheme: light; font-size: 10.5pt; }
+  [data-print-page] * { border-color: silver; background-color: transparent; box-shadow: none; color: black; }
+  [data-print-page] [data-slot="card"], [data-print-page] [data-slot="card-content"] { display: block; border: 0; padding: 0; }
+  [data-print-page] table { min-width: 0; font-size: 9pt; }
+  [data-print-page] [role="region"] { overflow: visible; }
+  [data-print-page] :is(th, td) { padding: 1mm 1.5mm; overflow-wrap: anywhere; }
+  [data-print-page] :is(tr, figure) { break-inside: avoid; }
+  [data-print-page] :is(h2, h3) { break-after: avoid; }
+  [data-print-page] img { max-height: 220mm; width: auto; }
+}
+
 /* --- 밀도 축(data-density) 오버라이드 (D1) ---
    밀도는 브랜드와 직교하고 컬러 모드에 불변이므로 프로필 파일이 아니라 여기 한 곳에서
    같은 커스텀 프로퍼티를 덮어쓴다. comfortable(기본)은 오버라이드가 전혀 없어 프로필
