@@ -9,6 +9,7 @@
 |---|---|---|
 | 메트릭 노출 | api 서비스 관리 포트(9090)의 `/actuator/prometheus`. 컨테이너 네트워크 안에서만 연다(호스트 공개 금지) | [application-prod.yml](../../api-server/src/main/resources/application-prod.yml), [docker-compose.prod.yml](../../docker-compose.prod.yml) |
 | 요청 제한(429) 카운터 | `security_ratelimit_rejected_total{bucket="login"\|"denied"\|"all"\|"login-hash"}` | [RateLimitFilter](../../business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java), `login-hash` 는 [EgovAuthenticationProvider](../../business-core/src/main/java/nuri/business/security/iam/EgovAuthenticationProvider.java)(로그인 해시 동시 실행 상한) |
+| 매뉴얼 AI 채팅 한도 거절 카운터 | `nuri.help.chat.rate_limit.rejected`(Prometheus 노출명 `nuri_help_chat_rate_limit_rejected_total`) — 기본 경보 규칙·Grafana 대시보드 미연결 | [HelpChatRateLimiter](../../business-app/src/main/java/nuri/business/service/help/chat/HelpChatRateLimiter.java) |
 | 로그인 실패 | 표준 요청 메트릭 `http_server_requests_seconds_count{uri="/api/v1/auth/login",status="401"}` | [로그인 통합 테스트](../../api-server/src/test/java/nuri/auth/AuthenticationControllerIntegrationTest.java) |
 | HTTP 5xx·지연·HikariCP | 표준 `http_server_requests_seconds_{count,sum,bucket}` (유한 SLO 버킷 9개) 와 `hikaricp_connections_{timeout_total,pending,active,max}{pool="egov-hikaricp"}` | [application.yml](../../api-server/src/main/resources/application.yml), [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) |
 | 콘솔·파일 로그 PII 마스킹 | 기본은 텍스트(`!json-logs`), `json-logs` 로 ECS·Logstash·GELF JSON 전환. 두 경로 모두 출력 직전 하이픈 주민번호·월·일·성별 자리 패턴에 맞는 독립된 무하이픈 주민번호 13자리·`01x` 휴대전화·하이픈 유선/`070` 전화번호·이메일·Bearer/JWT 마스킹 적용(공백/국제 전화·비문자열 `KeyValuePair` 제외) | [logback-spring.xml](../../api-server/src/main/resources/logback-spring.xml), [PiiMaskUtil](../../foundation/src/main/java/nuri/foundation/core/util/PiiMaskUtil.java) |
@@ -31,7 +32,7 @@ Golden Signals의 `Connected Sessions and Dispatch Quota Storage` 패널은 `ego
 수집 대상에서 빠진 서버는 패널이 감지할 수 없다. `up{job="egov-api"}`의 `instance` 목록이 실제 배포 대상과 일치하고 각 서버가 한 번씩 포함되는지 확인한다. 여러 환경을 함께 수집할 때는 두 지표와 `up`을 같은 환경으로 제한한다.
 
 - `nuri_dashboard_sessions`는 애플리케이션별로 인증된 소켓 연결 수를 합산한다. 한 사람이 여러 탭을 열면 여러 연결로 센다. 화면의 실시간 값은 접속한 서버 범위로 유지한다.
-- `nuri_dispatch_quota_jdbc`의 애플리케이션별 최솟값이 0이면 내장 JDBC 저장소를 쓰지 않는 노드가 있다. 1이면 해당 애플리케이션의 모든 수집 대상이 내장 JDBC를 쓴다. 메일·문자 한도를 공유하려면 [배포 조건](deployment-topology-boundary.md)에 따라 모든 노드에 `USER_RATE_LIMIT_STORE=database`를 적용하고 같은 PostgreSQL 원장을 가리키는지 별도로 확인한다. 이 값으로 API 전역 요청 한도의 공유 여부를 판단할 수 없다.
+- `nuri_dispatch_quota_jdbc`의 애플리케이션별 최솟값이 0이면 내장 JDBC 저장소를 쓰지 않는 노드가 있다. 1이면 해당 애플리케이션의 모든 수집 대상이 내장 JDBC를 쓴다. 메일·문자·매뉴얼 AI 채팅 한도를 공유하려면 [배포 조건](deployment-topology-boundary.md)에 따라 모든 노드에 `USER_RATE_LIMIT_STORE=database`를 적용하고 같은 PostgreSQL 원장을 가리키는지 별도로 확인한다. 이 값으로 API 전역 요청 한도의 공유 여부를 판단할 수 없다.
 
 ## 2. JSON 로그 켜기
 

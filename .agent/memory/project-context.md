@@ -5,8 +5,8 @@ status: active
 authority: derived-index
 scope: repository
 sensitivity: public-repo-safe
-verified_at: 2026-11-26
-verified_against: b4a98d72d6723bbf66a063c86ebb77d20238f025
+verified_at: 2026-12-30
+verified_against: a547382ff1626be2c8d8593be57693908da4fcd2
 canonical_sources:
   - ../../AGENTS.md
   - ../../GEMINI.md
@@ -48,6 +48,8 @@ Nuri SDLC(저장소 `egov-enterprise`)는 Java 25·eGovFrame 5 기반 재사용 
 | `api-server` | REST/WebSocket `bootJar` | 위 3모듈 조립, KST 고정 | [api-server/build.gradle](../../api-server/build.gradle) |
 | `migration-tool` | 오프라인 레거시 ETL `bootJar` | `foundation` 비의존 독립 실행 | [migration-tool/build.gradle](../../migration-tool/build.gradle) |
 | `tools/migration-workspace` | 로컬 이관 작업공간 UI(ADR-0041) | `migration-tool` 호출 Node 22 loopback | [안내](../../docs/03-guides/migration-workspace-guide.md) |
+| `tools/project-composer` | 프로젝트 생성기 UI | 생성 엔진(`scripts/project-composer.mjs`) 호출 Node 22 loopback | [생성기 가이드](../../docs/03-guides/project-composer-guide.md) |
+| `tools/requirements-workspace` | 요구사항 스튜디오 UI | 산출물·항목 저장소 Node 22 loopback | [요구사항 작업공간 안내](../../docs/03-guides/requirements-workspace-guide.md) |
 | `frontend` | Next.js App Router UI | 별도 pnpm 9 앱 | [frontend/package.json](../../frontend/package.json) |
 
 ## 핵심 사실 (요약 인덱스)
@@ -64,7 +66,7 @@ Nuri SDLC(저장소 `egov-enterprise`)는 Java 25·eGovFrame 5 기반 재사용 
 | CTX-008 | 중앙 [gates.json](../../config/governance/gates.json)이 JUnit·ArchUnit·린터·실행 tier·CI 소비자를 결속한다. | [gates.json](../../config/governance/gates.json) | 2026-11-26 |
 | CTX-009 | E2E는 2개 shard(`1/2`, `2/2`)로 실행한다. PR은 검토된 화면 변경만 spec 선별하고 main은 전수다(required context `e2e-test`). | [.github/workflows/ci.yml](../../.github/workflows/ci.yml), [E2E 가이드](../../docs/03-guides/e2e-test-guide.md) | 2026-11-26 |
 | CTX-010 | PR 의존성 제출·snapshot readiness(`dependency-submission*.yml`, `GAP-DEP-001`)가 dependency review를 전제한다. | [readiness](../../scripts/dependency-snapshot-readiness.mjs) | 2026-09-24 |
-| CTX-015 | 인가는 복수 그룹 + 명시 OPERATION/NAVIGATION 구조(핵심 3표 + 변경이력 1표) 및 ES256 비대칭 JWT·선택적 TOTP MFA(`MFA_REQUIRE_PROTECTED`: 앱 `false`/운영 `true`, 관리자가 사이트 전체를 끄고 켜는 스위치는 `tb_auth_site_stng`)를 사용한다. | [ADR-0016](../../docs/02-architecture/decisions/ADR-0016-explicit-permissions-and-multiple-groups.md), [ADR-0060](../../docs/02-architecture/decisions/ADR-0060-asymmetric-jwt-signing.md), [ADR-0065](../../docs/02-architecture/decisions/ADR-0065-site-wide-mfa-switch.md) | 2026-12-04 |
+| CTX-015 | 인가는 복수 그룹 + 명시 OPERATION/NAVIGATION 구조(핵심 3표 + 변경이력 1표) 및 ES256 비대칭 JWT·선택적 TOTP MFA(`MFA_REQUIRE_PROTECTED`: 앱 `false`/운영 `true`, 관리자가 사이트 전체를 끄고 켜는 스위치는 `tb_auth_site_stng`)를 사용한다. 권한 변경 사유·그룹 배정 종료일·최종 로그인 시각(`ADR-0083`), 주기적 권한·개인정보 열람 점검 및 증적(`ADR-0084`), 기관 OpenID Connect 통합로그인(`ADR-0086`, 기본 꺼짐)도 적용돼 있다. | [ADR-0016](../../docs/02-architecture/decisions/ADR-0016-explicit-permissions-and-multiple-groups.md), [ADR-0060](../../docs/02-architecture/decisions/ADR-0060-asymmetric-jwt-signing.md), [ADR-0065](../../docs/02-architecture/decisions/ADR-0065-site-wide-mfa-switch.md), [ADR-0083](../../docs/02-architecture/decisions/ADR-0083-authorization-change-reason-and-end-date.md), [ADR-0084](../../docs/02-architecture/decisions/ADR-0084-periodic-access-review.md), [ADR-0086](../../docs/02-architecture/decisions/ADR-0086-organization-single-sign-on.md) | 2026-12-30 |
 | CTX-016 | 메뉴는 4영역·최대 3단계(`config/project-composer-menus.json`, `ADR-0017`)이며 공유 OCI DB 마이그레이션 적용은 [적용 로그](../../docs/04-operations/shared-oci-migration-apply-log.md)에 기록한다. | [ADR-0017](../../docs/02-architecture/decisions/ADR-0017-task-oriented-menu-navigation.md), [메뉴 설정](../../config/project-composer-menus.json) | 2026-11-26 |
 | CTX-019 | `npm run project:ui`·`project:create`·`base:verify`는 `config/modules` 기능 소유와 `config/db-vendors.json`의 `certified` 벤더(현재 PostgreSQL 단독 — 5종은 `preview`)로 멀티/단일모듈 독립 소스를 생성한다(오프라인 `migration-tool` 제외, `ADR-0062`). | [project-composer.mjs](../../scripts/project-composer.mjs), [벤더 원장](../../config/db-vendors.json), [생성기 가이드](../../docs/03-guides/project-composer-guide.md) | 2026-11-26 |
 | CTX-020 | 로컬 E2E 공식 진입점은 격리 DB/프로세스를 띄우는 `npm run test:e2e:isolated`다. | [E2E 가이드](../../docs/03-guides/e2e-test-guide.md) | 2026-11-26 |

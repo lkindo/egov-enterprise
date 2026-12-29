@@ -170,19 +170,24 @@ Windows/macOS에서는 Linux 기준선을 비교하는 `quality/visual-baselines
 
 | 수정 화면 범위 | 추가로 선택하는 spec (`journeys/` 기본) |
 |---|---|
-| `admin/survey/` | `online-polls` |
-| `approvals/` | `approvals`, `public-navigation` |
+| `admin/survey/` | `online-polls`, `public-navigation`, `security-administration` |
+| `approvals/` | `approvals`, `approval-attachments`, `notifications`, `public-navigation` |
 | `admin/collaboration/address-book/` | `address-book`, `contracts/address-book-ownership` |
-| `admin/community/boards/` | `board-masters`, `board-articles`, `community-navigation`, `help-content`, `authentication`, `authorization` |
-| `admin/help/`, `help/`, `admin/uss/olh/online-manual/` | `help-content`, `public-navigation`, `community-navigation` |
-| `admin/operation/rewards/` | `rewards` |
-| `admin/operation/events/` | `event-administration` |
-| `admin/notifications/` | `notifications`, `report-box`, `reservations`, `schedules`, `work-requests` |
-| `smart-toolkit/schedule/` | `schedules`, `approvals`, `contracts/schedules` |
-| `admin/system/common-code/` | `common-codes`; 외부 import 소비자가 있으면 전수 |
+| `admin/community/boards/` | `board-masters`, `board-articles`, `community-navigation`, `help-content`, `authentication`, `authorization`, `global-search`, `scraps`, `quality/board-draft-recovery`, `quality/stored-xss`, `quality/error-recovery` |
+| `admin/help/`, `help/`, `admin/uss/olh/online-manual/` | `help-content`, `public-navigation`, `community-navigation`, `organization-policy` |
+| `admin/operation/rewards/` | `rewards`, `global-search` |
+| `admin/operation/events/` | `event-administration`, `event-applications` |
+| `reports/` | `report-box`, `global-search` |
+| `reservations/`, `admin/operation/resources/` | `reservations` |
+| `documents/`, `admin/operation/document-boxes/` | `documents` |
+| `meetings/` | `meetings` |
+| `requests/`, `admin/operation/request-desks/` | `work-requests` |
+| `admin/notifications/` | `notifications`, `report-box`, `reservations`, `schedules`, `work-requests`, `meetings` |
+| `smart-toolkit/schedule/` | `contracts/schedules`, `schedules`, `approvals` |
+| `admin/system/common-code/` | `common-codes`, `quality/visual-baselines`; 외부 import 소비자가 있으면 전수 |
 | `admin/patterns/` | `quality/route-accessibility`, `quality/responsive-shell`(패턴 갤러리 정적 표본, 기존 파일 수정만. 표본 파일을 더하면 전수) |
 
-모든 좁은 선택에도 `journeys/application-shell.spec.ts`와 `quality/` 8개를 포함한다. 이 표는 공통 품질 spec을 반복해서 적지 않는다. `admin/user/`는 인증·조직·인가 경계이므로 초기 선별 대상에서 제외하고 전수로 유지한다.
+모든 좁은 선택에도 `journeys/application-shell.spec.ts`와 `quality/` 9개를 포함한다. 표의 `quality/…`는 `IMPACT_RULES`에 적힌 그대로이며, 적지 않은 품질 spec도 늘 함께 실행한다. `admin/user/`는 인증·조직·인가 경계이므로 초기 선별 대상에서 제외하고 전수로 유지한다.
 
 - PR 이벤트의 base/head와 실제 merge checkout을 대조하고, Git 비교에서 기존 TS/TSX 파일 수정만 평가한다. 함께 바뀐 일반 문서는 기존 CI 분류기의 docs-only 판정을 재사용해 제외하지만 AGENTS·헌법 등 정책 파일은 제외하지 않는다. 공유 Next 경계, CSS·설정·테스트 하네스, 새 파일·삭제·이동, 미등록 경로와 비교 불가는 전수다.
 - 기존 TypeScript parser로 production import를 확인한다. 매핑 안의 코드가 바깥에서 소비되거나 해석할 수 없는 import·설정·작업 트리 불일치가 있으면 전수로 돌아간다. type-only 소비도 첫 구현에서는 보수적으로 취급한다. 일반적인 모든 런타임 의존성을 완전히 추론한다는 뜻은 아니다.
