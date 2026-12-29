@@ -36,7 +36,7 @@ class HelpChatServiceTest {
     private static final HelpKnowledgeEntry USER_DOC = new HelpKnowledgeEntry(
             "MANUAL", "u:1", "비밀번호 변경", "내 정보",
             "내 정보 화면에서 현재 비밀번호 확인 후 변경합니다.", "user",
-            List.of("/help/policies/[type]", "/my-info"));
+            List.of("/help/policies/[type]", "/my-info"), "/help/manuals/core-user-login#section-5");
     private static final HelpKnowledgeEntry ADMIN_DOC = new HelpKnowledgeEntry(
             "MANUAL", "a:1", "비밀번호 잠금 관리", "운영",
             "관리자는 잠금 임계치를 설정합니다.", "admin",
@@ -94,6 +94,7 @@ class HelpChatServiceTest {
         assertThat(response.notice()).isNull();
         assertThat(response.citations()).hasSize(1);
         assertThat(response.citations().get(0).route()).isEqualTo("/my-info");
+        assertThat(response.citations().get(0).documentPath()).isEqualTo("/help/manuals/core-user-login#section-5");
 
         ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);
         verify(llmPort).generateAnswer(anyString(), anyList(), promptCaptor.capture());
@@ -248,6 +249,7 @@ class HelpChatServiceTest {
         assertThat(llmResp.citations().get(0).excerpt()).startsWith("…").endsWith("…");
         assertThat(llmResp.citations().get(1).title()).isEqualTo("FAQ 문서");
         assertThat(llmResp.citations().get(1).route()).isEqualTo("/faq");
+        assertThat(llmResp.citations().get(1).documentPath()).isNull();
 
         ArgumentCaptor<List<nuri.foundation.core.help.HelpChatLlmPort.ChatTurn>> historyCaptor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);

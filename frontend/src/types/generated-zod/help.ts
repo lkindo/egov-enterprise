@@ -58,6 +58,7 @@ export const HelpChatCitationSchema = /*#__PURE__*/ (() => z.object({
   title: z.string().optional(),
   section: z.string().optional(),
   route: z.string().optional(),
+  documentPath: z.string().optional(),
   excerpt: z.string().optional(),
 }))();
 export type HelpChatCitation = z.infer<typeof HelpChatCitationSchema>;
@@ -156,6 +157,33 @@ export const ApiResponseOnlineManualDtoSchema = /*#__PURE__*/ (() => z.object({
   errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
 }))();
 export type ApiResponseOnlineManualDto = z.infer<typeof ApiResponseOnlineManualDtoSchema>;
+
+export const ApiResponseHelpManualDocumentDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => HelpManualDocumentDtoSchema).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseHelpManualDocumentDto = z.infer<typeof ApiResponseHelpManualDocumentDtoSchema>;
+
+export const HelpManualDocumentDtoSchema = /*#__PURE__*/ (() => z.object({
+  documentId: z.string(),
+  title: z.string(),
+  routes: z.array(z.string()),
+  sections: z.array(z.lazy(() => HelpManualSectionDtoSchema)),
+}))();
+export type HelpManualDocumentDto = z.infer<typeof HelpManualDocumentDtoSchema>;
+
+export const HelpManualSectionDtoSchema = /*#__PURE__*/ (() => z.object({
+  anchor: z.string(),
+  level: z.number().int(),
+  heading: z.string(),
+  body: z.string(),
+}))();
+export type HelpManualSectionDto = z.infer<typeof HelpManualSectionDtoSchema>;
 
 export const ApiResponsePageResponseHpcmDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
@@ -277,6 +305,7 @@ export const HelpChatCitationRequestSchema = /*#__PURE__*/ (() => z.object({
   title: z.string().optional(),
   section: z.string().optional(),
   route: z.string().optional(),
+  documentPath: z.string().optional(),
   excerpt: z.string().optional(),
 }))();
 
@@ -285,6 +314,7 @@ export const HelpChatCitationResponseSchema = /*#__PURE__*/ (() => z.object({
   title: z.string().optional().nullable(),
   section: z.string().optional().nullable(),
   route: z.string().optional().nullable(),
+  documentPath: z.string().optional().nullable(),
   excerpt: z.string().optional().nullable(),
 }))();
 
@@ -456,6 +486,54 @@ export const ApiResponseOnlineManualDtoResponseSchema = /*#__PURE__*/ (() => z.o
   data: z.lazy(() => OnlineManualDtoResponseSchema).optional().nullable(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const ApiResponseHelpManualDocumentDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => HelpManualDocumentDtoRequestSchema.strict()).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseHelpManualDocumentDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.lazy(() => HelpManualDocumentDtoResponseSchema).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const HelpManualDocumentDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  documentId: z.string(),
+  title: z.string(),
+  routes: z.array(z.string()),
+  sections: z.array(z.lazy(() => HelpManualSectionDtoRequestSchema.strict())),
+}))();
+
+export const HelpManualDocumentDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  documentId: z.string(),
+  title: z.string(),
+  routes: z.array(z.string().optional().nullable()),
+  sections: z.array(z.lazy(() => HelpManualSectionDtoResponseSchema)),
+}))();
+
+export const HelpManualSectionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  anchor: z.string(),
+  level: z.number().int(),
+  heading: z.string(),
+  body: z.string(),
+}))();
+
+export const HelpManualSectionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  anchor: z.string(),
+  level: z.number().int(),
+  heading: z.string(),
+  body: z.string(),
 }))();
 
 export const ApiResponsePageResponseHpcmDtoRequestSchema = /*#__PURE__*/ (() => z.object({

@@ -13154,6 +13154,79 @@
       "unverifiedFields": []
     },
     {
+      "route": "/help/manuals/[documentId]",
+      "source": "frontend/src/app/help/manuals/[documentId]/page.tsx",
+      "sourceShellAccess": "authenticated",
+      "shellAccess": "authenticated",
+      "roles": [
+        "AUTHENTICATED"
+      ],
+      "surface": "authenticated-workspace",
+      "status": "live",
+      "dataSource": "help-manual-documents-api",
+      "supportedActions": [
+        "view-detail"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "매뉴얼",
+      "menuExposure": "not-menued",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "help.manual-read",
+          "status": "live",
+          "dataSource": "help-manual-documents-api",
+          "actions": [
+            "view-detail"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "AUTHENTICATED",
+          "visibleLabel": "매뉴얼 본문",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-29",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "매뉴얼 도우미의 근거에서 매뉴얼의 해당 절을 읽고 관련 화면을 연다",
+              "actions": [
+                "view-detail"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/help/HelpChatApiController.java",
+            "api-server/src/test/java/nuri/api/controller/business/help/HelpChatApiControllerTest.java",
+            "business-app/src/main/java/nuri/business/service/help/chat/HelpManualService.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
+            "frontend/src/app/help/manuals/[documentId]/__tests__/ManualPage.test.tsx",
+            "frontend/src/app/help/manuals/[documentId]/page.tsx",
+            "frontend/src/services/business/user/help/HelpUserService.ts"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/help/manuals/[documentId]/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
       "route": "/help/policies/[type]",
       "source": "frontend/src/app/help/policies/[type]/page.tsx",
       "sourceShellAccess": "authenticated",

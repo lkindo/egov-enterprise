@@ -2990,6 +2990,7 @@
       "EVENT_APPLY"
     ],
     "/help": [],
+    "/help/manuals/[documentId]": [],
     "/help/policies/[type]": [],
     "/login": [],
     "/meetings": [

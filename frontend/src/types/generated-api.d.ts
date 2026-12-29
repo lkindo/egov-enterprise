@@ -5497,6 +5497,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/help/manual-documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 매뉴얼 본문 조회
+         * @description 챗봇이 근거로 쓰는 매뉴얼 한 편을 절마다 나누어 돌려줍니다. 관리자 매뉴얼은 관리 권한이 없으면 404입니다.
+         */
+        get: operations["getManualDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -10467,6 +10487,8 @@ export interface components {
             section?: string;
             /** @description 관련 내부 화면 경로(있을 때만) */
             route?: string;
+            /** @description 근거 본문을 읽는 내부 화면 경로. 매뉴얼은 근거로 쓴 절을 연다(있을 때만) */
+            documentPath?: string;
             /** @description 근거 발췌문 */
             excerpt?: string;
         };
@@ -13567,6 +13589,49 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        ApiResponseHelpManualDocumentDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["HelpManualDocumentDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 매뉴얼 본문 */
+        HelpManualDocumentDto: {
+            /**
+             * @description 매뉴얼 식별자
+             * @example docbox-user-document-boxes
+             */
+            documentId: string;
+            /** @description 제목 */
+            title: string;
+            /** @description 매뉴얼이 설명하는 화면 경로 */
+            routes: string[];
+            /** @description 본문의 절 */
+            sections: components["schemas"]["HelpManualSectionDto"][];
+        };
+        /** @description 매뉴얼의 절 */
+        HelpManualSectionDto: {
+            /**
+             * @description 화면 안의 위치 이름. 챗봇 근거 링크의 # 뒤와 같다
+             * @example section-5
+             */
+            anchor: string;
+            /**
+             * Format: int32
+             * @description 제목 수준(2 또는 3)
+             * @example 2
+             */
+            level: number;
+            /** @description 제목 */
+            heading: string;
+            /** @description 본문(Markdown). 제목만 있는 절은 비어 있다 */
+            body: string;
         };
         ApiResponsePageResponseHpcmDto: {
             success?: boolean;
@@ -46963,6 +47028,73 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getManualDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseHelpManualDocumentDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

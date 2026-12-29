@@ -1,0 +1,78 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { BookOpen } from 'lucide-react';
+import { SITE_IDENTITY } from '@/config/site-identity';
+import { buttonVariants } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { HubHeader } from '@/components/ui/hub/HubHeader';
+import { helpUserService, type HelpManualDocument } from '@/services/business/user/help/HelpUserService';
+import { SCREEN_REGISTRY } from '@/types/generated-screen-registry';
+import { ManualMarkdown } from './ManualMarkdown';
+import { ManualScreenLinks } from './ManualScreenLinks';
+
+export const metadata: Metadata = {
+  title: `매뉴얼 | ${SITE_IDENTITY.frameworkName}`,
+};
+
+const ANCHOR_CLASS = 'scroll-mt-[calc(var(--app-header-height)+1rem)] outline-none';
+
+const screenLabel = (route: string) => SCREEN_REGISTRY.find((screen) => screen.route === route)?.label ?? route;
+
+async function loadManual(documentId: string): Promise<HelpManualDocument | 'missing' | 'error'> {
+  try {
+    return await helpUserService.getManualDocument(documentId);
+  } catch (error) {
+    return (error as { response?: { status?: number } })?.response?.status === 404 ? 'missing' : 'error';
+  }
+}
+
+/** 챗봇이 근거로 쓰는 매뉴얼 한 편. 근거 링크의 # 뒤가 절의 위치다. */
+export default async function ManualPage({ params }: { params: Promise<{ documentId: string }> }) {
+  const manual = await loadManual((await params).documentId);
+  const loaded = typeof manual === 'string' ? null : manual;
+
+  return (
+    <div className="container mx-auto max-w-5xl px-6 py-8">
+      <HubHeader
+        headingLevel={1}
+        title={loaded?.title ?? '매뉴얼'}
+        icon={BookOpen}
+        actions={<Link href="/help" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>도움말 센터</Link>}
+      />
+      {loaded ? (
+        <>
+          <ManualScreenLinks screens={loaded.routes.map((route) => ({ route, label: screenLabel(route) }))} />
+          <Card>
+            <CardContent className="p-6">
+              <nav aria-label="목차" className="mb-6 rounded-md bg-muted/40 px-4 py-3 text-sm">
+                <ul className="space-y-1">
+                  {loaded.sections.filter((section) => section.level === 2).map((section) => (
+                    <li key={section.anchor}>
+                      <a href={`#${section.anchor}`} className="text-primary underline-offset-2 hover:underline">{section.heading}</a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+              <article>
+                {loaded.sections.map((section) => (
+                  <section key={section.anchor} aria-labelledby={section.anchor}>
+                    {section.level === 2 ? (
+                      <h2 id={section.anchor} tabIndex={-1} className={`mt-8 mb-3 text-lg font-bold ${ANCHOR_CLASS}`}>{section.heading}</h2>
+                    ) : (
+                      <h3 id={section.anchor} tabIndex={-1} className={`mt-6 mb-2 font-semibold ${ANCHOR_CLASS}`}>{section.heading}</h3>
+                    )}
+                    <ManualMarkdown markdown={section.body} label={section.heading} />
+                  </section>
+                ))}
+              </article>
+            </CardContent>
+          </Card>
+        </>
+      ) : (
+        <p role="status" className="text-muted-foreground">
+          {manual === 'missing' ? '매뉴얼을 찾을 수 없거나 볼 권한이 없습니다.' : '매뉴얼을 불러오지 못했습니다.'}
+        </p>
+      )}
+    </div>
+  );
+}

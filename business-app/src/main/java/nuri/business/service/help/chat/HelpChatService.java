@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
@@ -99,10 +100,7 @@ public class HelpChatService {
 
         String question = request.question().trim();
         String currentRoute = normalizeCurrentRoute(request.currentRoute());
-        // 역할 문자열 추론 없이 명시된 관리 권한 보유 여부로만 관리자 매뉴얼을 허용한다(백엔드 헌법 제8조 §2).
-        boolean allowAdmin = ADMIN_MANUAL_PERMISSIONS.stream().anyMatch(SecurityUtil::hasPermission);
-
-        List<HelpKnowledgeEntry> hits = retriever.retrieve(question, currentRoute, allowAdmin);
+        List<HelpKnowledgeEntry> hits = retriever.retrieve(question, currentRoute, canReadAdminManuals());
         if (hits.isEmpty()) {
             logOutcome(MODE_OUT_OF_SCOPE, 0, 0, startNanos);
             return new HelpChatResponse(OUT_OF_SCOPE_ANSWER, MODE_OUT_OF_SCOPE, null, "검색 결과 없음", List.of());
@@ -136,6 +134,11 @@ public class HelpChatService {
                 null,
                 "AI 모델이 설정되지 않아 관련 매뉴얼·정책 발췌 결과를 안내합니다.",
                 citations);
+    }
+
+    /** 역할 문자열 추론 없이 명시된 관리 권한 보유 여부로만 관리자 매뉴얼을 허용한다(백엔드 헌법 제8조 §2). */
+    static boolean canReadAdminManuals() {
+        return ADMIN_MANUAL_PERMISSIONS.stream().anyMatch(SecurityUtil::hasPermission);
     }
 
     static String normalizeCurrentRoute(String raw) {
@@ -250,6 +253,7 @@ public class HelpChatService {
                     entry.title(),
                     entry.section(),
                     route,
+                    entry.documentPath().isEmpty() ? null : entry.documentPath(),
                     buildExcerpt(entry.content(), question)));
             if (citations.size() >= MAX_CITATIONS) {
                 break;
@@ -288,15 +292,16 @@ public class HelpChatService {
     }
 
     private static String firstConcreteRoute(List<String> routes) {
-        for (String route : routes) {
-            if (route != null && !route.contains("[") && !route.contains("]")) {
-                String normalized = normalizeCurrentRoute(route);
-                if (normalized != null) {
-                    return normalized;
-                }
-            }
-        }
-        return null;
+        return concreteRoutes(routes).stream().findFirst().orElse(null);
+    }
+
+    /** 번호 자리({@code [id]})가 없어 그대로 열 수 있는 화면 경로. */
+    static List<String> concreteRoutes(List<String> routes) {
+        return routes.stream()
+                .filter(route -> route != null && !route.contains("[") && !route.contains("]"))
+                .map(HelpChatService::normalizeCurrentRoute)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     private static String sourceLabel(String sourceType) {

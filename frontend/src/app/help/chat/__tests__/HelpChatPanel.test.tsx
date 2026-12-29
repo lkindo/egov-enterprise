@@ -75,6 +75,27 @@ describe('HelpChatPanel', () => {
     expect(screen.getByText('관리자 정책')).toBeInTheDocument();
   });
 
+  it('매뉴얼 제목은 근거로 쓴 절을 열고, 관련 화면은 열 수 있을 때만 따로 연다', async () => {
+    mocks.askHelpChat.mockResolvedValue({
+      mode: 'LLM',
+      answer: '답변',
+      citations: [
+        { sourceType: 'MANUAL', title: '비밀번호 변경', section: '5. 변경', route: '/my-info', documentPath: '/help/manuals/core-user-login#section-5', excerpt: '발췌' },
+        { sourceType: 'MANUAL', title: '로그인 정책', section: '1. 개요', route: '/admin/system/login-policy', documentPath: '/help/manuals/core-admin-policy#section-1', excerpt: '발췌' },
+        { sourceType: 'FAQ', title: '바깥 주소', section: '', documentPath: '//evil.example.com', excerpt: '발췌' },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<HelpChatPanel onClose={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: '비밀번호 변경 방법' }));
+
+    expect(await screen.findByRole('link', { name: '비밀번호 변경' })).toHaveAttribute('href', '/help/manuals/core-user-login#section-5');
+    expect(screen.getByRole('link', { name: '화면 열기: 비밀번호 변경' })).toHaveAttribute('href', '/my-info');
+    expect(screen.getByRole('link', { name: '로그인 정책' })).toHaveAttribute('href', '/help/manuals/core-admin-policy#section-1');
+    expect(screen.queryByRole('link', { name: '화면 열기: 로그인 정책' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '바깥 주소' })).toBeNull();
+  });
+
   it('RETRIEVAL_ONLY/OUT_OF_SCOPE 안내 배지를 보이고 전송 실패 시 입력값을 보존한다', async () => {
     mocks.askHelpChat
       .mockResolvedValueOnce({
