@@ -1,5 +1,6 @@
 // [DEC-OPS-413] 무거운 검증 대기열의 판정(순수)과 실제 프로세스 동작(Windows). 비Windows 에서는 대기열이 direct 로 그대로 도는지 본다.
 import { test } from 'node:test';
+import net from 'node:net';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -7,9 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENV_LOCK, ENV_SWITCH, ENV_TEST_ACTIVE, OWNER_LABELS, busyDaemons, cmdLine, dockerOutcome, entryRoute, exitCodeFor, liveRestoreState,
-  orderedWaiters, parseLockEnv, runTreeAlive, shouldAttempt, startDecision } from './heavy-run-queue.mjs';
+  orderedWaiters, parseLockEnv, recheckTree, runTreeAlive, shouldAttempt, startDecision } from './heavy-run-queue.mjs';
 import {
-  heavyProcessKinds, listProcesses, lockPipeName, parseWaiterPipe, repositoryHash, waiterPipeName, waitingExclusions,
+  heavyProcessKinds, listProcesses, lockPipeName, parseWaiterPipe, pipePath, repositoryHash, waiterPipeName, waitingExclusions,
   waitingSupervisorPids,
 } from './heavy-run-pipes.mjs';
 import * as heavyRunPipes from './heavy-run-pipes.mjs';
@@ -128,6 +129,16 @@ test('run tree: a process the child started is alive until it ends; older PIDs a
   const orphanDaemon = { pid: 110, ppid: 999, name: 'java.exe', command: 'java org.gradle.launcher.daemon.bootstrap.GradleDaemon', started: at + 1_500 };
   const found = runTreeAlive([shell, cutOff, reusedParent, youngParent, oldOrphan, nonTool, orphanDaemon, other], child, at);
   assert.deepEqual(found.alive.map((entry) => [entry.pid, entry.orphan]), [[106, true], [107, true]]);
+  const pending = { pid: 99, pendingTree: { childPid: child, spawnedAt: at, endedAt: at + 2000, orphans: [cutOff] } };
+  const later = { ...cutOff, pid: 333, started: at + 4000 };
+  assert.equal(recheckTree(pending, [shell, later]).uncertain?.[0]?.pid, later.pid);
+  assert.deepEqual(recheckTree(pending, [shell]), { gone: true });
+  assert.deepEqual(recheckTree(pending, [shell, { ...cutOff, ppid: 1 }]).uncertain, [{ ...cutOff, ppid: 1 }]);
+  assert.deepEqual(recheckTree(pending, [shell, { ...cutOff, ppid: 1, started: at + 5000 }]), { gone: true });
+  assert.equal(recheckTree(pending, [shell, great]).uncertain[0].pid, great.pid);
+  assert.deepEqual(recheckTree(pending, [shell, { ...other, pid: 99 }]), { unknown: true });
+  assert.deepEqual(recheckTree(pending, []), { unknown: true });
+  assert.deepEqual(recheckTree({ pid: 99 }, [shell]), { unknown: true });
 });
 
 test('live-restore: on or unreadable makes a stopped engine unknown; off (or unmentioned) lets it mean nothing runs', () => {
@@ -315,22 +326,39 @@ const phaseOf = (fx) => /보유자: \S+ · (\S+) · (\S+)/.exec(queueCli(fx, ['s
 
 test('runs off Windows (and outside the test switch) go straight through without a queue', () => assertDirectOffWindows(false));
 
-windowsTest('Windows: concurrent runs are serialized, keep their exit codes and leave no marker', async () => {
+const queueTest = (name, run) => windowsTest(name, async () => {
   const fx = fixture();
+  try { await run(fx); } finally { fx.cleanup(); }
+});
+
+windowsTest('Windows: status writes nothing to a legacy waiter pipe', async () => {
+  const fx = fixture();
+  let client, closed = false;
+  const legacy = net.createServer(socket => { client = socket; });
   try {
-    const runs = [1, 2, 3].map((id) => startRun(fx, [fx.work, fx.log, String(id), '1500', String(id + 10)]));
-    // 배타성은 잠금 파이프 하나가 맡는다 — 실행 중에는 보유자 하나와 대기 파이프 둘이 보인다(앞 실행의 표식이 겹침을 막는 것과 따로 본다).
-    await until(() => { const status = queueCli(fx, ['status']).stdout; return /보유자: probe · running/.test(status) && /대기: 2/.test(status); },
-      'one running holder with two waiters');
-    const results = await Promise.all(runs.map((run) => run.exited));
-    assert.deepEqual(results.map((result) => result.status), [11, 12, 13], results.map((result) => result.output).join('\n'));
-    const events = fs.readFileSync(fx.log, 'utf8').trim().split('\n').map((line) => line.split(' '));
-    const spans = new Map();
-    for (const [kind, id, at] of events) spans.set(id, { ...spans.get(id), [kind]: Number(at) });
-    const ordered = [...spans.values()].sort((a, b) => a.start - b.start);
-    for (let index = 1; index < ordered.length; index++) assert.ok(ordered[index].start >= ordered[index - 1].end, `run ${index} started before the previous one ended`);
-    assert.equal(fs.existsSync(path.join(fx.state, 'active.json')), false, 'a verified end removes the marker');
-  } finally { fx.cleanup(); }
+    await new Promise(resolve => legacy.listen(pipePath(waiterPipeName(fx.hash, Date.now(), process.pid)), resolve));
+    const status = spawn(process.execPath, [QUEUE, 'status'], { cwd: fx.dir, env: fx.env });
+    assert.equal(await new Promise(resolve => status.once('exit', resolve)), 0);
+    assert.ok(client);
+    legacy.close(() => { closed = true; });
+    await until(() => closed, 'legacy pipe must close after status', 2000);
+  } finally { client?.destroy(); legacy.close(); fx.cleanup(); }
+});
+
+queueTest('Windows: concurrent runs are serialized, keep their exit codes and leave no marker', async fx => {
+  const runs = [1, 2, 3].map((id) => startRun(fx, [fx.work, fx.log, String(id), '1500', String(id + 10)]));
+  // 배타성은 잠금 파이프 하나가 맡는다 — 실행 중에는 보유자 하나와 대기 파이프 둘이 보인다(앞 실행의 표식이 겹침을 막는 것과 따로 본다).
+  await until(() => { const s = queueCli(fx, ['status']).stdout;
+    return /보유자: probe · running/.test(s) && /대기: 2/.test(s) && s.match(/probe · waiting/g)?.length === 2; },
+    'one running holder with two waiters');
+  const results = await Promise.all(runs.map((run) => run.exited));
+  assert.deepEqual(results.map((result) => result.status), [11, 12, 13], results.map((result) => result.output).join('\n'));
+  const events = fs.readFileSync(fx.log, 'utf8').trim().split('\n').map((line) => line.split(' '));
+  const spans = new Map();
+  for (const [kind, id, at] of events) spans.set(id, { ...spans.get(id), [kind]: Number(at) });
+  const ordered = [...spans.values()].sort((a, b) => a.start - b.start);
+  for (let index = 1; index < ordered.length; index++) assert.ok(ordered[index].start >= ordered[index - 1].end, `run ${index} started before the previous one ended`);
+  assert.equal(fs.existsSync(path.join(fx.state, 'active.json')), false, 'a verified end removes the marker');
 });
 
 windowsTest('Windows: a nested entry is inside; a same-repository token the holder does not confirm fails without queueing', async () => {
@@ -373,73 +401,90 @@ windowsTest('Windows: after a holder is killed the next run never starts on its 
   } finally { fx.cleanup(); }
 });
 
-windowsTest('Windows: a visible heavy run or running container keeps the holder waiting, and confirm-idle cannot override it', async () => {
-  const fx = fixture();
-  try {
-    fs.writeFileSync(fx.processesFile, JSON.stringify([{ pid: 999_001, ppid: 1, name: 'node.exe', command: 'node C:\\x\\node_modules\\vitest\\vitest.mjs run' }]));
-    const run = startRun(fx, [fx.work, fx.log, 'v', '10', '0']);
-    const waiting = await until(() => { const match = phaseOf(fx); return match?.[1] === 'busy-wait' && match; }, 'busy-wait');
-    assert.equal(queueCli(fx, ['confirm-idle', '--run', waiting[2]]).status, 1, 'a visible run is not confirmable');
-    fs.writeFileSync(fx.processesFile, '[]');
-    assert.equal((await run.exited).status, 0);
-
-    // 소유 라벨이 붙은 컨테이너가 돌고 있으면(정리되지 않은 앞 실행의 DB 등) 그것이 없어질 때까지 기다린다.
-    fs.writeFileSync(fx.dockerFile, JSON.stringify({ 'egov.task': 1 }));
-    const next = startRun(fx, [fx.work, fx.log, 'd', '10', '0']);
-    const containerWait = await until(() => { const match = phaseOf(fx); return match?.[1] === 'busy-wait' && match; }, 'busy-wait on the container');
-    assert.equal(queueCli(fx, ['confirm-idle', '--run', containerWait[2]]).status, 1, 'a running container is not confirmable');
-    fs.writeFileSync(fx.dockerFile, '{}');
-    assert.equal((await next.exited).status, 0);
-
-    // Docker 를 알 수 없으면(엔진이 꺼진 것과 다른 실패) 자동으로 시작하지 않는다.
-    fs.writeFileSync(fx.dockerFile, JSON.stringify({ unknown: true }));
-    const dockerUnknown = startRun(fx, [fx.work, fx.log, 'u', '10', '0']);
-    const unknownDocker = await until(() => { const match = phaseOf(fx); return match?.[1] === 'unknown-wait' && match; }, 'unknown-wait on docker');
-    assert.equal(queueCli(fx, ['confirm-idle', '--run', unknownDocker[2]]).status, 0);
-    assert.equal((await dockerUnknown.exited).status, 0);
-    fs.writeFileSync(fx.dockerFile, '{}');
-
-    // 프로세스 목록을 볼 수 없으면 앞 실행이 정상이어도 자동으로 시작하지 않는다.
-    fs.writeFileSync(fx.processesFile, 'blind');
-    const blind = startRun(fx, [fx.work, fx.log, 'e', '10', '0']);
-    const unknown = await until(() => { const match = phaseOf(fx); return match?.[1] === 'unknown-wait' && match; }, 'unknown-wait on a blind listing');
-    assert.equal(queueCli(fx, ['confirm-idle', '--run', unknown[2]]).status, 0);
-    assert.equal((await blind.exited).status, 0);
-  } finally { fx.cleanup(); }
+queueTest('Windows: pre-start deadlines release the queue without starting or clearing a previous marker', async fx => {
+  const marker = path.join(fx.state, 'active.json');
+  const previous = JSON.stringify({ runId: 'old', pid: 987654, kind: 'gradle' });
+  fx.env.EGOV_HEAVY_RUN_QUEUE_TIMING = JSON.stringify({ ...JSON.parse(FAST), preStartMs: 3000, recheckMs: 60000 });
+  fs.mkdirSync(fx.state);
+  fs.writeFileSync(marker, previous);
+  for (const busy of [false, true]) {
+    fs.writeFileSync(fx.dockerFile, JSON.stringify(busy ? { 'egov.task': 1 } : {}));
+    const run = startRun(fx, [fx.work, fx.log, 'blocked', '0', '0']);
+    const phase = busy ? 'busy-wait' : 'unknown-wait';
+    const status = await until(() => { const s = queueCli(fx, ['status']).stdout; return s.includes(phase) && s; }, phase);
+    await until(() => run.child.exitCode !== null, 'bounded wait', 8000);
+    assert.match(status, busy ? /egov\.task/ : /previous-run-unverified.*987654/);
+    assert.match(status, /대기: 0/, 'the holder is not waiting behind itself');
+    const { status: code, output } = await run.exited;
+    assert.equal(code, 1, output);
+    assert.match(output, /시작 전 대기 시간 초과/);
+    assert.equal(fs.readFileSync(marker, 'utf8'), previous);
+    assert.equal(fs.existsSync(fx.log), false);
+    assert.match(queueCli(fx, ['status']).stdout, /보유자: 없음/);
+    assert.match(queueCli(fx, ['status', '--stats']).stdout, /previous-run-unverified.*시간 초과 1/);
+  }
 });
 
-windowsTest('Windows: confirm-idle re-checks — a run that became visible while the holder waited on an unknown state is not confirmable', async () => {
-  const fx = fixture();
+queueTest('Windows: a blocked holder outlives a timed-out waiter and retains its lock', async fx => {
+  fs.writeFileSync(fx.daemonFile, 'busy');
+  const holder = startRun(fx, [fx.work, fx.log, 'h', '10', '0']);
+  const id = await until(() => phaseOf(fx)?.[2], 'holder id');
+  fx.env.EGOV_HEAVY_RUN_QUEUE_TIMING = JSON.stringify({ ...JSON.parse(FAST), preStartMs: 1500, reportMs: 300 });
+  const waiter = startRun(fx, [fx.work, fx.log, 'never', '10', '0']);
+  await until(() => waiter.child.exitCode !== null, 'blocked waiter deadline', 10000);
+  assert.equal((await waiter.exited).status, 1);
+  assert.equal(phaseOf(fx)?.[2], id);
+  assert.equal(fs.existsSync(fx.log), false);
+  fs.writeFileSync(fx.daemonFile, 'idle');
+  assert.equal((await holder.exited).status, 0);
+});
+
+// 실제 실행이 보이면 확인으로 넘길 수 없고, 관측 실패는 명시적으로 확인해야 한다.
+for (const [reason, source, value, idle] of [
+  ['vitest', 'processesFile', JSON.stringify([{ pid: 999_001, ppid: 1, name: 'node.exe', command: 'node C:\\x\\node_modules\\vitest\\vitest.mjs run' }]), '[]'],
+  ['egov.task', 'dockerFile', JSON.stringify({ 'egov.task': 1 }), '{}'],
+  ['gradle-daemon-busy', 'daemonFile', 'busy', 'idle'],
+  ['docker-unavailable', 'dockerFile', JSON.stringify({ unknown: true })],
+  ['process-list-blind', 'processesFile', 'blind'],
+  ['daemon-cpu-unknown', 'daemonFile', 'fail'],
+  ['docker-unavailable (live-restore)', 'dockerFile', JSON.stringify({ engineDown: true, liveRestore: 'on' })],
+]) queueTest('Windows: queue observation ' + reason, async fx => {
+  fs.writeFileSync(fx[source], value);
+  const run = startRun(fx, [fx.work, fx.log, 'v', '10', '0']);
+  const phase = idle ? 'busy-wait' : 'unknown-wait';
+  const id = await until(() => { const m = phaseOf(fx); return m?.[1] === phase && m[2]; }, phase);
+  await until(() => run.output().includes(reason.split(' ')[0]), reason + ' diagnostic', 5000);
+  assert.equal(queueCli(fx, ['confirm-idle', '--run', id]).status, idle ? 1 : 0);
+  if (idle) fs.writeFileSync(fx[source], idle);
+  assert.equal((await run.exited).status, 0);
+});
+
+queueTest('Windows: confirm-idle re-checks — a run that became visible while the holder waited on an unknown state is not confirmable', async fx => {
   // 다시 보는 주기를 길게 둬 보유자가 'unknown-wait' 에 머무는 동안 확인 요청이 스스로 다시 판정하는지 본다.
   fx.env.EGOV_HEAVY_RUN_QUEUE_TIMING = JSON.stringify({ ...JSON.parse(FAST), recheckMs: 600_000 });
-  try {
-    fs.writeFileSync(fx.processesFile, 'fail');
-    const run = startRun(fx, [fx.work, fx.log, 'r', '10', '0']);
-    const waiting = await until(() => { const match = phaseOf(fx); return match?.[1] === 'unknown-wait' && match; }, 'unknown-wait');
-    fs.writeFileSync(fx.processesFile, JSON.stringify([{ pid: 999_002, ppid: 1, name: 'java.exe', command: 'java GradleWorkerMain \'Gradle Test Executor 1\'' }]));
-    const refused = queueCli(fx, ['confirm-idle', '--run', waiting[2]]);
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /visible: gradle-test-worker|gradle-test-worker/);
-    assert.equal(fs.existsSync(fx.log) && fs.readFileSync(fx.log, 'utf8').includes('start r'), false);
-    fs.writeFileSync(fx.processesFile, 'fail');
-    assert.equal(queueCli(fx, ['confirm-idle', '--run', waiting[2]]).status, 0, 'only the unknown reason is confirmable');
-    assert.equal((await run.exited).status, 0);
-  } finally { fx.cleanup(); }
+  fs.writeFileSync(fx.processesFile, 'fail');
+  const run = startRun(fx, [fx.work, fx.log, 'r', '10', '0']);
+  const waiting = await until(() => { const match = phaseOf(fx); return match?.[1] === 'unknown-wait' && match; }, 'unknown-wait');
+  fs.writeFileSync(fx.processesFile, JSON.stringify([{ pid: 999_002, ppid: 1, name: 'java.exe', command: 'java GradleWorkerMain \'Gradle Test Executor 1\'' }]));
+  const refused = queueCli(fx, ['confirm-idle', '--run', waiting[2]]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /visible: gradle-test-worker|gradle-test-worker/);
+  assert.equal(fs.existsSync(fx.log) && fs.readFileSync(fx.log, 'utf8').includes('start r'), false);
+  fs.writeFileSync(fx.processesFile, 'fail');
+  assert.equal(queueCli(fx, ['confirm-idle', '--run', waiting[2]]).status, 0, 'only the unknown reason is confirmable');
+  assert.equal((await run.exited).status, 0);
 });
 
-windowsTest('Windows: a waiting supervisor ends with its caller', async () => {
-  const fx = fixture();
-  try {
-    const holder = startRun(fx, [fx.work, fx.log, 'h', '60000', '0']);
-    await until(() => phaseOf(fx)?.[1] === 'running', 'the holder running');
-    const caller = spawn(process.execPath, ['-e', `require('node:child_process').spawnSync(process.execPath, [${JSON.stringify(QUEUE)}, 'run', '--kind', 'probe', '--', process.execPath, '-e', '0'], { stdio: 'ignore' })`],
-      { cwd: fx.dir, env: fx.env, stdio: 'ignore' });
-    fx.children.add(caller);
-    await until(() => /대기: 1/.test(queueCli(fx, ['status']).stdout), 'one waiter');
-    execFileSync('taskkill', ['/F', '/PID', String(caller.pid)], { stdio: 'ignore' });
-    await until(() => /대기: 0/.test(queueCli(fx, ['status']).stdout), 'the waiter gone with its caller', 10_000);
-    execFileSync('taskkill', ['/T', '/F', '/PID', String(holder.child.pid)], { stdio: 'ignore' });
-  } finally { fx.cleanup(); }
+queueTest('Windows: a waiting supervisor ends with its caller', async fx => {
+  const holder = startRun(fx, [fx.work, fx.log, 'h', '60000', '0']);
+  await until(() => phaseOf(fx)?.[1] === 'running', 'the holder running');
+  const caller = spawn(process.execPath, ['-e', `require('node:child_process').spawnSync(process.execPath, [${JSON.stringify(QUEUE)}, 'run', '--kind', 'probe', '--', process.execPath, '-e', '0'], { stdio: 'ignore' })`],
+    { cwd: fx.dir, env: fx.env, stdio: 'ignore' });
+  fx.children.add(caller);
+  await until(() => /대기: 1/.test(queueCli(fx, ['status']).stdout), 'one waiter');
+  execFileSync('taskkill', ['/F', '/PID', String(caller.pid)], { stdio: 'ignore' });
+  await until(() => /대기: 0/.test(queueCli(fx, ['status']).stdout), 'the waiter gone with its caller', 10_000);
+  execFileSync('taskkill', ['/T', '/F', '/PID', String(holder.child.pid)], { stdio: 'ignore' });
 });
 
 windowsTest('Windows: a direct child killed from outside while the supervisor lives is not a verified end when its tree survives', async () => {
@@ -473,36 +518,12 @@ windowsTest('Windows: a direct child killed from outside while the supervisor li
   }
 });
 
-windowsTest('Windows: a working Gradle daemon is waited for, unmeasured daemons and a stopped engine with live-restore need an explicit confirmation', async () => {
-  const fx = fixture();
-  try {
-    fs.writeFileSync(fx.daemonFile, 'busy');
-    const busy = startRun(fx, [fx.work, fx.log, 'g', '10', '0']);
-    const busyWait = await until(() => { const match = phaseOf(fx); return match?.[1] === 'busy-wait' && match; }, 'busy-wait on the daemon');
-    assert.equal(queueCli(fx, ['confirm-idle', '--run', busyWait[2]]).status, 1, 'a working daemon is not confirmable');
-    fs.writeFileSync(fx.daemonFile, 'idle');
-    assert.equal((await busy.exited).status, 0);
-
-    fs.writeFileSync(fx.daemonFile, 'fail');
-    const unmeasured = startRun(fx, [fx.work, fx.log, 'h', '10', '0']);
-    const unknownDaemon = await until(() => { const match = phaseOf(fx); return match?.[1] === 'unknown-wait' && match; }, 'unknown-wait on the daemon');
-    assert.equal(queueCli(fx, ['confirm-idle', '--run', unknownDaemon[2]]).status, 0);
-    assert.equal((await unmeasured.exited).status, 0);
-    fs.writeFileSync(fx.daemonFile, 'idle');
-
-    // 엔진 파이프가 없고 live-restore 가 꺼졌으면 컨테이너가 돌 수 없다 — 그대로 시작한다.
-    fs.writeFileSync(fx.dockerFile, JSON.stringify({ engineDown: true }));
-    assert.equal((await startRun(fx, [fx.work, fx.log, 'i', '10', '0']).exited).status, 0);
-    // live-restore 가 켜졌으면 엔진이 내려가도 컨테이너가 돌 수 있다 — confirm-idle 로 명시적으로 확인해야 시작한다.
-    fs.writeFileSync(fx.dockerFile, JSON.stringify({ engineDown: true, liveRestore: 'on' }));
-    const restored = startRun(fx, [fx.work, fx.log, 'j', '10', '0']);
-    const unknownDocker = await until(() => { const match = phaseOf(fx); return match?.[1] === 'unknown-wait' && match; }, 'unknown-wait on live-restore');
-    assert.equal(queueCli(fx, ['confirm-idle', '--run', unknownDocker[2]]).status, 0);
-    assert.equal((await restored.exited).status, 0);
-  } finally { fx.cleanup(); }
+queueTest('Windows: a stopped engine without live-restore permits startup', async fx => {
+  fs.writeFileSync(fx.dockerFile, JSON.stringify({ engineDown: true }));
+  assert.equal((await startRun(fx, [fx.work, fx.log, 'i', '10', '0']).exited).status, 0);
 });
 
-for (const outcome of ['alive', 'gone', 'unseen']) windowsTest(`Windows: orphan recheck when the middle parent ended first (${outcome})`, async () => {
+for (const outcome of ['alive', 'confirmed', 'gone', 'unseen']) windowsTest(`Windows: orphan recheck when the middle parent ended first (${outcome})`, async () => {
   const fx = fixture();
   const marker = path.join(fx.state, 'active.json');
   fx.env.EGOV_HEAVY_RUN_QUEUE_TIMING = JSON.stringify({ ...JSON.parse(FAST), recheckMs: 3000 });
@@ -513,7 +534,7 @@ for (const outcome of ['alive', 'gone', 'unseen']) windowsTest(`Windows: orphan 
     orphan = Number(fs.readFileSync(`${fx.log}.k.pids`, 'utf8'));
     assert.ok(fs.existsSync(marker), 'keep the marker during the recheck');
     assert.ok(Number.isInteger(orphan) && orphan > 0);
-    if (outcome !== 'alive') {
+    if (outcome === 'gone' || outcome === 'unseen') {
       process.kill(orphan);
       orphan = null;
     }
@@ -527,6 +548,17 @@ for (const outcome of ['alive', 'gone', 'unseen']) windowsTest(`Windows: orphan 
     const events = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split(/\r?\n/).map(JSON.parse) : [];
     const end = events.find((entry) => entry.event === 'tree-unverified');
     assert.deepEqual(end?.orphanPids, outcome === 'gone' ? undefined : orphan ? [orphan] : []);
+    if (orphan) {
+      const next = startRun(fx, [fx.work, fx.log, 'next', '10', '0']);
+      const id = await until(() => { const m = phaseOf(fx); return m?.[1] === 'unknown-wait' && m[2]; }, 'unattributed process', 12000);
+      assert.match(queueCli(fx, ['status']).stdout, new RegExp('orphan.*' + orphan));
+      assert.doesNotMatch(fs.readFileSync(fx.log, 'utf8'), /start next/);
+      if (outcome === 'confirmed') assert.equal(queueCli(fx, ['confirm-idle', '--run', id]).status, 0);
+      else { process.kill(orphan); orphan = null; }
+      await until(() => next.child.exitCode !== null, 'orphan and tree gone', 20000);
+      assert.equal((await next.exited).status, 0);
+      assert.equal(fs.existsSync(marker), false);
+    }
   } finally {
     if (orphan > 0) { try { process.kill(orphan); } catch { /* 이미 끝났다 */ } }
     fx.cleanup();
