@@ -165,10 +165,10 @@ export function WorkListPage({
       onClear();
 
       requestAnimationFrame(() => {
-        // 그사이 사용자가 검색어를 치기 시작했으면 초점을 빼앗지 않는다. 빼앗으면 나머지 글자와 Enter 가 다른 곳으로 간다.
+        // 그사이 사용자가 다른 칩이나 검색어로 옮겨 갔으면 초점을 빼앗지 않는다. 빼앗으면 나머지 글자와 Enter 가 다른 곳으로 간다.
         const active = document.activeElement;
-        if (active && active !== document.body && active !== document.documentElement
-          && !filterChipsRef.current?.contains(active)) return;
+        if (active instanceof HTMLElement && active !== document.body && active !== document.documentElement
+          && active.dataset.filterChipId !== chipId) return;
         if (nextChipId && filterChipsRef.current) {
           const nextBtn = Array.from(
             filterChipsRef.current.querySelectorAll<HTMLButtonElement>('button[data-filter-chip-id]'),

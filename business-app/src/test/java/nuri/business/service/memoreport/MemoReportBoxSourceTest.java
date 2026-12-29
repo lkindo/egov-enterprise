@@ -57,10 +57,11 @@ class MemoReportBoxSourceTest {
         SecurityContextHolder.clearContext();
     }
 
+    /** 확인값은 첨부까지 볼 수 있는 받은 사람이면 지시 권한이 없어도 온다. */
     private static MemoReportDto memo(boolean instructable) {
         return MemoReportDto.builder().memoRptSn(SN).rptTtl("현황 보고").rptCn("내용").memoRptYmd("20261224").wrterNm("김작성")
                 .rptrNm("박팀장").rptrInqDt(READ_AT).atchFileSn(3L).instructable(instructable)
-                .instructionReadToken(instructable ? TOKEN : null).build();
+                .instructionReadToken(TOKEN).build();
     }
 
     private static void signIn(String loginId, String... permissions) {

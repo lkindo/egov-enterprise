@@ -578,6 +578,42 @@ describe('DeptJobListSection 고도화 조회조건(v2)', () => {
     await waitFor(() => expect(lastQuery()).toMatchObject({ page: 1 }));
   });
 
+  it('앞 쪽을 불러오는 동안 남아 있는 행이 아니라 검색 입력창으로 포커스를 옮긴다', async () => {
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ jobPage: 3 }));
+    let openPreviousPage!: () => void;
+    mocks.getDeptJobList.mockImplementation(({ page }: { page: number }) => (page === 3
+      ? Promise.resolve(pageOf([row({ deptTaskSn: 55, deptTaskNm: '막행', deptTaskSttsCd: 'TODO', editable: true, version: 1 })], { page: 3, total: 21, totalPage: 3 }))
+      : new Promise((resolve) => {
+        openPreviousPage = () => resolve(pageOf([row({ deptTaskSn: 41, deptTaskNm: '앞 쪽 업무', editable: false })], { page: 2, total: 20, totalPage: 2 }));
+      })));
+    const user = setup(createAppQueryClient());
+
+    await user.click(await screen.findByRole('button', { name: '막행 상태 변경 (현재 할 일)' }));
+    await user.click(within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '완료' }));
+    await waitFor(() => expect(screen.getByPlaceholderText('검색어를 입력해 주세요')).toHaveFocus());
+    expect(screen.getByText('막행')).toBeInTheDocument();
+    openPreviousPage();
+    expect(await screen.findByText('앞 쪽 업무')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('검색어를 입력해 주세요')).toHaveFocus();
+  });
+
+  it('상태를 고르지 않고 닫거나 같은 상태를 고르면 연 단추로 포커스를 돌려준다', async () => {
+    const user = setup();
+    const trigger = await screen.findByRole('button', { name: '예산 점검 상태 변경 (현재 할 일)' });
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    await user.click(trigger);
+    await user.click(within(screen.getByRole('group', { name: '업무 상태 선택' })).getByRole('button', { name: '할 일' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(mocks.changeDeptJobStatus).not.toHaveBeenCalled();
+  });
+
   it('저장된 업무함이 404 면 조용히 0건을 띄우지 않고 해제한 뒤 알린다', async () => {
     window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ deptTaskBoxSn: 999 }));
     mocks.getDeptJobBox.mockRejectedValueOnce({ response: { status: 404 } });

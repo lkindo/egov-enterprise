@@ -362,30 +362,43 @@ describe('WorkListPage — A1 archetype 문법', () => {
       });
     });
 
-    it('칩을 해제한 뒤 사용자가 검색어를 치기 시작했으면 초점을 빼앗지 않는다', async () => {
+    it('칩을 해제한 뒤 사용자가 다른 칩이나 검색어로 옮겨 갔으면 초점을 빼앗지 않는다', async () => {
       const frames: FrameRequestCallback[] = [];
       const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
       onTestFinished(() => frame.mockRestore());
       const user = userEvent.setup();
 
-      function SearchWithChip() {
-        const [applied, setApplied] = useState(true);
+      const nextFrame = () => act(() => frames.splice(0).forEach((callback) => callback(0)));
+
+      function SearchWithChips() {
+        const [chips, setChips] = useState(['가', '나', '다']);
         return (
           <WorkListPage
             title="업무 요청 목록"
+            defaultFilterOpen={false}
             filter={<input aria-label="검색어" />}
-            activeFilters={applied ? [{ id: 'status', label: '상태: 처리 중', onClear: () => setApplied(false) }] : []}
+            activeFilters={chips.map((id) => ({
+              id,
+              label: `상태: ${id}`,
+              onClear: () => setChips((current) => current.filter((chip) => chip !== id)),
+            }))}
           >
             <p>결과</p>
           </WorkListPage>
         );
       }
 
-      render(<SearchWithChip />);
-      await user.click(screen.getByRole('button', { name: '상태: 처리 중 해제' }));
+      render(<SearchWithChips />);
+      await user.click(screen.getByRole('button', { name: '상태: 나 해제' }));
+      act(() => screen.getByRole('button', { name: '상태: 가 해제' }).focus());
+      nextFrame();
+      expect(screen.getByRole('button', { name: '상태: 가 해제' })).toHaveFocus();
+
+      await user.click(screen.getByRole('button', { name: '상태: 가 해제' }));
       expect(frames).toHaveLength(1);
+      (screen.getByTestId('work-list-filter') as HTMLDetailsElement).open = true;
       await user.type(screen.getByRole('textbox', { name: '검색어' }), '예산');
-      act(() => frames.splice(0).forEach((callback) => callback(0)));
+      nextFrame();
       await user.keyboard(' 점검');
       expect(screen.getByRole('textbox', { name: '검색어' })).toHaveValue('예산 점검');
     });
