@@ -14,7 +14,7 @@ function renderInline(tokens: Token[] | undefined): ReactNode[] {
       case 'em':
         return <em key={index}>{renderInline(token.tokens)}</em>;
       case 'codespan':
-        return <code key={index} className="break-words rounded bg-muted px-1 font-mono">{token.text}</code>;
+        return <code key={index} className="break-words rounded bg-muted px-1 font-sans">{token.text}</code>;
       case 'link':
         return isInternalPath(token.href)
           ? <Link key={index} href={token.href} className="text-primary underline underline-offset-2">{renderInline(token.tokens)}</Link>

@@ -92,11 +92,11 @@ describe('HelpChatPanel', () => {
     const manual = await screen.findByRole('link', { name: '비밀번호 변경 (새 창)' });
     expect(manual).toHaveAttribute('href', '/help/manuals/core-user-login#section-5');
     expect(manual).toHaveAttribute('target', '_blank');
-    const related = screen.getByRole('link', { name: '화면 열기: 비밀번호 변경' });
+    const related = screen.getByRole('link', { name: '화면 열기 (비밀번호 변경)' });
     expect(related).toHaveAttribute('href', '/my-info');
     expect(related).not.toHaveAttribute('target');
     expect(screen.getByRole('link', { name: '로그인 정책 (새 창)' })).toHaveAttribute('href', '/help/manuals/core-admin-policy#section-1');
-    expect(screen.queryByRole('link', { name: '화면 열기: 로그인 정책' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '화면 열기 (로그인 정책)' })).toBeNull();
     expect(screen.queryByRole('link', { name: /바깥 주소/ })).toBeNull();
   });
 

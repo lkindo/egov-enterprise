@@ -333,7 +333,7 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
                         )}
                         {documentPath && screenPath && (
                           <Link href={screenPath} className="shrink-0 underline underline-offset-2">
-                            화면 열기<span className="sr-only">: {title}</span>
+                            화면 열기{' '}<span className="sr-only">({title})</span>
                           </Link>
                         )}
                       </li>

@@ -31,7 +31,7 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "4ebaec49a3c028a4a635506eff64d3bc0b8836362c9c1df60c904e9e8cc07993"
+    "inventoryHash": "54633715582fc222a6b8e72c738d125c245c9f4dcd747d6a47e1dd26a7cc92b1"
   },
   "summary": {
     "records": 614,
@@ -19063,10 +19063,10 @@
       }
     },
     {
-      "id": "URL-41497313BAAA38",
+      "id": "URL-F6EF0526FD2348",
       "surface": "navigation",
       "kind": "navigation-producer",
-      "operation": "jsx-href",
+      "operation": "href-field",
       "source": "frontend/src/app/help/manuals/[documentId]/page.tsx",
       "producerFile": "frontend/src/app/help/manuals/[documentId]/page.tsx",
       "consumerFile": null,

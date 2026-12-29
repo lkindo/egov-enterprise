@@ -727,9 +727,12 @@ test.describe('지식 분류와 안내 페이지', () => {
     await manual.getByRole('navigation', { name: '목차' }).getByRole('link').last().click();
     await expect(manual.locator('h2').last()).toBeFocused();
     await expect(manual.locator('h2').last()).toBeInViewport();
+    await manual.getByRole('navigation', { name: '관련 화면' }).getByRole('link', { name: '문서함 열기', exact: true }).click();
+    await expect(manual).toHaveURL(/\/documents$/);
+    await expect(manual.getByRole('heading', { level: 1, name: '문서함', exact: true })).toBeVisible();
     await manual.close();
 
-    await row.getByRole('link', { name: '화면 열기: ' + source.title, exact: true }).click();
+    await row.getByRole('link', { name: `화면 열기 (${source.title})`, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(source.route + '$'));
     await expect(page.getByRole('heading', { level: 1, name: '문서함', exact: true })).toBeVisible();
   });

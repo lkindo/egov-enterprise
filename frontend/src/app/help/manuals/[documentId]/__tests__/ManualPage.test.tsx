@@ -50,6 +50,12 @@ describe('매뉴얼 화면', () => {
     await renderManual();
     expect(screen.getByRole('heading', { level: 3 })).toHaveFocus();
 
+    // 같은 매뉴얼을 새 창으로 여는 챗봇 링크는 이 창의 초점을 옮기지 않는다.
+    render(<a href="#section-2" target="_blank">다른 근거 (새 창)</a>);
+    await userEvent.click(screen.getByRole('link', { name: '다른 근거 (새 창)' }));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(screen.getByRole('heading', { level: 2, name: '2. 화면' })).not.toHaveFocus();
+
     await userEvent.click(screen.getByRole('link', { name: '1. 개요' }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: '1. 개요' })).toHaveFocus());
   });

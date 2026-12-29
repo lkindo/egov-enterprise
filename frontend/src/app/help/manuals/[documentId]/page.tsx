@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { BookOpen } from 'lucide-react';
 import { SITE_IDENTITY } from '@/config/site-identity';
-import { buttonVariants } from '@/components/ui/button';
+import { PageBreadcrumbSlot } from '@/app/components/patterns/page-breadcrumb-slot';
 import { Card, CardContent } from '@/components/ui/card';
 import { HubHeader } from '@/components/ui/hub/HubHeader';
 import { helpUserService, type HelpManualDocument } from '@/services/business/user/help/HelpUserService';
@@ -15,6 +14,7 @@ export const metadata: Metadata = {
   title: `매뉴얼 | ${SITE_IDENTITY.frameworkName}`,
 };
 
+const CONTENTS_ID = 'manual-contents';
 const ANCHOR_CLASS = 'scroll-mt-[calc(var(--app-header-height)+1rem)]';
 
 const screenLabel = (route: string) => SCREEN_REGISTRY.find((screen) => screen.route === route)?.label ?? route;
@@ -31,22 +31,19 @@ async function loadManual(documentId: string): Promise<HelpManualDocument | 'mis
 export default async function ManualPage({ params }: { params: Promise<{ documentId: string }> }) {
   const manual = await loadManual((await params).documentId);
   const loaded = typeof manual === 'string' ? null : manual;
+  const title = loaded?.title ?? '매뉴얼';
 
   return (
-    <div className="container mx-auto max-w-5xl px-6 py-8">
-      <HubHeader
-        headingLevel={1}
-        title={loaded?.title ?? '매뉴얼'}
-        icon={BookOpen}
-        actions={<Link href="/help" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>도움말 센터</Link>}
-      />
+    <div className="mx-auto max-w-5xl space-y-4">
+      <PageBreadcrumbSlot items={[{ label: '도움말', href: '/help' }]} currentLabel={title} />
+      <HubHeader headingLevel={1} title={title} icon={BookOpen} />
       {loaded ? (
         <>
-          <ManualSectionFocus />
+          <ManualSectionFocus contentsId={CONTENTS_ID} />
           <ManualScreenLinks screens={loaded.routes.map((route) => ({ route, label: screenLabel(route) }))} />
           <Card>
-            <CardContent className="p-6">
-              <nav aria-label="목차" className="mb-6 rounded-md bg-muted/40 px-4 py-3 text-sm">
+            <CardContent className="px-6">
+              <nav id={CONTENTS_ID} aria-label="목차" className="mb-6 rounded-md bg-muted/40 px-4 py-3 text-sm">
                 <ul className="space-y-1">
                   {loaded.sections.filter((section) => section.level === 2).map((section) => (
                     <li key={section.anchor}>
