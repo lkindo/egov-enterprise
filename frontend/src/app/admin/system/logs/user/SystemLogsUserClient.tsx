@@ -46,8 +46,8 @@ const SystemLogsUserClient = () => {
     const makeFilterKey = (nextKeyword: string, nextPeriod: PeriodValue, nextSize: number, nextSort: ServerSortState) =>
         JSON.stringify([
             nextKeyword,
-            nextPeriod.from && nextPeriod.to ? nextPeriod.from : '',
-            nextPeriod.from && nextPeriod.to ? nextPeriod.to : '',
+            hasAppliedPeriod(nextPeriod) ? nextPeriod.from : '',
+            hasAppliedPeriod(nextPeriod) ? nextPeriod.to : '',
             nextSize,
             nextSort.sortBy === 'ocrnYmd' ? (nextSort.sortDir ?? '') : '',
         ]);

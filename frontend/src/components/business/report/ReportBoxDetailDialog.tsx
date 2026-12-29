@@ -100,7 +100,10 @@ function OpinionForm({ report, draft, reloading, onDraft, onSaving, onSaved }: O
   return (
     <Form {...form}>
       <form noValidate className="space-y-3 border-t border-border pt-4" onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}
-        onChange={() => onDraft({ text: form.getValues('opinion') })}>
+        onChange={() => {
+          const next = form.getValues('opinion');
+          onDraft({ text: !draft.outdated && next.trim() === written.trim() ? undefined : next });
+        }}>
         <FormErrorSummary labels={{ opinion: label }} onNavigate={form.focusError} />
         {draft.outdated && (
           <p role="status" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
@@ -147,8 +150,10 @@ export function ReportBoxDetailDialog({ reference, onClose }: { reference: Repor
   });
   // 다시 읽기가 실패하면 앞서 읽은 내용도 보이지 않는다. 지워졌거나 볼 수 없게 된 보고일 수 있다.
   const report = detail.isError ? undefined : detail.data;
-  const requestClose = useDirtyCloseGuard(draft.text !== undefined, onClose);
   const mine = report?.receivers.find((receiver) => receiver.me);
+  const hasUnsavedOpinion = draft.text !== undefined
+    && (report ? draft.text.trim() !== (mine?.opinion ?? '').trim() : draft.text.trim().length > 0);
+  const requestClose = useDirtyCloseGuard(hasUnsavedOpinion, onClose);
   // 확인값은 아래에 보이는 첨부 목록까지 읽고 만든 것이다. 목록이 오지 않았으면 다 읽은 것이 아니므로 쓰지 못한다.
   const canAnswer = report?.answerable === true && report.attachments != null && canPermission(user, 'WORK_RPT_UPDATE');
 

@@ -144,7 +144,7 @@ export default function AuditJournalClient() {
     labels: EXPORT_LABELS,
     focusTargets: { reason: () => reasonRef.current },
   });
-  const appliedPeriod = period.from && period.to ? { fromDate: period.from, toDate: period.to } : {};
+  const appliedPeriod = hasAppliedPeriod(period) ? { fromDate: period.from, toDate: period.to } : {};
   const makeFilterKey = (
     nextActorId: string,
     nextOperation: string,
@@ -157,8 +157,8 @@ export default function AuditJournalClient() {
     nextActorId,
     nextOperation,
     nextStage,
-    nextPeriod.from && nextPeriod.to ? nextPeriod.from : '',
-    nextPeriod.from && nextPeriod.to ? nextPeriod.to : '',
+    hasAppliedPeriod(nextPeriod) ? nextPeriod.from : '',
+    hasAppliedPeriod(nextPeriod) ? nextPeriod.to : '',
     nextSize,
     nextSortBy,
     nextSortBy ? nextSortDir : '',

@@ -7,6 +7,7 @@ import {
   activePresetOf,
   hasAppliedPeriod,
   periodProblem,
+  periodToParams,
   presetToPeriod,
   type PeriodValue,
 } from '../period-filter';
@@ -83,6 +84,8 @@ describe('PeriodFilter', () => {
   it('[DIP B5 F9] 양쪽을 다 고른 기간만 적용된 기간이고, 기간만 고른 0건은 결과 없음으로 말한다(G15)', () => {
     expect(hasAppliedPeriod({ from: '2026-09-01', to: '2026-09-10' })).toBe(true);
     expect(hasAppliedPeriod({ from: '2026-09-01', to: '' })).toBe(false);
+    expect(hasAppliedPeriod({ from: '2026-09-10', to: '2026-09-01' })).toBe(false);
+    expect(periodToParams({ from: '2026-09-10', to: '2026-09-01' })).toEqual({});
     expect(hasAppliedPeriod(EMPTY_PERIOD)).toBe(false);
     expect(emptyResultMessage('', '조회된 로그가 없습니다.', true)).toBe('선택한 기간에 해당하는 결과가 없습니다. 기간을 넓히거나 초기화해 보세요.');
     expect(emptyResultMessage('', '조회된 로그가 없습니다.', false)).toBe('조회된 로그가 없습니다.');

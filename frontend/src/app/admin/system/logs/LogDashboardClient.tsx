@@ -149,8 +149,8 @@ export default function LogDashboardClient({
     JSON.stringify([
       nextCategory,
       nextKeyword,
-      nextPeriod.from && nextPeriod.to ? nextPeriod.from : '',
-      nextPeriod.from && nextPeriod.to ? nextPeriod.to : '',
+      hasAppliedPeriod(nextPeriod) ? nextPeriod.from : '',
+      hasAppliedPeriod(nextPeriod) ? nextPeriod.to : '',
       nextSize,
     ]);
   const filterKey = makeFilterKey(activeCategory, searchKeyword, period, pageSize);

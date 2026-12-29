@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -70,6 +70,20 @@ function CommunityBoardContent() {
   const urlBbsId = normalizeRouteKey(searchParams.get('bbsId'));
   const sessionBbsId = normalizeRouteKey(listState.bbsId);
   const [selectedBbsId, setSelectedBbsId] = useState<string | null>(urlBbsId);
+  const [prevUrlBbsId, setPrevUrlBbsId] = useState<string | null>(urlBbsId);
+  const [resettingUrlBoardPage, setResettingUrlBoardPage] = useState(false);
+  if (urlBbsId !== prevUrlBbsId) {
+    setPrevUrlBbsId(urlBbsId);
+    setSelectedBbsId(urlBbsId);
+    if (listState.page !== 1) setResettingUrlBoardPage(true);
+  }
+  if (resettingUrlBoardPage && listState.page === 1) {
+    setResettingUrlBoardPage(false);
+  }
+  useEffect(() => {
+    if (!resettingUrlBoardPage) return;
+    updateListState({ page: 1 });
+  }, [resettingUrlBoardPage, updateListState]);
   const bbsId = selectedBbsId ?? sessionBbsId ?? DEFAULT_BBS_ID;
   // 선택지는 서버의 사용자 선택지 API 에서 채운다(ADR-0040 결정 11 — 사용 중이고 내가 열 수 있는 게시판만).
   const {
@@ -78,8 +92,11 @@ function CommunityBoardContent() {
     error: boardOptionsError,
     refetch: refetchBoardOptions,
   } = useBoardOptions();
-  const page = Number.isSafeInteger(listState.page) && listState.page > 0 ? listState.page : 1;
-  const setPage = (next: number) => updateListState({ page: next });
+  const page = resettingUrlBoardPage ? 1 : (Number.isSafeInteger(listState.page) && listState.page > 0 ? listState.page : 1);
+  const setPage = (next: number) => {
+    setResettingUrlBoardPage(false);
+    updateListState({ page: next });
+  };
 
   const searchWrd = listState.searchWrd;
   const searchCnd = listState.searchCnd === '1' || listState.searchCnd === '2' ? listState.searchCnd : '0';

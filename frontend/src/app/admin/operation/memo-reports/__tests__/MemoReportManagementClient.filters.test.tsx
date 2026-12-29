@@ -1,9 +1,21 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+// Radix Select 상호작용에 필요한 PointerEvent 를 JSDOM 에 둔다.
+if (typeof window !== 'undefined' && !window.PointerEvent) {
+  class PointerEvent extends MouseEvent {
+    constructor(type: string, props: PointerEventInit = {}) {
+      super(type, props);
+    }
+  }
+  window.PointerEvent = PointerEvent as unknown as typeof window.PointerEvent;
+}
+
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import MemoReportManagementClient from '../MemoReportManagementClient';
 
 const mocks = vi.hoisted(() => ({
+  query: '',
   replace: vi.fn(),
   getReceivedReports: vi.fn(),
   getMyReports: vi.fn(),
@@ -13,7 +25,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mocks.replace }),
   usePathname: () => '/admin/operation/memo-reports',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { role: 'ROLE_USER', esntlId: 'USR_B', permissions: ['MEMO_RPT_READ', 'MEMO_RPT_CREATE'], authorizationVersion: 'v1' } }),
@@ -43,13 +55,15 @@ const SAMPLE = {
   crtDt: '2026-12-24T09:00:00',
 };
 
-function renderScreen() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+function renderScreen(providedClient?: QueryClient) {
+  const client = providedClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const tree = () => (
     <QueryClientProvider client={client}>
       <MemoReportManagementClient />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return { ...view, rerenderTree: () => view.rerender(tree()) };
 }
 
 describe('메모 보고 목록 — A1 navigation·G4 열·하이브리드 필터·0건 복구', () => {
@@ -57,6 +71,7 @@ describe('메모 보고 목록 — A1 navigation·G4 열·하이브리드 필터
     window.sessionStorage.clear();
     window.localStorage.clear();
     vi.clearAllMocks();
+    mocks.query = '';
     mocks.getReceivedReports.mockResolvedValue({ list: [SAMPLE], total: 1 });
   });
 
@@ -101,5 +116,76 @@ describe('메모 보고 목록 — A1 navigation·G4 열·하이브리드 필터
       { searchKeyword: '', page: 1, size: 10 },
     ));
     expect(screen.getByRole('checkbox', { name: '미열람만' })).not.toBeChecked();
+  });
+
+  it('5쪽에서 지시 여부 조건을 바꿔 비동기 page=1 복귀를 기다리는 동안 옛 쪽 조회가 일어나지 않고 행 유지가 보인다', async () => {
+    mocks.query = 'page=5';
+    mocks.getReceivedReports.mockResolvedValue({ list: [SAMPLE], total: 50 });
+    const appClient = createAppQueryClient();
+    appClient.setDefaultOptions({ queries: { ...appClient.getDefaultOptions().queries, retry: false } });
+    const view = renderScreen(appClient);
+    let commitPageOne: (() => void) | null = null;
+    mocks.replace.mockImplementation((url: string) => {
+      const next = new URL(url, 'http://localhost');
+      commitPageOne = () => {
+        mocks.query = next.search.replace(/^\?/, '');
+        view.rerenderTree();
+      };
+    });
+
+    expect(await screen.findByText('점검 결과 보고')).toBeInTheDocument();
+    mocks.replace.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: '지시 있음' }));
+    await act(async () => { await Promise.resolve(); });
+
+    expect(commitPageOne).not.toBeNull();
+    expect(mocks.replace).toHaveBeenCalledTimes(1);
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/operation/memo-reports', { scroll: false });
+    expect(mocks.getReceivedReports).not.toHaveBeenCalledWith(
+      expect.objectContaining({ page: 5, instructed: true }),
+    );
+    expect(screen.getByText('점검 결과 보고')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: '메모 보고 목록' })).toHaveAttribute('aria-busy', 'true');
+
+    act(() => { commitPageOne?.(); });
+    await waitFor(() => expect(mocks.getReceivedReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, instructed: true, size: 10 }),
+    ));
+  });
+
+  it('5쪽에서 쪽 크기를 10→20으로 바꿔 비동기 page=1 복귀를 기다리는 동안 표 내부 보정이 page=3으로 덮어쓰지 않는다', async () => {
+    mocks.query = 'page=5';
+    mocks.getReceivedReports.mockResolvedValue({ list: [SAMPLE], total: 50 });
+    const appClient = createAppQueryClient();
+    appClient.setDefaultOptions({ queries: { ...appClient.getDefaultOptions().queries, retry: false } });
+    const view = renderScreen(appClient);
+    let commitPageOne: (() => void) | null = null;
+    mocks.replace.mockImplementation((url: string) => {
+      const next = new URL(url, 'http://localhost');
+      commitPageOne = () => {
+        mocks.query = next.search.replace(/^\?/, '');
+        view.rerenderTree();
+      };
+    });
+
+    expect(await screen.findByText('점검 결과 보고')).toBeInTheDocument();
+    mocks.replace.mockClear();
+
+    fireEvent.click(screen.getByLabelText('페이지당 항목 수'));
+    fireEvent.click(await screen.findByRole('option', { name: '20개씩' }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(mocks.replace).toHaveBeenCalledTimes(1);
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/operation/memo-reports', { scroll: false });
+    expect(mocks.getReceivedReports).not.toHaveBeenCalledWith(
+      expect.objectContaining({ page: 5, size: 20 }),
+    );
+    expect(screen.getByText('점검 결과 보고')).toBeInTheDocument();
+
+    act(() => { commitPageOne?.(); });
+    await waitFor(() => expect(mocks.getReceivedReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, size: 20 }),
+    ));
   });
 });

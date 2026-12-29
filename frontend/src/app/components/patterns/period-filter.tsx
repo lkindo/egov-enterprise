@@ -97,7 +97,7 @@ export function activePresetOf(value: PeriodValue, today: Date): PeriodPreset | 
 /** 입력이 기간 조건으로 성립하지 않는 이유. 성립하면 null. */
 export function periodProblem(value: PeriodValue): string | null {
   if ((value.from === '') !== (value.to === '')) return '시작일과 종료일을 모두 입력해야 기간이 적용됩니다.';
-  if (value.from && value.to && value.from > value.to) return '시작일이 종료일보다 늦습니다. 기간을 다시 입력해 주세요.';
+  if (value.from && value.to && value.from > value.to) return '시작일이 종료일보다 늦습니다. 기간이 적용되지 않으니 다시 입력해 주세요.';
   return null;
 }
 
@@ -172,16 +172,10 @@ export function PeriodFilter({ value, onChange, label, showLabel = true, presets
 /**
  * 서버 요청 파라미터로 바꾼다.
  *
- * [형식 — 2026-08-26 백엔드 통일 이후]
- * 종전에는 엔드포인트마다 파싱 형식이 달랐고(system 은 8자리 문자열 비교, login 은 `yyyyMMdd`,
- * privacy 는 `yyyy-MM-dd`), **틀리면 오류가 아니라 조용한 무시나 빈 결과**가 됐다. 백엔드가
- * `LogSearchPeriod` 로 두 형식을 모두 받고 해석 불가 값은 400 으로 실패시키도록 통일됐으므로,
- * 프런트는 저장소 컬럼 표준과 같은 8자리 형식 하나만 보낸다.
- *
- * ⚠ 한쪽만 입력된 기간은 **보내지 않는다** — 저장소가 `between` 을 쓰므로 한쪽만 주면 조건이
- *   통째로 무시되어, 화면은 좁혀졌다고 보여 주는데 결과는 전체인 상태가 된다.
+ * 백엔드 `LogSearchPeriod` 는 8자리 형식과 `yyyy-MM-dd` 를 모두 받으며, 프런트는 저장소 컬럼 표준과 같은 8자리 형식만 보낸다.
+ * 저장소가 `between` 을 쓰므로 한쪽만 입력됐거나 시작일이 종료일보다 늦은 기간은 보내지 않는다.
  */
-/** 조회에 실제로 실리는 기간인가 — 양쪽을 다 고른 기간만 서버로 간다(periodToParams 와 같은 판정). */
+/** 조회에 실제로 실리는 기간인가 — 시작일·종료일을 모두 올바른 순서로 고른 기간만 서버로 간다(periodToParams 와 같은 판정). */
 export function hasAppliedPeriod(period: PeriodValue): boolean {
   return Object.keys(periodToParams(period)).length > 0;
 }
@@ -189,7 +183,7 @@ export function hasAppliedPeriod(period: PeriodValue): boolean {
 export function periodToParams(
   period: PeriodValue,
 ): { searchKeywordFrom?: string; searchKeywordTo?: string } {
-  if (!period.from || !period.to) return {};
+  if (!period.from || !period.to || period.from > period.to) return {};
   const compact = (value: string) => value.replace(/-/g, '');
   return { searchKeywordFrom: compact(period.from), searchKeywordTo: compact(period.to) };
 }

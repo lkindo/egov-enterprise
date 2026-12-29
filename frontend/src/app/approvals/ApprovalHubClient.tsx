@@ -24,7 +24,7 @@ import { TabPanel } from '@/app/components/ui/standard-tabs';
 import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { ResultSort } from '@/app/components/patterns/result-sort';
-import { PeriodFilter, EMPTY_PERIOD, type PeriodValue } from '@/app/components/patterns/period-filter';
+import { PeriodFilter, EMPTY_PERIOD, hasAppliedPeriod, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { ApprovalDraftDialog } from './ApprovalDraftDialog';
 import { ApprovalHubNavigation, ApprovalHubToolbar } from './ApprovalHubNavigation';
@@ -159,7 +159,7 @@ function useApprovalQueue({
 
   const listFilters = {
     ...(keyword ? { keyword } : {}),
-    ...(period.from && period.to ? { fromYmd: period.from.replace(/-/g, ''), toYmd: period.to.replace(/-/g, '') } : {}),
+    ...(hasAppliedPeriod(period) ? { fromYmd: period.from.replace(/-/g, ''), toYmd: period.to.replace(/-/g, '') } : {}),
     ...(activeTab !== 'PENDING' && statusFilter ? { status: statusFilter } : {}),
     ...(sortDir ? { sortDir } : {}),
   };
@@ -709,7 +709,7 @@ export default function ApprovalHubClient() {
           />
           {!isLoading && !approvalsError && !isEmptyRefreshing && list.length === 0 && total === 0 && hasListFilter && (() => {
             const recoveryActions: EmptyRecoveryAction[] = [
-              ...(period.from && period.to ? [{
+              ...(hasAppliedPeriod(period) ? [{
                 id: 'clear-period',
                 label: '기간 해제',
                 onClick: () => applyListFilter(() => setPeriod(EMPTY_PERIOD)),

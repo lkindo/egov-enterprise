@@ -150,6 +150,7 @@ describe('로그 조회 기간 계약', () => {
     // 화면은 좁혀졌다고 보여 주는데 결과는 전체인 상태가 가장 위험하다.
     expect(periodToParams({ from: '2026-08-01', to: '' })).toEqual({});
     expect(periodToParams({ from: '', to: '2026-08-26' })).toEqual({});
+    expect(periodToParams({ from: '2026-08-26', to: '2026-08-01' })).toEqual({});
     expect(periodToParams(EMPTY_PERIOD)).toEqual({});
   });
 

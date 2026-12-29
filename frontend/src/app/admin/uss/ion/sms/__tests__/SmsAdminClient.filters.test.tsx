@@ -5,6 +5,7 @@ import type { PageResponse } from '@/types/foundation/system';
 import type { SmsDto } from '@/services/foundation/operation/SmsAdminService';
 
 const mocks = vi.hoisted(() => ({
+  query: '',
   getSmsList: vi.fn(),
   getDeliveryStatus: vi.fn(),
   replace: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock('@/services/foundation/operation/SmsAdminService', () => ({
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/uss/ion/sms',
   useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(''),
+  useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/contexts/AuthContext', () => {
@@ -33,11 +34,13 @@ import SmsAdminClient from '../SmsAdminClient';
 
 function renderSms() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={client}>
       <SmsAdminClient initialSmsList={null} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return { ...view, rerenderTree: () => view.rerender(tree()) };
 }
 
 const samplePage: PageResponse<SmsDto> = {
@@ -53,6 +56,7 @@ describe('SmsAdminClient 하이브리드 필터·초안 배너·0건 복구·PII
     window.sessionStorage.clear();
     window.localStorage.clear();
     vi.clearAllMocks();
+    mocks.query = '';
     mocks.getDeliveryStatus.mockResolvedValue({ deliveryConfigured: false, defaultSenderTelno: null });
     mocks.getSmsList.mockResolvedValue(samplePage);
   });
@@ -116,5 +120,26 @@ describe('SmsAdminClient 하이브리드 필터·초안 배너·0건 복구·PII
       size: 20,
     }));
     expect(JSON.parse(window.sessionStorage.getItem('egov.list-session.v1:uss-sms') ?? '{}')).toEqual({ pageUnit: 20 });
+  });
+
+  it.each(['2.5', '1e3'])('형식이 아닌 ?page=%s 는 1쪽으로 조회한다', async (raw) => {
+    mocks.query = `page=${raw}`;
+    renderSms();
+    await waitFor(() => expect(mocks.getSmsList).toHaveBeenCalled());
+    expect(mocks.getSmsList.mock.calls.every(([params]) => params.page === 1)).toBe(true);
+  });
+
+  it('같은 경로에서 ?page= 가 바뀌면 현재 쪽을 주소와 맞춘다', async () => {
+    mocks.getSmsList.mockResolvedValue({ ...samplePage, total: 30, totalPage: 3 });
+    const view = renderSms();
+    await waitFor(() => expect(mocks.getSmsList).toHaveBeenCalledWith(expect.objectContaining({ page: 1 })));
+
+    mocks.query = 'page=3';
+    view.rerenderTree();
+    await waitFor(() => expect(mocks.getSmsList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3 })));
+
+    mocks.query = '';
+    view.rerenderTree();
+    await waitFor(() => expect(mocks.getSmsList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })));
   });
 });
