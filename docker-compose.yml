@@ -93,6 +93,16 @@ services:
       RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE:
       # 로그인·비밀번호 연속 실패 잠금 한도(미지정 시 앱 기본값 5회; 주간 ZAP 능동 스캔 시 0으로 비활성화).
       LOGIN_MAX_FAILURES:
+      # 매뉴얼 AI 채팅(호스트/.env 에 키가 없으면 검색 발췌 모드; 값 없이 전달해 앱 기본값을 유지한다).
+      AI_CHAT_ENABLED:
+      AI_CHAT_RATE_LIMIT_PER_HOUR:
+      AI_CHAT_BASE_URL:
+      AI_CHAT_API_KEY:
+      AI_CHAT_MODEL:
+      AI_CHAT_TIMEOUT_MS:
+      AI_CHAT_MAX_TOKENS:
+      AI_CHAT_TEMPERATURE:
+      AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD:
     # 첨부 저장소 영속 볼륨(컨테이너의 /app/storage/uploads).
     # ⚠ DB와 반드시 함께 백업·복원해야 한다(docs/04-operations/backup-and-restore-runbook.md).
     volumes:
