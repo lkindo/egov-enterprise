@@ -32,12 +32,16 @@ public class HelpKnowledgeRetriever {
     private static final double BODY_WEIGHT = 1.0;
     private static final double TITLE_PHRASE_BONUS = 2.0;
     private static final double BODY_PHRASE_BONUS = 0.8;
+    private static final double BIGRAM_FALLBACK_WEIGHT = 0.5;
     private static final double ROUTE_BOOST = 1.5;
     private static final double CONTEXTUAL_ROUTE_BOOST = 3.0;
 
     private static final Pattern NON_TOKEN_CHARS = Pattern.compile("[^\\p{IsHangul}a-z0-9/_-]+");
     private static final Pattern KOREAN_PARTICLE = Pattern.compile(
             "(?:에서|으로|까지|부터|에게|한테|보다|처럼|마다|이나|하고|은|는|이|가|을|를|의|에|로|과|와|도|만|나)$");
+    // 다어절 구어체 질문에서 문서체 매뉴얼에 없는 미일치 용언·어미 어절은 커버리지 분모에서 뺀다.
+    private static final Pattern COLLOQUIAL_VERB_WORD = Pattern.compile(
+            "(?:어요|아요|해요|돼요|되요|예요|이에요|나요|가요|까요|네요|군요|지요|죠|싶어|싶다|어때|몰라|해줘|줘요|법)$");
     private static final Set<String> STOPWORDS = Set.of(
             "어떻게", "무엇", "뭐야", "알려줘", "알려", "주세요", "해주세요", "방법",
             "있나요", "있습니까", "하나요", "하는", "합니다", "어디", "어디서", "언제",
@@ -81,9 +85,10 @@ public class HelpKnowledgeRetriever {
         }
 
         String normalizedQuery = normalizeText(question);
+        List<String> queryWords = extractQueryWords(normalizedQuery);
         Set<String> queryTerms = tokenize(normalizedQuery);
         boolean contextual = isContextualQuery(normalizedQuery);
-        if (queryTerms.isEmpty() && (!contextual || currentRoute == null)) {
+        if (queryWords.isEmpty() && (!contextual || currentRoute == null)) {
             return List.of();
         }
 
@@ -108,19 +113,55 @@ public class HelpKnowledgeRetriever {
         List<ScoredEntry> scored = new ArrayList<>();
         for (IndexedDoc doc : docs) {
             double lexical = 0.0;
-            for (String term : queryTerms) {
-                int df = docFreq.getOrDefault(term, 0);
-                if (df == 0) {
-                    continue;
+            int matchedWords = 0;
+            int denomWords = queryWords.size();
+            for (String word : queryWords) {
+                boolean wordMatched = false;
+                int wf = docFreq.getOrDefault(word, 0);
+                if (wf > 0 && doc.titleTerms().contains(word)) {
+                    lexical += TITLE_WEIGHT * idf(totalDocs, wf);
+                    matchedWords++;
+                    wordMatched = true;
+                } else if (wf > 0 && doc.bodyTerms().contains(word)) {
+                    lexical += BODY_WEIGHT * idf(totalDocs, wf);
+                    matchedWords++;
+                    wordMatched = true;
+                } else if (word.length() >= 3 && hasHangul(word)) {
+                    double bgScore = 0.0;
+                    int bgHits = 0;
+                    int bgTotal = 0;
+                    for (int i = 0; i <= word.length() - 2; i++) {
+                        String gram = word.substring(i, i + 2);
+                        if (STOPWORDS.contains(gram)) {
+                            continue;
+                        }
+                        bgTotal++;
+                        int gf = docFreq.getOrDefault(gram, 0);
+                        if (gf == 0) {
+                            continue;
+                        }
+                        double gIdf = idf(totalDocs, gf);
+                        if (doc.titleTerms().contains(gram)) {
+                            bgScore += TITLE_WEIGHT * gIdf;
+                            bgHits++;
+                        } else if (doc.bodyTerms().contains(gram)) {
+                            bgScore += BODY_WEIGHT * gIdf;
+                            bgHits++;
+                        }
+                    }
+                    if (bgHits > 0 && bgTotal > 0 && bgHits * 2 >= bgTotal) {
+                        lexical += (bgScore / bgTotal) * BIGRAM_FALLBACK_WEIGHT;
+                        matchedWords++;
+                        wordMatched = true;
+                    }
                 }
-                double idf = Math.log((totalDocs + 1.0) / (df + 1.0)) + 1.0;
-                if (doc.titleTerms().contains(term)) {
-                    lexical += TITLE_WEIGHT * idf;
-                } else if (doc.bodyTerms().contains(term)) {
-                    lexical += BODY_WEIGHT * idf;
+                if (!wordMatched && queryWords.size() > 1 && COLLOQUIAL_VERB_WORD.matcher(word).find()) {
+                    denomWords--;
                 }
             }
-            if (normalizedQuery.length() >= 2) {
+            // 다어절 질문에서 일반 명사 하나(예: "우주선 발사 일정"의 "일정")만 우연히 겹친 문서는 버린다.
+            boolean meetsCoverage = matchedWords >= 1 && (denomWords <= 1 || matchedWords >= 2);
+            if (meetsCoverage && normalizedQuery.length() >= 2) {
                 if (doc.titleNorm().contains(normalizedQuery)) {
                     lexical += TITLE_PHRASE_BONUS;
                 } else if (doc.bodyNorm().contains(normalizedQuery)) {
@@ -129,9 +170,9 @@ public class HelpKnowledgeRetriever {
             }
 
             boolean routeMatched = matchesRoute(doc.entry().routes(), currentRoute);
-            double score = lexical;
+            double score = meetsCoverage ? lexical : 0.0;
             if (routeMatched) {
-                if (lexical > 0.0) {
+                if (score > 0.0) {
                     score += ROUTE_BOOST;
                 } else if (contextual) {
                     score += CONTEXTUAL_ROUTE_BOOST;
@@ -185,25 +226,52 @@ public class HelpKnowledgeRetriever {
         }
     }
 
+    private static double idf(int totalDocs, int docFreq) {
+        return Math.log((totalDocs + 1.0) / (docFreq + 1.0)) + 1.0;
+    }
+
+    private static String normalizeWord(String raw) {
+        if (raw.isBlank() || STOPWORDS.contains(raw)) {
+            return null;
+        }
+        String token = raw;
+        if (token.length() >= 3 && hasHangul(token)) {
+            String stripped = KOREAN_PARTICLE.matcher(token).replaceFirst("");
+            if (stripped.length() >= 2) {
+                token = stripped;
+            }
+        }
+        if (token.length() < 2 || STOPWORDS.contains(token)) {
+            return null;
+        }
+        return token;
+    }
+
+    static List<String> extractQueryWords(String normalizedText) {
+        if (normalizedText == null || normalizedText.isBlank()) {
+            return List.of();
+        }
+        Set<String> words = new LinkedHashSet<>();
+        for (String raw : normalizedText.split("\\s+")) {
+            String token = normalizeWord(raw);
+            if (token != null) {
+                words.add(token);
+            }
+        }
+        return List.copyOf(words);
+    }
+
     static Set<String> tokenize(String normalizedText) {
         if (normalizedText == null || normalizedText.isBlank()) {
             return Set.of();
         }
         Set<String> terms = new LinkedHashSet<>();
         for (String raw : normalizedText.split("\\s+")) {
-            if (raw.isBlank() || STOPWORDS.contains(raw)) {
+            String token = normalizeWord(raw);
+            if (token == null) {
                 continue;
             }
-            String token = raw;
-            if (token.length() >= 3 && hasHangul(token)) {
-                String stripped = KOREAN_PARTICLE.matcher(token).replaceFirst("");
-                if (stripped.length() >= 2) {
-                    token = stripped;
-                }
-            }
-            if (token.length() >= 2 && !STOPWORDS.contains(token)) {
-                terms.add(token);
-            }
+            terms.add(token);
             if (token.length() >= 3 && hasHangul(token)) {
                 for (int i = 0; i <= token.length() - 2; i++) {
                     String gram = token.substring(i, i + 2);

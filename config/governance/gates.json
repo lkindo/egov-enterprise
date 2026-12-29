@@ -1393,6 +1393,10 @@
         {
           "id": "DB-USER-RATE-LIMIT-STORE",
           "source": "api-server/src/test/java/nuri/api/schema/JdbcUserRateLimitStoreIntegrationTest.java"
+        },
+        {
+          "id": "DB-HELP-CHAT-RATE-LIMIT",
+          "source": "api-server/src/test/java/nuri/api/schema/HelpChatRateLimitIntegrationTest.java"
         }
       ]
     },

@@ -123,6 +123,10 @@ const POLICY_CRITICAL = [
   /^\.agent\/knowledge\/[^/]+constitution\/artifacts\/constitution\.md$/,
 ];
 
+// api-server/build.gradle 이 클래스패스(manual-knowledge)로 번들링하는 정적 매뉴얼(색인 README 제외).
+// 운영 JAR 와 배포 이미지에 포함되므로 문서 전용 fast-path 로 건너뛰지 않고 백엔드 축으로 검증한다.
+const BUNDLED_USER_MANUAL = /^docs\/01-product\/user-manual\/(?!README\.md$).+\.md$/i;
+
 const BACKEND = [
   /^(?:foundation|business-core|business-app|api-server)\//,
   /^(?:build|settings)\.gradle$/,
@@ -130,6 +134,7 @@ const BACKEND = [
   /^gradle\.properties$/,
   /^config\/(?:db|dependency-check)\//,
   /^api-docs\.json$/,
+  BUNDLED_USER_MANUAL,
 ];
 
 const FRONTEND = [
@@ -495,7 +500,7 @@ function matchesAny(file, patterns) {
 }
 
 function isDocumentationOnly(file) {
-  return !matchesAny(file, POLICY_CRITICAL) && matchesAny(file, DOCUMENTATION_ONLY);
+  return !matchesAny(file, POLICY_CRITICAL) && !BUNDLED_USER_MANUAL.test(file) && matchesAny(file, DOCUMENTATION_ONLY);
 }
 
 function isBackend(file) {

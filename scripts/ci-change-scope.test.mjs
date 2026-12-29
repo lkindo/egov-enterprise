@@ -36,6 +36,22 @@ test('documentation keeps the deployment fast path and selects frontend for its 
   }
 });
 
+test('bundled user manuals bypass documentation fast-path while README stays docs-only', () => {
+  for (const file of [
+    'docs/01-product/user-manual/help/user-help-center.md',
+    'docs/01-product/user-manual/core/user-account-security.md',
+  ]) {
+    const result = classifyChangedFiles([file]);
+    assert.deepEqual(
+      [result.docsOnly, result.backend, result.frontend, result.reusable, result.unknownFiles],
+      [false, true, false, true, []],
+      file,
+    );
+  }
+  const index = classifyChangedFiles(['docs/01-product/user-manual/README.md']);
+  assert.deepEqual([index.docsOnly, index.backend, index.frontend, index.unknownFiles], [true, false, false, []]);
+});
+
 // 에이전트 하네스만 바꾼 변경은 미분류 전수가 아니다 — 이관·PIT 는 돌지 않고, 읽는 시험의 축과 운영 계약만 돈다.
 test('agent harness guard, skill adapter generator and hook adapters select only their reader axes', () => {
   const guard = classifyChangedFiles(['scripts/agent-guard.mjs', 'scripts/agent-guard.test.mjs', 'scripts/agent-skill-adapters.mjs']);

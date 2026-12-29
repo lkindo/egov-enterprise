@@ -38,7 +38,12 @@
     "permissionDomains": [
       "HELP"
     ],
-    "gates": [],
+    "gates": [
+      {
+        "file": "api-server/src/test/java/nuri/api/schema/HelpChatRateLimitIntegrationTest.java",
+        "alsoRequires": []
+      }
+    ],
     "rbacMatrix": {
       "surfaces": [
         "/api/v1/help/hpcm",
