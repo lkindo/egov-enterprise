@@ -422,6 +422,17 @@ test('i18n message catalogs are a production build input: git lookups, selection
   assert.notEqual(hashWith('{"common":{"save":"저장"}}\n'), hashWith('{"common":{"save":"저장하기"}}\n'));
 });
 
+test('bundled user manuals are a production build input: selection and tree hash see them', () => {
+  const manual = 'docs/01-product/user-manual/help/user-help-center.md';
+  assert.ok(PRODUCTION_BUILD_INPUT_PATHS.includes('docs/01-product/user-manual'));
+  assert.ok(selectProductionBuildInputPaths([...REQUIRED_PRODUCTION_BUILD_INPUT_FILES, manual]).includes(manual));
+  const hashWith = manualBytes => createProductionBuildInputTreeHash({
+    trackedPaths: [...REQUIRED_PRODUCTION_BUILD_INPUT_FILES, manual],
+    readCommittedFile: file => Buffer.from(file === manual ? manualBytes : `fixture ${file}\n`),
+  });
+  assert.notEqual(hashWith('## 개요\n이전 안내\n'), hashWith('## 개요\n변경 안내\n'));
+});
+
 test('clean committed archives exclude ignored host config and generated sources without reading them', () => {
   const { root, buildSha, ignoredPaths } = createGitFixture();
   const outputDirectory = temporaryDirectory('egov-r13-context-output-');

@@ -13,6 +13,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.help.HelpChatLlmPort;
@@ -139,7 +143,27 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                     .header("Authorization", "Bearer " + apiKey)
                     .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
                     .build();
-            HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            CompletableFuture<HttpResponse<byte[]>> responseFuture =
+                    httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse<byte[]> response;
+            try {
+                response = responseFuture.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (TimeoutException timedOut) {
+                responseFuture.cancel(true);
+                log.warn("[HelpChatLlm] call timed out after {}ms: provider={}",
+                        timeout.toMillis(), providerLabel);
+                return Optional.empty();
+            } catch (InterruptedException interrupted) {
+                responseFuture.cancel(true);
+                Thread.currentThread().interrupt();
+                log.warn("[HelpChatLlm] call interrupted: provider={}", providerLabel);
+                return Optional.empty();
+            } catch (ExecutionException execution) {
+                Throwable cause = execution.getCause() != null ? execution.getCause() : execution;
+                log.warn("[HelpChatLlm] call failed: type={} provider={}",
+                        cause.getClass().getSimpleName(), providerLabel);
+                return Optional.empty();
+            }
             if (response.statusCode() / 100 != 2) {
                 log.warn("[HelpChatLlm] provider returned non-2xx: status={} provider={}",
                         response.statusCode(), providerLabel);
@@ -147,10 +171,6 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             }
             String content = extractContent(new String(response.body(), StandardCharsets.UTF_8));
             return content.isBlank() ? Optional.empty() : Optional.of(content);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            log.warn("[HelpChatLlm] call interrupted: provider={}", providerLabel);
-            return Optional.empty();
         } catch (Exception failure) {
             log.warn("[HelpChatLlm] call failed: type={} provider={}",
                     failure.getClass().getSimpleName(), providerLabel);

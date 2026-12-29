@@ -120,4 +120,92 @@ class HelpKnowledgeRetrieverTest {
         assertThat(top2.get(1).sourceId()).isEqualTo("d:2");
         assertThat(staticLoads.get()).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("단어 단위 채점·복합어 2-gram 보조·다어절 커버리지 하한으로 오탐과 2-gram 과대 가산을 막는다")
+    void appliesPerWordScoringBigramFallbackAndCoverageGate() {
+        HelpKnowledgeEntry noteDoc = new HelpKnowledgeEntry(
+                "MANUAL", "note:1", "쪽지함 조회·작성·전달", "업무 개요",
+                "받는 사람을 지정해 쪽지 보내기 절차를 수행합니다.", "user", List.of("/notes"));
+        HelpKnowledgeEntry reportDoc = new HelpKnowledgeEntry(
+                "MANUAL", "report:1", "업무 보고 등록·보내기·수정", "업무 개요",
+                "업무 보고서를 작성해 담당자에게 보냅니다.", "user", List.of("/reports"));
+        HelpKnowledgeEntry scheduleDoc = new HelpKnowledgeEntry(
+                "MANUAL", "schedule:1", "월간 일정 캘린더 및 부서 일정 관리", "업무 개요",
+                "일정을 등록하고 수정합니다.", "user", List.of("/schedule"));
+        HelpKnowledgeRetriever retriever = new HelpKnowledgeRetriever(List.of(
+                () -> List.of(USER_PASSWORD_DOC, HELP_CENTER_DOC, noteDoc, reportDoc, scheduleDoc)));
+
+        // "보내기" 2-gram 중복 가산 때문에 업무 보고가 쪽지함을 앞서면 안 된다.
+        List<HelpKnowledgeEntry> noteHits = retriever.retrieve("쪽지 보내기", "/", false);
+        assertThat(noteHits).isNotEmpty();
+        assertThat(noteHits.get(0).sourceId()).isEqualTo("note:1");
+
+        // 현재 경로(/schedule)가 맞아도 다어절 중 1어절("일정")만 겹치면 빈 결과여야 한다.
+        assertThat(retriever.retrieve("우주선 발사 일정 알려줘", "/schedule", false)).isEmpty();
+        assertThat(retriever.retrieve("카페 비밀번호 알려줘", "/my-info", false)).isEmpty();
+
+        // 붙여 쓴 복합어는 2-gram 보조 점수로 매칭된다.
+        List<HelpKnowledgeEntry> compoundHits = retriever.retrieve("비밀번호변경", "/", false);
+        assertThat(compoundHits).isNotEmpty();
+        assertThat(compoundHits.get(0).sourceId()).isEqualTo("user:pw");
+
+        // 4자 어절에서 2-gram 1개(1/3 < 50%)만 겹치면 다어절 커버리지를 채우지 못한다.
+        assertThat(retriever.retrieve("비밀가나다라 변경", "/", false)).isEmpty();
+        // 3자 어절에서 2-gram 1개(1/2 == 50%)가 겹치면 경계값상 커버리지를 충족한다.
+        assertThat(retriever.retrieve("비밀가 변경", "/", false))
+                .extracting(HelpKnowledgeEntry::sourceId)
+                .contains("user:pw");
+
+        assertThat(HelpKnowledgeRetriever.extractQueryWords(null)).isEmpty();
+        assertThat(HelpKnowledgeRetriever.extractQueryWords("   ")).isEmpty();
+        assertThat(HelpKnowledgeRetriever.extractQueryWords("비밀번호 비밀번호 변경")).containsExactly("비밀번호", "변경");
+    }
+
+    @Test
+    @DisplayName("실제 정적 매뉴얼 코퍼스에서 범위 외 질문은 차단하고 core·help 범위 내 질문은 1위로 찾는다")
+    void separatesInScopeAndOutOfScopeQueriesOnRealManualCorpus() {
+        StaticManualKnowledgeSource source = new StaticManualKnowledgeSource();
+        assertThat(source.loadEntries()).isNotEmpty();
+        HelpKnowledgeRetriever retriever = new HelpKnowledgeRetriever(List.of(source));
+
+        for (String outOfScope : List.of(
+                "우주선 발사 일정 알려줘",
+                "오늘 서울 날씨 어때",
+                "점심 메뉴 추천해줘",
+                "파이썬 설치 방법",
+                "해외여행 비행기 예약",
+                "카페 비밀번호 알려줘",
+                "비밀연애")) {
+            assertThat(retriever.retrieve(outOfScope, "/help", false))
+                    .as("범위 외 질문 차단: %s", outOfScope)
+                    .isEmpty();
+        }
+
+        assertThat(retriever.retrieve("비밀번호 변경 방법", "/", false))
+                .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
+        assertThat(retriever.retrieve("비밀번호 변경 방법", "/help", false))
+                .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
+        assertThat(retriever.retrieve("비밀번호 잊어버렸어요", "/my-info", false))
+                .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
+        assertThat(retriever.retrieve("로그인이 안 돼요", "/login", false))
+                .first().extracting(HelpKnowledgeEntry::title).asString().contains("로그인");
+        assertThat(retriever.retrieve("쪽지 보내는법", "/", false))
+                .as("구어체 질문은 빈 결과가 아니어야 한다(단독 프리셋에서는 core·help 외 문서 부재 가능)")
+                .satisfies(hits -> {
+                    boolean hasNoteManual = source.loadEntries().stream()
+                            .anyMatch(entry -> entry.title().contains("쪽지"));
+                    if (hasNoteManual) {
+                        assertThat(hits).first().extracting(HelpKnowledgeEntry::title).asString().contains("쪽지");
+                    }
+                });
+        assertThat(retriever.retrieve("1:1 문의는 어떻게 하나요?", "/", false))
+                .first().extracting(HelpKnowledgeEntry::title).asString().contains("도움말 센터");
+        assertThat(retriever.retrieve("도움말 센터 이용 방법", "/", false))
+                .first().extracting(HelpKnowledgeEntry::title).asString().contains("도움말 센터");
+        assertThat(retriever.retrieve("개인정보 처리방침 안내", "/", false))
+                .first().extracting(HelpKnowledgeEntry::title).asString().contains("도움말 센터");
+        assertThat(retriever.retrieve("비밀번호변경", "/", false))
+                .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
+    }
 }

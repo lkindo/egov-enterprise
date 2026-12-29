@@ -4,15 +4,23 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import nuri.foundation.core.help.HelpChatLlmPort.ChatTurn;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -86,7 +94,8 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         when(okResponse.body()).thenReturn(
                 "{\"choices\":[{\"message\":{\"reasoning_content\":\"secret\",\"content\":\"<think>추론 중</think>내 정보에서 변경합니다.\"}}]}"
                         .getBytes(StandardCharsets.UTF_8));
-        when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(okResponse);
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(CompletableFuture.completedFuture(okResponse));
 
         OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
                 mapper, http, false,
@@ -95,12 +104,30 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
 
         assertThat(adapter.generateAnswer("sys", List.of(new ChatTurn("user", "질문")), "prompt"))
                 .contains("내 정보에서 변경합니다.");
+        ArgumentCaptor<HttpRequest> requestCaptor = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(http).sendAsync(requestCaptor.capture(), any(HttpResponse.BodyHandler.class));
+        assertThat(requestCaptor.getValue().timeout()).contains(Duration.ofMillis(5000));
+        assertThat(requestCaptor.getValue().headers().firstValue("Authorization")).contains("Bearer test-key");
 
         when(okResponse.statusCode()).thenReturn(500);
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(CompletableFuture.completedFuture(okResponse));
         assertThat(adapter.generateAnswer("sys", List.of(), "prompt")).isEmpty();
 
-        when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
-                .thenThrow(new java.io.IOException("boom"));
+        CompletableFuture<HttpResponse<byte[]>> failedFuture = new CompletableFuture<>();
+        failedFuture.completeExceptionally(new java.io.IOException("boom"));
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(failedFuture);
+        assertThat(adapter.generateAnswer("sys", List.of(), "prompt")).isEmpty();
+
+        CompletableFuture<HttpResponse<byte[]>> nullCauseFuture = mock(CompletableFuture.class);
+        when(nullCauseFuture.get(eq(5000L), eq(TimeUnit.MILLISECONDS))).thenThrow(new ExecutionException((Throwable) null));
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(nullCauseFuture);
+        assertThat(adapter.generateAnswer("sys", List.of(), "prompt")).isEmpty();
+
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new IllegalStateException("dispatch failed"));
         assertThat(adapter.generateAnswer("sys", List.of(), "prompt")).isEmpty();
     }
 
@@ -137,7 +164,8 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         HttpResponse<byte[]> okResponse = mock(HttpResponse.class);
         when(okResponse.statusCode()).thenReturn(200);
         when(okResponse.body()).thenReturn("{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}".getBytes(StandardCharsets.UTF_8));
-        when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(okResponse);
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(CompletableFuture.completedFuture(okResponse));
 
         List<ChatTurn> history = new java.util.ArrayList<>();
         history.add(null);
@@ -146,11 +174,19 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         history.add(new ChatTurn("assistant", "keep"));
         assertThat(adapter.generateAnswer("sys", history, "hi")).contains("ok");
 
-        when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
-                .thenThrow(new InterruptedException("stop"));
+        CompletableFuture<HttpResponse<byte[]>> timedOutFuture = mock(CompletableFuture.class);
+        when(timedOutFuture.get(eq(5000L), eq(TimeUnit.MILLISECONDS))).thenThrow(new TimeoutException("body stalled"));
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(timedOutFuture);
+        assertThat(adapter.generateAnswer("sys", List.of(), "hi")).isEmpty();
+        verify(timedOutFuture).cancel(true);
+
+        CompletableFuture<HttpResponse<byte[]>> interruptedFuture = mock(CompletableFuture.class);
+        when(interruptedFuture.get(eq(5000L), eq(TimeUnit.MILLISECONDS))).thenThrow(new InterruptedException("stop"));
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(interruptedFuture);
         try {
             assertThat(adapter.generateAnswer("sys", List.of(), "hi")).isEmpty();
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            verify(interruptedFuture).cancel(true);
         } finally {
             Thread.interrupted();
         }
@@ -166,5 +202,42 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         OpenAiCompatibleHelpChatLlmAdapter devAllowed = new OpenAiCompatibleHelpChatLlmAdapter(
                 mapper, devEnv, "https://integrate.api.nvidia.com/v1", "k", "m", 5000, 512, 0.2, false);
         assertThat(devAllowed.isConfigured()).isTrue();
+    }
+
+    @Test
+    @DisplayName("헤더와 일부 본문만 보내고 멈춘 loopback 서버에서도 전체 기한(timeout) 안에 Optional.empty()로 폴백한다")
+    void enforcesFullBodyReadDeadlineAgainstStalledLoopbackServer() throws Exception {
+        java.util.concurrent.CountDownLatch releaseBody = new java.util.concurrent.CountDownLatch(1);
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, 0);
+            try (java.io.OutputStream out = exchange.getResponseBody()) {
+                out.write("{\"choices\":[{\"message\":{\"content\":\"part".getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                try {
+                    releaseBody.await(6, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            } catch (java.io.IOException ignored) {
+                // 클라이언트가 timeout으로 연결을 먼저 끊은 경우를 무시한다.
+            }
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            org.springframework.mock.env.MockEnvironment env = new org.springframework.mock.env.MockEnvironment();
+            OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
+                    mapper, env, "http://127.0.0.1:" + port + "/v1", "test-key", "local-model", 1000, 256, 0.2, false);
+            long startMs = System.currentTimeMillis();
+            assertThat(adapter.generateAnswer("sys", List.of(), "hi")).isEmpty();
+            long elapsedMs = System.currentTimeMillis() - startMs;
+            assertThat(elapsedMs).isLessThan(2500L);
+        } finally {
+            releaseBody.countDown();
+            server.stop(0);
+        }
     }
 }

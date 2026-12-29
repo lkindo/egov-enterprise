@@ -158,6 +158,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
             "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/HelpChatRateLimitIntegrationTest.java",
+            "reason": "매뉴얼 AI 채팅의 DB 기반 한도 저장소(tb_sys_rate_lmt) 실 PostgreSQL 쓰기·429 차단을 검증한다. 도움말 기능이 없는 구성에서는 HelpChatService가 없어 검사 대상이 없다. 공통 저장소 검증은 JdbcUserRateLimitStoreIntegrationTest로 유지한다."
           }
         ],
         "gateRemovalRules": [
@@ -425,6 +429,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
             "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/HelpChatRateLimitIntegrationTest.java",
+            "reason": "매뉴얼 AI 채팅의 DB 기반 한도 저장소(tb_sys_rate_lmt) 실 PostgreSQL 쓰기·429 차단을 검증한다. 도움말 기능이 없는 구성에서는 HelpChatService가 없어 검사 대상이 없다. 공통 저장소 검증은 JdbcUserRateLimitStoreIntegrationTest로 유지한다."
           }
         ],
         "gateRemovalRules": [
@@ -740,6 +748,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
             "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/HelpChatRateLimitIntegrationTest.java",
+            "reason": "매뉴얼 AI 채팅의 DB 기반 한도 저장소(tb_sys_rate_lmt) 실 PostgreSQL 쓰기·429 차단을 검증한다. 도움말 기능이 없는 구성에서는 HelpChatService가 없어 검사 대상이 없다. 공통 저장소 검증은 JdbcUserRateLimitStoreIntegrationTest로 유지한다."
           }
         ],
         "gateRemovalRules": [
@@ -1034,6 +1046,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
             "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/HelpChatRateLimitIntegrationTest.java",
+            "reason": "매뉴얼 AI 채팅의 DB 기반 한도 저장소(tb_sys_rate_lmt) 실 PostgreSQL 쓰기·429 차단을 검증한다. 도움말 기능이 없는 구성에서는 HelpChatService가 없어 검사 대상이 없다. 공통 저장소 검증은 JdbcUserRateLimitStoreIntegrationTest로 유지한다."
           }
         ],
         "gateRemovalRules": [
