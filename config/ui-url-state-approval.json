@@ -514,6 +514,25 @@
         "securityPrivacy": null,
         "domain": null
       }
+    },
+    {
+      "classId": "manual-document",
+      "description": "[documentId] — 서버와 함께 배포되는 매뉴얼 파일의 이름(모듈-작업). 사용자가 만든 자료나 사람을 가리키지 않는다. 관리자 매뉴얼은 서버가 권한을 보고, 권한이 없으면 없는 이름과 같은 404 를 준다. 사람 검토 전이다.",
+      "selector": {
+        "stateItemNames": [
+          "[documentId]"
+        ]
+      },
+      "reviewState": "proposed",
+      "dataClass": "unverified",
+      "privacyReview": "unverified",
+      "authorizationReview": "unverified",
+      "owner": "security/privacy + FE/domain owner",
+      "reviewBy": "2027-03-31",
+      "approvals": {
+        "securityPrivacy": null,
+        "domain": null
+      }
     }
   ]
 }

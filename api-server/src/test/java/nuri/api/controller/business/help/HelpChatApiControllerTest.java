@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -40,7 +41,7 @@ class HelpChatApiControllerTest {
                 "LLM",
                 "integrate.api.nvidia.com/qwen/qwen4-35b-a3b",
                 null,
-                List.of(new HelpChatCitation("MANUAL", "비밀번호 변경", "내 정보", "/my-info", "발췌"))));
+                List.of(new HelpChatCitation("MANUAL", "비밀번호 변경", "내 정보", "/my-info", "/help/manuals/core-user-login#section-5", "발췌"))));
 
         mockMvc.perform(post("/api/v1/help/chat")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -48,7 +49,30 @@ class HelpChatApiControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.mode").value("LLM"))
-                .andExpect(jsonPath("$.data.citations[0].route").value("/my-info"));
+                .andExpect(jsonPath("$.data.citations[0].route").value("/my-info"))
+                .andExpect(jsonPath("$.data.citations[0].documentPath").value("/help/manuals/core-user-login#section-5"));
+    }
+
+    @Test
+    @WithMockCustomUser(role = "USER")
+    @DisplayName("일반 사용자는 사용자 매뉴얼을 읽고, 관리자 매뉴얼과 없는 매뉴얼은 똑같이 404를 받는다")
+    void readsUserManualAndHidesAdminManual() throws Exception {
+        mockMvc.perform(get("/api/v1/help/manual-documents/help-user-help-center"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").isNotEmpty())
+                .andExpect(jsonPath("$.data.sections[0].anchor").value("section-1"));
+
+        for (String hidden : List.of("help-admin-help-manual-manage", "help-nothing")) {
+            mockMvc.perform(get("/api/v1/help/manual-documents/" + hidden))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message").value("매뉴얼을 찾을 수 없습니다."));
+        }
+    }
+
+    @Test
+    @DisplayName("로그인하지 않으면 매뉴얼 본문도 401이다")
+    void unauthenticatedManualReturns401() throws Exception {
+        mockMvc.perform(get("/api/v1/help/manual-documents/help-user-help-center")).andExpect(status().isUnauthorized());
     }
 
     @Test

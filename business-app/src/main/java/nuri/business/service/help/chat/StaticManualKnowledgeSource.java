@@ -17,7 +17,7 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 
 /**
- * 번들된 {@code manual-knowledge} 하위 정적 마크다운 매뉴얼을 매뉴얼 AI 채팅 지식으로 읽는다.
+ * 번들된 {@code manual-knowledge} 하위 정적 마크다운 매뉴얼을 매뉴얼 AI 채팅 지식과 매뉴얼 화면의 본문으로 읽는다.
  *
  * <p>클래스패스 리소스가 없는 개발·단위 실행에서는 저장소 경로({@code docs/01-product/user-manual})로 폴백한다.
  */
@@ -28,16 +28,27 @@ public class StaticManualKnowledgeSource implements HelpKnowledgeSource {
     private static final String CLASSPATH_PATTERN = "classpath*:manual-knowledge/**/*.md";
     private static final String MANUAL_MARKER = "/manual-knowledge/";
 
+    private volatile List<ManualDocument> cachedDocuments;
+
     @Override
     public List<HelpKnowledgeEntry> loadEntries() {
-        List<HelpKnowledgeEntry> classpathEntries = loadFromClasspath();
-        if (!classpathEntries.isEmpty()) {
-            return classpathEntries;
-        }
-        return loadFromFilesystemFallback();
+        return documents().stream().flatMap(document -> ManualMarkdownChunker.chunk(document).stream()).toList();
     }
 
-    private List<HelpKnowledgeEntry> loadFromClasspath() {
+    /** 서버와 함께 배포되는 파일이라 실행 중에 바뀌지 않으므로 한 번만 읽는다. */
+    List<ManualDocument> documents() {
+        List<ManualDocument> documents = cachedDocuments;
+        if (documents == null) {
+            documents = loadFromClasspath();
+            if (documents.isEmpty()) {
+                documents = loadFromFilesystemFallback();
+            }
+            cachedDocuments = documents;
+        }
+        return documents;
+    }
+
+    private List<ManualDocument> loadFromClasspath() {
         PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         Resource[] resources;
         try {
@@ -46,29 +57,29 @@ public class StaticManualKnowledgeSource implements HelpKnowledgeSource {
             log.warn("Failed to scan classpath manuals: {}", e.getClass().getSimpleName());
             return List.of();
         }
-        List<NamedMarkdown> docs = new ArrayList<>();
+        List<ManualDocument> docs = new ArrayList<>();
         for (Resource resource : resources) {
             String rel = extractRelativePath(resource);
             if (isReadme(rel)) {
                 continue;
             }
             try {
-                String markdown = resource.getContentAsString(StandardCharsets.UTF_8);
-                docs.add(new NamedMarkdown(rel, markdown));
+                docs.add(ManualDocument.parse(rel, resource.getContentAsString(StandardCharsets.UTF_8)));
             } catch (IOException e) {
                 log.warn("Failed to read manual resource '{}': {}", rel, e.getClass().getSimpleName());
             }
         }
-        return toEntries(docs);
+        docs.sort(Comparator.comparing(ManualDocument::relativePath));
+        return List.copyOf(docs);
     }
 
-    private List<HelpKnowledgeEntry> loadFromFilesystemFallback() {
+    private List<ManualDocument> loadFromFilesystemFallback() {
         Path root = resolveFallbackDir();
         if (root == null) {
             log.info("No static user-manual resources found on classpath or filesystem");
             return List.of();
         }
-        List<NamedMarkdown> docs = new ArrayList<>();
+        List<ManualDocument> docs = new ArrayList<>();
         try (Stream<Path> stream = Files.walk(root)) {
             List<Path> files = stream
                     .filter(Files::isRegularFile)
@@ -80,22 +91,14 @@ public class StaticManualKnowledgeSource implements HelpKnowledgeSource {
                 if (isReadme(rel)) {
                     continue;
                 }
-                docs.add(new NamedMarkdown(rel, Files.readString(file, StandardCharsets.UTF_8)));
+                docs.add(ManualDocument.parse(rel, Files.readString(file, StandardCharsets.UTF_8)));
             }
         } catch (IOException e) {
             log.warn("Failed to scan filesystem manuals under '{}': {}", root, e.getClass().getSimpleName());
             return List.of();
         }
-        return toEntries(docs);
-    }
-
-    private static List<HelpKnowledgeEntry> toEntries(List<NamedMarkdown> docs) {
-        docs.sort(Comparator.comparing(NamedMarkdown::relativePath));
-        List<HelpKnowledgeEntry> entries = new ArrayList<>();
-        for (NamedMarkdown doc : docs) {
-            entries.addAll(ManualMarkdownChunker.chunk(doc.relativePath(), doc.markdown()));
-        }
-        return List.copyOf(entries);
+        docs.sort(Comparator.comparing(ManualDocument::relativePath));
+        return List.copyOf(docs);
     }
 
     private static Path resolveFallbackDir() {
@@ -126,8 +129,5 @@ public class StaticManualKnowledgeSource implements HelpKnowledgeSource {
         int slash = relativePath.lastIndexOf('/');
         String file = slash >= 0 ? relativePath.substring(slash + 1) : relativePath;
         return "README.md".equalsIgnoreCase(file);
-    }
-
-    private record NamedMarkdown(String relativePath, String markdown) {
     }
 }

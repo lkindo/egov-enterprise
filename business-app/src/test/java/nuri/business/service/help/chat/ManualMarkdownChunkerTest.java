@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DisplayName("ManualMarkdownChunker 테스트")
 class ManualMarkdownChunkerTest {
@@ -57,6 +58,23 @@ class ManualMarkdownChunkerTest {
                 assertThat(entry.content().length()).isLessThanOrEqualTo(ManualMarkdownChunker.MAX_CHUNK_CHARS));
         assertThat(entries).anyMatch(entry -> entry.section().contains("1.1 첫째"));
         assertThat(entries).anyMatch(entry -> entry.section().contains("1.2 둘째"));
+    }
+
+    @Test
+    @DisplayName("조각마다 매뉴얼 화면에서 그 절을 여는 경로를 갖는다")
+    void pointsEachChunkToItsSection() {
+        String paragraph = "안내 문장입니다. ".repeat(60);
+        String markdown = "---\naudience: user\nworkflow: user-guide\n---\n앞글입니다.\n## 1. 짧은 절\n내용\n## 2. 긴 절\n절 앞글입니다.\n### 2.1 첫째\n"
+                + paragraph + "\n\n" + paragraph + "\n### 2.2 둘째\n" + paragraph + "\n\n" + paragraph;
+
+        List<HelpKnowledgeEntry> entries = ManualMarkdownChunker.chunk("core/long-name.md", markdown);
+
+        assertThat(entries).extracting(HelpKnowledgeEntry::section, HelpKnowledgeEntry::documentPath).containsExactly(
+                tuple("개요", "/help/manuals/core-user-guide#section-0"),
+                tuple("1. 짧은 절", "/help/manuals/core-user-guide#section-1"),
+                tuple("2. 긴 절", "/help/manuals/core-user-guide#section-2"),
+                tuple("2. 긴 절 > 2.1 첫째", "/help/manuals/core-user-guide#section-2-1"),
+                tuple("2. 긴 절 > 2.2 둘째", "/help/manuals/core-user-guide#section-2-2"));
     }
 
     @Test
