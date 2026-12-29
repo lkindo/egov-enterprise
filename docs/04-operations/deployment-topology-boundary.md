@@ -28,6 +28,8 @@
 
 ### 공유 한도 확인
 
+기본 Compose와 운영 오버레이 모두 API에 `USER_RATE_LIMIT_STORE`, `MAIL_RATE_LIMIT_DISPATCHES_PER_HOUR`, `SMS_RATE_LIMIT_DISPATCHES_PER_HOUR`를 전달한다. 설정하지 않으면 앱 기본값인 노드별 메모리와 채널별 시간당 30건을 쓴다. 격리 환경에서 공유 동작을 확인할 때도 각 노드의 DB와 한도 설정을 일치시킨다. 운영 전환은 대상 DB의 `V2_161` 적용 확인과 별도 승인을 거친다.
+
 [발송 한도 통합 시험](../../api-server/src/test/java/nuri/api/schema/JdbcUserRateLimitStoreIntegrationTest.java)은 격리 PostgreSQL 한 대에 연결한 저장소 인스턴스 1개와 2개를 비교한다. 같은 발송자의 메일 8건을 동시에 한 건씩 예약하면 시험 한도 5건까지 성공하고 나머지 3건은 한도 초과로 거절돼야 한다. 두 인스턴스에는 각각 4건을 보낸다. 한도를 따로 계산하면 8건이 모두 성공해 이 시험이 실패한다.
 
 ```sh

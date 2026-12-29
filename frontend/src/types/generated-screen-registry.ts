@@ -1302,6 +1302,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["DOC_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"DOC_CREATE","action":"CREATE","source":"display"},
       {"code":"DOC_READ","action":"READ","source":"entry"},
       {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
       {"code":"FILE_READ","action":"READ","source":"display"}
