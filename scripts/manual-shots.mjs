@@ -12,10 +12,10 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { extractShotPlaceholders, parseManualFrontmatter } from './manual-build.mjs';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANUAL_DIR = 'docs/01-product/user-manual';
-const SHOT_RE = /^<!--\s*shot:\s*([a-z0-9][a-z0-9-]*)\s*-->$/gm;
 
 function listIfPresent(directory) {
   try {
@@ -42,51 +42,49 @@ function paletteEncoder(root) {
   return (bytes) => sharp(bytes).png({ palette: true, colours: 256, compressionLevel: 9, effort: 10 }).toBuffer();
 }
 
-/** 한 기능의 원고가 부르는 사진과 그 원고의 대상(user·admin). */
+/** 한 기능의 원고가 부르는 사진과 그 원고의 대상(user·admin). 잘못 적은 지시자는 부르지 않는 사진으로 보지 않고 멈춘다. */
 function wantedShots(moduleDir) {
   return listIfPresent(moduleDir).filter((file) => file.endsWith('.md')).flatMap((file) => {
-    const source = readFileSync(path.join(moduleDir, file), 'utf8').replaceAll('\r\n', '\n');
-    const audience = source.match(/^audience:\s*(\w+)/m)?.[1];
-    return [...source.matchAll(SHOT_RE)].map((match) => ({ id: match[1], audience }));
+    const { meta, body } = parseManualFrontmatter(readFileSync(path.join(moduleDir, file), 'utf8'), file);
+    return extractShotPlaceholders(body).shotIds.map((id) => ({ id, audience: meta.audience }));
   });
 }
 
 export async function publishShots({ root = DEFAULT_ROOT, shotsDir = path.join(root, 'build/manual/captures'), encode = paletteEncoder(root) } = {}) {
   const manualRoot = path.join(root, MANUAL_DIR);
   const problems = [];
-  const modules = readdirSync(manualRoot, { withFileTypes: true }).filter((item) => item.isDirectory()).map(({ name }) => {
+  const pictures = [];
+  const removed = [];
+  for (const { name } of readdirSync(manualRoot, { withFileTypes: true }).filter((item) => item.isDirectory())) {
     const target = path.join(manualRoot, name, 'shots');
     const wanted = wantedShots(path.join(manualRoot, name));
     const taken = JSON.parse(readIfPresent(path.join(shotsDir, name, 'manifest.json')) ?? '{"shots":[]}').shots;
     for (const { id, audience } of wanted) {
+      const file = path.join(target, `${id}.png`);
       const shot = taken.find((item) => item.id === id);
-      if (!shot && !readIfPresent(path.join(target, `${id}.png`))) problems.push(`찍지 않은 사진 ${name}/${id}`);
+      const current = readIfPresent(file);
+      if (!shot && !current) problems.push(`찍지 않은 사진 ${name}/${id}`);
       // 일반 사용자용 원고에 실은 사진은 관리자 화면이라도 모두가 본다.
-      if (shot && shot.audience !== audience) problems.push(`대상이 다른 사진 ${name}/${id}(원고 ${audience}, 사진 ${shot.audience})`);
+      if ((shot && shot.audience !== audience) || wanted.some((other) => other.id === id && other.audience !== audience)) {
+        problems.push(`대상이 다른 사진 ${name}/${id}(${audience} 원고)`);
+      }
+      if (shot) pictures.push({ file, current, label: `${name}/shots/${id}.png`, source: path.join(shotsDir, name, `${id}.png`) });
     }
-    return { name, target, wanted, taken };
-  });
+    removed.push(...listIfPresent(target).filter((item) => item.endsWith('.png') && !wanted.some(({ id }) => item === `${id}.png`))
+      .map((item) => ({ file: path.join(target, item), label: `${name}/shots/${item}` })));
+  }
   if (problems.length > 0) throw new Error(`원고와 사진이 맞지 않습니다: ${problems.join(', ')}`);
 
-  const result = { written: [], unchanged: [], removed: [] };
-  for (const { name, target, wanted, taken } of modules) {
-    for (const { id } of wanted) {
-      if (!taken.some((item) => item.id === id)) continue;
-      const file = path.join(target, `${id}.png`);
-      const encoded = await encode(readFileSync(path.join(shotsDir, name, `${id}.png`)));
-      const same = readIfPresent(file)?.equals(encoded) ?? false;
-      if (!same) {
-        mkdirSync(target, { recursive: true });
-        writeFileSync(file, encoded);
-      }
-      (same ? result.unchanged : result.written).push(`${name}/shots/${id}.png`);
-    }
-    for (const file of listIfPresent(target).filter((item) => item.endsWith('.png') && !wanted.some(({ id }) => item === `${id}.png`))) {
-      rmSync(path.join(target, file));
-      result.removed.push(`${name}/shots/${file}`);
-    }
+  // 읽거나 줄이지 못하는 사진이 있으면 하나도 바꾸지 않도록 모두 준비한 뒤에 쓴다.
+  for (const picture of pictures) picture.encoded = await encode(readFileSync(picture.source));
+  const changed = pictures.filter(({ current, encoded }) => !current?.equals(encoded));
+  for (const { file, encoded } of changed) {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, encoded);
   }
-  return result;
+  for (const { file } of removed) rmSync(file);
+  const labels = (items) => items.map(({ label }) => label);
+  return { written: labels(changed), unchanged: labels(pictures.filter((picture) => !changed.includes(picture))), removed: labels(removed) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

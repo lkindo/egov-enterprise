@@ -463,9 +463,17 @@ test('publishShots ships only the pictures the manuals call and changes nothing 
   const publish = () => publishShots({ root, encode: async (bytes) => Buffer.concat([Buffer.from('작게:'), bytes]) });
 
   take(['note-list'], ['note-form', 'admin']);
-  await assert.rejects(publish, /대상이 다른 사진 note\/note-form\(원고 user, 사진 admin\)/);
+  await assert.rejects(publish, /대상이 다른 사진 note\/note-form\(user 원고\)/);
   take(['note-list']);
   await assert.rejects(publish, /찍지 않은 사진 note\/note-form/);
+  take(['note-list'], ['note-form'], ['note-gone']);
+  writeFileSync(join(manual, 'admin-note.md'), '---\naudience: admin\n---\n <!-- shot: note-list -->\n');
+  await assert.rejects(publish, /대상이 다른 사진 note\/note-list\(admin 원고\)/);
+  writeFileSync(join(manual, 'admin-note.md'), '---\naudience: admin\n---\n<!-- shot: Note_List -->\n');
+  await assert.rejects(publish, /유효하지 않은 캡처 지시자/);
+  writeFileSync(join(manual, 'admin-note.md'), '---\naudience: user\n---\n<!-- shot: note-gone -->\n');
+  await assert.rejects(publish, /ENOENT/, '촬영 기록에만 있고 파일이 없는 사진');
+  rmSync(join(manual, 'admin-note.md'));
   assert.deepEqual(readdirSync(join(manual, 'shots')).sort(), ['memo.txt', 'note-old.png'], '맞지 않으면 아무것도 바꾸지 않는다');
 
   take(['note-list'], ['note-form'], ['note-unused']);
