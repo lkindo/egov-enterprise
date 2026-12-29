@@ -98,7 +98,10 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       expectRoute: { pathname: '/smart-toolkit/schedule', heading: '일정' },
       fullPage: true,
       badges: [
+        { num: '①', locator: userPage.getByRole('tablist', { name: '업무 영역 선택', exact: true }) },
         { num: '②', locator: userPage.getByRole('button', { name: '일정 등록', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: userPage.getByRole('group', { name: '일정 구분', exact: true }) },
+        { num: '④', locator: userPage.getByRole('grid').first() },
         { num: '⑤', locator: userPage.getByRole('table', { name: '일정 목록' }).first() },
       ],
     });

@@ -22,6 +22,9 @@ export const CONTEXT_OPTIONS = Object.freeze({
   reducedMotion: 'reduce',
 });
 
+/** 사진에 나오는 일반 사용자의 이름. 시드 계정의 시험용 이름을 독자가 보지 않게 바꿔 찍는다. */
+export const DEMO_USER_NAME = '한도윤';
+
 export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -82,8 +85,9 @@ export async function createApiClient(apiUrl) {
     return parseResponse(method, route, response);
   };
 
-  const uploadFile = async (route, { token, fieldName = 'files', filename, content, contentType = 'text/plain; charset=utf-8' } = {}) => {
+  const uploadFile = async (route, { token, fieldName = 'files', filename, content, contentType = 'text/plain; charset=utf-8', json = {} } = {}) => {
     const form = new FormData();
+    for (const [name, value] of Object.entries(json)) form.append(name, new Blob([JSON.stringify(value)], { type: 'application/json' }));
     form.append(fieldName, new Blob([content], { type: contentType }), filename);
     const response = await fetch(`${apiUrl}${route}`, {
       method: 'POST',
@@ -121,6 +125,36 @@ export async function waitForStableRender(page) {
   });
 }
 
+/** 화면에 남은 불러오기 표지. 사진에 담기면 독자가 멈춘 화면으로 읽는다. */
+function pendingSigns() {
+  const shown = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.height > 0 && el.checkVisibility(); };
+  // 연결 표시등은 늘 깜빡이고, 확인 창을 띄운 단추는 답을 기다리는 동안 바쁨으로 남는다.
+  const signs = [...document.querySelectorAll('.animate-spin, .animate-pulse:not(.w-2), [aria-busy="true"]:not(button)')].filter(shown).map((el) => el.className || el.tagName);
+  const text = document.body.innerText.match(/[^\n]*(불러오는 중|확인하는 중|확인 중|수신 대기 중)[^\n]*/);
+  if (text) signs.push(text[0]);
+  if ([...document.querySelectorAll('button[role="combobox"]')].some((el) => shown(el) && !el.textContent.trim())) signs.push('빈 선택 칸');
+  if ([...document.images].some((img) => shown(img) && !img.complete)) signs.push('받지 못한 그림');
+  return signs;
+}
+
+/** 불러오기가 끝나고 그림이 멎을 때까지 기다린다. 끝나지 않는 화면은 찍되 이름을 남긴다. */
+async function waitForSettledScreen(page, id) {
+  let signs = [];
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    signs = await page.evaluate(pendingSigns);
+    if (signs.length === 0) break;
+    await pause(250);
+  }
+  if (signs.length > 0) console.warn(`[manual-capture] 불러오는 중에 찍음: ${id} — ${signs.slice(0, 3).join(' | ')}`);
+  let previous = null;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const current = sha256(await page.screenshot({ animations: 'disabled' }));
+    if (current === previous) return;
+    previous = current;
+    await pause(300);
+  }
+}
+
 export async function assertRouteState(page, { pathname, tab = null, heading = null, dialog = false }) {
   const url = new URL(page.url());
   if (url.pathname !== pathname) {
@@ -153,9 +187,8 @@ export async function captureShot(page, shotsDir, manifestShots, {
 }) {
   if (!SAFE_SHOT_FILE_RE.test(file)) throw fail(`허용되지 않은 캡처 파일명: ${file}`);
   if (expectRoute) await assertRouteState(page, expectRoute);
-  // StandardDataTable 등이 초기 로딩 중 그리는 스켈레톤 행이 사라진 뒤 측정·캡처한다.
-  await page.locator('table tbody .animate-pulse').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => null);
   await waitForStableRender(page);
+  await waitForSettledScreen(page, id);
 
   const vp = page.viewportSize() ?? VIEWPORT;
   // 1패스: 모든 배지 대상이 보일 때까지 대기하고 필요한 경우 스크롤을 먼저 끝낸다.
@@ -238,7 +271,8 @@ export async function captureShot(page, shotsDir, manifestShots, {
 
       for (const item of coords) {
         const badge = document.createElement('div');
-        badge.textContent = item.num;
+        // 동그라미 숫자를 그대로 쓰면 빨간 원 안에 원이 또 생겨 숫자를 읽을 수 없다.
+        badge.textContent = item.num.normalize('NFKC');
         let x = item.rect.x + scrollX + item.offsetX;
         let y = item.rect.y + scrollY + item.offsetY;
         if (item.anchor === 'top-right') {
@@ -386,6 +420,55 @@ export async function ensureOperationGrants(api, adminToken, {
       body: { add: toAdd, remove: [], reason: '사용자 설명서 화면 준비', complete: true },
     });
   }
+}
+
+/** 로그인한 화면 하나를 열어 촬영한다. 화면마다 이동·제목 확인·촬영이 같으므로 `shoot` 하나로 줄인다. */
+export async function withCapturePage({ chromium, webUrl, shotsDir, manifestShots, credentials, audience }, work) {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext(CONTEXT_OPTIONS);
+    const page = await context.newPage();
+    page.setDefaultTimeout(20_000);
+    await loginViaUi(page, webUrl, credentials);
+    await dismissNoticePopups(page);
+    const open = async (pathname, heading) => {
+      await page.goto(`${webUrl}${pathname}`, { waitUntil: 'load' });
+      await page.getByRole('heading', { level: 1, name: heading, exact: true }).waitFor({ state: 'visible' });
+    };
+    const shoot = (id, caption, route, options = {}) => captureShot(page, shotsDir, manifestShots, {
+      id, file: `${id}.png`, caption, audience, route, fullPage: true, ...options,
+    });
+    await work({ page, open, shoot });
+    return browser.version();
+  } finally {
+    await browser.close();
+  }
+}
+
+/** 고르기 창에서 이름을 검색해 결과가 보이게 한다. */
+export async function searchInPicker(page, title, name) {
+  const dialog = page.getByRole('dialog', { name: title, exact: true });
+  await dialog.waitFor({ state: 'visible' });
+  await dialog.getByRole('textbox').first().fill(name);
+  await dialog.getByRole('button', { name: '검색', exact: true }).click();
+  await dialog.getByText(name, { exact: true }).first().waitFor({ state: 'visible' });
+  return dialog;
+}
+
+/** 시드 계정에 사진용 이름을 붙인다. */
+export async function nameDemoUser(apiUrl, credentials) {
+  const api = await createApiClient(apiUrl);
+  const token = await api.login(credentials.admin.id, credentials.admin.password);
+  const route = `/admin/system/users/${encodeURIComponent(credentials.user.id)}`;
+  const { ognzId, version } = (await api.call('GET', route, { token })).data;
+  await api.call('PUT', route, { token, body: { userNm: DEMO_USER_NAME, ognzId, version } });
+}
+
+/** 로그인 ID 로 고유 ID 를 찾는다. */
+export async function esntlIdOf(api, adminToken, userId) {
+  const esntlId = (await api.call('GET', `/admin/system/users/${encodeURIComponent(userId)}`, { token: adminToken }))?.data?.esntlId;
+  if (!esntlId) throw fail(`사용자(${userId}) 고유 ID 를 받지 못했습니다.`);
+  return esntlId;
 }
 
 /**

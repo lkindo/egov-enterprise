@@ -40,6 +40,7 @@ test('bundled user manuals bypass documentation fast-path while README stays doc
   for (const file of [
     'docs/01-product/user-manual/help/user-help-center.md',
     'docs/01-product/user-manual/core/user-account-security.md',
+    'docs/01-product/user-manual/core/shots/core-user-login.png',
   ]) {
     const result = classifyChangedFiles([file]);
     assert.deepEqual(

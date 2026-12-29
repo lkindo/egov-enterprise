@@ -120,6 +120,7 @@ class ResponseContractLinterTest {
      *       사유가 필수이며 받을 때 해시값을 다시 대조한다(ADR-0084).</li>
      *   <li>{@code UserBulkApiController#downloadTemplate} · {@code DeptBulkApiController#downloadTemplate} — 일괄 등록 서식 xlsx.
      *       열 이름과 적는 법만 있는 고정 파일이다(ADR-0082).</li>
+     *   <li>{@code HelpChatApiController#getManualShot} — 매뉴얼에 싣는 화면 사진 png. 배포물에 든 고정 파일이고 본문과 같은 권한으로 읽는다.</li>
      * </ul>
      *
      * <p>실제 wrapper 밖 반환 집합과 이 목록은 <b>양방향 exact-match</b> 다 — 목록 밖 신설도,
@@ -130,6 +131,7 @@ class ResponseContractLinterTest {
 
     private static final Set<String> BINARY_ALLOWED_HANDLERS = Set.of(
             "api-server/src/main/java/nuri/api/controller/business/file/FileApiController.java#downloadFile",
+            "api-server/src/main/java/nuri/api/controller/business/help/HelpChatApiController.java#getManualShot",
             LOG_CONTROLLER_DIR + "LoginLogApiController.java#exportLoginLogs",
             LOG_CONTROLLER_DIR + "SystemLogApiController.java#exportSystemLogs",
             LOG_CONTROLLER_DIR + "UserLogApiController.java#exportUserLogs",

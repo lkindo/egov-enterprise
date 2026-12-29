@@ -91,6 +91,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       expectRoute: { pathname: '/admin/operation/memo-reports', heading: '메모 보고 관리' },
       fullPage: true,
       badges: [
+        { num: '①', locator: userPage.getByRole('tablist', { name: '메모 보고 구분', exact: true }) },
         { num: '②', locator: userPage.getByRole('button', { name: '보고 작성', exact: true }), anchor: 'top-right' },
         { num: '③', locator: userPage.getByRole('textbox', { name: '보고 제목', exact: true }) },
         { num: '④', locator: memoTable },

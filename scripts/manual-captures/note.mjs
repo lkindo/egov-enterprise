@@ -9,6 +9,7 @@ import {
   fail,
   loginViaUi,
   pause,
+  searchInPicker,
 } from './_shared.mjs';
 
 export const moduleId = 'note';
@@ -95,6 +96,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       badges: [
         { num: '①', locator: userPage.getByRole('tablist', { name: '쪽지함 구분' }) },
         { num: '②', locator: userPage.getByRole('button', { name: '새 쪽지 쓰기', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: userPage.getByPlaceholder('제목 또는 내용으로 검색') },
         { num: '④', locator: userPage.getByRole('table').first() },
       ],
     });
@@ -115,8 +117,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
     });
 
     await composeDlg.locator('#note-recipient-picker-button').click();
-    const pickerDlg = userPage.getByRole('dialog').last();
-    await pickerDlg.waitFor({ state: 'visible', timeout: 10_000 });
+    await searchInPicker(userPage, '쪽지 받는 사람 선택', '최고관리자');
     await captureShot(userPage, shotsDir, manifestShots, {
       id: 'note-recipient-picker',
       file: 'note-recipient-picker.png',

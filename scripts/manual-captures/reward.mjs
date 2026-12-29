@@ -3,12 +3,13 @@
  */
 import {
   CONTEXT_OPTIONS,
+  DEMO_USER_NAME,
   captureShot,
   createApiClient,
   dismissNoticePopups,
   fail,
   loginViaUi,
-  pause,
+  searchInPicker,
 } from './_shared.mjs';
 
 export const moduleId = 'reward';
@@ -89,11 +90,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
 
     // 3. rwd-admin-user-picker
     await createDlg.getByRole('button', { name: '수상자 선택', exact: true }).click();
-    const pickerDlg = adminPage.getByRole('dialog').last();
-    await pickerDlg.waitFor({ state: 'visible', timeout: 10_000 });
-    await pickerDlg.getByRole('textbox').first().fill('일반');
-    await pickerDlg.getByRole('button', { name: '검색', exact: true }).click();
-    await pause(500);
+    await searchInPicker(adminPage, '수상자 검색 및 선택', DEMO_USER_NAME);
     await captureShot(adminPage, shotsDir, manifestShots, {
       id: 'rwd-admin-user-picker',
       file: 'rwd-admin-user-picker.png',

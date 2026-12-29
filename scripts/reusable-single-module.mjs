@@ -134,7 +134,7 @@ jar { enabled = false }
 tasks.named('bootRun') { workingDir file('api-server'); if (!System.getenv('SERVER_ADDRESS')) { systemProperty 'server.address', '127.0.0.1' } }
 tasks.named('processResources') {
     from(rootProject.file('docs/01-product/user-manual')) {
-        include '**/*.md'
+        include '**/*.md', '**/shots/*.png'
         exclude 'README.md'
         into 'manual-knowledge'
     }

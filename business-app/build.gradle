@@ -63,6 +63,8 @@ jar { enabled = true }
 
 test {
     useJUnitPlatform()
+    // 매뉴얼 시험이 원고와 사진을 저장소에서 바로 읽는다. 입력으로 알리지 않으면 사진만 바뀐 변경에서 앞 결과를 다시 쓴다.
+    inputs.files(fileTree(rootProject.file('docs/01-product/user-manual'))).withPropertyName('userManual').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Gradle manages annotation outputs separately for main and test. Re-adding generated

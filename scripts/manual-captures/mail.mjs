@@ -139,6 +139,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       fullPage: true,
       badges: [
         { num: '①', locator: userPage.getByRole('textbox', { name: '메일 검색', exact: true }) },
+        { num: '②', locator: userPage.getByText('주간 회의 자료 확인 요청').first() },
         { num: '③', locator: userPage.getByText('본문 표시 안내').first() },
       ],
     });

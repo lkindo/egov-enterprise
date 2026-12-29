@@ -5517,6 +5517,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/help/manual-documents/{documentId}/shots/{shotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 매뉴얼 사진 조회
+         * @description 매뉴얼 본문이 부르는 화면 사진 한 장입니다. 본문과 같은 권한으로 읽습니다.
+         */
+        get: operations["getManualShot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -13614,6 +13634,8 @@ export interface components {
             routes: string[];
             /** @description 본문의 절 */
             sections: components["schemas"]["HelpManualSectionDto"][];
+            /** @description 본문이 부르는 화면 사진의 크기. 본문에는 ![사진 설명](shot:이름) 으로 들어 있다 */
+            shots: components["schemas"]["HelpManualShotDto"][];
         };
         /** @description 매뉴얼의 절 */
         HelpManualSectionDto: {
@@ -13632,6 +13654,26 @@ export interface components {
             heading: string;
             /** @description 본문(Markdown). 제목만 있는 절은 비어 있다 */
             body: string;
+        };
+        /** @description 매뉴얼의 화면 사진 */
+        HelpManualShotDto: {
+            /**
+             * @description 사진 이름
+             * @example docbox-list
+             */
+            shotId: string;
+            /**
+             * Format: int32
+             * @description 폭(픽셀)
+             * @example 1280
+             */
+            width: number;
+            /**
+             * Format: int32
+             * @description 높이(픽셀)
+             * @example 800
+             */
+            height: number;
         };
         ApiResponsePageResponseHpcmDto: {
             success?: boolean;
@@ -47064,6 +47106,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseHelpManualDocumentDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getManualShot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+                shotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

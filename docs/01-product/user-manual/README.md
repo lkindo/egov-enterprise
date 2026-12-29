@@ -7,6 +7,7 @@
 
 - 작성 중 빠른 미리보기(기존 캡처 재사용, 미촬영 항목 자리표시자 표시): `node scripts/manual-build.mjs --module core,survey --preview --format html --allow-missing-shots`
 - 격리 환경 캡처(Docker PostgreSQL 17 임시 컨테이너 + 합성 한국어 시드, 공유 DB 미접속): `node scripts/manual-capture.mjs --module all` (또는 `--module core`, `--module survey`, `--module core,survey`)
+- 서비스 매뉴얼 화면에 사진 싣기: 위 캡처 뒤 `node scripts/manual-shots.mjs`. 원고가 부르는 사진을 256색 PNG로 줄여 `<기능>/shots/`에 넣고, 부르지 않는 사진은 지웁니다. 바뀐 사진은 눈으로 확인한 뒤 커밋해 주세요. 원고에 `<!-- shot: … -->`를 더하고 사진을 싣지 않으면 서버 시험이 실패합니다.
 - 오프라인 HTML + A4 PDF 전체 생성: `node scripts/manual-build.mjs --format both` (특정 모듈만: `--module core`)
 - Windows PowerShell에서는 `npm run ... -- --flag` 대신 `node scripts/*.mjs --flag` 형식을 직접 실행해 주세요.
 

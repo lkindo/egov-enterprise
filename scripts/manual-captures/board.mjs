@@ -241,6 +241,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
         { num: '①', locator: userPage.getByLabel('게시판 선택', { exact: true }) },
         { num: '②', locator: userPage.getByRole('textbox', { name: '제목', exact: true }).first() },
         { num: '③', locator: userPage.getByRole('button', { name: /새 게시글/ }).first(), anchor: 'top-right' },
+        { num: '④', locator: userPage.getByRole('group', { name: '결과 도구', exact: true }) },
       ],
     });
 
@@ -339,6 +340,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       fullPage: true,
       badges: [
         { num: '①', locator: userPage.getByRole('textbox', { name: /제목/ }).first() },
+        { num: '②', locator: userPage.getByRole('toolbar', { name: /서식 도구$/ }) },
         { num: '③', locator: userPage.getByText(/첨부파일/).first() },
         { num: '④', locator: periodSummary },
       ],
@@ -419,6 +421,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       badges: [
         { num: '①', locator: adminPage.getByText('공개 준비 점검').first() },
         { num: '②', locator: adminPage.getByText('이용자가 이미 닿는 길').first() },
+        { num: '③', locator: adminPage.getByRole('table').first() },
       ],
     });
 
@@ -460,6 +463,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       fullPage: true,
       badges: [
         { num: '①', locator: adminPage2.getByRole('button', { name: '변경 이력' }).first(), anchor: 'top-right' },
+        { num: '②', locator: adminPage2.getByRole('textbox', { name: '검색어', exact: true }) },
         { num: '③', locator: adminPage2.getByRole('table').first() },
       ],
     });

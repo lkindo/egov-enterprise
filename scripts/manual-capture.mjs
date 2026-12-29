@@ -442,56 +442,68 @@ async function main(argv = process.argv.slice(2)) {
     const osLabel = `${os.platform()}-${os.release()}-${os.arch()}`;
     let totalShots = 0;
 
+    const { nameDemoUser } = await import('./manual-captures/_shared.mjs');
+    await nameDemoUser(apiUrl, TEST_CREDENTIALS);
+    // 언어를 지정하지 않으면 날짜 입력 칸이 미국식(mm/dd/yyyy)으로 그려진다.
+    const chromium = { launch: (options) => playwrightPkg.chromium.launch({ ...options, args: ['--lang=ko-KR'] }) };
+    const failures = [];
     for (const modId of targetModules) {
       assertActive();
-      const modStartedAt = Date.now();
-      const pluginPath = path.join(CAPTURES_PLUGIN_DIR, `${modId}.mjs`);
-      const plugin = await import(pathToFileURL(pluginPath).href);
-      if (plugin.moduleId !== modId || typeof plugin.run !== 'function') {
-        throw fail(`캡처 플러그인 인터페이스가 유효하지 않습니다: ${modId}`);
+      try {
+        const modStartedAt = Date.now();
+        const pluginPath = path.join(CAPTURES_PLUGIN_DIR, `${modId}.mjs`);
+        const plugin = await import(pathToFileURL(pluginPath).href);
+        if (plugin.moduleId !== modId || typeof plugin.run !== 'function') {
+          throw fail(`캡처 플러그인 인터페이스가 유효하지 않습니다: ${modId}`);
+        }
+        const stagingDir = path.join(workDir, 'staged-captures', modId);
+        mkdirSync(stagingDir, { recursive: true, mode: 0o700 });
+        console.log(`[manual-capture] 모듈 캡처 시작: ${modId}`);
+
+        const { manifestShots, browserVersion } = await plugin.run({
+          apiUrl,
+          webUrl,
+          chromium,
+          credentials: TEST_CREDENTIALS,
+          shotsDir: stagingDir,
+        });
+
+        const modElapsedMs = Date.now() - modStartedAt;
+        const captureManifest = {
+          schemaVersion: 1,
+          moduleId: modId,
+          commit,
+          capturedAt: new Date().toISOString(),
+          elapsedMs: modElapsedMs,
+          playwrightVersion,
+          chromiumVersion: browserVersion,
+          os: osLabel,
+          viewport: VIEWPORT,
+          deviceScaleFactor: 1,
+          locale: 'ko-KR',
+          timezoneId: 'Asia/Seoul',
+          shotCount: manifestShots.length,
+          shots: manifestShots,
+        };
+        writeFileSync(path.join(stagingDir, 'manifest.json'), `${JSON.stringify(captureManifest, null, 2)}\n`, 'utf8');
+
+        // 해당 모듈 모든 장과 manifest 작성이 끝난 뒤에만 기존 <out>/<modId> 를 교체한다.
+        const moduleOutDir = assertContained(path.join(root, 'build'), path.join(outDir, modId), `--out/${modId} 출력 경로`);
+        rmSync(moduleOutDir, { recursive: true, force: true });
+        mkdirSync(moduleOutDir, { recursive: true });
+        for (const shot of manifestShots) {
+          copyFileSync(path.join(stagingDir, shot.file), path.join(moduleOutDir, shot.file));
+        }
+        copyFileSync(path.join(stagingDir, 'manifest.json'), path.join(moduleOutDir, 'manifest.json'));
+        totalShots += manifestShots.length;
+        console.log(`[manual-capture] 모듈 완료: ${modId} ${manifestShots.length}장 (${Math.round(modElapsedMs / 1000)}초) -> ${path.relative(root, moduleOutDir).replaceAll('\\', '/')}`);
+      } catch (error) {
+        // 한 기능의 실패로 앞의 빌드를 버리지 않도록 나머지를 마저 찍고 끝에 모아 알린다.
+        failures.push(`${modId}: ${error.message}`);
+        console.error(`[manual-capture] 모듈 실패: ${modId} — ${error.message}`);
       }
-      const stagingDir = path.join(workDir, 'staged-captures', modId);
-      mkdirSync(stagingDir, { recursive: true, mode: 0o700 });
-      console.log(`[manual-capture] 모듈 캡처 시작: ${modId}`);
-
-      const { manifestShots, browserVersion } = await plugin.run({
-        apiUrl,
-        webUrl,
-        chromium: playwrightPkg.chromium,
-        credentials: TEST_CREDENTIALS,
-        shotsDir: stagingDir,
-      });
-
-      const modElapsedMs = Date.now() - modStartedAt;
-      const captureManifest = {
-        schemaVersion: 1,
-        moduleId: modId,
-        commit,
-        capturedAt: new Date().toISOString(),
-        elapsedMs: modElapsedMs,
-        playwrightVersion,
-        chromiumVersion: browserVersion,
-        os: osLabel,
-        viewport: VIEWPORT,
-        deviceScaleFactor: 1,
-        locale: 'ko-KR',
-        timezoneId: 'Asia/Seoul',
-        shotCount: manifestShots.length,
-        shots: manifestShots,
-      };
-      writeFileSync(path.join(stagingDir, 'manifest.json'), `${JSON.stringify(captureManifest, null, 2)}\n`, 'utf8');
-
-      // 해당 모듈 모든 장과 manifest 작성이 끝난 뒤에만 기존 <out>/<modId> 를 교체한다.
-      const moduleOutDir = assertContained(path.join(root, 'build'), path.join(outDir, modId), `--out/${modId} 출력 경로`);
-      rmSync(moduleOutDir, { recursive: true, force: true });
-      mkdirSync(moduleOutDir, { recursive: true });
-      for (const shot of manifestShots) {
-        copyFileSync(path.join(stagingDir, shot.file), path.join(moduleOutDir, shot.file));
-      }
-      copyFileSync(path.join(stagingDir, 'manifest.json'), path.join(moduleOutDir, 'manifest.json'));
-      totalShots += manifestShots.length;
-      console.log(`[manual-capture] 모듈 완료: ${modId} ${manifestShots.length}장 (${Math.round(modElapsedMs / 1000)}초) -> ${path.relative(root, moduleOutDir).replaceAll('\\', '/')}`);
     }
+    if (failures.length > 0) throw fail(`찍지 못한 기능 ${failures.length}개\n${failures.join('\n')}`);
 
     const elapsedMs = Date.now() - startedAt;
     console.log(`[manual-capture] 전체 완료: ${targetModules.length}개 모듈 · ${totalShots}장 (${Math.round(elapsedMs / 1000)}초)`);

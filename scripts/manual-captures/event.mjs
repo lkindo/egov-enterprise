@@ -138,7 +138,12 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       route: '/events',
       expectRoute: { pathname: '/events', heading: '행사 참가' },
       fullPage: true,
-      badges: [],
+      badges: [
+        { num: '①', locator: userPage.getByRole('group', { name: '행사 범위', exact: true }) },
+        { num: '②', locator: userPage.getByRole('heading', { name: '2026 공공데이터 활용 워크숍' }) },
+        { num: '③', locator: userPage.getByRole('list', { name: '행사 목록' }).getByText('내 신청', { exact: true }).first() },
+        { num: '④', locator: userPage.getByRole('button', { name: /신청 취소/ }).first(), anchor: 'top-right' },
+      ],
     });
 
     await userPage.getByRole('button', { name: /신청 취소/ }).first().click();

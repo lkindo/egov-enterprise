@@ -440,7 +440,8 @@ function operationResponseContract(operation) {
   }
 
   const binarySchema = content['*/*']?.schema
-    || content['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']?.schema;
+    || content['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']?.schema
+    || content['image/png']?.schema;
   if (binarySchema?.format === 'binary') {
     return { kind: 'binary', schema: 'null', envelopeSchema: 'null', sourceSchema: null };
   }

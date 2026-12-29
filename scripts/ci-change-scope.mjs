@@ -123,9 +123,9 @@ const POLICY_CRITICAL = [
   /^\.agent\/knowledge\/[^/]+constitution\/artifacts\/constitution\.md$/,
 ];
 
-// api-server/build.gradle 이 클래스패스(manual-knowledge)로 번들링하는 정적 매뉴얼(색인 README 제외).
+// api-server/build.gradle 이 클래스패스(manual-knowledge)로 번들링하는 정적 매뉴얼과 화면 사진(색인 README 제외).
 // 운영 JAR 와 배포 이미지에 포함되므로 문서 전용 fast-path 로 건너뛰지 않고 백엔드 축으로 검증한다.
-const BUNDLED_USER_MANUAL = /^docs\/01-product\/user-manual\/(?!README\.md$).+\.md$/i;
+const BUNDLED_USER_MANUAL = /^docs\/01-product\/user-manual\/(?!README\.md$).+\.(?:md|png)$/i;
 
 const BACKEND = [
   /^(?:foundation|business-core|business-app|api-server)\//,

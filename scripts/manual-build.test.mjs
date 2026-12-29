@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -13,6 +13,7 @@ import {
   parseManualDocument,
   splitSevenColumnTablesForPrint,
 } from './manual-build.mjs';
+import { publishShots } from './manual-shots.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -447,4 +448,39 @@ test('loadShotsManifest rejects colliding image file basenames across module man
     () => buildManualSite({ root: fakeRoot, format: 'html', shotsDir: join(fakeRoot, 'shots'), outDir: join(fakeRoot, 'out') }),
     /캡처 파일명 충돌/u,
   );
+});
+
+test('publishShots ships only the pictures the manuals call and changes nothing when manual and pictures disagree', async (t) => {
+  const root = makeTempDir(t);
+  const manual = join(root, 'docs/01-product/user-manual/note');
+  const captures = join(root, 'build/manual/captures/note');
+  mkdirSync(join(manual, 'shots'), { recursive: true });
+  mkdirSync(captures, { recursive: true });
+  const take = (...shots) => writeFileSync(join(captures, 'manifest.json'), JSON.stringify({ shots: shots.map(([id, audience = 'user']) => ({ id, audience })) }));
+  writeFileSync(join(manual, 'user-note.md'), '---\r\naudience: user\r\n---\r\n# 쪽지\r\n<!-- shot: note-list -->\r\n\r\n**그림 1**\n<!-- shot: note-form -->\n');
+  for (const id of ['note-list', 'note-form', 'note-unused']) writeFileSync(join(captures, `${id}.png`), id);
+  for (const file of ['note-old.png', 'memo.txt']) writeFileSync(join(manual, 'shots', file), '옛 파일');
+  const publish = () => publishShots({ root, encode: async (bytes) => Buffer.concat([Buffer.from('작게:'), bytes]) });
+
+  take(['note-list'], ['note-form', 'admin']);
+  await assert.rejects(publish, /대상이 다른 사진 note\/note-form\(user 원고\)/);
+  take(['note-list']);
+  await assert.rejects(publish, /찍지 않은 사진 note\/note-form/);
+  take(['note-list'], ['note-form'], ['note-gone']);
+  writeFileSync(join(manual, 'admin-note.md'), '---\naudience: admin\n---\n <!-- shot: note-list -->\n');
+  await assert.rejects(publish, /대상이 다른 사진 note\/note-list\(admin 원고\)/);
+  writeFileSync(join(manual, 'admin-note.md'), '---\naudience: admin\n---\n<!-- shot: Note_List -->\n');
+  await assert.rejects(publish, /유효하지 않은 캡처 지시자/);
+  writeFileSync(join(manual, 'admin-note.md'), '---\naudience: user\n---\n<!-- shot: note-gone -->\n');
+  await assert.rejects(publish, /ENOENT/, '촬영 기록에만 있고 파일이 없는 사진');
+  rmSync(join(manual, 'admin-note.md'));
+  assert.deepEqual(readdirSync(join(manual, 'shots')).sort(), ['memo.txt', 'note-old.png'], '맞지 않으면 아무것도 바꾸지 않는다');
+
+  take(['note-list'], ['note-form'], ['note-unused']);
+  assert.deepEqual(await publish(), { written: ['note/shots/note-list.png', 'note/shots/note-form.png'], unchanged: [], removed: ['note/shots/note-old.png'] });
+  assert.equal(readFileSync(join(manual, 'shots/note-list.png'), 'utf8'), '작게:note-list');
+  assert.deepEqual(readdirSync(join(manual, 'shots')).sort(), ['memo.txt', 'note-form.png', 'note-list.png']);
+
+  take(['note-form']);
+  assert.deepEqual(await publish(), { written: [], unchanged: ['note/shots/note-form.png'], removed: [] }, '다시 찍지 않은 사진은 그대로 둔다');
 });

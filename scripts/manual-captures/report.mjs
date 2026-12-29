@@ -1,11 +1,12 @@
 /**
- * 업무 보고(`report`) 도메인 매뉴얼 격리 캡처 플러그인(3장: 사용자 3장).
+ * 업무 보고(`report`) 도메인 매뉴얼 격리 캡처 플러그인(5장: 사용자 5장).
  */
 import {
   CONTEXT_OPTIONS,
   captureShot,
   createApiClient,
   dismissNoticePopups,
+  esntlIdOf,
   kstYmd,
   loginViaUi,
 } from './_shared.mjs';
@@ -53,6 +54,13 @@ async function seedReportData(apiUrl, credentials) {
       rptSeCd: '1',
     },
   });
+
+  // 보고함 — 관리자가 보낸 보고를 사용자가 받는다.
+  const adminToken = await api.login(credentials.admin.id, credentials.admin.password);
+  const receiver = await esntlIdOf(api, adminToken, credentials.user.id);
+  for (const [rptTtl, rptCn] of [['12월 시스템 운영 결과 보고', '장애 없이 운영했고 정기 점검을 마쳤습니다.'], ['내년도 교육 계획 보고', '분기마다 한 번씩 보안 교육을 엽니다.']]) {
+    await api.call('POST', '/work-reports', { token: adminToken, body: { rptTtl, rptCn, rptYmd: kstYmd(0), rptSeCd: '1', receiverIds: [receiver] } });
+  }
 }
 
 export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
@@ -81,6 +89,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       expectRoute: { pathname: '/smart-toolkit/work-report', heading: '업무 보고' },
       fullPage: true,
       badges: [
+        { num: '①', locator: userPage.getByRole('tablist', { name: '업무 영역 선택', exact: true }) },
         { num: '②', locator: userPage.getByRole('textbox', { name: '보고 제목', exact: true }) },
         { num: '③', locator: userPage.getByRole('button', { name: '보고 등록', exact: true }), anchor: 'top-right' },
         { num: '④', locator: rptTable },
@@ -115,6 +124,15 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       expectRoute: { pathname: '/smart-toolkit/work-report', dialog: true },
       badges: [],
     });
+    // 4·5. 보고함
+    await userPage.goto(`${webUrl}/reports`, { waitUntil: 'load' });
+    const received = userPage.getByRole('table', { name: '받은 보고 목록' });
+    await received.getByText('12월 시스템 운영 결과 보고').first().waitFor({ state: 'visible' });
+    const reportBox = { audience: 'user', route: '/reports', badges: [] };
+    await captureShot(userPage, shotsDir, manifestShots, { ...reportBox, id: 'rpt-04-box-list', file: 'rpt-04-box-list.png', caption: '받은 보고 목록 화면', fullPage: true });
+    await received.getByRole('button', { name: /12월 시스템 운영 결과 보고/ }).first().click();
+    await userPage.getByRole('dialog').last().getByText('장애 없이 운영했고 정기 점검을 마쳤습니다.').waitFor({ state: 'visible' });
+    await captureShot(userPage, shotsDir, manifestShots, { ...reportBox, id: 'rpt-05-box-detail', file: 'rpt-05-box-detail.png', caption: '받은 보고 상세 창' });
     await userCtx.close();
   } finally {
     await browser.close();

@@ -130,6 +130,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
         { num: '①', locator: userPage.getByRole('link', { name: '개인정보 처리 방침' }).first() },
         { num: '②', locator: userPage.getByRole('tablist').first(), anchor: 'top-left' },
         { num: '③', locator: userPage.getByRole('textbox', { name: '도움말 키워드 검색', exact: true }).first() },
+        { num: '④', locator: userPage.getByText('권한 그룹은 어디에서 확인하나요?').first() },
       ],
     });
 

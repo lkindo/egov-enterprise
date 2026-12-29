@@ -9470,6 +9470,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/help/manual-documents/{documentId}/shots/{shotId}",
+      "handler": "nuri.api.controller.business.help.HelpChatApiController#getManualShot",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/help/manuals",
       "handler": "nuri.api.controller.business.help.HelpApiController#getManuals",
       "access": "PERMISSION",
