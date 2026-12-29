@@ -72,11 +72,10 @@ public class HelpManualService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Resource getManualShot(String documentId, String shotId) {
         ManualDocument document = find(readableDocuments(), documentId);
-        Resource image = document.shotIds().contains(shotId) ? manuals.shot(document, shotId) : null;
-        if (image == null) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "사진을 찾을 수 없습니다.");
-        }
-        return image;
+        // 파일의 자리는 요청한 이름이 아니라 원고에 적힌 이름으로만 만든다.
+        return document.shotIds().stream().filter(shotId::equals).findFirst()
+                .map(written -> manuals.shot(document, written))
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "사진을 찾을 수 없습니다."));
     }
 
     private List<ManualDocument> readableDocuments() {
