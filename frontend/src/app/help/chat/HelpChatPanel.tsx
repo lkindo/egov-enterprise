@@ -261,7 +261,7 @@ export function HelpChatPanel({ onClose }: { onClose: () => void }) {
         role="log"
         aria-live="polite"
         aria-label="대화 내용"
-        className="flex-1 space-y-3 overflow-y-auto px-3 py-3 text-sm"
+        className="relative flex-1 space-y-3 overflow-y-auto px-3 py-3 text-sm"
       >
         {messages.length === 0 ? (
           <div className="space-y-2">
