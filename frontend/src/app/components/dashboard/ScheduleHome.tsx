@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useKoreanToday } from '@/lib/hooks/use-korean-today';
 import { toDisplayTime } from '@/lib/format-date';
 import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
-import { distinctOccurrences, isMySchedule, officialScheduleLabel } from '@/components/business/schedule/schedule-view';
+import { distinctOccurrences, isMySchedule, officialScheduleKind } from '@/components/business/schedule/schedule-view';
 import type { DeptSchedule } from '@/types/business/schedule';
 import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
 import { scheduleHomeKey } from '@/app/smart-toolkit/schedule/schedule-query-keys';
@@ -27,19 +27,6 @@ function coversDay(schedule: DeptSchedule, day: string): boolean {
   return !!begin && !!end && begin <= day && day <= end;
 }
 
-/** 오늘 시작하는 시각이 있는 일정만 시각을 앞에 붙인다 — 어제 시작한 일정의 시각은 오늘의 시각이 아니다. */
-function itemLabel(schedule: DeptSchedule, today: string, fallback: string, loginId?: string): string {
-  const name = schedule.schdlNm || fallback;
-  const time = schedule.schdlBgngYmd === today ? toDisplayTime(schedule.schdlBgngHm) : '';
-  const label = time ? `${time} ${name}` : name;
-  if (isMySchedule(schedule, loginId)) return label;
-  const official = officialScheduleLabel(schedule);
-  if (official) return `${official} · ${label}`;
-  if (schedule.schdlSeCd === '1') return `부서 공유 · ${label}`;
-  if (schedule.schdlSeCd === '3') return `전사 공유 · ${label}`;
-  return label;
-}
-
 export function ScheduleTodayCard() {
   const t = useTranslations('home');
   const { user } = useAuth();
@@ -54,12 +41,26 @@ export function ScheduleTodayCard() {
   });
   const todays = distinctOccurrences(schedules.data ?? []).filter(schedule => coversDay(schedule, today) && schedule.myAtndRspnsCd !== 'DECLINE');
   const value = useSummaryValue(schedules, schedules.data ? todays.length : null);
+  function itemLabel(schedule: DeptSchedule): string {
+    const name = schedule.schdlNm || t('scheduleFallback');
+    // 어제 시작한 일정의 시작 시각을 오늘 시각으로 표시하지 않는다.
+    const time = schedule.schdlBgngYmd === today ? toDisplayTime(schedule.schdlBgngHm) : '';
+    const label = time ? `${time} ${name}` : name;
+    if (isMySchedule(schedule, user?.id)) return label;
+    const kind = officialScheduleKind(schedule);
+    if (kind === 'department') return t('scheduleDepartmentOfficial', { label });
+    if (kind === 'company') return t('scheduleCompanyOfficial', { label });
+    if (schedule.schdlSeCd === '1') return t('scheduleDepartmentShared', { label });
+    if (schedule.schdlSeCd === '3') return t('scheduleCompanyShared', { label });
+    return label;
+  }
+
   return (
     <HomeSummaryCard
       href="/smart-toolkit/schedule"
       label={t('todayScheduleLabel')}
       value={value}
-      items={todays.slice(0, MAX_ITEMS).map(schedule => itemLabel(schedule, today, t('scheduleFallback'), user?.id))}
+      items={todays.slice(0, MAX_ITEMS).map(itemLabel)}
     />
   );
 }

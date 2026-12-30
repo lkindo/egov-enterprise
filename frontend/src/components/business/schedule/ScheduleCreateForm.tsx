@@ -19,7 +19,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { officialScheduleLabel } from './schedule-view';
 import { ScheduleDtoSchema } from '@/types/generated-zod';
 import { isStorageTime, isStorageYmd, toDisplayTime } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
@@ -41,6 +40,7 @@ import {
   defaultTimes,
   endAfterMovingStart,
   fromTimeInput,
+  officialScheduleLabel,
   reminderAfterToggle,
   reminderOptions,
   reminderPassed,

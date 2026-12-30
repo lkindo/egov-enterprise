@@ -17,8 +17,7 @@ import { failureMessage } from '@/lib/safe-error-log';
 import { getDeptSchedule, respondDeptScheduleAttendance, respondFollowingDeptScheduleAttendance } from '@/services/business/schedule/deptScheduleService';
 import type { DeptSchedule, FollowingInvitation } from '@/types/business/schedule';
 import { displayDate, summarizeDates } from './schedule-repeat';
-import { officialScheduleLabel } from './schedule-view';
-import { SCHEDULE_SCOPE_LABEL, attendanceLabel, isAllDay, reminderLabel, scheduleWhenLines } from './schedule-time';
+import { SCHEDULE_SCOPE_LABEL, officialScheduleLabel, attendanceLabel, isAllDay, reminderLabel, scheduleWhenLines } from './schedule-time';
 
 /** 일정의 일시 두 줄. 목록과 상세가 같은 표기를 쓴다. */
 export function ScheduleWhen({ schedule }: { schedule: DeptSchedule }) {
