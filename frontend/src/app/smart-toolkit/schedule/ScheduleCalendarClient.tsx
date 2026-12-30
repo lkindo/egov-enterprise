@@ -18,7 +18,7 @@ import { StandardModal } from '@/app/components/ui/standard-modal';
 import { MyAttendanceBadge, ScheduleDetail, ScheduleWhen, useScheduleDetail } from '@/components/business/schedule/ScheduleDetail';
 import { ScheduleCreateDialog } from '@/components/business/schedule/ScheduleCreateDialog';
 import { ScheduleDeleteDialog, ScheduleEditDialog, useScheduleEditor } from '@/components/business/schedule/ScheduleEditor';
-import { distinctOccurrences, isMySchedule } from '@/components/business/schedule/schedule-view';
+import { distinctOccurrences, isMySchedule, officialScheduleLabel } from '@/components/business/schedule/schedule-view';
 import { SCHEDULE_SCOPE_LABEL } from '@/components/business/schedule/schedule-time';
 import { useWorkHubTabStrip } from '@/components/business/work-hub/work-hub-tabs';
 import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
@@ -281,7 +281,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       accessor: (item) => (
         <div className="flex flex-wrap items-center gap-1.5">
           {item.schdlSeCd && SCHEDULE_SCOPE_LABEL[item.schdlSeCd] && (
-            <Badge variant="outline" className="text-xs">{SCHEDULE_SCOPE_LABEL[item.schdlSeCd]}</Badge>
+            <Badge variant="outline" className="text-xs">{officialScheduleLabel(item) ?? SCHEDULE_SCOPE_LABEL[item.schdlSeCd]}</Badge>
           )}
           <span className="break-keep font-bold tracking-tight">{item.schdlNm || '(제목 없음)'}</span>
           {item.repeated && <Badge variant="outline" className="text-xs">반복</Badge>}
@@ -410,7 +410,9 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
                     key={value}
                     type="button"
                     aria-pressed={scheduleScope === value}
-                    onClick={() => updateListState({ scheduleScope: value })}
+                    onClick={() => updateListState(value === 'created'
+                      ? { scheduleScope: value, showDepartment: true, showCompany: true }
+                      : { scheduleScope: value })}
                     className={segmentItemClass(scheduleScope === value)}
                   >
                     {label}

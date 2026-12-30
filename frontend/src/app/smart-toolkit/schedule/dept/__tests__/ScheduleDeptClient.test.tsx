@@ -533,6 +533,7 @@ const SERVER_SHAPED_ROW = {
   // 아래는 updateScheduleOperation.requestForbiddenPaths 를 모두 담는다 — 서버 소유이며 요청에 실리면 안 된다.
   schdlPicId: 'picuser01',
   authorNm: '작성자',
+  managerNm: '일정 담당자',
   schdlDeptId: 'DEPT001',
   schdlIpAddr: '10.0.0.7',
   frstRgtrId: 'writer01',

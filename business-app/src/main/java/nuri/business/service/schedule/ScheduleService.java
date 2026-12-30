@@ -249,7 +249,7 @@ public class ScheduleService {
         boolean sharedCompanyWide = ScheduleDraft.COMPANY_WIDE.equals(entity.getSchdlSeCd())
                 && SecurityUtil.getCurrentLoginId().filter(ScheduleService::hasText).isPresent();
         if (!sharedWithCurrentDepartment && !sharedCompanyWide && !currentUserAttends(schdlSn)) {
-            SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_READ_ALL");
+            assertPersonalOwnerOrPermission(entity, "SCHEDULE_READ_ALL");
         }
         ScheduleDto dto = convertToDto(entity);
         dto.setAttendees(attendeeRepository.findViews(schdlSn).stream()
@@ -310,7 +310,7 @@ public class ScheduleService {
     private static boolean seesWholeRepeat(Schedule entity) {
         return SecurityUtil.hasPermission("SCHEDULE_READ")
                 && (SecurityUtil.hasPermission("SCHEDULE_READ_ALL")
-                || SecurityUtil.getCurrentLoginId().filter(login -> login.equals(entity.getFrstRgtrId())).isPresent());
+                || (!entity.isOfficial() && SecurityUtil.getCurrentLoginId().filter(login -> login.equals(entity.getFrstRgtrId())).isPresent()));
     }
 
     /** 다른 회차의 내용을 답과 알림으로 알게 되므로, 고치거나 지울 권한만으로는 부족하다. */
@@ -318,8 +318,16 @@ public class ScheduleService {
         SecurityUtil.assertPermission("SCHEDULE_READ");
     }
 
+    private static void assertPersonalOwnerOrPermission(Schedule schedule, String permission) {
+        if (schedule.isOfficial()) {
+            SecurityUtil.assertPermission(permission);
+        } else {
+            SecurityUtil.assertOwnerOrPermission(schedule.getFrstRgtrId(), permission);
+        }
+    }
+
     private static void assertSeesWholeRepeat(Schedule entity) {
-        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_READ_ALL");
+        assertPersonalOwnerOrPermission(entity, "SCHEDULE_READ_ALL");
     }
 
     /** 참석자는 공유 범위와 상관없이 일정을 본다. 첨부의 열람 판정({@code JdbcAttachmentReferenceResolver})도 같은 조건을 쓴다. */
@@ -432,13 +440,17 @@ public class ScheduleService {
     @Transactional
     public Long createSchedule(String userId, ScheduleDto dto) {
         List<ScheduleDraft> occurrences = occurrencesOf(dto.getRepeat(), ScheduleDraft.of(dto, null));
-        List<String> requested = ScheduleAttendees.requested(dto.getAttendeeIds(),
-                SecurityUtil.getCurrentEsntlId().orElse(null));
+        boolean official = Schedule.DEPARTMENT.equals(dto.getPsnSeCd()) || Schedule.COMPANY.equals(dto.getPsnSeCd());
+        String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
+        List<String> requested = ScheduleAttendees.requested(dto.getAttendeeIds(), official ? null : actor);
         List<String> invited = requested == null ? List.of() : requested;
         LockedUsers lockedUsers = lockAttachmentsAndUsers(List.of(), dto.getAtchFileSn(), invited);
         attendees.assertInvitable(invited, lockedUsers);
         LocalDateTime now = ServiceTime.now();
         String deptId = resolveDeptId(userId);
+        if (Schedule.DEPARTMENT.equals(dto.getPsnSeCd()) && DEFAULT_ORG_ID.equals(deptId)) {
+            throw ScheduleDraft.invalid("소속 부서가 있어야 부서 공식 일정을 등록할 수 있습니다.");
+        }
         ScheduleNotices notices = new ScheduleNotices();
         Long first = null;
         for (ScheduleDraft occurrence : occurrences) {
@@ -452,7 +464,7 @@ public class ScheduleService {
                     saved.joinRepeat(first);
                 }
             }
-            attendees.invite(saved, invited, now, notices);
+            attendees.invite(saved, invited, actor, now, notices);
         }
         attendees.send(notices, lockedUsers);
         return first;
@@ -482,6 +494,7 @@ public class ScheduleService {
                 .reptSeCd(dto.getReptSeCd())
                 .atchFileSn(dto.getAtchFileSn())
                 .build();
+        entity.designateOrganizer(dto.getPsnSeCd() == null ? Schedule.PERSONAL : dto.getPsnSeCd());
         entity.changeTimes(draft.beginHm(), draft.endHm());
         draft.scheduleReminder(entity, null, now);
         return entity;
@@ -490,7 +503,7 @@ public class ScheduleService {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateSchedule(Long schdlSn, String userId, ScheduleDto dto) {
         update(schdlSn, userId, dto, List.of(), target ->
-                SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "SCHEDULE_UPDATE_ALL")); // [IDOR] 소유자/관리자만 수정
+                assertPersonalOwnerOrPermission(target, "SCHEDULE_UPDATE_ALL")); // [IDOR] 소유자/관리자만 수정
     }
 
     /**
@@ -500,7 +513,7 @@ public class ScheduleService {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateFollowing(Long schdlSn, String userId, ScheduleDto dto, List<ScheduleOccurrenceDto> following) {
         update(schdlSn, userId, dto, following, target -> {
-            SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "SCHEDULE_UPDATE_ALL");
+            assertPersonalOwnerOrPermission(target, "SCHEDULE_UPDATE_ALL");
             assertReadsSchedules();
             assertSeesWholeRepeat(target);
         });
@@ -587,10 +600,9 @@ public class ScheduleService {
                 draft.endYmd(),
                 dto.getSchdlPlcNm(),
                 dto.getSchdlImprtCd(),
-                // [소유자 불변] 담당자는 등록 시 인증 주체로 고정되며 수정으로 재지정하지 않는다.
-                //   DTO 값을 그대로 넘기면 ① null 전송 시 담당자가 지워져 목록(schdlPicId 필터)에서 사라지고
-                //   ② 타인 loginId 로 바꿔 남의 일정으로 넘길 수 있다. create 만 막으면 이 경로로 우회된다.
-                entity.getSchdlPicId(),
+                // 인수는 공식 일정의 권한자가 자기 자신에게만 한다. 요청 본문의 담당자 ID는 쓰지 않는다.
+                Boolean.TRUE.equals(dto.getTakeCharge()) ? SecurityUtil.getCurrentLoginId().filter(ScheduleService::hasText)
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED)) : entity.getSchdlPicId(),
                 dto.getReptSeCd(),
                 dto.getAtchFileSn());
         entity.changeTimes(draft.beginHm(), draft.endHm());
@@ -603,14 +615,14 @@ public class ScheduleService {
         // 소유 축은 frstRgtrId(loginId)다. 매개변수 userId 가 아니라 SecurityUtil 이 SecurityContext 에서 읽은 loginId 로
         // 소유자/관리자를 판정한다(IDOR 방어).
         delete(schdlSn, version, List.of(), target ->
-                SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "SCHEDULE_DELETE_ALL"));
+                assertPersonalOwnerOrPermission(target, "SCHEDULE_DELETE_ALL"));
     }
 
     /** 지금 일정과 화면이 고른 이후 회차를 함께 지운다. 내용이 달라진 회차도 지운다 — 없어진 회의의 일부만 남기지 않는다. */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteFollowing(@NonNull Long schdlSn, Integer version, List<ScheduleOccurrenceDto> following) {
         delete(schdlSn, version, following, target -> {
-            SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "SCHEDULE_DELETE_ALL");
+            assertPersonalOwnerOrPermission(target, "SCHEDULE_DELETE_ALL");
             assertReadsSchedules();
             assertSeesWholeRepeat(target);
         });
@@ -717,6 +729,9 @@ public class ScheduleService {
         ScheduleDto dto = scheduleMapper.toDto(entity);
         String authorId = authorKey(entity);
         dto.setAuthorNm(authorId != null ? companions.authorNames().get(authorId) : null);
+        if (entity.isOfficial() && hasText(entity.getSchdlPicId())) {
+            dto.setManagerNm(companions.authorNames().get(entity.getSchdlPicId()));
+        }
         dto.setAttendeeCount(companions.attendeeCounts().getOrDefault(entity.getSchdlSn(), 0));
         dto.setMyAtndRspnsCd(companions.myResponses().get(entity.getSchdlSn()));
         dto.setRepeated(entity.getReptSchdlSn() != null);
@@ -727,7 +742,7 @@ public class ScheduleService {
 
     private java.util.Map<String, String> resolveAuthorNames(List<Schedule> rows) {
         java.util.Set<String> ids = rows.stream()
-                .map(ScheduleService::authorKey)
+                .flatMap(row -> row.isOfficial() ? Stream.of(authorKey(row), row.getSchdlPicId()) : Stream.of(authorKey(row)))
                 .filter(ScheduleService::hasText)
                 .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
         if (ids.isEmpty()) {
@@ -749,9 +764,8 @@ public class ScheduleService {
     }
 
     /**
-     * 수정·삭제 가능 여부 — {@code assertOwnerOrPermission(frstRgtrId, 전체권한)} 과 컨트롤러 기능 권한을 예외 대신 boolean 으로
-     * 계산한다. 부서 일정은 같은 부서 사람에게 보이지만 고칠 수 있는 사람은 등록자·관리자뿐이라,
-     * 화면이 소유를 모르고 버튼을 그리면 누를 때마다 403 이 난다. 표시용 힌트이고 인가는 쓰기 경로가 집행한다.
+     * 화면의 수정·삭제 단추에 쓰는 값이다. 공식 일정과 전사 공유는 기능 권한과 대행 권한이 모두 필요하다.
+     * 등록 이력만으로 쓸 수 있는 경우는 개인 주관인 기본·부서 공유뿐이다. 인가는 쓰기 경로가 집행한다.
      */
     private boolean canModify(Schedule entity, String operationPermission, String overridePermission) {
         if (!SecurityUtil.hasPermission(operationPermission)) {
@@ -760,8 +774,7 @@ public class ScheduleService {
         if (SecurityUtil.hasPermission(overridePermission)) {
             return true;
         }
-        // 전사 일정은 대행 권한 보유자만 고치고 지운다(쓰기 경로와 같은 판정).
-        if (ScheduleDraft.COMPANY_WIDE.equals(entity.getSchdlSeCd())) {
+        if (entity.isOfficial() || ScheduleDraft.COMPANY_WIDE.equals(entity.getSchdlSeCd())) {
             return false;
         }
         String owner = entity.getFrstRgtrId();

@@ -303,6 +303,27 @@ class ScheduleCalendarQueryIntegrationTest {
         assertThat(searched(owner, word + "%")).isEmpty();
     }
 
+    @Test
+    void officialScheduleStaysWithTheDepartmentWhileAPersonalShareStaysOnTheOwnersCalendar() throws Exception {
+        var manager = CustomUserDetails.builder().esntlId(owner).userId(login(owner)).enabled(true).lockAt("N")
+                .permissions(List.of("SCHEDULE_READ", "SCHEDULE_CREATE", "SCHEDULE_UPDATE_ALL")).build();
+        String response = mvc.perform(post("/api/v1/schedules").with(user(manager)).with(csrf())
+                        .contentType("application/json").content("""
+                                {"schdlNm":"인계 교육","schdlSeCd":"1","psnSeCd":"2","schdlBgngYmd":"20261015"}
+                                """))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long official = json.readTree(response).path("data").asLong();
+        long personal = createSharedSchedule(owner, "인계 회의", "20261015");
+        assertThat(monthly(owner, "202610")).contains(official, personal);
+        jdbc.update("UPDATE tb_user_info SET ognz_id=? WHERE esntl_id=?", otherDepartment, owner);
+        assertThat(monthly(owner, "202610")).contains(personal).doesNotContain(official);
+        assertThat(range(owner, "20261015", "20261015")).contains(personal).doesNotContain(official);
+        assertThat(searched(owner, "인계")).contains(personal).doesNotContain(official);
+        assertThat(monthly(colleague, "202610")).contains(official, personal);
+        assertThat(stored(official)).containsEntry("schdl_dept_id", department);
+        mvc.perform(get("/api/v1/schedules/{id}", official).with(user(principal(owner)))).andExpect(status().isForbidden());
+    }
+
     private List<Long> searched(String actor, String keyword) throws Exception {
         return ids(get("/api/v1/schedules/search").param("keyword", keyword), actor);
     }

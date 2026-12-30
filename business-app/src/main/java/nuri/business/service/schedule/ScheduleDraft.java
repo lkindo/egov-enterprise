@@ -42,6 +42,7 @@ record ScheduleDraft(String scope, String name, String beginYmd, String endYmd, 
             throw invalid("일정 공유 범위를 확인해 주세요.");
         }
         assertCompanyWide(scope);
+        validateOrganizer(dto, current, scope);
         String name = requireScheduleName(dto);
         String beginYmd = normalizeAndValidateDate(dto.getSchdlBgngYmd());
         String endYmd = validateEndDateOrder(beginYmd, dto.getSchdlEndYmd());
@@ -103,7 +104,25 @@ record ScheduleDraft(String scope, String name, String beginYmd, String endYmd, 
         return hasText(schdlSeCd) ? schdlSeCd.trim() : null;
     }
 
-    /** 전사 일정을 만들거나 고치려면 일정 수정 대행 권한이 있어야 한다 — 등록자라도 권한이 없으면 403 이다. */
+    /** 주관은 등록할 때만 정한다. 공식 일정은 등록자도 대행 권한과 고정된 공유 범위를 지켜야 한다. */
+    private static void validateOrganizer(ScheduleDto dto, Schedule current, String scope) {
+        String owner = dto.getPsnSeCd() == null ? Schedule.PERSONAL : dto.getPsnSeCd();
+        if (current != null && !owner.equals(current.getPsnSeCd() == null ? Schedule.PERSONAL : current.getPsnSeCd())) {
+            throw invalid("기존 일정의 주관을 바꿀 수 없습니다. 일정을 다시 불러와 주세요.");
+        }
+        if (Boolean.TRUE.equals(dto.getTakeCharge()) && (current == null || !current.isOfficial())) {
+            throw invalid("공식 일정을 수정할 때만 담당을 인수할 수 있습니다.");
+        }
+        if (Schedule.PERSONAL.equals(owner)) {
+            return;
+        }
+        SecurityUtil.assertPermission("SCHEDULE_UPDATE_ALL");
+        if (!(Schedule.DEPARTMENT.equals(owner) && DEPARTMENT.equals(scope))
+                && !(Schedule.COMPANY.equals(owner) && COMPANY_WIDE.equals(scope))) {
+            throw invalid("공식 일정은 주관 조직과 같은 범위로만 공유합니다.");
+        }
+    }
+
     private static void assertCompanyWide(String scope) {
         if (COMPANY_WIDE.equals(scope)) {
             SecurityUtil.assertPermission("SCHEDULE_UPDATE_ALL");

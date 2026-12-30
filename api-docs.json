@@ -50765,6 +50765,18 @@
             "maxLength": 12,
             "minLength": 0
           },
+          "psnSeCd": {
+            "type": "string",
+            "description": "소유구분코드. 1 또는 미지정 개인, 2 부서 공식, 3 전사 공식. 주관은 등록 시에만 정한다.",
+            "maxLength": 1,
+            "minLength": 0,
+            "pattern": "^[123]$"
+          },
+          "takeCharge": {
+            "type": "boolean",
+            "description": "공식 일정을 수정하는 대행 권한자가 담당을 인수한다.",
+            "writeOnly": true
+          },
           "schdlNm": {
             "type": "string",
             "maxLength": 300,
@@ -50882,6 +50894,10 @@
           "authorNm": {
             "type": "string",
             "description": "작성자 표시명(서버 조회, 미존재 시 null)",
+            "readOnly": true
+          },
+          "managerNm": {
+            "type": "string",
             "readOnly": true
           },
           "frstRgtrId": {

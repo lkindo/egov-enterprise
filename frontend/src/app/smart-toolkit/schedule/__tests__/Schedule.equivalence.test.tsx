@@ -171,6 +171,22 @@ describe('일정 화면 동등성', () => {
     expect(screen.queryByText('공유한 출장')).toBeNull();
   });
 
+  it('대신 등록한 공식 일정은 초대받아야 내 일정에 남고 내가 등록에서 찾을 수 있다', async () => {
+    const official = { schdlBgngYmd: '20260910', schdlEndYmd: '20260910', schdlSeCd: '1',
+      psnSeCd: '2', schdlPicId: 'writer', frstRgtrId: 'writer' };
+    mocks.getMonth.mockResolvedValue([
+      { ...official, schdlSn: 1, schdlNm: '대신 등록' },
+      { ...official, schdlSn: 2, schdlNm: '나도 참석', myAtndRspnsCd: 'ACCEPT' },
+    ]);
+    await renderScreen();
+    expect(await screen.findByText('대신 등록')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '내 일정만' }));
+    expect(screen.queryByText('대신 등록')).toBeNull();
+    expect(screen.getByText('나도 참석')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '내가 등록' }));
+    expect(screen.getByText('대신 등록')).toBeVisible();
+  });
+
   it('월간 클라이언트 구분·검색 필터와 선택 날짜 0건 빈 상태 복구가 동작한다', async () => {
     mocks.getMonth.mockResolvedValue([
       { schdlSn: 7, schdlNm: '개인 회의', schdlSeCd: '2', schdlPlcNm: '소회의실', authorNm: '홍길동', schdlBgngYmd: '20260910', schdlEndYmd: '20260910', editable: true, deletable: true },

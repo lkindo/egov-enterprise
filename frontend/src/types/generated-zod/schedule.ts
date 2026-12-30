@@ -18,6 +18,8 @@ export type ScheduleAttendeeDto = z.infer<typeof ScheduleAttendeeDtoSchema>;
 export const ScheduleDtoSchema = /*#__PURE__*/ (() => z.object({
   schdlSn: z.number().int().optional(),
   schdlSeCd: z.string().min(0).max(12).optional(),
+  psnSeCd: z.string().min(0).max(1).regex(new RegExp("^[123]$")).optional(),
+  takeCharge: z.boolean().optional(),
   schdlNm: z.string().min(0).max(300),
   schdlCn: z.string().min(0).max(4000).optional(),
   reptSeCd: z.string().min(0).max(12).optional(),
@@ -38,6 +40,7 @@ export const ScheduleDtoSchema = /*#__PURE__*/ (() => z.object({
   schdlPicId: z.string().min(0).max(20).optional(),
   atchFileSn: z.number().int().optional(),
   authorNm: z.string().optional(),
+  managerNm: z.string().optional(),
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
   lastMdfrId: z.string().optional(),
@@ -190,6 +193,8 @@ export const ScheduleAttendeeDtoResponseSchema = /*#__PURE__*/ (() => z.object({
 
 export const ScheduleDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   schdlSeCd: z.string().min(0).max(12).optional(),
+  psnSeCd: z.string().min(0).max(1).regex(new RegExp("^[123]$")).optional(),
+  takeCharge: z.boolean().optional(),
   schdlNm: z.string().min(0).max(300),
   schdlCn: z.string().min(0).max(4000).optional(),
   reptSeCd: z.string().min(0).max(12).optional(),
@@ -210,6 +215,7 @@ export const ScheduleDtoRequestSchema = /*#__PURE__*/ (() => z.object({
 export const ScheduleDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   schdlSn: z.number().int().optional().nullable(),
   schdlSeCd: z.string().min(0).max(12).optional().nullable(),
+  psnSeCd: z.string().min(0).max(1).regex(new RegExp("^[123]$")).optional().nullable(),
   schdlNm: z.string().min(0).max(300),
   schdlCn: z.string().min(0).max(4000).optional().nullable(),
   reptSeCd: z.string().min(0).max(12).optional().nullable(),
@@ -228,6 +234,7 @@ export const ScheduleDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   schdlPicId: z.string().min(0).max(20).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
   authorNm: z.string().optional().nullable(),
+  managerNm: z.string().optional().nullable(),
   frstRgtrId: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   lastMdfrId: z.string().optional().nullable(),
