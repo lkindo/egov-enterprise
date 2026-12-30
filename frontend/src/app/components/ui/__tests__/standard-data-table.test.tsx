@@ -609,6 +609,25 @@ describe('StandardDataTable', () => {
     expect(container.querySelector('table')).toHaveAttribute('aria-busy', 'true');
   });
 
+  it('refreshing 중에는 이전 응답의 총 페이지로 현재 페이지를 되돌리지 않는다', () => {
+    const onPageChange = vi.fn();
+    const pagination = { currentPage: 2, totalPages: 1, onPageChange };
+    const { rerender } = renderTable({ pagination, refreshing: true });
+
+    expect(onPageChange).not.toHaveBeenCalled();
+
+    rerender(
+      <StandardDataTable
+        columns={columns}
+        data={rows}
+        pagination={pagination}
+        refreshing={false}
+      />,
+    );
+    expect(onPageChange).toHaveBeenCalledOnce();
+    expect(onPageChange).toHaveBeenCalledWith(1);
+  });
+
   /*
     [2026-10-05] 남은 높이 채움(fillHeight)과 업무 표 행 밀도(rowDensity="work")는 opt-in 이다. 기본은 700px 상자·--cell-*
     패딩·넉넉한 페이저 그대로여야 하고(다른 목록 화면과 시각 회귀 기준선), opt-in 은 그 기본을 지우지 않고 조건 안에서만 덮는다.

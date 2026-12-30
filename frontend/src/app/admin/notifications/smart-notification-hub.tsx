@@ -8,6 +8,7 @@ import { CheckCheck, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useNotificationSettings } from '@/hooks/api/use-notification-settings';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { Button } from '@/components/ui/button';
@@ -181,6 +182,18 @@ export function SmartNotificationHub({ headerActions }: SmartNotificationHubProp
   const total = listQuery.data?.total ?? 0;
   const unreadCount = typeof unreadQuery.data === 'number' ? unreadQuery.data : null;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const recovering = useQueryPageClamp({
+    query: listQuery,
+    page,
+    size: pageSize,
+    enabled: !error,
+    keyForPage: (nextPage) => [...notificationKeys.center, 'list', readFilter, category, keyword, sortDir, nextPage, pageSize],
+    onPageChange: (nextPage) => updateListState({ page: nextPage }),
+  });
+  const latestListStateRef = useRef({ readFilter, page });
+  useEffect(() => {
+    latestListStateRef.current = { readFilter, page };
+  }, [readFilter, page]);
 
   const runAction = async (key: string, action: () => Promise<void | false>, failure: string, refreshList = true) => {
     if (actionLockRef.current) return;
@@ -218,6 +231,9 @@ export function SmartNotificationHub({ headerActions }: SmartNotificationHubProp
 
   const handleMarkAllRead = () => runAction('read-all', async () => {
     const updated = await executeGeneratedOperation(markAllAsReadOperation, {});
+    if (latestListStateRef.current.readFilter === 'unread' && latestListStateRef.current.page > 1) {
+      updateListState({ page: 1 });
+    }
     toast(typeof updated === 'number' ? `알림 ${updated}건을 읽음 처리했습니다.` : '알림을 모두 읽음 처리했습니다.', 'success');
   }, '알림을 모두 읽음 처리하지 못했습니다.');
 
@@ -396,6 +412,7 @@ export function SmartNotificationHub({ headerActions }: SmartNotificationHubProp
   }
 
   const showEmptyRecovery = !listQuery.isPending
+    && !recovering
     && !error
     && !(listQuery.isPlaceholderData && listQuery.isFetching)
     && items.length === 0
@@ -490,7 +507,7 @@ export function SmartNotificationHub({ headerActions }: SmartNotificationHubProp
         columns={columns}
         data={items}
         stickyHeader={false}
-        loading={listQuery.isPending}
+        loading={listQuery.isPending || recovering}
         refreshing={listQuery.isPlaceholderData && listQuery.isFetching}
         error={error}
         onRetry={refresh}

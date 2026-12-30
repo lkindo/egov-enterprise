@@ -166,7 +166,11 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
 
   const close = () => {
     // 열면 읽음이 되므로 목록의 표시를 맞춘다.
-    const shown = [reportBoxKeys.lists, ...(opened?.kind === 'MEMO' ? reportBoxKeys.memoScreens : [])];
+    const shown = [
+      reportBoxKeys.lists,
+      ...(opened?.kind === 'MEMO' ? reportBoxKeys.memoScreens : []),
+      ...(opened?.kind === 'WORK' ? reportBoxKeys.workScreens : []),
+    ];
     for (const queryKey of shown) void queryClient.invalidateQueries({ queryKey });
     setOpened(null);
   };

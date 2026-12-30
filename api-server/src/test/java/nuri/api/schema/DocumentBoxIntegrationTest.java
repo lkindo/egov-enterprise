@@ -222,6 +222,34 @@ class DocumentBoxIntegrationTest {
     }
 
     @Test
+    @DisplayName("권한·버전이 맞지 않는 영구 삭제는 저장소 삭제 준비에 닿지 않고, 권한이 맞을 때만 닿는다")
+    void unauthorizedPurgeDoesNotTouchStorage() throws IOException {
+        Long sn = upload("기밀", 10);
+        discard(sn);
+        // 부재 파일은 ABSENT 로 정상 통과하므로 디렉터리로 바꿔 captureDeletionIdentity 도달 시 500 이 터지게 한다.
+        Long fileSn = fileOf(sn, 1);
+        var storedFile = jdbc.queryForMap("SELECT file_strg_path, strg_file_nm FROM tb_file_detail WHERE atch_file_sn = ?", fileSn);
+        Path target = storageRoot.resolve(String.valueOf(storedFile.get("file_strg_path")))
+                .resolve(String.valueOf(storedFile.get("strg_file_nm")));
+        Files.delete(target);
+        Files.createDirectory(target);
+        try {
+            signIn(loner, MEMBER);
+            assertCode(outcomeOf(() -> purges.purgeDocument(sn, 1)), CommonErrorCode.RESOURCE_NOT_FOUND);
+            signIn(reader, MEMBER);
+            assertCode(outcomeOf(() -> purges.purgeDocument(sn, 1)), CommonErrorCode.ACCESS_DENIED);
+            signIn(writer, MEMBER);
+            assertCode(outcomeOf(() -> purges.purgeDocument(sn, 0)), CommonErrorCode.CONCURRENT_MODIFICATION);
+            // 양성 대조: outcomeOf 가 보안 문맥을 비우므로 다시 로그인한 뒤 권한·버전을 통과시켜 저장소 준비(500)에 닿음을 확인한다.
+            signIn(writer, MEMBER);
+            assertCode(outcomeOf(() -> purges.purgeDocument(sn, 1)), CommonErrorCode.INTERNAL_SERVER_ERROR);
+        } finally {
+            Files.deleteIfExists(target);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_kpng_doc_info WHERE kpng_doc_sn = ?", Integer.class, sn)).isOne();
+    }
+
+    @Test
     @DisplayName("상세·목록·문서함과 관리 상세는 한 시점의 자료로 읽는다")
     void readsAtOnePointInTime() {
         Long sn = upload("안내", 10);

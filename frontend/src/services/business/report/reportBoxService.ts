@@ -43,4 +43,6 @@ export const reportBoxKeys = {
   detail: ({ kind, reportSn }: ReportReference) => ['report-box', 'detail', kind, reportSn] as const,
   /** 메모 보고 화면이 들고 있는 같은 보고. 보고함에서 읽거나 지시하면 함께 낡는다 — 그대로 두면 그 화면이 지시가 없는 줄 알고 묻지 않고 바꾼다. */
   memoScreens: [['memo-reports'], ['memo-report-detail']] as const,
+  /** 업무 보고 화면이 들고 있는 같은 보고. 보고함에서 의견을 남기면 수정·삭제 가능 여부가 바뀐다 — 그대로 두면 구 캐시로 제출해 409가 난다. */
+  workScreens: [['work-reports']] as const,
 };

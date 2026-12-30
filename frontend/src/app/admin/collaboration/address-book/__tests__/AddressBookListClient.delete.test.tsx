@@ -389,4 +389,29 @@ describe('AddressBookListClient delete guard', () => {
     await act(async () => { resolveConfirm(false); });
     expect(mocks.deleteAddressBook).not.toHaveBeenCalled();
   });
+
+  it('2페이지 마지막 주소록을 삭제해 총 1페이지로 줄면 1페이지로 복귀한다', async () => {
+    mocks.getAddressBooks
+      .mockResolvedValueOnce({ list: [], total: 1, totalPage: 1 })
+      .mockResolvedValueOnce({ list: [{ ...addressBook, adbkSn: 1, adbkNm: '남은 주소록' }], total: 1, totalPage: 1 });
+    const initialData = {
+      list: [{ ...addressBook, adbkSn: 11, adbkNm: '2쪽 주소록', wrterId: mocks.userId, frstRgtrId: mocks.userId }],
+      total: 11,
+      totalPage: 2,
+      ownerUserId: mocks.userId,
+    };
+    const dataPromise = Object.assign(Promise.resolve(initialData), {
+      status: 'fulfilled' as const,
+      value: initialData,
+    });
+    render(
+      <Suspense fallback={<span>주소록 로딩</span>}>
+        <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 2, searchWrd: '' }} />
+      </Suspense>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '2쪽 주소록 주소록 삭제' }));
+    expect(await screen.findByText('남은 주소록')).toBeInTheDocument();
+    expect(mocks.getAddressBooks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+  });
 });
