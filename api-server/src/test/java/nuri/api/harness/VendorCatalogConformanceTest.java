@@ -53,6 +53,8 @@ class VendorCatalogConformanceTest {
     private static CatalogNames baseline;
     private static CatalogNames current;
     private static Map<String, Map<String, String>> schema;
+    private static Map<String, Set<String>> notNullColumns;
+    private static Map<String, Set<String>> nullableUnknownColumns;
     private static Map<String, Map<String, Set<String>>> uniques;
     private static Set<String> grants;
     private static Set<String> views;
@@ -77,7 +79,9 @@ class VendorCatalogConformanceTest {
             DatabaseMetaData metadata = connection.getMetaData();
             Map<String, String> stored = new LinkedHashMap<>();
             storedTables = new TreeSet<>();
-            schema = readColumns(connection, metadata, stored, storedTables);
+            notNullColumns = new TreeMap<>();
+            nullableUnknownColumns = new TreeMap<>();
+            schema = readColumns(connection, metadata, stored, storedTables, notNullColumns);
             views = readViews(connection, metadata);
             uniques = readUniques(connection, metadata, stored);
             primaryKeys = readPrimaryKeys(connection, metadata, stored);
@@ -86,13 +90,24 @@ class VendorCatalogConformanceTest {
     }
 
     @Test
-    @DisplayName("엔티티 매핑이 실제 컬럼에 맞는다 — PK 전략·숫자 변환·길이 초과")
+    @DisplayName("엔티티 매핑이 실제 컬럼에 맞는다 — PK 전략·숫자 변환·길이 초과·단방향 NOT NULL(물리→JPA)")
     void entityMappingsFitThePhysicalColumns() {
         var entities = SchemaConformanceRules.entityClasses("nuri");
-        var audit = SchemaConformanceRules.auditEntities(entities, schema);
-        if (entities.size() < MIN_ENTITIES || audit.checkedColumns() < MIN_CHECKED_COLUMNS) {
+        var audit = SchemaConformanceRules.auditEntities(entities, schema, notNullColumns);
+        int mappedUnknown = 0;
+        for (Class<?> entity : entities) {
+            Set<String> unknowns = nullableUnknownColumns.getOrDefault(SchemaConformanceRules.tableNameOf(entity), Set.of());
+            for (var field : SchemaConformanceRules.persistentFieldEntries(entity)) {
+                if (unknowns.contains(SchemaConformanceRules.columnNameOf(field.field()))) {
+                    mappedUnknown++;
+                }
+            }
+        }
+        if (entities.size() < MIN_ENTITIES || audit.checkedColumns() < MIN_CHECKED_COLUMNS
+                || audit.checkedNotNullColumns() == 0 || mappedUnknown > 0) {
             fail("게이트 무결성 파손: 엔티티 " + entities.size() + "종 / 대조 컬럼 " + audit.checkedColumns()
-                    + "건 — 카탈로그 조회 파손 의심(예상 하한 " + MIN_ENTITIES + "종·" + MIN_CHECKED_COLUMNS + "건).");
+                    + "건 / 매핑 NOT NULL 컬럼 " + audit.checkedNotNullColumns() + "건 / 매핑 nullableUnknown=" + mappedUnknown
+                    + " — 카탈로그 조회 파손 의심(예상 하한 " + MIN_ENTITIES + "종·" + MIN_CHECKED_COLUMNS + "건, 매핑 NOT NULL > 0, unknown = 0).");
         }
         report("엔티티 매핑과 실제 컬럼의 불일치", audit.violations());
     }
@@ -190,7 +205,8 @@ class VendorCatalogConformanceTest {
      * 표 → 컬럼 → 규칙이 읽는 타입. {@code stored} 에 드라이버에 다시 넘길 저장 표기를 남긴다(Oracle 은 대문자다).
      * {@code storedTables} 는 드라이버가 답한 표 이름 그대로다 — {@code stored} 의 키는 소문자로 접어 TB_A 와 "tb_a" 가 겹친다.
      */
-    private static Map<String, Map<String, String>> readColumns(Connection connection, DatabaseMetaData metadata, Map<String, String> stored, Set<String> storedTables) throws SQLException {
+    private static Map<String, Map<String, String>> readColumns(Connection connection, DatabaseMetaData metadata, Map<String, String> stored,
+            Set<String> storedTables, Map<String, Set<String>> notNulls) throws SQLException {
         try (ResultSet tables = metadata.getTables(connection.getCatalog(), schema(connection), "%", new String[] {"TABLE"})) {
             while (tables.next()) {
                 stored.put(lower(tables.getString("TABLE_NAME")), tables.getString("TABLE_NAME"));
@@ -202,8 +218,15 @@ class VendorCatalogConformanceTest {
             while (rows.next()) {
                 String table = lower(rows.getString("TABLE_NAME"));
                 if (stored.containsKey(table)) {
-                    columns.computeIfAbsent(table, key -> new LinkedHashMap<>()).put(lower(rows.getString("COLUMN_NAME")),
+                    String column = lower(rows.getString("COLUMN_NAME"));
+                    columns.computeIfAbsent(table, key -> new LinkedHashMap<>()).put(column,
                             SchemaConformanceRules.physicalType(rows.getInt("DATA_TYPE"), rows.getString("TYPE_NAME"), rows.getInt("COLUMN_SIZE"), rows.getInt("DECIMAL_DIGITS")));
+                    int nullable = rows.getInt("NULLABLE");
+                    if (nullable == DatabaseMetaData.columnNoNulls) {
+                        notNulls.computeIfAbsent(table, key -> new TreeSet<>()).add(column);
+                    } else if (nullable == DatabaseMetaData.columnNullableUnknown) {
+                        nullableUnknownColumns.computeIfAbsent(table, key -> new TreeSet<>()).add(column);
+                    }
                 }
             }
         }

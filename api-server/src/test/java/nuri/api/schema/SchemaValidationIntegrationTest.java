@@ -229,6 +229,40 @@ class SchemaValidationIntegrationTest {
         }
     }
 
+    /**
+     * 실 PostgreSQL {@code information_schema.columns} 기반 단방향 NOT NULL 검증(물리 {@code NOT NULL} → JPA 비-null 선언).
+     * 정적 SQL 재생 대신 실제 Flyway 적용 카탈로그를 사용한다. 역방향 기존 7건({@code @Column(nullable = false)} 인데 물리 컬럼이 NULL 허용)은
+     * Batch 3 라이브 DB 실측(H1) 및 ZDM 마이그레이션으로 별도 처리한다.
+     */
+    @Test
+    @DisplayName("실 PostgreSQL NOT NULL 컬럼은 엔티티에 비-null 근거(@Column(nullable=false) 등)가 있어야 한다")
+    void physicalNotNullColumnsAreDeclaredNonNullInEntities() throws SQLException {
+        Map<String, Set<String>> physicalColumns = new TreeMap<>();
+        Map<String, Set<String>> notNullColumns = new TreeMap<>();
+        try (Connection conn = dataSource.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT c.table_name, c.column_name, c.is_nullable "
+                     + "FROM information_schema.columns c "
+                     + "JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name "
+                     + "WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'")) {
+            while (rs.next()) {
+                String table = rs.getString(1).toLowerCase(java.util.Locale.ROOT);
+                String column = rs.getString(2).toLowerCase(java.util.Locale.ROOT);
+                physicalColumns.computeIfAbsent(table, ignored -> new LinkedHashSet<>()).add(column);
+                if ("NO".equalsIgnoreCase(rs.getString(3))) {
+                    notNullColumns.computeIfAbsent(table, ignored -> new LinkedHashSet<>()).add(column);
+                }
+            }
+        }
+        var entities = nuri.api.harness.SchemaConformanceRules.entityClasses("nuri");
+        var audit = nuri.api.harness.SchemaConformanceRules.auditNotNullColumns(entities, physicalColumns, notNullColumns);
+        assertThat(entities).as("엔티티 스캔이 비어 있으면 검증이 vacuous 하다").isNotEmpty();
+        assertThat(audit.checkedNotNullColumns()).as("매핑된 NOT NULL 컬럼 대조 건수가 0이면 카탈로그 조회가 무너진 것이다").isGreaterThan(0);
+        assertThat(audit.violations())
+                .as("물리 NOT NULL 컬럼과 엔티티 매핑 불일치:\n%s", String.join("\n", audit.violations()))
+                .isEmpty();
+    }
+
     @Test
     @DisplayName("이관 표준 스키마 카탈로그(db_columns.json)가 Flyway 적용 스키마와 일치한다")
     void migrationColumnCatalogMatchesMigratedSchema() throws SQLException, IOException {

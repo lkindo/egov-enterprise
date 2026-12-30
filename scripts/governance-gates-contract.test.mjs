@@ -722,6 +722,16 @@ test('a tagged dummy class cannot impersonate the registered basename test class
 test('registered Java gates cannot silently disable or conditionally skip themselves', () => {
   assert.equal(hasGateSkipConstruct('@Disabled class Gate { @Test void rule() {} }'), true);
   assert.equal(hasGateSkipConstruct('class Gate { @Test void rule() { assumeTrue(false); } }'), true);
+  assert.equal(hasGateSkipConstruct('@Testcontainers(disabledWithoutDocker = true) class Gate { @Test void rule() {} }'), true);
+  assert.equal(hasGateSkipConstruct('@ Testcontainers(disabledWithoutDocker = true) class Gate { @Test void rule() {} }'), true);
+  assert.equal(hasGateSkipConstruct('@/* comment */Testcontainers(disabledWithoutDocker = true) class Gate { @Test void rule() {} }'), true);
+  assert.equal(hasGateSkipConstruct('@Testcontainers(disabledWithout\\u0044ocker = true) class Gate { @Test void rule() {} }'), true);
+  assert.equal(hasGateSkipConstruct('@org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true) class Gate { @Test void rule() {} }'), true);
+  assert.equal(hasGateSkipConstruct('@Testcontainers(disabledWithoutDocker = (true)) class Gate { @Test void rule() {} }'), true);
+  assert.equal(hasGateSkipConstruct('@Testcontainers(parallel = (true), disabledWithoutDocker = true) class Gate { @Test void rule() {} }'), true);
+  assert.equal(hasGateSkipConstruct('@Testcontainers(disabledWithoutDocker = FLAG) class Gate { @Test void rule() {} }'), true);
+  assert.equal(hasGateSkipConstruct('@Testcontainers class Gate { @Test void rule() {} }'), false);
+  assert.equal(hasGateSkipConstruct('@Testcontainers(disabledWithoutDocker = false) class Gate { @Test void rule() {} }'), false);
   assert.equal(hasGateSkipConstruct('class Gate { @Test void rule() {} }'), false);
 });
 

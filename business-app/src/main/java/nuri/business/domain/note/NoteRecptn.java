@@ -43,7 +43,7 @@ public class NoteRecptn extends BaseEntity {
     private String rcptnSeCd;
 
     /** 수신자 관점 삭제여부(파티별 논리삭제, V2_21). 'Y' 면 수신함에서 숨김. */
-    @Column(length = 1)
+    @Column(length = 1, nullable = false)
     private String delYn;
 
     NoteRecptn(Long noteRcptnSn, Note note, NoteTrnsmit noteDsptch,

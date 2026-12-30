@@ -6,6 +6,8 @@ import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import jakarta.persistence.ExcludeSuperclassListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -17,7 +19,13 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import nuri.foundation.domain.common.IntegralStringConverter;
+import org.springframework.data.annotation.CreatedBy;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedBy;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -45,7 +53,7 @@ import java.util.regex.Pattern;
  * 스키마 규칙 한 벌. PostgreSQL 은 하네스 린터가 SQL 파일을 재생한 결과로, 벤더 DB 는 {@link VendorCatalogConformanceTest} 가
  * 실제 카탈로그로 같은 규칙을 부른다. 규칙을 두 벌로 두면 벤더만 조용히 느슨해진다.
  */
-final class SchemaConformanceRules {
+public final class SchemaConformanceRules {
 
     private static final Logger log = LoggerFactory.getLogger(SchemaConformanceRules.class);
 
@@ -72,7 +80,7 @@ final class SchemaConformanceRules {
 
     // ── 엔티티 매핑 ──────────────────────────────────────────────────────────────
 
-    static List<Class<?>> entityClasses(String scanBase) {
+    public static List<Class<?>> entityClasses(String scanBase) {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
         List<Class<?>> classes = new ArrayList<>();
@@ -111,14 +119,21 @@ final class SchemaConformanceRules {
         return name.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
     }
 
+    record PersistentField(Field field, boolean embeddedId) {
+    }
+
     /** 컬럼으로 매핑되는 필드만 — 임베디드는 재귀적으로 펼치고 연관·정적/transient 는 제외한다. */
     static List<Field> persistentFields(Class<?> clazz) {
-        List<Field> fields = new ArrayList<>();
-        collectPersistentFields(clazz, fields, new HashSet<>());
+        return persistentFieldEntries(clazz).stream().map(PersistentField::field).toList();
+    }
+
+    static List<PersistentField> persistentFieldEntries(Class<?> clazz) {
+        List<PersistentField> fields = new ArrayList<>();
+        collectPersistentFields(clazz, fields, new HashSet<>(), false);
         return fields;
     }
 
-    private static void collectPersistentFields(Class<?> clazz, List<Field> fields, Set<Class<?>> visiting) {
+    private static void collectPersistentFields(Class<?> clazz, List<PersistentField> fields, Set<Class<?>> visiting, boolean inEmbeddedId) {
         if (!visiting.add(clazz)) {
             return;
         }
@@ -128,7 +143,7 @@ final class SchemaConformanceRules {
                     continue;
                 }
                 if (f.isAnnotationPresent(Embedded.class) || f.isAnnotationPresent(EmbeddedId.class)) {
-                    collectPersistentFields(f.getType(), fields, visiting);
+                    collectPersistentFields(f.getType(), fields, visiting, inEmbeddedId || f.isAnnotationPresent(EmbeddedId.class));
                     continue;
                 }
                 if (f.isAnnotationPresent(Transient.class)
@@ -137,7 +152,7 @@ final class SchemaConformanceRules {
                         || f.isAnnotationPresent(ElementCollection.class)) {
                     continue;
                 }
-                fields.add(f);
+                fields.add(new PersistentField(f, inEmbeddedId));
             }
         }
         visiting.remove(clazz);
@@ -177,6 +192,54 @@ final class SchemaConformanceRules {
             }
         }
         return problems;
+    }
+
+    /**
+     * 단방향 정합 규칙: 운영 물리 스키마가 {@code NOT NULL} 인 컬럼은 JPA 엔티티에서도 비-null 근거가 있어야 한다
+     * (H2 {@code create-drop} 이 nullable 로 열어 두어 런타임 NOT NULL 위반을 놓치는 방향 차단 — 기존 {@code 길이 초과} 와 동일한 단방향 보호).
+     * 역방향({@code @Column(nullable = false)} 인데 물리 컬럼이 NULL 허용인 기존 7건)은 Batch 3 라이브 DB 실측(H1) 및 ZDM 마이그레이션으로 별도 처리한다.
+     */
+    static List<FieldProblem> fieldProblems(Class<?> clazz, String table, String column, Field field, String physicalType,
+                                            boolean embeddedId, boolean dbNotNull) {
+        List<FieldProblem> problems = fieldProblems(clazz, table, column, field, physicalType);
+        if (dbNotNull && !isJpaNonNull(clazz, field, embeddedId)) {
+            problems.add(new FieldProblem("not-null", String.format(
+                    "%s → %s.%s [NOT NULL 불일치] 물리 컬럼은 NOT NULL 인데 엔티티에 @Column(nullable = false) 가 없습니다",
+                    clazz.getSimpleName(), table, column)));
+        }
+        return problems;
+    }
+
+    private static boolean isJpaNonNull(Class<?> entityClass, Field field, boolean embeddedId) {
+        Column column = field.getAnnotation(Column.class);
+        if (embeddedId || field.isAnnotationPresent(Id.class) || field.isAnnotationPresent(Version.class)
+                || field.getType().isPrimitive()
+                || (column != null && !column.nullable())) {
+            return true;
+        }
+        return isAuditingField(field) && (column == null || column.insertable()) && hasAuditingListener(entityClass);
+    }
+
+    private static boolean isAuditingField(Field field) {
+        return field.isAnnotationPresent(CreatedBy.class) || field.isAnnotationPresent(CreatedDate.class)
+                || field.isAnnotationPresent(LastModifiedBy.class) || field.isAnnotationPresent(LastModifiedDate.class);
+    }
+
+    private static boolean hasAuditingListener(Class<?> clazz) {
+        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
+            EntityListeners listeners = c.getAnnotation(EntityListeners.class);
+            if (listeners != null) {
+                for (Class<?> listener : listeners.value()) {
+                    if (listener == AuditingEntityListener.class) {
+                        return true;
+                    }
+                }
+            }
+            if (c.isAnnotationPresent(ExcludeSuperclassListeners.class)) {
+                break;
+            }
+        }
+        return false;
     }
 
     private static int entityLength(Field field) {
@@ -268,28 +331,80 @@ final class SchemaConformanceRules {
      * 여기서 함께 막으면 같은 불변식을 두 게이트가 지키게 되므로 부재는 건너뛰고 대조한 수만 센다.
      */
     static EntityAudit auditEntities(List<Class<?>> entities, Map<String, Map<String, String>> schema) {
+        return auditEntities(entities, schema, Map.of());
+    }
+
+    static EntityAudit auditEntities(List<Class<?>> entities, Map<String, Map<String, String>> schema,
+                                     Map<String, Set<String>> notNullColumns) {
         List<String> violations = new ArrayList<>();
         int checked = 0;
+        int checkedNotNull = 0;
         for (Class<?> clazz : entities) {
             String table = tableNameOf(clazz);
             Map<String, String> columns = schema.get(table);
             if (columns == null) {
                 continue;
             }
-            for (Field field : persistentFields(clazz)) {
+            Set<String> tableNotNulls = notNullColumns.getOrDefault(table, Set.of());
+            for (PersistentField entry : persistentFieldEntries(clazz)) {
+                Field field = entry.field();
                 String column = columnNameOf(field);
                 String physicalType = columns.get(column);
                 if (physicalType == null) {
                     continue;
                 }
                 checked++;
-                fieldProblems(clazz, table, column, field, physicalType).forEach(problem -> violations.add(problem.message()));
+                boolean dbNotNull = tableNotNulls.contains(column);
+                if (dbNotNull) {
+                    checkedNotNull++;
+                }
+                fieldProblems(clazz, table, column, field, physicalType, entry.embeddedId(), dbNotNull)
+                        .forEach(problem -> violations.add(problem.message()));
             }
         }
-        return new EntityAudit(violations, checked);
+        return new EntityAudit(violations, checked, checkedNotNull);
     }
 
-    record EntityAudit(List<String> violations, int checkedColumns) {
+    /**
+     * 실 PostgreSQL {@code information_schema.columns} 기준 단방향 NOT NULL 검증(물리 {@code NOT NULL} → JPA 비-null 선언).
+     * 역방향 기존 7건은 Batch 3 라이브 DB NULL 실측(H1) 및 ZDM 마이그레이션으로 별도 처리한다.
+     */
+    public static NotNullAudit auditNotNullColumns(List<Class<?>> entities, Map<String, Set<String>> physicalColumns,
+                                                   Map<String, Set<String>> notNullColumns) {
+        List<String> violations = new ArrayList<>();
+        int checked = 0;
+        int checkedNotNull = 0;
+        for (Class<?> clazz : entities) {
+            String table = tableNameOf(clazz);
+            Set<String> columns = physicalColumns.get(table);
+            if (columns == null) {
+                continue;
+            }
+            Set<String> tableNotNulls = notNullColumns.getOrDefault(table, Set.of());
+            for (PersistentField entry : persistentFieldEntries(clazz)) {
+                Field field = entry.field();
+                String column = columnNameOf(field);
+                if (!columns.contains(column)) {
+                    continue;
+                }
+                checked++;
+                if (tableNotNulls.contains(column)) {
+                    checkedNotNull++;
+                    if (!isJpaNonNull(clazz, field, entry.embeddedId())) {
+                        violations.add(String.format(
+                                "%s → %s.%s [NOT NULL 불일치] 물리 컬럼은 NOT NULL 인데 엔티티에 @Column(nullable = false) 가 없습니다",
+                                clazz.getSimpleName(), table, column));
+                    }
+                }
+            }
+        }
+        return new NotNullAudit(violations, checked, checkedNotNull);
+    }
+
+    public record NotNullAudit(List<String> violations, int checkedColumns, int checkedNotNullColumns) {
+    }
+
+    record EntityAudit(List<String> violations, int checkedColumns, int checkedNotNullColumns) {
     }
 
     // ── 명명·감사 컬럼 ───────────────────────────────────────────────────────────

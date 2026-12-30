@@ -121,9 +121,10 @@ public class Board extends BaseEntity implements Serializable {
      * <p>{@code updatable = false} — 엔티티 저장(작성자 수정·해결 표시·삭제)은 이 컬럼을 쓰지 않는다. 쓰기는 운영 화면의 고정 경로가
      * 부르는 한 문장 UPDATE({@code BoardRepository#updatePin}) 하나뿐이다. 그래서 고정·해제가 {@code @Version} 을 올리지 않고
      * (그 사이 열어 둔 작성자 수정이 409 가 되지 않는다), 옛 버전으로 저장한 작성자 수정이 고정을 덮지도 않는다.
-     * DB 는 NOT NULL DEFAULT 'N' 이다 — 이 파일의 다른 Y/N 컬럼처럼 nullable 을 적지 않는다(엔티티 INSERT 는 늘 값을 싣는다).
+     * DB 는 NOT NULL DEFAULT 'N' 이다 — 엔티티 INSERT 는 늘 기본값 "N" 을 싣는다.
      */
-    @Column(name = "upend_fix_yn", length = 1, updatable = false)
+    @org.hibernate.annotations.ColumnDefault("'N'")
+    @Column(name = "upend_fix_yn", length = 1, nullable = false, updatable = false)
     private String upendFixYn = "N";
 
     /** 상단 고정 종료일(yyyyMMdd, V2_141). 고정 중일 때만 있다. 쓰기 경로는 {@link #upendFixYn} 과 같다. */

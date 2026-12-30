@@ -57,7 +57,7 @@ public class Menu extends BaseEntity {
     @Column(length = 1)
     private String routeMdfcnYn;
 
-    @Column(length = 1)
+    @Column(length = 1, nullable = false)
     private String useYn = "Y";
 
     /**
