@@ -8237,6 +8237,10 @@ export interface components {
             /** Format: int64 */
             readonly schdlSn?: number;
             schdlSeCd?: string;
+            /** @description 소유구분코드. 1 또는 미지정 개인, 2 부서 공식, 3 전사 공식. 주관은 등록 시에만 정한다. */
+            psnSeCd?: string;
+            /** @description 공식 일정을 수정하는 대행 권한자가 담당을 인수한다. */
+            takeCharge?: boolean;
             schdlNm: string;
             schdlCn?: string;
             reptSeCd?: string;
@@ -8270,6 +8274,7 @@ export interface components {
             atchFileSn?: number;
             /** @description 작성자 표시명(서버 조회, 미존재 시 null) */
             readonly authorNm?: string;
+            readonly managerNm?: string;
             readonly frstRgtrId?: string;
             /** Format: date-time */
             readonly crtDt?: string;

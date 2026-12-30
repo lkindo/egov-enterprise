@@ -23,7 +23,7 @@ export const getScheduleOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => ScheduleDtoResponseSchema),
   envelopeSchema: ApiResponseScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [["attendeeIds"],["repeat"]],
+  responseForbiddenPaths: [["takeCharge"],["attendeeIds"],["repeat"]],
   });
 })();
 
@@ -41,7 +41,7 @@ export const updateScheduleOperation = /*#__PURE__*/ (() => {
   requestSchema: ScheduleDtoRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [["schdlSn"],["repeated"],["following"],["followingInvitations"],["attendees"],["attendeeCount"],["myAtndRspnsCd"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
+  requestForbiddenPaths: [["schdlSn"],["repeated"],["following"],["followingInvitations"],["attendees"],["attendeeCount"],["myAtndRspnsCd"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["managerNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -79,7 +79,7 @@ export const updateFollowingSchedulesOperation = /*#__PURE__*/ (() => {
   requestSchema: ScheduleFollowingUpdateRequestRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [["schedule","schdlSn"],["schedule","repeated"],["schedule","following"],["schedule","followingInvitations"],["schedule","attendees"],["schedule","attendeeCount"],["schedule","myAtndRspnsCd"],["schedule","schdlIpAddr"],["schedule","schdlPicId"],["schedule","authorNm"],["schedule","frstRgtrId"],["schedule","crtDt"],["schedule","lastMdfrId"],["schedule","mdfcnDt"],["schedule","schdlDeptId"],["schedule","editable"],["schedule","deletable"]],
+  requestForbiddenPaths: [["schedule","schdlSn"],["schedule","repeated"],["schedule","following"],["schedule","followingInvitations"],["schedule","attendees"],["schedule","attendeeCount"],["schedule","myAtndRspnsCd"],["schedule","schdlIpAddr"],["schedule","schdlPicId"],["schedule","authorNm"],["schedule","managerNm"],["schedule","frstRgtrId"],["schedule","crtDt"],["schedule","lastMdfrId"],["schedule","mdfcnDt"],["schedule","schdlDeptId"],["schedule","editable"],["schedule","deletable"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -118,7 +118,7 @@ export const getScheduleListOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => PageResponseScheduleDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [["list","*","attendeeIds"],["list","*","repeat"]],
+  responseForbiddenPaths: [["list","*","takeCharge"],["list","*","attendeeIds"],["list","*","repeat"]],
   });
 })();
 
@@ -136,7 +136,7 @@ export const createScheduleOperation = /*#__PURE__*/ (() => {
   requestSchema: ScheduleDtoRequestSchema.strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
-  requestForbiddenPaths: [["schdlSn"],["repeated"],["following"],["followingInvitations"],["attendees"],["attendeeCount"],["myAtndRspnsCd"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
+  requestForbiddenPaths: [["schdlSn"],["repeated"],["following"],["followingInvitations"],["attendees"],["attendeeCount"],["myAtndRspnsCd"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["managerNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -213,7 +213,7 @@ export const getScheduleByDateRangeOperation = /*#__PURE__*/ (() => {
   responseSchema: z.array(z.lazy(() => ScheduleDtoResponseSchema)),
   envelopeSchema: ApiResponseListScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [["*","attendeeIds"],["*","repeat"]],
+  responseForbiddenPaths: [["*","takeCharge"],["*","attendeeIds"],["*","repeat"]],
   });
 })();
 
@@ -232,7 +232,7 @@ export const getMonthlyScheduleOperation = /*#__PURE__*/ (() => {
   responseSchema: z.array(z.lazy(() => ScheduleDtoResponseSchema)),
   envelopeSchema: ApiResponseListScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [["*","attendeeIds"],["*","repeat"]],
+  responseForbiddenPaths: [["*","takeCharge"],["*","attendeeIds"],["*","repeat"]],
   });
 })();
 
@@ -251,6 +251,6 @@ export const getDeptScheduleListOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => PageResponseScheduleDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [["list","*","attendeeIds"],["list","*","repeat"]],
+  responseForbiddenPaths: [["list","*","takeCharge"],["list","*","attendeeIds"],["list","*","repeat"]],
   });
 })();

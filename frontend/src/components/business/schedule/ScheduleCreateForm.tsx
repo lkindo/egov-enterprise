@@ -40,6 +40,7 @@ import {
   defaultTimes,
   endAfterMovingStart,
   fromTimeInput,
+  officialScheduleLabel,
   reminderAfterToggle,
   reminderOptions,
   reminderPassed,
@@ -58,6 +59,7 @@ const scheduleValidationLabels: Record<string, string> = {
   attendeeIds: '참석자',
   bfhdNotiSeCd: '미리 알림',
   schdlSeCd: '공유 범위',
+  psnSeCd: '일정 주관',
 };
 
 /** 일정 하나의 참석자 상한. 서버(ScheduleAttendees)와 같은 값이다. */
@@ -141,7 +143,7 @@ interface ScheduleCreateFormProps {
   /** 캘린더에서 선택한 날짜(yyyyMMdd). 없으면 오늘. 등록 모드에서만 쓰인다. */
   defaultYmd: string;
   /** 수정 모드일 때 기존 값. 참석자가 있는 상세 응답이어야 한다 — 목록 행에는 참석자가 없어, 그대로 저장하면 모두 빠진다. */
-  initialData?: Partial<ScheduleFormValues>;
+  initialData?: Omit<Partial<ScheduleFormValues>, 'psnSeCd'> & { psnSeCd?: string | null };
   /** 공유 범위를 부서로 고정한다. 부서 일정 화면이 쓴다. */
   departmentOnly?: boolean;
   /**
@@ -174,6 +176,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
       schdlEndYmd: initialEndYmd ?? defaultYmd,
       schdlPlcNm: initialData?.schdlPlcNm ?? '',
       // 기본은 개인 일정('2')이다. 부서 공유('1')로 등록하면 같은 부서원에게도 보인다.
+      psnSeCd: initialData?.psnSeCd ?? undefined,
       schdlSeCd: departmentOnly ? '1' : initialData?.schdlSeCd ?? '2',
       allDay: !initialData?.schdlBgngHm,
       repeatUnit: '' as RepeatFieldValues['repeatUnit'],
@@ -187,7 +190,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
       // ⚠ [전체 치환] PUT /schedules/{schdlSn} 는 부분 수정이 아니다 — Schedule.updateAll 이
       //   이 필드들을 통째로 덮어쓰므로, 이 폼이 묻지 않는 필드를 빠뜨리면 null 로 지워진다
       //   (시각·미리 알림·참석자만 생략하면 유지된다).
-      //   담당자(schdlPicId)는 서버가 기존 값으로 고정한다. 아래 3개와 첨부(atchFileSn)는
+      //   담당자(schdlPicId)는 서버가 결정한다. 아래 3개와 첨부(atchFileSn)는
       //   전달하지 않으면 사라진다. 특히 schdlImprtCd(일정 중요도)는
       //   2026-10-20 전까지 /smart-toolkit/schedule/dept 가 'A' 로 저장했고 기존 행에 그 값이 남아 있어, 같은 일정을 이
       //   모달에서 수정하면 교차 화면 데이터 유실이 된다(ReportCreateForm 의 rptSeCd 왕복과 같은 계약).
@@ -206,6 +209,14 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
   const canNotify = hasDeliveryChannel('notification');
   const [allDay, beginYmd, beginHm, reminder, attendeeIds, repeatUnit] = form.watch(['allDay', 'schdlBgngYmd', 'schdlBgngHm', 'bfhdNotiSeCd', 'attendeeIds', 'repeatUnit']);
   const attendees = attendeeIds ?? [];
+  const scope = form.watch('schdlSeCd');
+  const organizer = form.watch('psnSeCd') ?? '1';
+  const official = officialScheduleLabel({ psnSeCd: organizer });
+  const [takeCharge, setTakeCharge] = useState(false);
+  const [sharingConfirmed, setSharingConfirmed] = useState(false);
+  const expandsSharing = isEdit && scope !== initialData?.schdlSeCd &&
+    (scope === '3' || (scope === '1' && initialData?.schdlSeCd !== '3'));
+  const needsConfirmation = expandsSharing && !sharingConfirmed;
   const [isPickerOpen, setPickerOpen] = useState(false);
   /** 참석자의 이름. 폼은 식별자만 보내므로 화면에 보일 이름은 따로 둔다. */
   const [people, setPeople] = useState<ReadonlyMap<string, ScheduleAttendee>>(
@@ -214,7 +225,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
   const existingAtchFileSn = initialData?.atchFileSn ?? undefined;
   const attachments = useAttachmentSelection(existingAtchFileSn, isEdit);
 
-  const isDirty = form.formState.isDirty || attachments.hasAttachmentChanges;
+  const isDirty = form.formState.isDirty || attachments.hasAttachmentChanges || takeCharge;
 
   useEffect(() => {
     onEditStateChange?.({ dirty: isDirty, pending: isSavePending });
@@ -269,7 +280,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
   const addAttendee = (person: UserSearchResult) => {
     const { esntlId, userNm, deptNm } = person;
     if (!esntlId || attendees.includes(esntlId)) return;
-    if (esntlId === user?.esntlId && (!isEdit || initialData?.frstRgtrId === user?.id)) {
+    if (!official && esntlId === user?.esntlId && (!isEdit || initialData?.frstRgtrId === user?.id)) {
       toast(canNotify && reminder && !reminderPassed(reminder, beginYmd ?? '', beginHm ?? '', allDay)
         ? '등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있고, 시작 알림을 끄지 않았으면 미리 알림도 받습니다.'
         : '등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있습니다.', 'info');
@@ -282,9 +293,10 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
     form.setValue('attendeeIds', attendees.filter((id) => id !== esntlId), { shouldDirty: true });
 
   const handleSubmit = async ({ allDay: savesAllDay, repeatUnit, repeatEvery, repeatDays: weekdays, repeatLastYmd, ...entered }: ScheduleFormFieldValues) => {
-    if (submitPendingRef.current) return;
+    if (submitPendingRef.current || needsConfirmation) return;
     const values: ScheduleFormValues = {
       ...entered,
+      ...(takeCharge && official && isEdit ? { takeCharge: true } : {}),
       // 종일이면 두 시각을 빈 값으로 보내 비운다. 생략하면 서버가 지금 시각을 유지한다.
       ...(savesAllDay ? { schdlBgngHm: '', schdlEndHm: '' } : {}),
       ...(repeatUnit ? {
@@ -326,6 +338,49 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
     <Form {...form}>
       <form onSubmit={handleFormSubmit} noValidate className="space-y-6 pt-2 text-left">
         <FormErrorSummary labels={scheduleValidationLabels} onNavigate={form.focusError} />
+        {!isEdit && canShareCompanyWide && (
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-bold text-foreground">일정 주관</legend>
+            <div className="flex flex-wrap gap-3 text-sm">
+              {[
+                { value: '1', label: '개인 주관' },
+                { value: '2', label: '부서 공식 일정' },
+                ...(!departmentOnly ? [{ value: '3', label: '전사 공식 일정' }] : []),
+              ].map(({ value, label }) => (
+                <label key={value} className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="radio"
+                    name="psnSeCd"
+                    aria-label={label}
+                    value={value}
+                    checked={organizer === value}
+                    disabled={isSavePending}
+                    onChange={() => {
+                      form.setValue('psnSeCd', value, { shouldDirty: true });
+                      form.setValue('schdlSeCd', departmentOnly || value === '2' ? '1' : value === '3' ? '3' : '2', { shouldDirty: true });
+                      if (value === '1' && user?.esntlId) removeAttendee(user.esntlId);
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {official ? '조직을 대신해 등록합니다. 내 일정에 넣으려면 나도 참석을 선택하세요.' : '부서나 전사에 공유해도 내 일정에 남습니다.'}
+            </p>
+          </fieldset>
+        )}
+        {isEdit && official && (
+          <div className="space-y-2 text-sm">
+            <p>{official} · 현재 담당자 {initialData?.managerNm || '미지정'}</p>
+            {user?.id && initialData?.schdlPicId !== user.id && (
+              <label className="flex items-center gap-2">
+                <Checkbox checked={takeCharge} onCheckedChange={(checked) => setTakeCharge(checked === true)} />
+                내가 담당을 인수합니다
+              </label>
+            )}
+          </div>
+        )}
 
         <FormField
           control={form.control}
@@ -500,11 +555,28 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                 <legend className="px-1 text-xs font-bold tracking-tight text-foreground">
                   {attendees.length > 0 ? `참석자 (${attendees.length}명)` : '참석자'}
                 </legend>
+                {official && user?.esntlId && !initialData?.attendees?.some((person) => person.esntlId === user.esntlId) && (
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={attendees.includes(user.esntlId)}
+                      disabled={isSavePending || (!attendees.includes(user.esntlId) && attendees.length >= ATTENDEE_LIMIT)}
+                      onCheckedChange={(checked) => {
+                        if (!user.esntlId) return;
+                        if (checked === true) {
+                          form.setValue('attendeeIds', [...attendees, user.esntlId], { shouldDirty: true });
+                        } else {
+                          removeAttendee(user.esntlId);
+                        }
+                      }}
+                    />
+                    나도 참석
+                  </label>
+                )}
                 {attendees.length > 0 && (
                   <ul aria-label="참석자 목록" className="flex flex-wrap gap-2">
                     {attendees.map((id) => {
                       const person = people.get(id);
-                      const name = person?.userNm || '알 수 없는 사용자';
+                      const name = person?.userNm || (id === user?.esntlId ? user.name || '나' : '알 수 없는 사용자');
                       return (
                         <li key={id} className="flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2.5 pr-0.5 text-xs">
                           <span className="font-bold text-foreground">{name}</span>
@@ -564,7 +636,9 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                 <FormDescription className="text-xs">
                   {reminderPassed(reminder ?? '', beginYmd ?? '', beginHm ?? '', allDay)
                     ? repeatUnit ? '알림 시각이 지난 일정에는 보내지 않습니다.' : '알림 시각이 지나 보내지 않습니다.'
-                    : '등록자와 불참하지 않은 참석자가 받습니다. 시작 알림을 끈 사람은 받지 않습니다.'}
+                    : official
+                      ? '불참하지 않은 참석자 중 시작 알림을 켠 사람만 받습니다.'
+                      : '등록자와 불참하지 않은 참석자가 받습니다. 시작 알림을 끈 사람은 받지 않습니다.'}
                 </FormDescription>
                 <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />
               </FormItem>
@@ -573,7 +647,13 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
         )}
 
         {/* 개인/부서/전사 공유 범위 — 상호배타 라디오 그룹으로 표현한다. */}
-        {departmentOnly ? (
+        {official ? (
+          <p className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
+            {organizer === '2'
+              ? '주관 부서에 공유됩니다. 소속 부서가 있어야 등록할 수 있습니다.'
+              : '모든 사용자의 달력에 표시됩니다.'}
+          </p>
+        ) : departmentOnly ? (
           <p className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-xs font-medium text-muted-foreground">
             부서 일정으로 저장합니다. 같은 부서원에게도 표시됩니다.
           </p>
@@ -601,7 +681,10 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                       aria-label={option.label}
                       className="h-4 w-4 accent-primary"
                       checked={field.value === option.value}
-                      onChange={() => field.onChange(option.value)}
+                      onChange={() => {
+                        setSharingConfirmed(false);
+                        field.onChange(option.value);
+                      }}
                     />
                     <span className="text-xs font-bold tracking-tight text-foreground">
                       {option.label}
@@ -614,6 +697,27 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
             </FormItem>
           )}
         />
+        )}
+
+        {scope === '1' || scope === '3' ? (
+          <div className="space-y-2 text-sm">
+            <p>
+              {scope === '3' ? '전사 사용자' : isEdit && initialData?.schdlSeCd === '1' ? '기존에 공유한 부서' : '등록자의 현재 소속 부서'}
+              에서 본문, 참석자와 응답을 볼 수 있습니다. 첨부파일은 파일 조회 권한이 있어야 열 수 있습니다.
+            </p>
+            <p className="text-muted-foreground">
+              {!official && scope === '1' && '소속이 없으면 부서 미배정 사용자끼리 공유됩니다. '}
+              공유만으로 참석 요청이나 시작 알림을 보내지는 않습니다. 개인 메모와 첨부를 확인하세요.
+            </p>
+            {expandsSharing && (
+              <label className="flex items-center gap-2 font-medium">
+                <Checkbox checked={sharingConfirmed} onCheckedChange={(checked) => setSharingConfirmed(checked === true)} />
+                공유 대상과 내용을 확인했습니다
+              </label>
+            )}
+          </div>
+        ) : attendees.length > 0 && (
+          <p className="text-sm text-muted-foreground">개인 일정으로 저장해도 초대한 참석자는 계속 볼 수 있습니다.</p>
         )}
 
         {isEdit && typeof existingAtchFileSn === 'number' && existingAtchFileSn > 0 && (
@@ -644,7 +748,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
           <Button type="button" variant="outline" onClick={onCancel} disabled={isSavePending} className="flex-1 rounded-lg font-bold">
             취소
           </Button>
-          <Button type="submit" disabled={isSavePending} aria-busy={isSavePending || undefined} className="flex-[2] rounded-lg font-bold shadow-lg">
+          <Button type="submit" disabled={isSavePending || needsConfirmation} aria-busy={isSavePending || undefined} className="flex-[2] rounded-lg font-bold shadow-lg">
             {isSavePending ? '저장 중…' : isEdit ? '일정 수정' : '일정 등록'}
           </Button>
         </div>

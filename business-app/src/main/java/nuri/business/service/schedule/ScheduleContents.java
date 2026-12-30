@@ -14,14 +14,15 @@ import nuri.business.domain.schedule.SchedulePeriod;
  *
  * @param days 며칠에 걸치는가. 종료일이 비었으면 하루다
  */
-record ScheduleContents(String name, String text, String place, String scope, String deptId, String kind, String importance,
+record ScheduleContents(String name, String text, String place, String scope, String deptId, String organizer, String manager, String kind, String importance,
                         String legacyRepeatCode, Long attachment, String reminder, LocalTime begin, LocalTime end, long days,
                         Set<String> attendees) {
 
     static ScheduleContents of(Schedule schedule, Collection<String> attendees) {
         SchedulePeriod period = schedule.period();
         return new ScheduleContents(schedule.getSchdlNm(), text(schedule.getSchdlCn()), text(schedule.getSchdlPlcNm()),
-                text(schedule.getSchdlSeCd()), text(schedule.getSchdlDeptId()), text(schedule.getSchdlKndCd()),
+                text(schedule.getSchdlSeCd()), text(schedule.getSchdlDeptId()),
+                schedule.getPsnSeCd(), schedule.getSchdlPicId(), text(schedule.getSchdlKndCd()),
                 text(schedule.getSchdlImprtCd()), text(schedule.getReptSeCd()), schedule.getAtchFileSn(), text(schedule.getBfhdNotiSeCd()),
                 period == null ? null : period.beginTime(), period == null ? null : period.endTime(),
                 period == null ? -1 : ChronoUnit.DAYS.between(period.beginDate(), period.endDate()), Set.copyOf(attendees));

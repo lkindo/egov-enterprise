@@ -158,6 +158,24 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     expect(screen.getByRole('navigation', { name: '현재 위치' })).toHaveTextContent('커뮤니티 / 투표 참여');
   });
 
+  it('한국 자정 뒤 탭에 돌아오면 진행중 목록을 새 날짜로 조회한다', async () => {
+    vi.setSystemTime(new Date('2026-09-26T14:59:59Z'));
+    const before = { ...activePoll, pollSn: 1, pollNm: '전날 투표', pollEndYmd: '20260926' };
+    const after = { ...activePoll, pollSn: 2, pollNm: '새날 투표', pollBgngYmd: '20260927' };
+    mocks.getPollList.mockResolvedValueOnce({ list: [], total: 0 })
+      .mockResolvedValueOnce({ list: [before], total: 1 })
+      .mockResolvedValue({ list: [after], total: 1 });
+    render(<OnlinePollParticipateClient />);
+    await screen.findByText('등록된 투표가 없습니다');
+    fireEvent.click(screen.getByRole('button', { name: '진행중' }));
+    expect(await screen.findByText('전날 투표')).toBeVisible();
+    vi.setSystemTime(new Date('2026-09-26T15:00:01Z'));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(await screen.findByText('새날 투표')).toBeVisible();
+    expect(screen.queryByText('전날 투표')).toBeNull();
+    expect(mocks.getPollList).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'ACTIVE' }));
+  });
+
   it('상태 칩으로 재조회하는 동안에도 조회 바와 미적용 검색어 초안을 유지한다', async () => {
     const user = userEvent.setup();
     const pending = deferred<{ list: []; total: number }>();

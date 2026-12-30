@@ -1,10 +1,19 @@
 import { formatYmdDashWeekday } from '@/lib/date-format';
 import { seoulDateTimeParts } from '@/lib/date/today-ymd';
 import { isStorageTime, isStorageYmd, parseStorageYmd, toDisplayTime } from '@/lib/format-date';
+import type { DeptSchedule } from '@/types/business/schedule';
+import { officialScheduleKind } from './schedule-view';
 
 /** 일정 화면들이 함께 쓰는 날짜·시각 규칙. 시각은 저장 형식 'HHmm' 이고 비면 종일이다. */
 
 export const SCHEDULE_SCOPE_LABEL: Record<string, string> = { '1': '부서', '2': '개인', '3': '전사' };
+
+export function officialScheduleLabel(schedule: Pick<DeptSchedule, 'psnSeCd'>) {
+  const kind = officialScheduleKind(schedule);
+  if (kind === 'department') return '부서 공식 일정';
+  if (kind === 'company') return '전사 공식 일정';
+  return kind === 'unknown' ? '주관 확인 필요' : null;
+}
 
 interface ScheduleTimes {
   schdlBgngYmd?: string | null;

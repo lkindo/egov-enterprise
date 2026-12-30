@@ -17,7 +17,7 @@ import { failureMessage } from '@/lib/safe-error-log';
 import { getDeptSchedule, respondDeptScheduleAttendance, respondFollowingDeptScheduleAttendance } from '@/services/business/schedule/deptScheduleService';
 import type { DeptSchedule, FollowingInvitation } from '@/types/business/schedule';
 import { displayDate, summarizeDates } from './schedule-repeat';
-import { SCHEDULE_SCOPE_LABEL, attendanceLabel, isAllDay, reminderLabel, scheduleWhenLines } from './schedule-time';
+import { SCHEDULE_SCOPE_LABEL, officialScheduleLabel, attendanceLabel, isAllDay, reminderLabel, scheduleWhenLines } from './schedule-time';
 
 /** 일정의 일시 두 줄. 목록과 상세가 같은 표기를 쓴다. */
 export function ScheduleWhen({ schedule }: { schedule: DeptSchedule }) {
@@ -231,8 +231,10 @@ export function ScheduleDetail({ schdlSn, preview }: ScheduleDetailProps) {
     ['일시', <ScheduleWhen key="when" schedule={schedule} />],
     ...(schedule.repeated ? [['반복', repeatSummary(schedule)] satisfies [string, React.ReactNode]] : []),
     ['장소', schedule.schdlPlcNm || '-'],
+    ['주관', officialScheduleLabel(schedule) ?? '개인 주관'],
     ['공유 범위', (schedule.schdlSeCd && SCHEDULE_SCOPE_LABEL[schedule.schdlSeCd]) || '-'],
     ['등록자', schedule.authorNm || '-'],
+    ...(officialScheduleLabel(schedule) ? [['담당자', schedule.managerNm || '미지정'] satisfies [string, React.ReactNode]] : []),
     ...(hasDeliveryChannel('notification')
       ? [['미리 알림', reminderLabel(schedule.bfhdNotiSeCd, isAllDay(schedule))] satisfies [string, React.ReactNode]]
       : []),

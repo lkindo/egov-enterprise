@@ -61,7 +61,7 @@ class ScheduleAttachmentAccessTest {
         jdbc.execute("""
                 CREATE TABLE tb_schdl_info (
                     schdl_sn BIGINT PRIMARY KEY, atch_file_sn BIGINT,
-                    frst_rgtr_id VARCHAR(20), schdl_se_cd VARCHAR(12), schdl_dept_id VARCHAR(20))
+                    frst_rgtr_id VARCHAR(20), schdl_se_cd VARCHAR(12), schdl_dept_id VARCHAR(20), psn_se_cd VARCHAR(1))
                 """);
         jdbc.execute("CREATE TABLE tb_user_info (user_id VARCHAR(20) PRIMARY KEY, ognz_id VARCHAR(20))");
         jdbc.execute("CREATE TABLE tb_schdl_atd (schdl_sn BIGINT, user_insd_idntfr VARCHAR(20), PRIMARY KEY (schdl_sn, user_insd_idntfr))");
@@ -69,12 +69,13 @@ class ScheduleAttachmentAccessTest {
         // 서비스도 JDBC resolver와 같은 행을 읽는다. SecurityUtil과 권한 판정은 모킹하지 않는다.
         var repository = mock(ScheduleRepository.class);
         when(repository.findById(anyLong())).thenAnswer(invocation -> jdbc.query("""
-                SELECT schdl_sn, atch_file_sn, frst_rgtr_id, schdl_se_cd, schdl_dept_id
+                SELECT schdl_sn, atch_file_sn, frst_rgtr_id, schdl_se_cd, schdl_dept_id, psn_se_cd
                   FROM tb_schdl_info WHERE schdl_sn = ?
                 """, (rs, row) -> {
             var schedule = Schedule.builder().schdlSn(rs.getLong("schdl_sn")).schdlNm("일정")
                     .atchFileSn(rs.getLong("atch_file_sn")).schdlSeCd(rs.getString("schdl_se_cd"))
                     .schdlDeptId(rs.getString("schdl_dept_id")).build();
+            org.springframework.test.util.ReflectionTestUtils.setField(schedule, "psnSeCd", rs.getString("psn_se_cd"));
             schedule.setFrstRgtrId(rs.getString("frst_rgtr_id"));
             return schedule;
         }, invocation.<Long>getArgument(0)).stream().findFirst());
@@ -220,6 +221,19 @@ class ScheduleAttachmentAccessTest {
         assertFileAccess(false);
 
         authenticate("uploader", "internal-uploader", List.of());
+        assertFileAccess(true);
+    }
+
+    @Test
+    void pastRegistrarLosesOfficialDepartmentBodyAndFileWhenMovingAway() {
+        addUser("viewer", "DEPT2");
+        addSchedule(1L, "viewer", "1", "DEPT1");
+        jdbc.update("UPDATE tb_schdl_info SET psn_se_cd='2' WHERE schdl_sn=1");
+        authenticate("viewer", "internal-view", List.of("SCHEDULE_READ"));
+        assertBodyAccess(1L, false);
+        assertFileAccess(false);
+        jdbc.update("INSERT INTO tb_schdl_atd VALUES (1, 'internal-view')");
+        assertBodyAccess(1L, true);
         assertFileAccess(true);
     }
 

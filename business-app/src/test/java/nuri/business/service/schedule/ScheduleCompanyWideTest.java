@@ -90,6 +90,40 @@ class ScheduleCompanyWideTest {
         throw new AssertionError("BusinessException expected");
     }
 
+    private static ScheduleDto departmentRequest() {
+        return tools.jackson.databind.json.JsonMapper.builder().build().readValue("""
+                {"schdlNm":"부서 회의","schdlSeCd":"1","psnSeCd":"2","schdlBgngYmd":"20261120","version":0}
+                """, ScheduleDto.class);
+    }
+
+    @Test
+    @DisplayName("일반 사용자의 부서 공식 일정 등록과 기존 공유 일정의 주관 변경은 거부한다")
+    void officialDepartmentNeedsDelegationAndCannotBeRetrofit() {
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        assertThat(code(() -> service.createSchedule("viewer", departmentRequest()))).isEqualTo(CommonErrorCode.ACCESS_DENIED);
+        verify(repository, never()).save(any());
+        permissions("SCHEDULE_UPDATE", "SCHEDULE_UPDATE_ALL");
+        stored("1", "viewer");
+        assertThat(code(() -> service.updateSchedule(1L, "viewer", departmentRequest()))).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(code(() -> service.createSchedule("viewer", departmentRequest()))).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
+    void officialRegistrationDoesNotGrantWriteAndScopeCannotChange() {
+        Schedule schedule = stored("1", "viewer");
+        ReflectionTestUtils.setField(schedule, "psnSeCd", "2");
+        assertThat(code(() -> service.updateSchedule(1L, "viewer", departmentRequest()))).isEqualTo(CommonErrorCode.ACCESS_DENIED);
+        assertThat(code(() -> service.deleteSchedule(1L, "viewer", 0))).isEqualTo(CommonErrorCode.ACCESS_DENIED);
+        permissions("SCHEDULE_UPDATE", "SCHEDULE_DELETE", "SCHEDULE_READ_ALL");
+        assertThat(service.getSchedule(1L).getEditable()).isFalse();
+        assertThat(service.getSchedule(1L).getDeletable()).isFalse();
+        permissions("SCHEDULE_UPDATE", "SCHEDULE_UPDATE_ALL");
+        ScheduleDto change = departmentRequest();
+        change.setSchdlSeCd("3");
+        assertThat(code(() -> service.updateSchedule(1L, "viewer", change))).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(repository, never()).delete(any());
+    }
+
     @Test
     @DisplayName("로그인 사용자는 다른 부서의 전사 일정도 읽는다")
     void everyLoggedInUserReadsCompanyWideSchedule() {
