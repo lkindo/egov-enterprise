@@ -1,5 +1,5 @@
 import { act, Suspense } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
@@ -17,6 +17,7 @@ import type { UserInfo } from '@/services/foundation/auth/authService';
  * 서버가 넘긴 주체와 지금 사용자를 비교한다. 실제 AuthProvider·앱 조회 클라이언트로 본다.
  */
 const mocks = vi.hoisted(() => ({
+  deleteArticle: vi.fn(),
   getArticle: vi.fn(),
   getCurrentUser: vi.fn(),
   reload: vi.fn(),
@@ -43,11 +44,11 @@ vi.mock('@/lib/auth/session-broadcast', () => ({
   },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
-vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => async () => true }));
 vi.mock('@/services/business/user/board/BoardUserService', () => ({
   boardUserService: { likePost: vi.fn(), cancelLikePost: vi.fn(), markQuestionSolved: vi.fn(), getBoardMeta: async () => mocks.master },
 }));
-vi.mock('@/app/actions/boardActions', () => ({ deleteBoardArticle: vi.fn() }));
+vi.mock('@/app/actions/boardActions', () => ({ deleteBoardArticle: mocks.deleteArticle }));
 vi.mock('@/extensions/generated-post-actions', () => ({ postActions: [] }));
 vi.mock('@/services/business/knowledge/knowledgeService', () => ({ knowledgeService: { getArticle: mocks.getArticle } }));
 vi.mock('@/services/foundation/file/FileService', () => ({ fileService: { getFileList: vi.fn(), downloadFile: vi.fn() } }));
@@ -69,8 +70,7 @@ const SHARED_POST = { pstSn: 31, pstTtl: '공개 글', pstCn: '본문', userId: 
 const FORBIDDEN_FOR_ALICE = '이 게시글을 볼 권한이 없습니다. 회원 전용 게시판이거나 작성자와 관리자만 볼 수 있는 글입니다.';
 const httpError = (status: number) => Object.assign(new Error(`Request failed with status code ${status}`), { response: { status } });
 
-async function renderScreen(serverData: Record<string, unknown>, currentUser: UserInfo = alice) {
-  const client = createAppQueryClient();
+async function renderScreen(serverData: Record<string, unknown>, currentUser: UserInfo = alice, client = createAppQueryClient()) {
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   const dataPromise = Promise.resolve({ masterInfo: mocks.master, initialComments: [], fetchError: null, ...serverData } as never);
   await act(async () => {
@@ -97,11 +97,85 @@ async function signInAsBobElsewhere() {
   await waitFor(() => expect(mocks.reopen).toHaveBeenCalledTimes(1));
 }
 
-describe('게시글 상세 — 화면이 떠 있는 채 계정이 바뀔 때', () => {
+describe('게시글 상세 — 서버 첫 결과와 조회 캐시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getCurrentUser.mockResolvedValue(alice);
     mocks.getArticle.mockImplementation(() => new Promise(() => {}));
+  });
+
+  it.each([
+    [{}, /게시글을 찾을 수 없습니다/],
+    [{ forbidden: true, fetchError: FORBIDDEN_FOR_ALICE }, /볼 수 없는 게시글입니다/],
+    [{ fetchError: '조회 실패' }, /게시글을 불러오지 못했습니다/],
+  ] as const)('같은 계정으로 다시 열어 서버에서 글을 받지 못하면 이전 본문을 숨긴다 (%s)', async (failure, heading) => {
+    const client = createAppQueryClient();
+    client.setQueryData(detailKey, { ...SHARED_POST, pstCn: '이전 본문' });
+    await renderScreen({ article: null, ...failure }, alice, client);
+
+    expect(screen.queryByText('이전 본문')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(client.getQueryData(detailKey)).toBeFalsy();
+    expect(mocks.getArticle).not.toHaveBeenCalled();
+  });
+
+  it('다시 연 글은 서버가 준 수정본을 쓰고 그 뒤 다시 읽은 결과도 반영한다', async () => {
+    const client = createAppQueryClient();
+    client.setQueryData(detailKey, { ...SHARED_POST, pstCn: '이전 본문' });
+    const edited = { ...SHARED_POST, pstTtl: '바뀐 제목', pstCn: '바뀐 본문' };
+    await renderScreen({ article: edited }, alice, client);
+
+    expect(screen.queryByText('이전 본문')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: edited.pstTtl })).toBeInTheDocument();
+    expect(screen.getByText(edited.pstCn)).toBeInTheDocument();
+    expect(client.getQueryData(detailKey)).toEqual(edited);
+    expect(mocks.getArticle).not.toHaveBeenCalled();
+
+    mocks.getArticle.mockResolvedValueOnce({ ...edited, pstCn: '다시 읽은 본문' });
+    await act(async () => { await client.invalidateQueries({ queryKey: detailKey }); });
+    expect(await screen.findByText('다시 읽은 본문')).toBeInTheDocument();
+    expect(mocks.getArticle).toHaveBeenCalledWith('BBS-1', 31, { countView: false });
+  });
+
+  it('뒤로 가기로 돌아온 서버 첫 글보다 캐시의 수정 버전이 높으면 최신 글을 유지한다', async () => {
+    const client = createAppQueryClient();
+    const newer = { ...SHARED_POST, version: 3, pstCn: '저장한 본문' };
+    client.setQueryData(detailKey, newer);
+    await renderScreen({ article: { ...SHARED_POST, version: 2 } }, alice, client);
+    expect(screen.getByText(newer.pstCn)).toBeInTheDocument();
+    expect(client.getQueryData(detailKey)).toEqual(newer);
+  });
+
+  it.each(['실패', '이전 버전'])('재진입 때 수정 전 본문으로 돌아가지 않는다 (재조회 %s)', async (result) => {
+    const client = createAppQueryClient();
+    const old = { ...SHARED_POST, version: 1, pstCn: '이전 본문' };
+    const edited = { ...SHARED_POST, version: 2, pstCn: '수정한 본문' };
+    client.setQueryData(detailKey, old);
+    await client.invalidateQueries({ queryKey: detailKey });
+    if (result === '실패') mocks.getArticle.mockRejectedValueOnce(httpError(500));
+    else mocks.getArticle.mockResolvedValueOnce(old);
+
+    await renderScreen({ article: edited }, alice, client);
+    expect(mocks.getArticle).toHaveBeenCalledOnce();
+    await waitFor(() => expect(client.getQueryState(detailKey)?.fetchStatus).toBe('idle'));
+    await waitFor(() => expect(client.getQueryData(detailKey)).toEqual(edited));
+    expect(screen.getByText(edited.pstCn)).toBeInTheDocument();
+  });
+
+  it('삭제에 성공하면 그 글의 상세 캐시만 비우고 다시 조회하지 않는다', async () => {
+    const writer = { ...alice, permissions: [...alice.permissions, 'BOARD_DELETE'] };
+    mocks.getCurrentUser.mockResolvedValue(writer);
+    mocks.deleteArticle.mockResolvedValue({ success: true });
+    const client = await renderScreen({ article: ALICE_SECRET }, writer);
+    const otherKey = boardPostKeys.detail('BBS-1', 32);
+    const other = { ...SHARED_POST, pstSn: 32 };
+    client.setQueryData(otherKey, other);
+
+    fireEvent.click(screen.getByRole('button', { name: '게시글 삭제' }));
+    await waitFor(() => expect(mocks.deleteArticle).toHaveBeenCalledOnce());
+    await waitFor(() => expect(client.getQueryData(detailKey)).toBeFalsy());
+    expect(client.getQueryData(otherKey)).toEqual(other);
+    expect(mocks.getArticle).not.toHaveBeenCalled();
   });
 
   it('같은 계정의 일상 확인은 서버가 그린 첫 글을 그대로 쓴다', async () => {
