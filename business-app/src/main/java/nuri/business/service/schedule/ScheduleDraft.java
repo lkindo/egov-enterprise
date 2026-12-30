@@ -35,13 +35,13 @@ record ScheduleDraft(String scope, String name, String beginYmd, String endYmd, 
         requireStartDate(dto);
         if (current != null) {
             // 전사 일정을 고치거나 전사로 바꾸는 일은 대행 권한 보유자만 — 등록자라는 이유로 전사 공지를 고치지 못한다.
-            assertCompanyWide(current.getSchdlSeCd());
+            assertCompanyWideOrOfficial(current.getSchdlSeCd(), current.getPsnSeCd());
         }
         String scope = normalizeScope(dto.getSchdlSeCd());
         if (scope != null && !SCOPES.contains(scope)) {
             throw invalid("일정 공유 범위를 확인해 주세요.");
         }
-        assertCompanyWide(scope);
+        assertCompanyWideOrOfficial(scope, dto.getPsnSeCd());
         validateOrganizer(dto, current, scope);
         String name = requireScheduleName(dto);
         String beginYmd = normalizeAndValidateDate(dto.getSchdlBgngYmd());
@@ -116,15 +116,14 @@ record ScheduleDraft(String scope, String name, String beginYmd, String endYmd, 
         if (Schedule.PERSONAL.equals(owner)) {
             return;
         }
-        SecurityUtil.assertPermission("SCHEDULE_UPDATE_ALL");
         if (!(Schedule.DEPARTMENT.equals(owner) && DEPARTMENT.equals(scope))
                 && !(Schedule.COMPANY.equals(owner) && COMPANY_WIDE.equals(scope))) {
             throw invalid("공식 일정은 주관 조직과 같은 범위로만 공유합니다.");
         }
     }
 
-    private static void assertCompanyWide(String scope) {
-        if (COMPANY_WIDE.equals(scope)) {
+    private static void assertCompanyWideOrOfficial(String scope, String organizer) {
+        if (COMPANY_WIDE.equals(scope) || (organizer != null && !Schedule.PERSONAL.equals(organizer))) {
             SecurityUtil.assertPermission("SCHEDULE_UPDATE_ALL");
         }
     }

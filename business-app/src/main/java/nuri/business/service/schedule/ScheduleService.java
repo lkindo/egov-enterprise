@@ -249,7 +249,7 @@ public class ScheduleService {
         boolean sharedCompanyWide = ScheduleDraft.COMPANY_WIDE.equals(entity.getSchdlSeCd())
                 && SecurityUtil.getCurrentLoginId().filter(ScheduleService::hasText).isPresent();
         if (!sharedWithCurrentDepartment && !sharedCompanyWide && !currentUserAttends(schdlSn)) {
-            assertPersonalOwnerOrPermission(entity, "SCHEDULE_READ_ALL");
+            SecurityUtil.assertOwnerOrPermission(personalOwner(entity), "SCHEDULE_READ_ALL");
         }
         ScheduleDto dto = convertToDto(entity);
         dto.setAttendees(attendeeRepository.findViews(schdlSn).stream()
@@ -306,11 +306,11 @@ public class ScheduleService {
         }
     }
 
-    /** 반복의 다른 회차를 모두 볼 수 있는가. 등록자가 아니면 전체 조회 권한이 있어야 한다. */
+    /** 반복의 다른 회차를 모두 볼 수 있는가. 개인 소유자 외에는 전체 조회 권한이 있어야 한다. */
     private static boolean seesWholeRepeat(Schedule entity) {
         return SecurityUtil.hasPermission("SCHEDULE_READ")
                 && (SecurityUtil.hasPermission("SCHEDULE_READ_ALL")
-                || (!entity.isOfficial() && SecurityUtil.getCurrentLoginId().filter(login -> login.equals(entity.getFrstRgtrId())).isPresent()));
+                || SecurityUtil.getCurrentLoginId().filter(login -> login.equals(personalOwner(entity))).isPresent());
     }
 
     /** 다른 회차의 내용을 답과 알림으로 알게 되므로, 고치거나 지울 권한만으로는 부족하다. */
@@ -318,16 +318,13 @@ public class ScheduleService {
         SecurityUtil.assertPermission("SCHEDULE_READ");
     }
 
-    private static void assertPersonalOwnerOrPermission(Schedule schedule, String permission) {
-        if (schedule.isOfficial()) {
-            SecurityUtil.assertPermission(permission);
-        } else {
-            SecurityUtil.assertOwnerOrPermission(schedule.getFrstRgtrId(), permission);
-        }
+    /** 공식 일정은 개인 소유자가 없다. 소유자 비교가 성립하지 않아 해당 작업의 대행 권한이 필요하다. */
+    private static String personalOwner(Schedule schedule) {
+        return schedule.isOfficial() ? null : schedule.getFrstRgtrId();
     }
 
     private static void assertSeesWholeRepeat(Schedule entity) {
-        assertPersonalOwnerOrPermission(entity, "SCHEDULE_READ_ALL");
+        SecurityUtil.assertOwnerOrPermission(personalOwner(entity), "SCHEDULE_READ_ALL");
     }
 
     /** 참석자는 공유 범위와 상관없이 일정을 본다. 첨부의 열람 판정({@code JdbcAttachmentReferenceResolver})도 같은 조건을 쓴다. */
@@ -503,7 +500,7 @@ public class ScheduleService {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateSchedule(Long schdlSn, String userId, ScheduleDto dto) {
         update(schdlSn, userId, dto, List.of(), target ->
-                assertPersonalOwnerOrPermission(target, "SCHEDULE_UPDATE_ALL")); // [IDOR] 소유자/관리자만 수정
+                SecurityUtil.assertOwnerOrPermission(personalOwner(target), "SCHEDULE_UPDATE_ALL"));
     }
 
     /**
@@ -513,7 +510,7 @@ public class ScheduleService {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateFollowing(Long schdlSn, String userId, ScheduleDto dto, List<ScheduleOccurrenceDto> following) {
         update(schdlSn, userId, dto, following, target -> {
-            assertPersonalOwnerOrPermission(target, "SCHEDULE_UPDATE_ALL");
+            SecurityUtil.assertOwnerOrPermission(personalOwner(target), "SCHEDULE_UPDATE_ALL");
             assertReadsSchedules();
             assertSeesWholeRepeat(target);
         });
@@ -615,14 +612,14 @@ public class ScheduleService {
         // 소유 축은 frstRgtrId(loginId)다. 매개변수 userId 가 아니라 SecurityUtil 이 SecurityContext 에서 읽은 loginId 로
         // 소유자/관리자를 판정한다(IDOR 방어).
         delete(schdlSn, version, List.of(), target ->
-                assertPersonalOwnerOrPermission(target, "SCHEDULE_DELETE_ALL"));
+                SecurityUtil.assertOwnerOrPermission(personalOwner(target), "SCHEDULE_DELETE_ALL"));
     }
 
     /** 지금 일정과 화면이 고른 이후 회차를 함께 지운다. 내용이 달라진 회차도 지운다 — 없어진 회의의 일부만 남기지 않는다. */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteFollowing(@NonNull Long schdlSn, Integer version, List<ScheduleOccurrenceDto> following) {
         delete(schdlSn, version, following, target -> {
-            assertPersonalOwnerOrPermission(target, "SCHEDULE_DELETE_ALL");
+            SecurityUtil.assertOwnerOrPermission(personalOwner(target), "SCHEDULE_DELETE_ALL");
             assertReadsSchedules();
             assertSeesWholeRepeat(target);
         });

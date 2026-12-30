@@ -10,7 +10,7 @@ BEGIN
         WHERE t.term_name = '소유구분코드' AND t.eng_abbr = 'PSN_SE_CD'
           AND d.data_type = 'VARCHAR' AND d.data_length = 1
     ) THEN
-        RAISE EXCEPTION 'V2_193: 소유구분코드 표준을 확인해 주세요.';
+        RAISE EXCEPTION 'V2_196: 소유구분코드 표준을 확인해 주세요.';
     END IF;
 END $$;
 
