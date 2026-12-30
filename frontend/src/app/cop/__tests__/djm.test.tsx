@@ -76,6 +76,7 @@ const JOB = {
   // [DIP B4 P5] 담당자 시점 — 서버 힌트가 수정·삭제를 연다.
   editable: true,
   deletable: true,
+  version: 2,
 };
 
 describe('DeptJobDetailClient', () => {
@@ -115,7 +116,7 @@ describe('DeptJobDetailClient', () => {
     expect(screen.getByDisplayValue('팀 주간 실적을 정리한다.')).toBeInTheDocument();
   });
 
-  it('삭제는 확인을 거쳐 해당 id 로 요청한다', async () => {
+  it('삭제는 확인을 거쳐 해당 id 와 화면이 읽은 버전으로 요청한다', async () => {
     deleteDeptJobMock.mockResolvedValue(undefined);
     renderDetail(1);
     await screen.findByText('주간 보고 작성');
@@ -123,7 +124,7 @@ describe('DeptJobDetailClient', () => {
     await userEvent.click(screen.getByRole('button', { name: /삭제/ }));
 
     await waitFor(() => expect(confirmMock).toHaveBeenCalled());
-    await waitFor(() => expect(deleteDeptJobMock).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(deleteDeptJobMock).toHaveBeenCalledWith(1, 2));
   });
 
   it('조회 실패 시 목록으로 돌아갈 수단을 제공한다', async () => {

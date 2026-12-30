@@ -275,11 +275,15 @@ public class DeptJobApiController {
             Integer version) {
     }
 
-    @Operation(summary = "부서 업무 삭제", description = "부서 업무를 삭제합니다. 담당자 본인 또는 관리자만 가능합니다.")
+    @Operation(summary = "부서 업무 삭제", description = "부서 업무를 삭제합니다. 담당자 본인 또는 관리자만 가능하며, 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{deptTaskSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJob')")
-    public ResponseEntity<ApiResponse<Void>> deleteDeptJob(@PathVariable Long deptTaskSn) {
-        deptJobService.deleteDeptJob(deptTaskSn);
+    public ResponseEntity<ApiResponse<Void>> deleteDeptJob(
+            @PathVariable Long deptTaskSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        deptJobService.deleteDeptJob(deptTaskSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { DeptJobSaveRequestRequestSchema } from '@/types/generated-zod';
+import { deptJobKeys } from '@/queries/dept-job-keys';
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
@@ -81,7 +82,7 @@ describe('DeptJobDetailClient server validation ownership', () => {
     vi.clearAllMocks();
     mocks.guardAtPush = null;
     mocks.routerPush.mockImplementation(() => { mocks.guardAtPush = mocks.unsavedGuard?.() ?? null; });
-    mocks.jobResponse = { deptTaskSn: 7, deptTaskNm: '기존 업무', deptTaskCn: '작성 중인 내용' };
+    mocks.jobResponse = { deptTaskSn: 7, deptTaskNm: '기존 업무', deptTaskCn: '작성 중인 내용', version: 5 };
     mocks.confirm.mockResolvedValue(true);
     mocks.deleteDeptJob.mockResolvedValue(undefined);
     mocks.updateDeptJob.mockResolvedValue(undefined);
@@ -267,7 +268,7 @@ describe('DeptJobDetailClient server validation ownership', () => {
     expect(remove).toHaveAccessibleName('업무 삭제 중');
     expect(screen.getByRole('button', { name: /수정$/ })).toBeDisabled();
 
-    rejectDelete(new Error('delete failed'));
+    rejectDelete(new Error('Network Error'));
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(
       '삭제에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.',
@@ -303,8 +304,25 @@ describe('DeptJobDetailClient server validation ownership', () => {
     expect(mocks.guardAtPush!.dirty).toBe(false);
   });
 
+  it('확인창을 연 뒤 상세가 다시 읽혀도 처음 본 버전으로 지우고, 그 사이 바뀐 업무면 이유를 알리고 다시 읽는다', async () => {
+    let confirmDelete!: (ok: boolean) => void;
+    mocks.confirm.mockReturnValueOnce(new Promise<boolean>((resolve) => { confirmDelete = resolve; }));
+    mocks.deleteDeptJob.mockRejectedValueOnce({ response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } });
+    const view = render(<DeptJobDetailClient deptTaskSn={7} />);
+    fireEvent.click(screen.getByRole('button', { name: /삭제/ }));
+
+    mocks.jobResponse = { ...mocks.jobResponse, version: 6 };
+    view.rerender(<DeptJobDetailClient deptTaskSn={7} />);
+    await act(async () => confirmDelete(true));
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('다른 사용자가 먼저 바꿔 삭제하지 않았습니다. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'));
+    expect(mocks.deleteDeptJob).toHaveBeenCalledExactlyOnceWith(7, 5);
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: deptJobKeys.detail(7) });
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+  });
+
   it('삭제가 실패하면 이동하지 않고 화면을 유지한다', async () => {
-    mocks.deleteDeptJob.mockRejectedValueOnce(new Error('권한 없음'));
+    mocks.deleteDeptJob.mockRejectedValueOnce(new Error('Network Error'));
     render(<DeptJobDetailClient deptTaskSn={7} />);
 
     fireEvent.click(screen.getByRole('button', { name: /삭제/ }));

@@ -39,8 +39,8 @@ class TestService extends ApiService {
  public async testGeneratedWrite(oldPassword: string, newPassword: string) {
   return this.executeGenerated(changePasswordOperation, { body: { oldPassword, newPassword } });
  }
- public async testGeneratedDelete(deptTaskSn: number) {
-  return this.executeGenerated(deleteDeptJobOperation, { path: { deptTaskSn } });
+ public async testGeneratedDelete(deptTaskSn: number, version: number) {
+  return this.executeGenerated(deleteDeptJobOperation, { path: { deptTaskSn }, query: { version } });
  }
  public async testGeneratedMultipart(files: File[], config?: AxiosRequestConfig) {
   return this.executeGeneratedMultipart(uploadFilesOperation, { body: { files }, config });
@@ -117,8 +117,8 @@ describe('ApiService', () => {
    data: null,
   });
 
-  await expect(service.testGeneratedDelete(9)).resolves.toBeUndefined();
-  expect(client.requestRaw).toHaveBeenCalledWith({ url: 'dept-jobs/9', method: 'delete' });
+  await expect(service.testGeneratedDelete(9, 2)).resolves.toBeUndefined();
+  expect(client.requestRaw).toHaveBeenCalledWith({ url: 'dept-jobs/9', method: 'delete', params: { version: 2 } });
  });
 
  it('multipart operation은 FormData와 boundary를 전용 adapter가 소유한다', async () => {

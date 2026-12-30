@@ -1,6 +1,7 @@
 import { expect,test } from '../fixtures/api-test';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { screenYmd } from '../helpers/screen-date';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 const JOB_API = '/api/v1/dept-jobs';
 /** 이 스펙이 만든 자원만 지우기 위한 접두사. 다른 tier·cleanup 정책과 겹치지 않는 고유값을 쓴다. */
 const PREFIX = 'E2E25_';
@@ -60,6 +61,8 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                 data: { deptTaskNm: `${name}_stale`, deptTaskCn: '옛 화면', prrtyRnk: '3', picId: detail.picId, version: detail.version },
             });
             expect(staleRes.status(), '옛 버전으로 보낸 수정은 409 여야 한다').toBe(409);
+            const staleDelete = await request.delete(`${JOB_API}/${deptTaskSn}`, { headers: auth, params: { version: detail.version } });
+            expect(staleDelete.status(), '옛 버전으로 보낸 삭제도 409 여야 한다').toBe(409);
             const afterRes = await request.get(`${JOB_API}/${deptTaskSn}`, { headers: auth });
             const after = (await afterRes.json()).data;
             expect(after.deptTaskNm).toBe(editedName);
@@ -68,7 +71,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
         }
         finally {
             // 5) 삭제 — 지운 뒤에는 404 여야 한다(종전 deleteById 는 없는 id 도 조용히 통과시켰다).
-            const delRes = await request.delete(`${JOB_API}/${deptTaskSn}`, { headers: auth });
+            const delRes = await deleteOwnedVersionedFixture(request, `${JOB_API}/${deptTaskSn}`, auth);
             expect(delRes.ok(), '부서 업무 삭제가 성공해야 한다').toBeTruthy();
             const goneRes = await request.get(`${JOB_API}/${deptTaskSn}`, { headers: auth });
             expect(goneRes.status(), '삭제한 업무의 상세는 404 여야 한다').toBe(404);
@@ -119,7 +122,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             expect((await (await request.get(`${url}/comments`, { headers: auth })).json()).data.total).toBe(0);
         }
         finally {
-            expect((await request.delete(url, { headers: auth })).status(), '이 시험이 만든 업무를 정리한다').toBe(200);
+            expect((await deleteOwnedVersionedFixture(request, url, auth)).status(), '이 시험이 만든 업무를 정리한다').toBe(200);
         }
     });
 });

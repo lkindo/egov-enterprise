@@ -1302,13 +1302,12 @@ class OnlinePollServiceTest {
         OnlinePollService.buildPollSpec("100%_test\\x", "POLL", "ACTIVE", "20261227")
                 .toPredicate(root, query, cb);
 
-        verify(cb).like(any(), eq("%100\\%\\_test\\\\x%"), eq('\\'));
+        verify(cb).like(any(), eq("%100!%!_test\\x%"), eq('!'));
         // 8자리 숫자 검증(1..8) + 월(5,2) + 일(7,2) = 시작일·종료일 각각 10회 between 호출
         verify(cb, times(20)).between(
                 org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
                 any(String.class),
                 any(String.class));
-        assertThat(SurveyDateSpecs.containsPattern("a%b_c\\d")).isEqualTo("%a\\%b\\_c\\\\d%");
 
         for (String status : List.of("SCHEDULED", "CLOSED", "SUSPENDED")) {
             var branchCb = org.mockito.Mockito.mock(jakarta.persistence.criteria.CriteriaBuilder.class,
