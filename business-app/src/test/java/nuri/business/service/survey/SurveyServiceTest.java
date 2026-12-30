@@ -1874,7 +1874,7 @@ class SurveyServiceTest {
         SurveyService.buildSurveySpec(false, "100%_a\\b", "ACTIVE", Boolean.FALSE, "user1", "20261227")
                 .toPredicate(root, query, cb);
 
-        verify(cb).like(any(), eq("%100\\%\\_a\\\\b%"), eq('\\'));
+        verify(cb).like(any(), eq("%100!%!_a\\b%"), eq('!'));
         // 비편집자 가드(rlsYn='Y') + ACTIVE 분기(rlsYn='Y') + 기간 검증(시작/종료 각 10회 between) + 미응답 NOT EXISTS
         verify(cb, times(2)).equal(root.get("rlsYn"), "Y");
         verify(cb, times(20)).between(

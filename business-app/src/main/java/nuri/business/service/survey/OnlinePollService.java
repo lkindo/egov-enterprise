@@ -1,4 +1,5 @@
 package nuri.business.service.survey;
+import nuri.business.domain.common.YmdPredicates;
 import nuri.business.domain.survey.OnlinePollArticle;
 import nuri.business.domain.survey.OnlinePollArticleRepository;
 import nuri.business.domain.survey.OnlinePollManage;
@@ -13,6 +14,7 @@ import nuri.business.service.survey.dto.OnlinePollManageDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.LikePatterns;
 import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.core.validation.Ymd;
 import lombok.RequiredArgsConstructor;
@@ -150,7 +152,7 @@ public class OnlinePollService {
             }
             if (keyword != null && !keyword.isEmpty()) {
                 predicates.add(cb.like(cb.lower(root.get("pollNm")),
-                        SurveyDateSpecs.containsPattern(keyword.toLowerCase(Locale.ROOT)), '\\'));
+                        "%" + LikePatterns.literal(keyword.toLowerCase(Locale.ROOT)) + "%", LikePatterns.ESCAPE));
             }
             Expression<String> dsuse = root.get("pollDsuseYn");
             Expression<String> bgng = root.get("pollBgngYmd");
@@ -160,8 +162,8 @@ public class OnlinePollService {
                     predicates.add(cb.equal(dsuse, "Y"));
                 } else {
                     predicates.add(cb.or(cb.isNull(dsuse), cb.notEqual(dsuse, "Y")));
-                    predicates.add(SurveyDateSpecs.isValidYmd8(cb, bgng));
-                    predicates.add(SurveyDateSpecs.isValidYmd8(cb, end));
+                    predicates.add(YmdPredicates.isValid(cb, bgng));
+                    predicates.add(YmdPredicates.isValid(cb, end));
                     switch (status) {
                         case "ACTIVE" -> {
                             predicates.add(cb.lessThanOrEqualTo(bgng, today));

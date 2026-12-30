@@ -8,41 +8,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import nuri.business.domain.common.YmdPredicates;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
  * 행사 목록 조회용 벤더 이식형 Criteria 명세.
  *
- * <p>저장 포맷은 {@code yyyyMMdd} 8자 문자열이며 과거 손상 값이 섞여 있을 수 있다. 빈 문자열 리터럴 비교·정규식·
- * 캐스팅 연산자 없이 ANSI SQL 함수({@code length}·{@code trim}·{@code substring})만 사용한다.
+ * <p>날짜 열은 {@code yyyyMMdd} 8자 문자열이며 과거 손상 값이 섞여 있을 수 있어 {@link YmdPredicates} 로 판정한다.
  */
 public final class EventInfoSpecs {
 
     private EventInfoSpecs() {
-    }
-
-    /** NULL 또는 공백만으로 이뤄진 값 판정(Oracle TRIM('') -&gt; NULL 호환). */
-    public static Predicate isBlank(CriteriaBuilder cb, Expression<String> path) {
-        Expression<String> trimmed = cb.trim(path);
-        return cb.or(cb.isNull(path), cb.isNull(trimmed), cb.equal(cb.length(trimmed), 0));
-    }
-
-    /**
-     * 8자리 숫자 날짜({@code yyyyMMdd}, 월 01~12, 일 01~31 및 존재하지 않는 월/일 조합 제외) 판정.
-     * 윤년 {@code 0229} 정밀 검증은 평년/윤년 달력 함수 없이 ANSI SQL 만으로는 제한되므로 현 쓰기 경로
-     * {@code Ymd} 검증으로 차단하고, 이 함수는 {@code 0230·0231·0431·0631·0931·1131} 을 제외한다.
-     */
-    public static Predicate isValidYmd8(CriteriaBuilder cb, Expression<String> path) {
-        List<Predicate> checks = new ArrayList<>(13);
-        checks.add(cb.isNotNull(path));
-        checks.add(cb.equal(cb.length(path), 8));
-        for (int i = 1; i <= 8; i++) {
-            checks.add(cb.between(cb.substring(path, i, 1), "0", "9"));
-        }
-        checks.add(cb.between(cb.substring(path, 5, 2), "01", "12"));
-        checks.add(cb.between(cb.substring(path, 7, 2), "01", "31"));
-        checks.add(cb.not(cb.substring(path, 5, 4).in("0230", "0231", "0431", "0631", "0931", "1131")));
-        return cb.and(checks.toArray(Predicate[]::new));
     }
 
     /** LIKE 와일드카드({@code \}, {@code %}, {@code _}) 포함 여부. */
@@ -74,7 +50,7 @@ public final class EventInfoSpecs {
             Expression<String> end = root.get("evntEndYmd");
             if ("OPEN".equals(scope)) {
                 predicates.add(cb.and(
-                        isValidYmd8(cb, deadline),
+                        YmdPredicates.isValid(cb, deadline),
                         cb.greaterThanOrEqualTo(deadline, today)));
             } else {
                 Subquery<Long> sub = Objects.requireNonNull(query).subquery(Long.class);
@@ -83,14 +59,14 @@ public final class EventInfoSpecs {
                         .where(cb.equal(appRoot.get("evntSn"), root.get("evntSn")),
                                 cb.equal(appRoot.get("aplcntId"), applicantId));
                 Predicate activeEnd = cb.or(
-                        isBlank(cb, end),
+                        YmdPredicates.isBlank(cb, end),
                         cb.greaterThanOrEqualTo(end, today));
                 Predicate minePred = cb.and(activeEnd, cb.exists(sub));
                 if ("MINE".equals(scope)) {
                     predicates.add(minePred);
                 } else {
                     Predicate openPred = cb.and(
-                            isValidYmd8(cb, deadline),
+                            YmdPredicates.isValid(cb, deadline),
                             cb.greaterThanOrEqualTo(deadline, today));
                     predicates.add(cb.or(openPred, minePred));
                 }
@@ -119,14 +95,14 @@ public final class EventInfoSpecs {
                 Expression<String> deadline = root.get("aplyDdlnYmd");
                 switch (status) {
                     case "RECRUITING" -> {
-                        predicates.add(isValidYmd8(cb, deadline));
+                        predicates.add(YmdPredicates.isValid(cb, deadline));
                         predicates.add(cb.greaterThanOrEqualTo(deadline, today));
                     }
                     case "CLOSED" -> {
-                        predicates.add(isValidYmd8(cb, deadline));
+                        predicates.add(YmdPredicates.isValid(cb, deadline));
                         predicates.add(cb.lessThan(deadline, today));
                     }
-                    case "OFFLINE" -> predicates.add(isBlank(cb, deadline));
+                    case "OFFLINE" -> predicates.add(YmdPredicates.isBlank(cb, deadline));
                     default -> throw new IllegalStateException("Unexpected event status: " + status);
                 }
             }
