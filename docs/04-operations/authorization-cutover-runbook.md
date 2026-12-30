@@ -380,7 +380,7 @@ SELECT menu_sn, menu_ordr, menu_nm, modern_route, use_yn
   FROM tb_menu_info WHERE up_menu_sn = 1000000 AND del_yn = 'N' ORDER BY menu_ordr;
 ```
 
-- 적용 뒤에는 `나의 업무` 바로 아래가 묶음 4행인지, 더한 배정과 이력의 수가 같은지 확인한다. 기본 그룹만 쓰는 곳은 8건이다.
+- 적용 뒤에는 `나의 업무` 바로 아래가 묶음 4행인지, 더한 배정과 이력의 수가 같은지 확인한다. 기본 그룹과 기본 메뉴 배정을 그대로 쓰는 곳은 8건이다.
 - 되돌릴 때는 백업과 대조해 옮긴 메뉴의 `up_menu_sn`과 `menu_ordr`를 되돌리고, 묶음 메뉴 4행과 그 배정을 지우며 `GROUP_GRANT`/`REMOVE` 이력을 남기는 후속 이관을 승인받는다.
 
 ## 2026-09-11 OCI 메뉴 재편 적용 결과

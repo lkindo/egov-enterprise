@@ -195,6 +195,13 @@ describe('화면별 권한 표', () => {
     expect(screen.getByRole('row', { name: /^투표 관리/ })).toBeInTheDocument();
   });
 
+  it('보이는 하위가 없는 묶음도 문제 줄만에서 숨는 까닭을 말한다', async () => {
+    const user = userEvent.setup();
+    render(<ScreenTableHarness initial={['NAVIGATION:AREA', 'NAVIGATION:SECTION']} />);
+    await user.click(screen.getByRole('button', { name: /^문제 줄만/ }));
+    expect(within(screen.getByRole('row', { name: /^시스템/ })).getByText('열 수 있는 하위 메뉴 없음')).toBeInTheDocument();
+  });
+
   it('바뀐 줄만은 누른 때 저장하지 않은 변경이 있는 줄(과 상위)만 고정해 보인다', async () => {
     const user = userEvent.setup();
     render(<ScreenTableHarness initial={[]} />);
