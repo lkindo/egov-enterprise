@@ -11,6 +11,7 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.persistence.VendorSqlDialect.UpsertColumn;
+import nuri.foundation.core.util.LikePatterns;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -92,7 +93,7 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         if (searchWrd != null && !searchWrd.isEmpty()) {
             @SuppressWarnings("unchecked")
             Join<UserLog, User> userJoin = (Join<UserLog, User>) userFetch;
-            predicates.add(cb.like(userJoin.get("userNm"), "%" + searchWrd + "%"));
+            predicates.add(cb.like(userJoin.get("userNm"), "%" + LikePatterns.literal(searchWrd) + "%", LikePatterns.ESCAPE));
         }
 
         // 발생일자 범위 조건
@@ -127,7 +128,7 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         List<Predicate> countPredicates = new ArrayList<>();
         if (searchWrd != null && !searchWrd.isEmpty()) {
             Join<UserLog, User> countUserJoin = countRoot.join("vnUserMaster", JoinType.LEFT);
-            countPredicates.add(cb.like(countUserJoin.get("userNm"), "%" + searchWrd + "%"));
+            countPredicates.add(cb.like(countUserJoin.get("userNm"), "%" + LikePatterns.literal(searchWrd) + "%", LikePatterns.ESCAPE));
         }
         if (searchBgnDe != null && !searchBgnDe.isEmpty() && searchEndDe != null && !searchEndDe.isEmpty()) {
             countPredicates.add(cb.between(countRoot.get("ocrnYmd"),

@@ -389,26 +389,42 @@ function propose(studio, target, fields, evidence, now, unsure = false) {
   if (studio.proposals.length >= STUDIO_LIMITS.proposals) fail('STUDIO_CAPACITY');
   studio.proposals.push({ id: nextId(studio, 'PRP'), itemId: target.id, fields, evidence, createdAt: now, ...(unsure ? { unsure: 1 } : {}) });
 }
+const bare = value => value.replace(/[\s.,;:!?'"‘’“”·。]+/g, '').toLowerCase();
+/**
+ * How a field says a quotation: `says` when it does at all, and `entries` when it is certain which of them it is — the
+ * one worded like it, or the several it joins in the order of the document. An entry it merely contains is a statement
+ * of its own, and a quotation that is a part of an entry, or could be either of two, names none.
+ */
+function quotedIn(entries, quotation) {
+  const quoted = bare(quotation), exact = entries.filter(entry => entry === quotation), holding = entries.filter(entry => bare(entry).includes(quoted));
+  if (exact.length || holding.length) return { says: true, entries: exact.length ? exact : holding.length === 1 && bare(holding[0]) === quoted ? holding : [] };
+  const parts = entries.filter(entry => bare(entry) && quoted.includes(bare(entry))), joined = parts.map(bare).join('') === quoted;
+  return { says: joined, entries: joined ? parts : [] };
+}
 /**
  * What a conflicting document says beyond the statement in dispute and the record does not hold yet, or null. The
- * model may quote several entries of the disputed field as one statement, so an entry inside the quotation is part of
- * the dispute. Where the quotation is worded like no entry, which of them was turned down is not known: all of them are
- * kept and `unsure` says so. Nothing is cut to the room the record has: a proposal that does not fit waits until there
- * is room.
+ * statement is left out only when it is certain which one it is: in the disputed field, or, when no field is known, the
+ * one entry in the only field offered that says it. The same words in another field stand on their own. Otherwise
+ * nothing is dropped on a guess: all of it is kept and `unsure` says that the statement turned down may be among it.
+ * Nothing is cut to the room the record has: a proposal that does not fit waits until there is room.
  */
 function beyondDispute(item, issue) {
-  const rest = {}, bare = value => value.replace(/[\s.,;:!?'"‘’“”·。]+/g, '').toLowerCase(), quoted = bare(issue.incoming), lists = fieldsOf(item.kind).filter(spec => spec.type === 'list'); let named = false;
-  for (const spec of fieldsOf(item.kind)) {
+  const specs = fieldsOf(item.kind), rest = {};
+  for (const spec of specs) {
     const held = valueOf(spec, item.fields), offered = valueOf(spec, issue.fields);
-    if (spec.type === 'text') { if (offered && bare(offered) === quoted) named = true; else if (!held && offered) rest[spec.key] = offered; continue; }
-    const identity = entry => spec.type === 'list' ? entry.toLowerCase() : rowKey(spec, entry), known = new Set(held.map(identity)), fresh = offered.filter(entry => !known.has(identity(entry)));
-    const disputed = spec.type !== 'list' ? [] : offered.filter(entry => bare(entry) === quoted || (spec.key === issue.field && quoted.includes(bare(entry))));
-    if (disputed.length) named = true;
-    rest[spec.key] = fresh.filter(entry => !disputed.includes(entry));
+    if (spec.type === 'text') { if (!held && offered) rest[spec.key] = offered; continue; }
+    const identity = entry => spec.type === 'list' ? entry.toLowerCase() : rowKey(spec, entry), known = new Set(held.map(identity));
+    rest[spec.key] = offered.filter(entry => !known.has(identity(entry)));
   }
+  const quoted = spec => quotedIn(spec.type === 'rows' ? [] : [valueOf(spec, issue.fields)].flat().filter(Boolean), issue.incoming);
+  const saying = specs.filter(spec => issue.field ? spec.key === issue.field : isFilled(rest[spec.key]) && quoted(spec).says);
+  const at = saying.length === 1 ? saying[0] : null, { says, entries: found } = at ? quoted(at) : { says: false, entries: [] };
+  const entries = issue.field || found.length === 1 ? found : [];
+  // A disputed field that offers nothing cannot bring the statement back, however it is worded.
+  const certain = entries.length > 0 || (says && !isFilled(rest[at.key]));
+  if (entries.length) rest[at.key] = at.type === 'text' ? '' : rest[at.key].filter(entry => !entries.includes(entry));
   if (!Object.values(rest).some(isFilled)) return null;
-  const among = issue.field ? lists.filter(spec => spec.key === issue.field) : lists;
-  return { fields: normalizeFields(item.kind, rest), unsure: !named && among.some(spec => isFilled(rest[spec.key])) };
+  return { fields: normalizeFields(item.kind, rest), unsure: !certain };
 }
 
 /**

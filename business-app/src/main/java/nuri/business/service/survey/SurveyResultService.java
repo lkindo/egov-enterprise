@@ -11,6 +11,7 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.LikePatterns;
 import nuri.foundation.core.util.ServiceTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -54,7 +55,7 @@ public class SurveyResultService {
      */
     public Page<SurveyResultDto> getResponseList(Long srvySn, String keyword, Pageable pageable) {
         SecurityUtil.assertPermission("SURVEY_RSP_READ");
-        Page<SurveyResult> page = resultRepository.searchResponses(srvySn, keyword == null ? "" : keyword,
+        Page<SurveyResult> page = resultRepository.searchResponses(srvySn, keyword == null ? "" : LikePatterns.literal(keyword),
                 SurveyPageSort.newestFirst(pageable, "srvyRspnsSn"));
         ArticleLookup articles = selectedArticles(page.getContent());
         Map<Long, String> titles = surveyTitles(page.getContent());

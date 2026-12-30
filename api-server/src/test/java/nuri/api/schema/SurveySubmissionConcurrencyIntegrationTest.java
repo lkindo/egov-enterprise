@@ -11,6 +11,7 @@ import nuri.business.service.survey.dto.SurveyQuestionDto;
 import nuri.business.service.survey.dto.SurveyResponseSubmitDto;
 import nuri.business.service.survey.dto.SurveyResultDto;
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.util.LikePatterns;
 import nuri.foundation.security.service.CustomUserDetails;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -648,6 +649,16 @@ class SurveySubmissionConcurrencyIntegrationTest {
         assertThat(results.searchResponses(null, respondent.substring(1), page).getContent())
                 .extracting(SurveyResult::getRspnsNm).containsExactly(respondent);
         assertThat(results.searchResponses(null, "없는응답자" + respondent, page).getContent()).isEmpty();
+    }
+
+    @Test
+    void respondentSearchFindsPatternCharactersLiterally() {
+        String literal = "응답_자%" + template;
+        response(firstQuestion, firstArticle, literal, "vendor-sql", null, null);
+        response(firstQuestion, secondArticle, "응답하자들" + template, "vendor-sql-2", null, null);
+
+        assertThat(results.searchResponses(null, LikePatterns.literal(literal), PageRequest.of(0, 10)).getContent())
+                .extracting(SurveyResult::getRspnsNm).containsExactly(literal);
     }
 
     /** 설문으로 좁히면 행과 총건수가 함께 줄고, 좁히지 않은 목록은 행마다 제 설문의 제목을 싣는다. */

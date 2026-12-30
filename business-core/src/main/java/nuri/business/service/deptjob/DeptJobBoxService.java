@@ -17,6 +17,7 @@ import nuri.business.service.deptjob.dto.DeptJobBoxDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.LikePatterns;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -40,14 +41,15 @@ public class DeptJobBoxService {
 
     public Page<DeptJobBoxDto> getDeptJobBoxList(String keyword, boolean assignableOnly, Pageable pageable) {
         Pageable requested = Objects.requireNonNull(pageable);
+        String literal = keyword == null ? "" : LikePatterns.literal(keyword);
         if (canReadAllBoxes(assignableOnly)) {
-            return toDtos(deptJobBoxRepository.findByKeyword(keyword, requested));
+            return toDtos(deptJobBoxRepository.findByKeyword(literal, requested));
         }
         String esntlId = SecurityUtil.getCurrentEsntlId().filter(id -> !id.isBlank()).orElse(null);
         if (esntlId == null) {
             return Page.empty(requested);
         }
-        return toDtos(deptJobBoxRepository.findAccessibleByUserAndKeyword(esntlId, keyword, requested));
+        return toDtos(deptJobBoxRepository.findAccessibleByUserAndKeyword(esntlId, literal, requested));
     }
 
     public Page<DeptJobBoxDto> getDeptJobBoxListByDept(String deptId, Pageable pageable) {
@@ -60,7 +62,7 @@ public class DeptJobBoxService {
 
     public Page<DeptJobBoxDto> getDeptJobBoxListByDept(String deptId, String keyword, boolean assignableOnly, Pageable pageable) {
         Pageable requested = Objects.requireNonNull(pageable);
-        String normalizedKeyword = keyword == null ? "" : keyword;
+        String normalizedKeyword = keyword == null ? "" : LikePatterns.literal(keyword);
         if (canReadAllBoxes(assignableOnly)) {
             return toDtos(normalizedKeyword.isEmpty()
                     ? deptJobBoxRepository.findByDeptId(deptId, requested)
