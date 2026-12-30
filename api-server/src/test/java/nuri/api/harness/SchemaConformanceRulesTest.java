@@ -270,6 +270,33 @@ class SchemaConformanceRulesTest {
         assertThat(pgAudit.violations()).anyMatch(msg -> msg.contains("tb_null_sample.req_ok") && msg.contains("NULL 을 허용"));
     }
 
+    @Table(name = "tb_version_sample")
+    private static class VersionSampleEntity {
+        @Version @Column(name = "nullable_ver") Integer nullableVersion;
+        @Version @Column(name = "required_ver", nullable = false) Integer requiredVersion;
+        @Version @Column(name = "primitive_ver") int primitiveVersion;
+    }
+
+    @Test
+    @DisplayName("참조형 @Version 은 NULL 허용·NOT NULL DB 모두 허용하고 명시 nullable=false·기본형 @Version 은 역방향에서 붉다")
+    void boxedVersionAllowsNullableDbColumnWhileExplicitNonNullOrPrimitiveFails() {
+        Map<String, Map<String, String>> schema = Map.of(
+                "tb_version_sample", Map.of(
+                        "nullable_ver", "INTEGER", "required_ver", "INTEGER", "primitive_ver", "INTEGER"));
+        var allNullable = SchemaConformanceRules.auditEntities(
+                List.of(VersionSampleEntity.class), schema, Map.of());
+        assertThat(allNullable.violations()).hasSize(2);
+        assertThat(allNullable.violations()).anyMatch(msg -> msg.contains("tb_version_sample.required_ver") && msg.contains("NULL 을 허용"));
+        assertThat(allNullable.violations()).anyMatch(msg -> msg.contains("tb_version_sample.primitive_ver") && msg.contains("NULL 을 허용"));
+        assertThat(allNullable.violations()).noneMatch(msg -> msg.contains("nullable_ver"));
+
+        var allNotNull = SchemaConformanceRules.auditEntities(
+                List.of(VersionSampleEntity.class),
+                schema,
+                Map.of("tb_version_sample", Set.of("nullable_ver", "required_ver", "primitive_ver")));
+        assertThat(allNotNull.violations()).isEmpty();
+    }
+
     @Test
     @DisplayName("바이트 길이 컬럼은 엔티티 길이 × 4 를 담지 못할 때만 붉다")
     void byteColumnsAreRedOnlyWhenTheEntityLengthCannotFit() {

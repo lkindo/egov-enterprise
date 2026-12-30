@@ -61,8 +61,7 @@ class SearchIndexesAndSchemaConstraintsMigrationIntegrationTest extends SharedPo
             Map.entry("tb_bbs_master_optn", "ans_yn"),
             Map.entry("tb_bbs_master_optn", "stsfdg_yn"),
             Map.entry("tb_onln_mnl_info", "onln_mnl_nm"),
-            Map.entry("tb_onln_mnl_info", "onln_mnl_se_cd"),
-            Map.entry("tb_bbs_item", "version"));
+            Map.entry("tb_onln_mnl_info", "onln_mnl_se_cd"));
 
     private static final List<String> TEMP_CHECKS = List.of(
             "ck_tb_schdl_info_schdl_nm_nn",
@@ -71,12 +70,11 @@ class SearchIndexesAndSchemaConstraintsMigrationIntegrationTest extends SharedPo
             "ck_tb_bbs_master_optn_ans_yn_nn",
             "ck_tb_bbs_master_optn_stsfdg_yn_nn",
             "ck_tb_onln_mnl_info_nm_nn",
-            "ck_tb_onln_mnl_info_se_cd_nn",
-            "ck_tb_bbs_item_version_nn");
+            "ck_tb_onln_mnl_info_se_cd_nn");
 
     @Test
     @Order(1)
-    @DisplayName("V2_195 누락 CHECK 가드가 동작하고 최종 인덱스·부분 고유 인덱스·8개 NOT NULL 열이 유효하다")
+    @DisplayName("V2_195 누락 CHECK 가드가 동작하고 최종 인덱스·부분 고유 인덱스·7개 NOT NULL 열이 유효하다")
     void migrateThroughV2195VerifiesA2GuardAndFinalSchema() throws Exception {
         AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.192")));
         flyway(MigrationVersion.fromVersion("2.194")).migrate();
@@ -86,10 +84,10 @@ class SearchIndexesAndSchemaConstraintsMigrationIntegrationTest extends SharedPo
         try (Connection conn = openConnection(); Statement st = conn.createStatement()) {
             conn.setAutoCommit(false);
             try {
-                st.execute("ALTER TABLE tb_bbs_item DROP CONSTRAINT ck_tb_bbs_item_version_nn");
+                st.execute("ALTER TABLE tb_schdl_info DROP CONSTRAINT ck_tb_schdl_info_schdl_nm_nn");
                 assertThatThrownBy(() -> st.execute(v195))
                         .hasMessageContaining("스테이징 CHECK 제약")
-                        .hasMessageContaining("ck_tb_bbs_item_version_nn");
+                        .hasMessageContaining("ck_tb_schdl_info_schdl_nm_nn");
             } finally {
                 conn.rollback();
                 conn.setAutoCommit(true);
@@ -192,7 +190,7 @@ class SearchIndexesAndSchemaConstraintsMigrationIntegrationTest extends SharedPo
 
     @Test
     @Order(3)
-    @DisplayName("부분 고유 인덱스가 중복 루트 폴더·중복 ALL 대상을 거부하고 8개 NOT NULL 열이 NULL INSERT 를 거부한다")
+    @DisplayName("부분 고유 인덱스가 중복 루트 폴더·중복 ALL 대상을 거부하고 7개 NOT NULL 열이 NULL INSERT 를 거부한다")
     void partialUniquesAndNotNullColumnsRejectViolationsAndPlannerUsesNewIndexes() throws Exception {
         try (Connection conn = openConnection(); Statement st = conn.createStatement()) {
             conn.setAutoCommit(false);
@@ -215,7 +213,7 @@ class SearchIndexesAndSchemaConstraintsMigrationIntegrationTest extends SharedPo
                         .hasMessageContaining("uk_tb_doc_box_trgt_all_box");
                 st.execute("ROLLBACK TO SAVEPOINT sp_all");
 
-                // 8개 NOT NULL 열 NULL INSERT 거부 확인
+                // 7개 NOT NULL 열 NULL INSERT 거부 확인
                 assertNullRejected(st, "INSERT INTO tb_schdl_info (schdl_nm, crt_dt, mdfcn_dt) VALUES (NULL, now(), now())", "schdl_nm");
                 assertNullRejected(st, "INSERT INTO tb_bbs_master (bbs_id, bbs_ttl, bbs_type_cd, bbs_atrb_cd, atch_psblty_file_qty, file_atch_psblty_yn, use_yn, ans_yn, crt_dt, mdfcn_dt) VALUES ('PG17_BBS1', 't', 'BBST01', 'BBSA01', 0, 'N', 'Y', NULL, now(), now())", "ans_yn");
                 assertNullRejected(st, "INSERT INTO tb_bbs_master (bbs_id, bbs_ttl, bbs_type_cd, bbs_atrb_cd, atch_psblty_file_qty, file_atch_psblty_yn, use_yn, stsfdg_yn, crt_dt, mdfcn_dt) VALUES ('PG17_BBS2', 't', 'BBST01', 'BBSA01', 0, 'N', 'Y', NULL, now(), now())", "stsfdg_yn");
@@ -224,7 +222,6 @@ class SearchIndexesAndSchemaConstraintsMigrationIntegrationTest extends SharedPo
                 assertNullRejected(st, "INSERT INTO tb_bbs_master_optn (bbs_id, stsfdg_yn, crt_dt, mdfcn_dt) VALUES ('PG17_BBS_OK', NULL, now(), now())", "stsfdg_yn");
                 assertNullRejected(st, "INSERT INTO tb_onln_mnl_info (onln_mnl_nm, onln_mnl_se_cd, crt_dt, mdfcn_dt) VALUES (NULL, 'MNL01', now(), now())", "onln_mnl_nm");
                 assertNullRejected(st, "INSERT INTO tb_onln_mnl_info (onln_mnl_nm, onln_mnl_se_cd, crt_dt, mdfcn_dt) VALUES ('매뉴얼', NULL, now(), now())", "onln_mnl_se_cd");
-                assertNullRejected(st, "INSERT INTO tb_bbs_item (bbs_id, version, crt_dt, mdfcn_dt) VALUES ('PG17_BBS_OK', NULL, now(), now())", "version");
 
                 // enable_seqscan = off 로 새 B-tree 및 pg_trgm GIN 인덱스 사용 확인
                 st.execute("SET LOCAL enable_seqscan = off");

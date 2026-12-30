@@ -198,8 +198,10 @@ public final class SchemaConformanceRules {
      * 양방향 NOT NULL 정합 규칙:
      * <ul>
      *   <li>물리 {@code NOT NULL} → JPA 엔티티 비-null 근거({@code @Column(nullable=false)}, {@code @Id}, {@code @Version}, 기본형, 삽입 가능한 Auditing)</li>
-     *   <li>JPA 명시 비-null 선언({@code @Column(nullable=false)}, {@code @Id}, {@code @Version}, 기본형) → 물리 {@code NOT NULL}
-     *       (감사 필드는 {@code frst_rgtr_id}/{@code last_mdfr_id} 처럼 DB 가 NULL 을 허용할 수 있어 역방향에서 제외한다)</li>
+     *   <li>JPA 명시 비-null 선언({@code @Column(nullable=false)}, {@code @Id}, 기본형) → 물리 {@code NOT NULL}
+     *       (감사 필드는 {@code frst_rgtr_id}/{@code last_mdfr_id} 처럼 DB 가 NULL 을 허용할 수 있고,
+     *       {@code @Column(nullable=false)} 없는 참조형 {@code @Version} 은 버전 없는 옛 행을 잠그는 도메인 계약(예: {@code tb_bbs_item.version})에서
+     *       DB 가 의도적으로 NULL 을 허용할 수 있어 역방향에서 제외한다)</li>
      * </ul>
      */
     static List<FieldProblem> fieldProblems(Class<?> clazz, String table, String column, Field field, String physicalType,
@@ -219,13 +221,13 @@ public final class SchemaConformanceRules {
 
     private static boolean isJpaDeclaredNonNull(Field field, boolean embeddedId) {
         Column column = field.getAnnotation(Column.class);
-        return embeddedId || field.isAnnotationPresent(Id.class) || field.isAnnotationPresent(Version.class)
+        return embeddedId || field.isAnnotationPresent(Id.class)
                 || field.getType().isPrimitive()
                 || (column != null && !column.nullable());
     }
 
     private static boolean isJpaNonNull(Class<?> entityClass, Field field, boolean embeddedId) {
-        if (isJpaDeclaredNonNull(field, embeddedId)) {
+        if (isJpaDeclaredNonNull(field, embeddedId) || field.isAnnotationPresent(Version.class)) {
             return true;
         }
         Column column = field.getAnnotation(Column.class);

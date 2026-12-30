@@ -1,4 +1,4 @@
--- V2_194: V2_192 NULL 허용 복합 UNIQUE 공백을 부분 고유 인덱스로 메우고, 엔티티 비-null 역방향 8개 열의 CHECK (... IS NOT NULL) NOT VALID 를 스테이징한다.
+-- V2_194: V2_192 NULL 허용 복합 UNIQUE 공백을 부분 고유 인덱스로 메우고, 엔티티 비-null 역방향 7개 열의 CHECK (... IS NOT NULL) NOT VALID 를 스테이징한다.
 --
 -- [1. V2_192 부분 고유 인덱스]
 --   PostgreSQL 일반 UNIQUE 제약은 NULL 을 서로 다른 값으로 취급하므로 다음 두 중복이 허용됐다.
@@ -8,8 +8,8 @@
 --     CREATE UNIQUE INDEX CONCURRENTLY uk_tb_doc_fldr_root_box ON tb_doc_fldr (doc_box_sn) WHERE up_doc_fldr_sn IS NULL;
 --     CREATE UNIQUE INDEX CONCURRENTLY uk_tb_doc_box_trgt_all_box ON tb_doc_box_trgt (doc_box_sn) WHERE trgt_se_cd = 'ALL';
 --
--- [2. 역방향 NOT NULL 8개 열 ZDM 스테이징]
---   라이브 DB 실측(2026-12-30)에서 8개 열(tb_bbs_item.version 0/378·DEFAULT 0 포함) 모두 NULL 행 0건임을 확인했으나, 기존 행 전수 스캔 없이 메타만 갱신하도록
+-- [2. 역방향 NOT NULL 7개 열 ZDM 스테이징]
+--   라이브 DB 실측(2026-12-30)에서 7개 열 모두 NULL 행 0건임을 확인했으나, 기존 행 전수 스캔 없이 메타만 갱신하도록
 --   NOT VALID CHECK 제약을 먼저 건다. 기존 행 검증과 NOT NULL 승격·임시 CHECK 정리는 V2_195 에서 분리 실행한다.
 --   tb_bbs_master_optn.ans_yn·stsfdg_yn 은 엔티티 기본값('N') 및 tb_bbs_master 와 맞춰 DEFAULT 'N' 도 설정한다.
 SET LOCAL lock_timeout = '5s';
@@ -67,4 +67,3 @@ ALTER TABLE tb_bbs_master_optn ADD CONSTRAINT ck_tb_bbs_master_optn_ans_yn_nn CH
 ALTER TABLE tb_bbs_master_optn ADD CONSTRAINT ck_tb_bbs_master_optn_stsfdg_yn_nn CHECK (stsfdg_yn IS NOT NULL) NOT VALID;
 ALTER TABLE tb_onln_mnl_info ADD CONSTRAINT ck_tb_onln_mnl_info_nm_nn CHECK (onln_mnl_nm IS NOT NULL) NOT VALID;
 ALTER TABLE tb_onln_mnl_info ADD CONSTRAINT ck_tb_onln_mnl_info_se_cd_nn CHECK (onln_mnl_se_cd IS NOT NULL) NOT VALID;
-ALTER TABLE tb_bbs_item ADD CONSTRAINT ck_tb_bbs_item_version_nn CHECK (version IS NOT NULL) NOT VALID;
