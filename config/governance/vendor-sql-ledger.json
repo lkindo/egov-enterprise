@@ -141,8 +141,92 @@
     {
       "path": "business-app/src/main/java/nuri/business/domain/schedule/ScheduleRepository.java",
       "treatment": "portable-as-is",
-      "reason": ":x IS NULL OR :x = '' 는 Oracle 에서 IS NULL 가지가 받는다. NULLIF(x, '') 는 '' 가 저장되지 않으면 x 와 같다",
-      "test": "business-app/src/test/java/nuri/business/domain/schedule/ScheduleRepositoryOrderTest.java"
+      "reason": ":x IS NULL OR :x = '' 는 Oracle 에서 IS NULL 가지가 받는다. NULLIF(x, '') 는 '' 가 저장되지 않으면 x 와 같다. ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "business-app/src/test/java/nuri/business/domain/schedule/ScheduleRepositoryOrderTest.java",
+      "frozen": {
+        "ilike": 3
+      }
+    },
+    {
+      "path": "business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL/QueryDSL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "business-core/src/test/java/nuri/business/service/deptjob/DeptJobServiceTest.java",
+      "frozen": {
+        "ilike": 5
+      }
+    },
+    {
+      "path": "business-app/src/main/java/nuri/business/domain/informalsanction/InformalSanctionRepository.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "api-server/src/test/java/nuri/api/schema/ApprovalWorkflowIntegrationTest.java",
+      "frozen": {
+        "ilike": 4
+      }
+    },
+    {
+      "path": "business-core/src/main/java/nuri/business/repository/code/AdministCodeRepository.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "business-core/src/test/java/nuri/business/repository/code/AdministCodeSearchTest.java",
+      "frozen": {
+        "ilike": 2
+      }
+    },
+    {
+      "path": "business-core/src/main/java/nuri/business/repository/code/InstitutionCodeRepository.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "business-core/src/test/java/nuri/business/repository/code/InstitutionCodeSearchTest.java",
+      "frozen": {
+        "ilike": 2
+      }
+    },
+    {
+      "path": "business-app/src/main/java/nuri/business/domain/memoreport/MemoReportRepository.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "business-app/src/test/java/nuri/business/service/memoreport/MemoReportServiceTest.java",
+      "frozen": {
+        "ilike": 2
+      }
+    },
+    {
+      "path": "business-app/src/main/java/nuri/business/domain/reservation/ReservationRepository.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "business-app/src/test/java/nuri/business/service/reservation/ReservationServiceTest.java",
+      "frozen": {
+        "ilike": 2
+      }
+    },
+    {
+      "path": "business-app/src/main/java/nuri/business/domain/docbox/StoredDocumentRepository.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "api-server/src/test/java/nuri/api/schema/DocumentBoxIntegrationTest.java",
+      "frozen": {
+        "ilike": 1
+      }
+    },
+    {
+      "path": "business-app/src/main/java/nuri/business/domain/meeting/MeetingRepository.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java",
+      "frozen": {
+        "ilike": 1
+      }
+    },
+    {
+      "path": "business-app/src/main/java/nuri/business/domain/report/WorkReportRepository.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "api-server/src/test/java/nuri/api/schema/WorkReportBoxIntegrationTest.java",
+      "frozen": {
+        "ilike": 1
+      }
     },
     {
       "path": "business-core/src/main/java/nuri/business/domain/deptjob/DeptJobBoxRepository.java",

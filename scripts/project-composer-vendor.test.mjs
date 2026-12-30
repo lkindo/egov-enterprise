@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildVendorModel, parseExpression, REVIEWED_POSTGRESQL_ONLY_COLUMNS, REVIEWED_POSTGRESQL_ONLY_INDEXES, tablesInDependencyOrder, VendorTranslationGap } from './project-composer-vendor-model.mjs';
+import { buildVendorModel, keyColumns, parseExpression, REVIEWED_POSTGRESQL_ONLY_COLUMNS, REVIEWED_POSTGRESQL_ONLY_INDEXES, tablesInDependencyOrder, VendorTranslationGap } from './project-composer-vendor-model.mjs';
 import { assertCatalogParity, assertCoverage, assertUniqueColumns, createEmission, emitRows, exactNumber, nextValues, renderExpression, violationExpression } from './project-composer-vendor-sql.mjs';
 import { degradationKind, fixedDegradations, loadVendorLedger, MODEL_DEGRADATION_KINDS, selectableVendors, translateForAllVendors, unshownDegradations, VENDOR_ADAPTERS, VENDOR_IDS, VENDOR_LEDGER_PATH, vendorChoices, vendorDegradationNotes, vendorNoticeProblems } from './project-composer-vendors.mjs';
 import { clobLiteral, oracleAdapter } from './project-composer-vendor-oracle.mjs';
@@ -1172,19 +1172,96 @@ test('generation stops before writing anything when the real model has a degrada
   assert.match(readFileSync(join(shown, vendorBaselinePaths('oracle').migration), 'utf8'), /^CREATE INDEX ix_t_child_owner_live ON t_child \(owner\);$/m);
 });
 
-test('a partial unique index stops the vendors that drop the condition instead of widening uniqueness', () => {
-  const unique = buildVendorModel({ snapshot: withPartialIndex(true), extras });
-  for (const adapter of [oracleAdapter, mysqlAdapter, mariadbAdapter, cubridAdapter]) {
-    assert.throws(() => adapter.emitSchema(unique), error => isGap(error) && error.message === 'ix_t_child_owner_live: 조건부 유일 인덱스는 조건 없이 옮길 수 없다', adapter.id);
-  }
+test('a partial unique index preserves its predicate on every vendor adapter and rejects unsupported shapes', () => {
+  // 전 벤더 공통 정상 사례: ON DELETE CASCADE FK 도 AUTO_INCREMENT 도 참조하지 않는 부분 유일 인덱스.
+  const safeSnapshot = snapshot();
+  safeSnapshot.indexes.push({ table_name: 't_child', name: 'ix_t_child_owner_live',
+    definition: 'CREATE UNIQUE INDEX ix_t_child_owner_live ON public.t_child USING btree (owner) WHERE (url IS NOT NULL)' });
+  const unique = buildVendorModel({ snapshot: safeSnapshot, extras });
+  const oracle = oracleAdapter.emitSchema(unique);
+  assert.ok(oracle.statements.some(({ sql }) => sql === 'CREATE UNIQUE INDEX ix_t_child_owner_live ON t_child (CASE WHEN (url IS NOT NULL) AND owner IS NOT NULL THEN owner END)'),
+    'oracle: 부분 유일 인덱스는 조건과 NULL 거름을 함수 인덱스로 옮긴다');
+  assert.deepEqual(oracle.uniqueColumns.get('t_child.ix_t_child_owner_live'), ['owner']);
+  assert.deepEqual(oracle.uniqueReferences.get('t_child.ix_t_child_owner_live'), ['owner', 'url']);
+
+  const oraclePartialEmission = createEmission('oracle');
+  oraclePartialEmission.expectUnique('t_child', 'ix_t_child_owner_live', ['owner'], ['owner', 'url']);
+  const oracleRead = expr => readUniqueColumns({}, 'oracle', () => ({
+    errors: [],
+    sections: new Map([[0, []], [1, []], [2, [`t_child.ix_t_child_owner_live=${expr}`]]]),
+  }));
+  assert.doesNotThrow(() => assertUniqueColumns(oraclePartialEmission, oracleRead('CASE WHEN "URL" IS NOT NULL AND "OWNER" IS NOT NULL THEN "OWNER" END')));
+  assert.throws(() => assertUniqueColumns(oraclePartialEmission, oracleRead('CASE WHEN "URL" IS NOT NULL THEN "URL" END')), error => error.code === 'VENDOR_PARITY_FAILED');
+  assert.throws(() => assertUniqueColumns(oraclePartialEmission, oracleRead('CASE WHEN "OWNER" IS NOT NULL THEN "OWNER" END')), error => error.code === 'VENDOR_PARITY_FAILED');
+  assert.throws(() => assertUniqueColumns(oraclePartialEmission, oracleRead('CASE WHEN "URL" IS NOT NULL AND "OTHER" IS NOT NULL AND "OWNER" IS NOT NULL THEN "OWNER" END')), error => error.code === 'VENDOR_PARITY_FAILED');
+
+  const mysql = mysqlAdapter.emitSchema(unique);
+  assert.ok(mysql.statements.some(({ sql }) => sql === 'ALTER TABLE t_child ADD COLUMN uq_p1 VARCHAR(20) GENERATED ALWAYS AS (CASE WHEN url IS NOT NULL THEN owner ELSE NULL END) STORED'));
+  assert.ok(mysql.statements.some(({ sql }) => sql === 'CREATE UNIQUE INDEX ix_t_child_owner_live ON t_child (uq_p1)'));
+  assert.deepEqual(mysql.uniqueColumns.get('t_child.ix_t_child_owner_live'), ['uq_p1']);
+
+  const mariadb = mariadbAdapter.emitSchema(unique);
+  assert.ok(mariadb.statements.some(({ sql }) => sql === 'ALTER TABLE t_child ADD COLUMN uq_p1 VARCHAR(20) AS (CASE WHEN url IS NOT NULL THEN owner ELSE NULL END) PERSISTENT'));
+  assert.ok(mariadb.statements.some(({ sql }) => sql === 'CREATE UNIQUE INDEX ix_t_child_owner_live ON t_child (uq_p1)'));
+
+  const cubrid = statementsOf(cubridAdapter, unique);
+  assert.ok(cubrid.some(sql => sql.includes('CREATE TRIGGER ix_t_child_owner_live_ki AFTER INSERT ON t_child IF ((obj.url IS NOT NULL) AND obj.owner IS NOT NULL)')));
+  assert.ok(cubrid.some(sql => sql.includes('CREATE TRIGGER ix_t_child_owner_live_ku AFTER UPDATE ON t_child') && sql.includes('CASE WHEN (obj.url IS NOT NULL) AND obj.owner IS NOT NULL THEN')));
+
   // 조건을 그대로 옮기는 벤더는 막지 않는다. 키가 NULL 인 행은 유일 제약처럼 걸러 여럿 받는다.
-  assert.ok(mssqlAdapter.emitSchema(unique).statements.some(({ sql }) => sql === 'CREATE UNIQUE INDEX ix_t_child_owner_live ON t_child (owner) WHERE parent_id IS NOT NULL AND owner IS NOT NULL'),
+  assert.ok(mssqlAdapter.emitSchema(unique).statements.some(({ sql }) => sql === 'CREATE UNIQUE INDEX ix_t_child_owner_live ON t_child (owner) WHERE url IS NOT NULL AND owner IS NOT NULL'),
     'mssql: 부분 유일 인덱스는 조건과 NULL 거름을 함께 둔다');
+
+  // B6: MySQL·MariaDB 는 ON DELETE CASCADE FK 와 AUTO_INCREMENT 컬럼을 STORED/PERSISTENT 생성 열에서 참조할 수 없다.
+  const cascadeUnique = buildVendorModel({ snapshot: withPartialIndex(true), extras });
+  for (const adapter of [mysqlAdapter, mariadbAdapter]) {
+    assert.throws(() => adapter.emitSchema(cascadeUnique), error => isGap(error) && /생성 열이 참조할 수 없는 컬럼\(parent_id\)/.test(error.message), adapter.id);
+  }
+  const identityUnique = withModelIndex({ name: 'ix_t_child_id_partial', unique: true, columns: [{ name: 'owner' }], where: parseExpression('id > 0', ['owner', 'id']) });
+  for (const adapter of [mysqlAdapter, mariadbAdapter]) {
+    assert.throws(() => adapter.emitSchema(identityUnique), error => isGap(error) && /생성 열이 참조할 수 없는 컬럼\(id\)/.test(error.message), adapter.id);
+  }
+
+  // B5: Oracle 은 빈 문자열을 NULL 로 취급하므로 CHECK 전용 compareEmpty 변환을 재사용해 항상 참으로 넓히면 안 된다.
+  for (const expr of ["owner <> ''", "owner = ''", "owner = ANY (ARRAY[''::text, 'A'::text])"]) {
+    const emptyWhere = withModelIndex({ name: 'ix_t_child_empty_partial', unique: true, columns: [{ name: 'owner' }], where: parseExpression(expr, ['owner']) });
+    assert.throws(() => oracleAdapter.emitSchema(emptyWhere), error => isGap(error) && error.message === 'ix_t_child_empty_partial: 지원하지 않는 조건식의 조건부 유일 인덱스는 옮길 수 없다', expr);
+  }
+
+  // 식 키나 미지원 연산자 조건이 든 부분 유일 인덱스는 여전히 멈춘다.
+  const expression = withModelIndex({ name: 'ix_t_child_trim_partial', unique: true, columns: [{ name: 'owner', expression: 'trim' }], where: parseExpression('url IS NOT NULL', ['owner', 'url']) });
+  for (const adapter of [oracleAdapter, mysqlAdapter, mariadbAdapter, cubridAdapter]) {
+    assert.throws(() => adapter.emitSchema(expression), error => isGap(error) && error.message === 'ix_t_child_trim_partial: 식이 든 조건부 유일 인덱스는 유일성을 지켜 옮길 수 없다', adapter.id);
+  }
+  const regexWhere = withModelIndex({ name: 'ix_t_child_regex_partial', unique: true, columns: [{ name: 'owner' }], where: parseExpression("owner ~ '^[a-z]+$'", ['owner']) });
+  for (const adapter of [oracleAdapter, mysqlAdapter, mariadbAdapter, cubridAdapter]) {
+    assert.throws(() => adapter.emitSchema(regexWhere), error => isGap(error) && error.message === 'ix_t_child_regex_partial: 지원하지 않는 조건식의 조건부 유일 인덱스는 옮길 수 없다', adapter.id);
+  }
+
   // 유일하지 않은 부분 인덱스는 지금처럼 성능 저하로 둔다.
   const plain = oracleAdapter.emitSchema(buildVendorModel({ snapshot: withPartialIndex(false), extras }));
   assert.ok(plain.degradations.some(row => row.name === 'ix_t_child_owner_live:partial'));
   assert.ok(mssqlAdapter.emitSchema(buildVendorModel({ snapshot: withPartialIndex(false), extras })).statements.some(({ sql }) => sql === 'CREATE INDEX ix_t_child_owner_live ON t_child (owner) WHERE parent_id IS NOT NULL'),
     'mssql: 유일하지 않은 부분 인덱스는 NULL 을 거르지 않는다');
+});
+
+test('a trigram index does not shrink wide text columns on Oracle or SQL Server', () => {
+  const trgmSnapshot = snapshot();
+  trgmSnapshot.indexes.push({ table_name: 't_parent', name: 'ix_t_parent_body_trgm',
+    definition: 'CREATE INDEX ix_t_parent_body_trgm ON public.t_parent USING gin (body gin_trgm_ops)' });
+  const trgmModel = buildVendorModel({ snapshot: trgmSnapshot, extras });
+  assert.equal(keyColumns(trgmModel).has('t_parent.body'), false);
+  const oracle = oracleAdapter.emitSchema(trgmModel);
+  assert.ok(oracle.statements.some(({ sql }) => /\bbody CLOB\b/.test(sql)), 'oracle: trigram 전용 4,000자 본문은 CLOB 을 유지해야 한다');
+  assert.equal(oracle.degradations.some(row => row.name === 't_parent.body:length'), false);
+  const mssql = mssqlAdapter.emitSchema(trgmModel);
+  assert.ok(mssql.statements.some(({ sql }) => /\bbody NVARCHAR\(MAX\)/.test(sql)), 'mssql: trigram 전용 4,000자 본문은 NVARCHAR(MAX) 를 유지해야 한다');
+
+  // 같은 컬럼에 실제 btree 인덱스가 있으면 기존 키 제한을 유지한다.
+  trgmSnapshot.indexes.push({ table_name: 't_parent', name: 'ix_t_parent_body',
+    definition: 'CREATE INDEX ix_t_parent_body ON public.t_parent USING btree (body)' });
+  const btreeModel = buildVendorModel({ snapshot: trgmSnapshot, extras });
+  assert.equal(keyColumns(btreeModel).has('t_parent.body'), true);
 });
 
 /** 시험 스냅숏에 btree 인덱스 하나를 더한다. 유일 여부만 바꿔 같은 정의의 유일·비유일 판을 만든다. */

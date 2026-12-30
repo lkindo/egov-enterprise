@@ -432,7 +432,7 @@ export function keyColumns(model) {
     if (table.primaryKey) add(table.name, table.primaryKey.columns);
     table.uniques.forEach(unique => add(table.name, unique.columns));
     table.foreignKeys.forEach(key => { add(table.name, key.columns); add(key.parentTable, key.parentColumns); });
-    table.indexes.forEach(index => add(table.name, index.columns.map(column => column.name)));
+    table.indexes.filter(index => index.method !== 'trigram').forEach(index => add(table.name, index.columns.map(column => column.name)));
   }
   return keys;
 }

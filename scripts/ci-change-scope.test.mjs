@@ -1007,7 +1007,7 @@ const QUERY_FILES = {
   'business-app/src/main/java/nuri/business/domain/board/BoardMasterRepositoryImpl.java': 'QueryDSL',
   'business-app/src/main/java/nuri/business/domain/sms/SmsRepositoryImpl.java': 'QueryDSL template',
   'business-core/src/main/java/nuri/business/domain/login/LoginPolicyRepositoryImpl.java': 'QueryDSL template',
-  'business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java': 'QueryDSL in a service',
+  'business-app/src/main/java/nuri/business/service/community/CommunityService.java': 'QueryDSL in a service',
   'business-core/src/main/java/nuri/business/service/log/SensitiveAuditQueryService.java': 'QueryDSL in a service',
 };
 // 네이티브 SQL·매핑·포트 표지. 여기 걸린 파일은 쿼리 표지를 지워도 입력으로 남는다.

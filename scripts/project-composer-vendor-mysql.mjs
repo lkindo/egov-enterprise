@@ -2,7 +2,7 @@
  * MySQL·MariaDB 어댑터(설계서 §5·§6). 두 벤더의 차이는 정규식 엔진, 긴 키 처리, 시퀀스, JSON, 계산 컬럼이다.
  * 문자열 비교는 끝 공백까지 구분하는 이진 콜레이션으로 고정한다.
  */
-import { columnsIn, gap } from './project-composer-vendor-model.mjs';
+import { columnsIn, containsOp, gap } from './project-composer-vendor-model.mjs';
 import { assertCoverage, createEmission, emitRows, escapeString, nextValues, renderExpression, violationExpression } from './project-composer-vendor-sql.mjs';
 
 /** InnoDB 인덱스 키 상한(DYNAMIC 행 형식, 16KiB 페이지)과 utf8mb4 한 글자의 최대 바이트. 길이 접두·NULL 표시는 키 바이트에 들지 않는다(2026-11-04 실측). */
@@ -196,6 +196,7 @@ function emitSchemaFor(vendor, model) {
       emission.expectUnique(table.name, unique.name, keyed);
     }
   }
+  let partial = 0;
   for (const table of model.tables) {
     const identity = new Set(table.columns.filter(column => column.identity).map(column => column.name));
     for (const key of table.foreignKeys) {
@@ -224,8 +225,38 @@ function emitSchemaFor(vendor, model) {
         emission.degrade(index.name, '부분 문자열 검색 인덱스가 없어 URL 부분 검색이 느려진다. 결과는 같다');
         continue;
       }
-      // 조건을 버린 UNIQUE 는 PostgreSQL 이 받는 행을 거부한다. 성능 저하가 아니라 뜻이 바뀌므로 저하로 두지 않는다.
-      if (index.where && index.unique) gap(`${index.name}: 조건부 유일 인덱스는 조건 없이 옮길 수 없다`);
+      if (index.where && index.unique) {
+        if (index.columns.some(column => column.expression)) gap(`${index.name}: 식이 든 조건부 유일 인덱스는 유일성을 지켜 옮길 수 없다`);
+        if (['jsonType', 'octetLength', 'regex', 'addSeconds'].some(op => containsOp(index.where, op))) {
+          gap(`${index.name}: 지원하지 않는 조건식의 조건부 유일 인덱스는 옮길 수 없다`);
+        }
+        const usedColumns = new Set([...index.columns.map(column => column.name), ...columnsIn(index.where)]);
+        const cascadeFkColumns = new Set(table.foreignKeys.filter(key => key.onDeleteCascade).flatMap(key => key.columns));
+        const forbidden = [...usedColumns].filter(name => identity.has(name) || cascadeFkColumns.has(name));
+        if (forbidden.length) {
+          gap(`${index.name}: 생성 열이 참조할 수 없는 컬럼(${forbidden.join(', ')})이 든 조건부 유일 인덱스는 옮길 수 없다`);
+        }
+        if (sum(index.columns.map(column => bytesOf(table, column.name))) > KEY_BYTES) {
+          gap(`${index.name}: 접두로 잘라도 ${KEY_BYTES}바이트를 넘는 조건부 유일 인덱스는 유일성을 지켜 옮길 수 없다`);
+        }
+        partial += 1;
+        const condition = renderExpression(index.where, dialect, table);
+        const genCols = index.columns.map((column, at) => {
+          const genCol = index.columns.length === 1 ? `uq_p${partial}` : `uq_p${partial}_${at + 1}`;
+          const colType = physicalType(table.columns.find(item => item.name === column.name), maria);
+          const expr = `CASE WHEN ${condition} THEN ${column.name} ELSE NULL END`;
+          emission.sql(maria
+            ? `ALTER TABLE ${table.name} ADD COLUMN ${genCol} ${colType} AS (${expr}) PERSISTENT`
+            : `ALTER TABLE ${table.name} ADD COLUMN ${genCol} ${colType} GENERATED ALWAYS AS (${expr}) STORED`);
+          emission.expect('columns', table.name, genCol);
+          return genCol;
+        });
+        emission.sql(`CREATE UNIQUE INDEX ${index.name} ON ${table.name} (${genCols.join(', ')})`);
+        emission.expect('constraints', table.name, index.name);
+        emission.expectUnique(table.name, index.name, genCols);
+        emission.cover(index.name, 'partial-unique');
+        continue;
+      }
       if (index.where) emission.degrade(`${index.name}:partial`, '부분 인덱스가 없어 일반 인덱스로 둔다. 유일성이 없어 성능만 달라진다');
       if (index.columns.some(column => column.expression === 'trim')) {
         // 아래 두 번역은 유일하지 않은 인덱스다. 유일 식 인덱스를 그대로 옮기면 PostgreSQL 이 거부하는 중복을 받는다.

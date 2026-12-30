@@ -27,7 +27,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
 
     /** 부서 일정 목록 조회 공통 조건(부서 범위·일정명 검색·기간 겹침). */
     String DEPT_SCHEDULE_WHERE = "WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlDeptId = :deptId "
-            + "AND (:searchWrd IS NULL OR :searchWrd = '' OR LOWER(s.schdlNm) LIKE LOWER(CONCAT('%', :searchWrd, '%')) ESCAPE '!') "
+            + "AND (:searchWrd IS NULL OR :searchWrd = '' OR s.schdlNm ILIKE CONCAT('%', :searchWrd, '%') ESCAPE '!') "
             + "AND (:startDate IS NULL OR COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :startDate) "
             + "AND (:endDate IS NULL OR s.schdlBgngYmd <= :endDate) ";
 
@@ -53,7 +53,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
     @Query("SELECT new nuri.business.domain.schedule.ScheduleRepository$SearchRow(s.schdlSn, s.reptSchdlSn, s.schdlNm, s.schdlSeCd, "
             + "s.schdlBgngYmd, s.schdlEndYmd) FROM Schedule s WHERE " + CALENDAR_VISIBLE
             // 시작일이 없는 옛 일정은 캘린더에 놓이지 않는다.
-            + "AND s.schdlBgngYmd IS NOT NULL AND LOWER(s.schdlNm) LIKE :pattern ESCAPE '!' "
+            + "AND s.schdlBgngYmd IS NOT NULL AND s.schdlNm ILIKE :pattern ESCAPE '!' "
             + "ORDER BY CASE WHEN COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :today THEN 0 ELSE 1 END ASC, "
             + "CASE WHEN COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :today THEN s.schdlBgngYmd ELSE '' END ASC, "
             + "s.schdlBgngYmd DESC, s.schdlSn ASC")
@@ -103,7 +103,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
 
     // [개인 축] 내가 담당자인 일정. 담당자는 반드시 맞아야 한다(비면 아무것도 돌려주지 않는다). 검색어(schdlNm 부분일치)는 비어 있으면 무시한다.
     @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlPicId = :userId "
-            + "AND (:searchWrd IS NULL OR :searchWrd = '' OR LOWER(s.schdlNm) LIKE LOWER(CONCAT('%', :searchWrd, '%')) ESCAPE '!') "
+            + "AND (:searchWrd IS NULL OR :searchWrd = '' OR s.schdlNm ILIKE CONCAT('%', :searchWrd, '%') ESCAPE '!') "
             + DISPLAY_ORDER)
     Page<Schedule> searchSchedules(@Param("schdlSeCd") String schdlSeCd, @Param("userId") String userId,
                                    @Param("searchWrd") String searchWrd, Pageable pageable);

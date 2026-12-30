@@ -42,7 +42,7 @@ public interface MemoReportRepository extends JpaRepository<MemoReport, Long> {
     @Query("select new nuri.business.domain.memoreport.MemoReportParties(m.userId, m.rptrId) from MemoReport m where m.memoRptSn = :memoRptSn")
     Optional<MemoReportParties> findParties(@Param("memoRptSn") Long memoRptSn);
 
-    String LIST_FILTER = "lower(m.rptTtl) like :title escape '!'"
+    String LIST_FILTER = "(:title is null or m.rptTtl ilike :title escape '!')"
             + " and (:unreadOnly = false or m.rptrInqDt is null)"
             + " and (:instructedFilter = 'ALL'"
             + " or (:instructedFilter = 'Y' and coalesce(length(trim(m.drctnMttr)), 0) > 0)"
@@ -68,7 +68,7 @@ public interface MemoReportRepository extends JpaRepository<MemoReport, Long> {
     String BOX_ANSWERED = " and (:answeredFilter = 'ALL'"
             + " or (:answeredFilter = 'Y' and coalesce(length(trim(m.drctnMttr)), 0) > 0)"
             + " or (:answeredFilter = 'N' and coalesce(length(trim(m.drctnMttr)), 0) = 0))";
-    String BOX_TITLE = " and lower(m.rptTtl) like :title escape '!'";
+    String BOX_TITLE = " and (:title is null or m.rptTtl ilike :title escape '!')";
     String BOX_ORDER = " order by case when m.crtDt is null then 1 else 0 end, m.crtDt desc, m.memoRptSn desc";
 
     @Query(BOX_KEY + BOX_RECEIVED + BOX_ANSWERED + BOX_TITLE + BOX_ORDER)

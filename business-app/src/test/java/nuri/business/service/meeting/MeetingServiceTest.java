@@ -95,12 +95,17 @@ class MeetingServiceTest {
     void listAndMyTodosRespectPermissionsAndEscaping() {
         given(meetings.search(eq(true), eq("U_AUTHOR"), eq("DRAFT"), eq("%a!%b!_c!!%"), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(new MeetingRepository.Row(
-                        MTG_SN, "주간", "20261101", "1000", "1100", "회의실", "DRAFT", "U_AUTHOR", "홍길동", 2L, 1L))));
+                        MTG_SN, "주간", "20261101", "1000", "1100", "회의실", "DRAFT", "U_AUTHOR", "홍길동"))));
+        given(attendees.tally(List.of(MTG_SN)))
+                .willReturn(List.of(new MeetingAttendeeRepository.Tally(MTG_SN, 2L, 1L)));
 
         Page<MeetingSummaryDto> result = service.getMeetings(true, MeetingFilter.DRAFT, " A%b_c! ", PageRequest.of(0, 10));
 
         securityUtil.verify(() -> SecurityUtil.assertPermission("MTG_READ_ALL"));
-        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent()).singleElement().satisfies(dto -> {
+            assertThat(dto.attendees()).isEqualTo(2L);
+            assertThat(dto.acknowledged()).isEqualTo(1L);
+        });
 
         given(todos.findMine(eq("U_AUTHOR"), eq("OPEN"), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(new MeetingTodoRepository.MyLine(
