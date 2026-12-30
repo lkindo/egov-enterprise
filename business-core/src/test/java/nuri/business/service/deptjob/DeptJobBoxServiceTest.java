@@ -96,6 +96,28 @@ class DeptJobBoxServiceTest {
     }
 
     @Test
+    @DisplayName("부서함 검색어의 % 와 _ 는 세 조회 모두 글자로 찾는 값으로 넘긴다")
+    void keywordIsPassedAsLiteralText() {
+        PageRequest page = PageRequest.of(0, 10);
+        Page<DeptJobBox> empty = new PageImpl<>(List.of(), page, 0);
+        when(deptJobBoxRepository.findByKeyword("10!%", page)).thenReturn(empty);
+        when(deptJobBoxRepository.findByDeptIdAndKeyword("DEPT1", "10!%", page)).thenReturn(empty);
+        deptJobBoxService.getDeptJobBoxList("10%", page);
+        deptJobBoxService.getDeptJobBoxListByDept("DEPT1", "10%", true, page);
+
+        setPermissions("ESNTL_USER", PermissionCodes.DEPT_BOX_READ);
+        when(deptJobBoxRepository.findAccessibleByUserAndKeyword("ESNTL_USER", "a!_b", page)).thenReturn(empty);
+        when(deptJobBoxRepository.findSameDeptByUserAndDeptIdAndKeyword("ESNTL_USER", "DEPT1", "a!_b", page)).thenReturn(empty);
+        deptJobBoxService.getDeptJobBoxList("a_b", page);
+        deptJobBoxService.getDeptJobBoxListByDept("DEPT1", "a_b", true, page);
+
+        verify(deptJobBoxRepository).findByKeyword("10!%", page);
+        verify(deptJobBoxRepository).findByDeptIdAndKeyword("DEPT1", "10!%", page);
+        verify(deptJobBoxRepository).findAccessibleByUserAndKeyword("ESNTL_USER", "a!_b", page);
+        verify(deptJobBoxRepository).findSameDeptByUserAndDeptIdAndKeyword("ESNTL_USER", "DEPT1", "a!_b", page);
+    }
+
+    @Test
     @DisplayName("부서함 목록 조회 - 부서ID")
     void getDeptJobBoxListByDept() {
         Page<DeptJobBox> page = new PageImpl<>(Collections.singletonList(deptJobBox), PageRequest.of(0, 10), 1);

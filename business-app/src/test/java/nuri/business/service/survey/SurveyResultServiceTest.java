@@ -174,6 +174,17 @@ class SurveyResultServiceTest {
     }
 
     @Test
+    @DisplayName("응답자 이름의 % 와 _ 는 글자로 찾는 값으로 넘긴다")
+    void respondentKeywordIsPassedAsLiteralText() {
+        given(resultRepository.searchResponses(null, "김!_!%", NEWEST)).willReturn(Page.empty());
+
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        service.getResponseList(null, "김_%", PageRequest.of(0, 10));
+
+        verify(resultRepository).searchResponses(null, "김!_!%", NEWEST);
+    }
+
+    @Test
     @DisplayName("설문으로 좁힌 조건을 저장소에 그대로 넘긴다")
     void responseListPassesTheSurveyFilterToTheRepository() {
         var pageable = PageRequest.of(0, 10);
