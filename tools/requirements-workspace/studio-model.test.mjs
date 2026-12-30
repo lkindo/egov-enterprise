@@ -1004,6 +1004,38 @@ test('what a decided conflict leaves is offered whole even when the record has n
   assert.equal(validateStudio(studio), true);
 });
 
+test('an entry the quotation only contains is not what was turned down, and is offered', () => {
+  const left = (kind, held, fields, decision, choice) => {
+    const studio = initialStudio(), target = createItem(studio, { kind, name: '접수 처리', fields: held, evidence: cite('C-1') });
+    settleCandidate(studio, addCandidate(studio, { kind, name: target.name, fields, evidence: cite('C-3'), questions: [] }).id, { action: 'conflict', target: target.id, note: '다르다', ...decision }, NOW);
+    resolveIssue(studio, studio.issues[0].id, { choice });
+    assert.equal(validateStudio(studio), true);
+    return studio.proposals.map(entry => [entry.fields, entry.unsure]);
+  };
+  const details = (entries, incoming, choice = 'keep') => left('requirement', { category: 'SFR', definition: '정의', details: ['시스템 담당자'] }, { category: 'SFR', definition: '정의', details: entries }, { field: 'details', existing: '시스템 담당자', incoming }, choice).map(([fields, unsure]) => [fields.details, unsure]);
+  for (const choice of ['keep', 'adopt']) assert.deepEqual(details(['부서 관리자', '관리자'], '부서 관리자', choice), [[['관리자'], undefined]], choice);
+  // Several entries quoted as one are all turned down, but one that merely sits inside them is not.
+  assert.deepEqual(details(['사진은 모두 옮긴다.', '첨부는 옮기지 않는다.', '표를 만든다.'], '사진은 모두 옮긴다.; 첨부는 옮기지 않는다.'), [[['표를 만든다.'], undefined]]);
+  assert.deepEqual(details(['사진은 모두 옮긴다.', '사진', '첨부는 옮기지 않는다.'], '사진은 모두 옮긴다.; 첨부는 옮기지 않는다.'), [[['사진은 모두 옮긴다.', '사진', '첨부는 옮기지 않는다.'], 1]]);
+  assert.deepEqual(details(['관리자', '영수증을 보낸다.'], '관리자만 승인한다.'), [[['관리자', '영수증을 보낸다.'], 1]]);
+  assert.deepEqual(details(['연 1.5%', '연 15%'], '연 1.5%'), [[['연 15%'], undefined]]);
+  // It could be the two short entries or a part of the long one, so all of them are kept.
+  assert.deepEqual(details(['부서', '관리자', '부서 관리자만 접근'], '부서 관리자'), [[['부서', '관리자', '부서 관리자만 접근'], 1]]);
+  // The dispute is about one field; the same words in another field stand on their own.
+  const process = (fields, decision, held = { actor: '시스템 관리자' }) => left('process-def', { description: '접수한다', ...held }, fields, decision, 'keep').map(([rest, unsure]) => [rest.actor, rest.inputs, rest.outputs, unsure]);
+  const actor = { field: 'actor', existing: '시스템 관리자', incoming: '부서 관리자' };
+  assert.deepEqual(process({ actor: '부서 관리자', inputs: ['부서', '부서 관리자'] }, actor), [['', ['부서', '부서 관리자'], [], undefined]]);
+  assert.deepEqual(process({ actor: '부서 관리자 또는 담당자', inputs: ['접수증'] }, actor), [['', ['접수증'], [], undefined]]);
+  // Where the disputed field does not say it, or no field is known and two do, a person has to look.
+  assert.deepEqual(process({ actor: '담당자', inputs: ['부서 관리자'] }, actor), [['', ['부서 관리자'], [], 1]]);
+  assert.deepEqual(process({ inputs: ['부서 관리자만 접근'], outputs: ['부서', '관리자'] }, { field: 'inputs', existing: '담당자', incoming: '부서 관리자' }, { inputs: ['담당자'] }), [['', ['부서 관리자만 접근'], ['부서', '관리자'], 1]]);
+  const unknown = { existing: '시스템관리자', incoming: '부서 관리자' };
+  assert.deepEqual(process({ inputs: ['부서 관리자'], outputs: ['부서 관리자'] }, unknown), [['', ['부서 관리자'], ['부서 관리자'], 1]]);
+  assert.deepEqual(process({ inputs: ['부서 관리자만 접근'], outputs: ['부서', '관리자'] }, unknown), [['', ['부서 관리자만 접근'], ['부서', '관리자'], 1]]);
+  assert.deepEqual(process({ outputs: ['부서', '관리자'] }, unknown), [['', [], ['부서', '관리자'], 1]]);
+  assert.deepEqual(process({ actor: '부서 관리자', inputs: ['부서 관리자', '접수증'] }, unknown), [['', ['접수증'], [], undefined]]);
+});
+
 test('when a quotation is worded like no entry, nothing is dropped on a guess and the offer is not taken with the others', () => {
   const studio = initialStudio(), due = requirement(studio, '이용료 결제', ['승인 후 24시간 안에 결제한다.']), offered = ['승인일로부터 이틀 이내에 대금을 납부한다.', '승인 후 48시간 내 결제 안내문을 발송한다.'];
   settleCandidate(studio, candidate(studio, due.name, offered).id, { action: 'conflict', target: due.id, field: 'details', existing: due.fields.details[0], incoming: '승인 후 48시간 내 결제', note: '기한이 다르다' }, NOW);
