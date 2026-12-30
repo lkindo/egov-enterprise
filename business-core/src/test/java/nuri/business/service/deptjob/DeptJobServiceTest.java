@@ -25,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
@@ -1082,10 +1083,24 @@ class DeptJobServiceTest {
         try (var mocked = mockStatic(nuri.business.security.util.SecurityUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId)
                     .thenReturn(Optional.of("USER1")); // 담당자 본인
-            deptJobService.deleteDeptJob(1L);
+            deptJobService.deleteDeptJob(1L, 0);
         }
 
         verify(deptJobRepository, times(1)).delete(deptJob);
+    }
+
+    @ParameterizedTest(name = "버전 {0}")
+    @CsvSource(value = {"3, CONCURRENT_MODIFICATION", "NULL, INVALID_INPUT_VALUE"}, nullValues = "NULL")
+    @DisplayName("부서업무 삭제 - 화면이 읽은 뒤 바뀐 업무와 버전 없는 요청은 지우지 않고 첨부도 건드리지 않는다")
+    void deleteDeptJob_rejectsStaleOrMissingVersion(Integer version, CommonErrorCode expected) {
+        authenticateAsAdmin();
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob)); // 지금 버전 0
+
+        BusinessException error = assertThrows(BusinessException.class, () -> deptJobService.deleteDeptJob(1L, version));
+
+        assertEquals(expected, error.getErrorCode());
+        verify(deptJobRepository, never()).delete(any(DeptJob.class));
+        verifyNoInteractions(attachmentAssignmentPolicy);
     }
 
     @Test
@@ -1097,7 +1112,9 @@ class DeptJobServiceTest {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId)
                     .thenReturn(Optional.of("USER_INTRUDER"));
 
-            assertThrows(BusinessException.class, () -> deptJobService.deleteDeptJob(1L));
+            // 버전이 틀려도 인가 실패가 먼저다 — 남의 업무가 바뀌었는지 엿볼 수 없다.
+            BusinessException error = assertThrows(BusinessException.class, () -> deptJobService.deleteDeptJob(1L, 99));
+            assertEquals(CommonErrorCode.ACCESS_DENIED, error.getErrorCode());
         }
 
         verify(deptJobRepository, never()).delete(any(DeptJob.class));
@@ -1108,7 +1125,7 @@ class DeptJobServiceTest {
     void deleteDeptJob_NotFound() {
         when(deptJobRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThrows(BusinessException.class, () -> deptJobService.deleteDeptJob(99L));
+        assertThrows(BusinessException.class, () -> deptJobService.deleteDeptJob(99L, 0));
         verify(deptJobRepository, never()).delete(any(DeptJob.class));
     }
 
@@ -1458,13 +1475,14 @@ class DeptJobServiceTest {
         verify(attachmentAssignmentPolicy, never()).assertAssignable(anyLong());
 
         clearInvocations(attachmentAssignmentPolicy, deptJobRepository);
-        deptJobService.deleteDeptJob(1L);
+        deptJobService.deleteDeptJob(1L, 0);
         verify(deptJobRepository).delete(deptJob);
         verifyNoInteractions(attachmentAssignmentPolicy);
 
         DeptJob withFile = DeptJob.builder().deptTaskSn(9L).deptTaskBoxSn(1L).deptTaskNm("파일업무").picId("USER1").atchFileSn(303L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(withFile, "version", 2);
         when(deptJobRepository.findById(9L)).thenReturn(Optional.of(withFile));
-        deptJobService.deleteDeptJob(9L);
+        deptJobService.deleteDeptJob(9L, 2);
         InOrder deleteOrder = inOrder(attachmentAssignmentPolicy, deptJobRepository);
         deleteOrder.verify(attachmentAssignmentPolicy).lockForRelease(303L);
         deleteOrder.verify(deptJobRepository).delete(withFile);

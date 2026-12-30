@@ -132,7 +132,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     });
 
     const deleteMutation = useMutation({
-        mutationFn: () => deptJobUserService.deleteDeptJob(deptTaskSn),
+        mutationFn: (version: number) => deptJobUserService.deleteDeptJob(deptTaskSn, version),
         onSuccess: () => {
             toast.success('업무가 삭제되었습니다.');
             queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
@@ -140,7 +140,10 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
             completedRef.current = true;
             router.push('/smart-toolkit/dept-job');
         },
-        onError: () => toast.error('삭제에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.'),
+        onError: (error) => {
+            if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
+            toast.error(failureMessage(error, '삭제에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.'));
+        },
     });
 
     /*
@@ -198,6 +201,13 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
 
     const handleDelete = async () => {
         if (actionPendingRef.current) return;
+        // 확인창을 띄운 때의 버전으로 지운다. 확인하는 사이 상세가 다시 읽혀도 바꾸지 않는다.
+        const version = job?.version;
+        if (version == null) {
+            toast.error('업무 정보를 다시 불러옵니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.');
+            void queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
+            return;
+        }
         actionPendingRef.current = true;
         setActiveAction('delete');
         try {
@@ -209,7 +219,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
             });
             if (!ok) return;
             try {
-                await deleteMutation.mutateAsync();
+                await deleteMutation.mutateAsync(version);
             } catch {
                 // mutation onError가 사용자 안내를 소유하며 상세 화면은 그대로 유지한다.
             }

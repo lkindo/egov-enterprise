@@ -104,7 +104,9 @@ test.describe('회의록', () => {
       expect(made.status(), '부서 업무로 만드는 저장이 성공해야 한다').toBe(201);
       const deptTaskSn = (await made.json()).data as number;
       cleanups.push(async () => {
-        const removed = await memberRequest.delete(`/api/v1/dept-jobs/${deptTaskSn}`, { headers: attendee.authorization });
+        const current = await memberRequest.get(`/api/v1/dept-jobs/${deptTaskSn}`, { headers: attendee.authorization });
+        const { version } = (await current.json()).data;
+        const removed = await memberRequest.delete(`/api/v1/dept-jobs/${deptTaskSn}?version=${version}`, { headers: attendee.authorization });
         expect(removed.ok(), '담당자가 이 시험이 만든 부서 업무를 지운다').toBeTruthy();
       });
       await expect(make).toHaveCount(0);

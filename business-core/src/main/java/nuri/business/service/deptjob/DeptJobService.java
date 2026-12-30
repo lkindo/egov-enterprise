@@ -547,7 +547,7 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
-    public void deleteDeptJob(Long deptTaskSn) {
+    public void deleteDeptJob(Long deptTaskSn, Integer version) {
         java.util.function.Consumer<DeptJob> authorize = target ->
                 assertPicOrAdmin(target, "DEPT_JOB_DELETE_ALL");
         Runnable action = () -> {
@@ -555,6 +555,8 @@ public class DeptJobService extends BaseAbstractService {
             DeptJob deptJob = findDeptJob(deptTaskSn);
 
             authorize.accept(deptJob);
+            // 화면이 읽은 뒤 내용·담당자·상태가 바뀐 업무를 보지 않고 지우지 않게 한다(인가 판정 뒤).
+            EntityVersions.assertCurrent(version, deptJob.getVersion());
 
             Long atchFileSn = deptJob.getAtchFileSn();
             if (atchFileSn != null) {
