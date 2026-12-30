@@ -86,6 +86,7 @@ describe('openableMenus — 빈 분류 (2026-10-01)', () => {
     const subject = { permissions: [], authorizationVersion: 'v1' };
     const menus = [
       { menuNo: 1, menuNm: '빈 분류', useYn: 'Y', children: [] },
+      { menuNo: 3, menuNm: '서버가 보낸 빈 분류', useYn: 'Y', chkURL: '#', children: [] },
       { menuNo: 2, menuNm: '외부 안내', useYn: 'Y', chkURL: 'https://example.invalid/guide', children: [] },
     ] as never;
     expect(openableMenus(menus, subject).map((menu) => menu.menuNm)).toEqual(['외부 안내']);

@@ -149,11 +149,12 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
             //   V2_191 이 회의록의 기능 권한 12행(넷을 ROLE_ADMIN·ROLE_SYSTEM·ROLE_USER 에)과 메뉴 배정 2행(ROLE_ADMIN·ROLE_USER)을 더하고 ADD 이력 14행을 남긴다.
             //   V2_192 가 문서함의 기능 권한 20행(문서 넷은 ROLE_ADMIN·ROLE_SYSTEM·ROLE_USER, 문서함 관리 넷은 ROLE_ADMIN·ROLE_SYSTEM)과 메뉴 배정 3행(문서함은
             //   ROLE_ADMIN·ROLE_USER, 문서함 관리는 ROLE_ADMIN)을 더하고 ADD 이력 23행을 남긴다.
+            //   V2_197 이 나의 업무의 묶음 메뉴 넷을 그 아래 메뉴를 보는 ROLE_ADMIN·ROLE_USER 에 배정하고 ADD 이력 8행을 남긴다.
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")).isEqualTo(566-8-8-31-8+8+6-2+15+15+12+20);
-            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry")).isEqualTo(auditsBefore+17+8+6+8+1+31+1+8+1+8+8+1+7+18+2+18+14+23);
+            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry")).isEqualTo(auditsBefore+17+8+6+8+1+31+1+8+1+8+8+1+7+18+2+18+14+23+8);
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_cd='ROLE_ADMIN' "
                     + "AND authrt_type_cd='NAVIGATION' AND authrt_grnt_cd IN ('9010500','9030200')")).isZero();
-            assertThat(number(statement,"SELECT count(*) FROM tb_menu_info WHERE menu_sn=9030600 AND up_menu_sn=1000000")).isEqualTo(1);
+            assertThat(number(statement,"SELECT count(*) FROM tb_menu_info WHERE menu_sn=9030600 AND up_menu_sn=1080000")).isEqualTo(1);
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_cd='ROLE_USER' "
                     + "AND authrt_type_cd='NAVIGATION' AND authrt_grnt_cd IN ('9030110','2030400','9030600')")).isEqualTo(3);
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION' "
@@ -171,7 +172,7 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
             assertThat(digest(statement,"tb_authrt_info","")).isEqualTo(before.get("tb_authrt_info"));
             assertThat(digest(statement,"tb_authrt_user_map","")).isEqualTo(before.get("tb_authrt_user_map"));
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_user_map WHERE authrt_end_ymd IS NOT NULL")).as("기존 배정에는 종료일이 생기지 않는다").isZero();
-            assertThat(digest(statement,"tb_authrt_chg_hstry","WHERE dmnd_idntfr NOT IN ('migration:2.100','migration:2.104','migration:2.120','migration:2.124','migration:2.125','migration:2.130','migration:2.134','migration:2.135','migration:2.137','migration:2.152','migration:2.163','migration:2.171','migration:2.178','migration:2.179','migration:2.184','migration:2.191','migration:2.192')"))
+            assertThat(digest(statement,"tb_authrt_chg_hstry","WHERE dmnd_idntfr NOT IN ('migration:2.100','migration:2.104','migration:2.120','migration:2.124','migration:2.125','migration:2.130','migration:2.134','migration:2.135','migration:2.137','migration:2.152','migration:2.163','migration:2.171','migration:2.178','migration:2.179','migration:2.184','migration:2.191','migration:2.192','migration:2.197')"))
                     .isEqualTo(before.get("tb_authrt_chg_hstry"));
         }
         var after=snapshot();
@@ -268,6 +269,85 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
         } finally {
             resetPublicSchema();
         }
+    }
+
+    @Test
+    @DisplayName("나의 업무의 묶음은 기본 배치만 옮기고, 메뉴를 보던 그룹은 그대로 본다")
+    void v2197GroupsOnlyTheDefaultWorkMenus() throws Exception {
+        resetPublicSchema();
+        try {
+            AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.192")));
+            String migration;
+            try (var input = new ClassPathResource("db/migration/V2_197__group_work_menus.sql").getInputStream()) {
+                migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            for (String changed : List.of(
+                    "UPDATE tb_menu_info SET menu_nm='기관 일정' WHERE modern_route='/smart-toolkit/schedule'",
+                    "UPDATE tb_menu_info SET menu_ordr=20 WHERE modern_route='/approvals'",
+                    "UPDATE tb_menu_info SET modern_route='/agency' WHERE modern_route='/approvals'",
+                    "UPDATE tb_menu_info SET up_menu_sn=2000000, menu_ordr=90 WHERE modern_route='/documents'",
+                    "INSERT INTO tb_menu_info(menu_nm,menu_ordr,up_menu_sn,modern_route,use_yn,del_yn) VALUES('기관 메뉴',14,1000000,'/agency','Y','N')",
+                    "UPDATE tb_menu_info SET use_yn='N' WHERE menu_sn=1060100; "
+                            + "INSERT INTO tb_menu_info(menu_nm,menu_ordr,up_menu_sn,modern_route,use_yn,del_yn) VALUES('기관 하위 메뉴',1,1060100,'/agency','Y','N')")) {
+                try (var connection = openConnection(); var statement = connection.createStatement()) {
+                    connection.setAutoCommit(false);
+                    try {
+                        statement.execute(changed);
+                        String menus = digest(statement, "tb_menu_info", "");
+                        String grants = digest(statement, "tb_authrt_grnt_map", "");
+                        statement.execute(migration);
+                        assertThat(digest(statement, "tb_menu_info", "")).as(changed).isEqualTo(menus);
+                        assertThat(digest(statement, "tb_authrt_grnt_map", "")).as(changed).isEqualTo(grants);
+                    } finally { connection.rollback(); }
+                }
+            }
+
+            List<String> before;
+            try (var connection = openConnection(); var statement = connection.createStatement()) {
+                // 꺼 둔 메뉴, 관리자가 거둔 배정, 나의 업무 없이 회의록만 받은 그룹(나의 업무는 다른 그룹에서 받는다).
+                statement.executeUpdate("UPDATE tb_menu_info SET use_yn='N' WHERE modern_route='/admin/collaboration/scraps'");
+                statement.executeUpdate("DELETE FROM tb_authrt_grnt_map WHERE authrt_cd='ROLE_USER' AND authrt_type_cd='NAVIGATION' "
+                        + "AND authrt_grnt_cd IN (SELECT menu_sn::text FROM tb_menu_info WHERE modern_route IN ('/meetings','/documents'))");
+                statement.executeUpdate("INSERT INTO tb_authrt_info(authrt_cd,authrt_nm,crt_dt,mdfcn_dt) VALUES('ROLE_V2197','회의록만 보는 그룹',now(),now())");
+                statement.executeUpdate("INSERT INTO tb_authrt_grnt_map(authrt_cd,authrt_type_cd,authrt_grnt_cd) "
+                        + "SELECT 'ROLE_V2197','NAVIGATION',menu_sn::text FROM tb_menu_info WHERE modern_route='/meetings'");
+                before = navigationGrants(statement);
+            }
+
+            flyway(MigrationVersion.fromVersion("2.197")).migrate();
+
+            try (var connection = openConnection(); var statement = connection.createStatement()) {
+                assertThat(column(statement, "SELECT g.menu_nm || ' > ' || m.menu_nm || CASE m.use_yn WHEN 'N' THEN ' (꺼짐)' ELSE '' END "
+                        + "FROM tb_menu_info g JOIN tb_menu_info m ON m.up_menu_sn=g.menu_sn "
+                        + "WHERE g.up_menu_sn=1000000 AND g.modern_route IS NULL ORDER BY g.menu_ordr, m.menu_ordr")).containsExactly(
+                        "업무·일정 > 업무 관리", "업무·일정 > 업무 요청", "업무·일정 > 일정", "업무·일정 > 회의실·차량 예약",
+                        "결재·보고 > 내 결재함", "결재·보고 > 업무 보고", "결재·보고 > 메모보고 관리", "결재·보고 > 보고함",
+                        "회의·문서 > 회의록", "회의·문서 > 문서함",
+                        "알림·찾기 > 알림 센터", "알림·찾기 > 내 스크랩 (꺼짐)", "알림·찾기 > 통합 검색");
+                assertThat(number(statement, "SELECT count(*) FROM tb_menu_info WHERE up_menu_sn=1000000")).isEqualTo(4);
+                List<String> added = List.of(
+                        "ROLE_ADMIN:1070000", "ROLE_ADMIN:1080000", "ROLE_ADMIN:1090000", "ROLE_ADMIN:1100000",
+                        "ROLE_USER:1070000", "ROLE_USER:1080000", "ROLE_USER:1100000", "ROLE_V2197:1090000");
+                assertThat(navigationGrants(statement)).as("있던 배정은 그대로 두고 필요한 묶음만 더한다")
+                        .containsExactlyInAnyOrderElementsOf(java.util.stream.Stream.concat(before.stream(), added.stream()).toList());
+                assertThat(column(statement, "SELECT authrt_cd || ':' || authrt_grnt_cd FROM tb_authrt_chg_hstry WHERE dmnd_idntfr='migration:2.197' AND chg_type_cd='ADD'"))
+                        .as("더한 배정마다 이력 한 행").containsExactlyInAnyOrderElementsOf(added);
+            }
+        } finally {
+            resetPublicSchema();
+        }
+    }
+
+    private static List<String> navigationGrants(Statement statement) throws SQLException {
+        return column(statement, "SELECT authrt_cd || ':' || authrt_grnt_cd FROM tb_authrt_grnt_map WHERE authrt_type_cd='NAVIGATION'");
+    }
+
+    private static List<String> column(Statement statement, String query) throws SQLException {
+        List<String> values = new ArrayList<>();
+        try (var result = statement.executeQuery(query)) {
+            while (result.next()) values.add(result.getString(1));
+        }
+        return values;
     }
 
     private void resetPublicSchema() throws SQLException {

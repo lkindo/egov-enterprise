@@ -8,7 +8,6 @@ const normalize = (value: string) => value.toLowerCase().replace(/[\s·]+/g, '')
 interface SearchItem {
   name: string;
   displayName?: string;
-  section?: string;
 }
 
 export function searchCommands<T extends SearchItem>(
@@ -24,8 +23,7 @@ export function searchCommands<T extends SearchItem>(
     if (terms?.includes(query)) return 1;
     if (label.includes(query)) return 2;
     if (terms?.some(term => term.includes(query))) return 3;
-    if (item.section && normalize(item.section) === query) return 4;
-    if (normalize(item.name).includes(query) || normalize(categoryLabel(item)).includes(query)) return 5;
+    if (normalize(item.name).includes(query) || normalize(categoryLabel(item)).includes(query)) return 4;
     return Infinity;
   }
 

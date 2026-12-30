@@ -28,6 +28,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/', useSearchParams: () 
 import { Sidebar } from '../sidebar';
 import { LayoutProvider, useLayout } from '@/contexts/LayoutContext';
 import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
+import { COLLAPSED_NAV_GROUPS_KEY } from '@/lib/navigation/nav-group-collapse';
 
 function OpenSidebar() {
   const { setSidebarOpen, isSidebarOpen } = useLayout();
@@ -55,19 +56,38 @@ describe('사이드바 메뉴 조회 상태', () => {
     menu.cleanupUnavailableBookmarks.mockResolvedValue({ removedCount: 1 });
   });
 
-  it('나의 업무에서 보이는 묶음만 제목으로 표시하고 별도 토글을 만들지 않는다', async () => {
+  it('나의 업무의 묶음은 펼친 채로 시작하고, 접은 묶음은 다음에 열어도 접혀 있다', async () => {
     auth.user.authorizationVersion = '';
-    menu.getHeadMenus.mockResolvedValue([{ menuNo: 1, menuNm: '나의 업무', children: [
-      { menuNo: 12, menuNm: '업무 요청', menuOrdr: 2, modernRoute: '/requests' },
-      { menuNo: 13, menuNm: '일정', menuOrdr: 3, modernRoute: '/smart-toolkit/schedule' },
-      { menuNo: 18, menuNm: '보고함', menuOrdr: 8, modernRoute: '/reports' },
+    menu.getHeadMenus.mockResolvedValue([
+      { menuNo: 1000000, menuNm: '나의 업무', children: [
+        { menuNo: 1070000, menuNm: '업무·일정', children: [{ menuNo: 13, menuNm: '일정', modernRoute: '/smart-toolkit/schedule' }] },
+        { menuNo: 1080000, menuNm: '결재·보고', children: [{ menuNo: 18, menuNm: '보고함', modernRoute: '/reports' }] },
+      ] },
+    ]);
+    const first = renderSidebar();
+    const group = (name: RegExp) => screen.findByRole('button', { name });
+    expect(await group(/^업무·일정/)).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: '일정' })).toHaveAttribute('href', '/smart-toolkit/schedule');
+
+    await userEvent.click(await group(/^결재·보고/));
+    expect(screen.queryByRole('link', { name: '보고함' })).not.toBeInTheDocument();
+    first.unmount();
+
+    renderSidebar();
+    expect(await group(/^결재·보고/)).toHaveAttribute('aria-expanded', 'false');
+    expect(await group(/^업무·일정/)).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(await group(/^결재·보고/));
+    expect(screen.getByRole('link', { name: '보고함' })).toBeInTheDocument();
+    expect(window.localStorage.getItem(COLLAPSED_NAV_GROUPS_KEY)).toBe('[]');
+  });
+
+  it('다른 영역의 묶음은 접힌 채로 시작한다', async () => {
+    auth.user.authorizationVersion = '';
+    menu.getHeadMenus.mockResolvedValue([{ menuNo: 9000000, menuNm: '관리 센터', children: [
+      { menuNo: 9020000, menuNm: '사용자·조직', children: [{ menuNo: 3, menuNm: '부서 및 조직 관리', modernRoute: '/admin/user/departments' }] },
     ] }]);
     renderSidebar();
-    expect(await screen.findByRole('heading', { name: '업무·일정' })).not.toHaveAttribute('tabindex');
-    expect(screen.getByRole('heading', { name: '결재·보고' })).toBeInTheDocument();
-    expect(screen.queryByText('알림·찾기')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '보고함' })).toHaveAttribute('href', '/reports');
-    expect(screen.queryByRole('button', { name: /업무·일정/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^사용자·조직/ })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('로그는 권한으로 비는 구역을 건너뛰고 첫 항목 앞에는 구분선을 두지 않는다', async () => {
@@ -83,19 +103,6 @@ describe('사이드바 메뉴 조회 상태', () => {
     await userEvent.click(await screen.findByRole('button', { name: /로그·모니터링/ }));
     expect(screen.getAllByRole('separator')).toHaveLength(1);
     expect(screen.getByRole('link', { name: '웹 로그' })).toHaveAttribute('href', '/admin/system/logs/web');
-  });
-
-  it('기관이 순서를 바꾼 목록은 소제목으로 쪼개거나 재정렬하지 않는다', async () => {
-    auth.user.authorizationVersion = '';
-    menu.getHeadMenus.mockResolvedValue([{ menuNo: 1, menuNm: '나의 업무', children: [
-      { menuNo: 18, menuNm: '보고함', menuOrdr: 1, modernRoute: '/reports' },
-      { menuNo: 12, menuNm: '업무 요청', menuOrdr: 2, modernRoute: '/requests' },
-    ] }]);
-    renderSidebar();
-    const first = await screen.findByRole('link', { name: '보고함' });
-    expect(first.compareDocumentPosition(screen.getByRole('link', { name: '업무 요청' }))
-      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByText('결재·보고')).not.toBeInTheDocument();
   });
 
   it('조회에 실패하면 실패를 말하고 다시 시도하면 메뉴를 다시 읽는다', async () => {

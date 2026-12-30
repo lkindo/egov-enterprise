@@ -35,6 +35,7 @@ import {
   type ScreenEntry,
   type ScreenPermissionModel,
   type ScreenRow,
+  type ScreenRowStatus,
 } from './screen-permission-model';
 import { EntryFixControl, type EntryPermissionFixState } from './EntryPermissionFixes';
 import { PermissionScrollRegion } from './PermissionScrollRegion';
@@ -455,13 +456,21 @@ export function ScreenPermissionTable({
     );
   };
 
+  const statusText = (status: ScreenRowStatus) => (
+    <span className={cn('text-xs', status.tone === 'problem' ? 'font-medium text-destructive-emphasis' : status.tone === 'ok' ? 'text-foreground' : 'text-muted-foreground')}>{status.label}</span>
+  );
+
   /**
    * 영역·섹션 줄의 상태 — '보임 n/m · 경고 n'과 그 섹션의 자동 가능한 진입 권한만 더하는 '진입 권한 추가'. 보호·타인 자료 권한이
    * 필요하거나 후보가 여럿인 메뉴는 빠지고 '직접 고르기 n'으로 센다(sectionStatus, H3). 더할 권한 목록은 '현재 줄' 띠가 글자로 보인다.
    */
   const sectionStatusCell = (row: ScreenRow) => {
     const status = sectionStatus(rowsForGroup(row), preview, selection, entryFixes.fixByMenu);
-    if (status.total === 0) return null;
+    if (status.total === 0) {
+      // 보이는 하위 화면이 없어도 묶음 자신이 고칠 일이면 까닭을 말한다.
+      const own = screenRowStatus(row, preview, selection);
+      return own?.tone === 'problem' ? statusText(own) : null;
+    }
     const addsId = `${descriptionId}-section-adds-${rowIndex.get(row.key)}`;
     const adds = `더할 권한: ${status.autoCodes.map(entryFixes.describe).join(', ')}`;
     return (
@@ -513,7 +522,7 @@ export function ScreenPermissionTable({
     if (!status && !fix) return null;
     return (
       <div className="flex items-center gap-1.5 whitespace-nowrap text-left">
-        {status && <span className={cn('text-xs', status.tone === 'problem' ? 'font-medium text-destructive-emphasis' : status.tone === 'ok' ? 'text-foreground' : 'text-muted-foreground')}>{status.label}</span>}
+        {status && statusText(status)}
         {fix && <EntryFixControl state={entryFixes} fix={fix} />}
       </div>
     );

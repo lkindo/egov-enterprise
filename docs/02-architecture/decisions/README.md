@@ -23,7 +23,7 @@
 | [ADR-0014](ADR-0014-deferred-standard-design-alignment.md) | 보류 6개를 프로그램 선택적 참조·HHmmss·암호화 주민번호 표준으로 정합 | Accepted — 일부 프로그램 목록 퇴역(V2_124·V2_127)으로 대체 |
 | [ADR-0015](ADR-0015-secure-coding-ci.md) | CodeQL SAST의 High/Critical 차단을 CI·릴리스 필수 체크에 연결 | Accepted |
 | [ADR-0016](ADR-0016-explicit-permissions-and-multiple-groups.md) | 인가 핵심 3개와 감사 1개, 복수 그룹·명시 기능 권한 및 수동 전환 | Accepted — 일부 ADR-0034로 대체 |
-| [ADR-0017](ADR-0017-task-oriented-menu-navigation.md) | 현재 제품의 과업 중심 4개 메뉴 영역, 중복 진입점 통합과 NAV 보존 이행 | Accepted |
+| [ADR-0017](ADR-0017-task-oriented-menu-navigation.md) | 현재 제품의 과업 중심 4개 메뉴 영역, 중복 진입점 통합과 NAV 보존 이행 | Accepted — 일부 ADR-0091로 대체 |
 | [ADR-0018](ADR-0018-governance-review-lifecycle-and-adoption.md) | 기술 계약·정기 검토·기관별 온라인/이관 도입 승인 분리 | Accepted — 일부 ADR-0028·매니페스트 v2 전환(기능 소유·시작 구성)으로 대체 |
 | [ADR-0019](ADR-0019-client-ip-trust-boundary.md) | 운영 앞단 프록시로 클라이언트 IP 신뢰 경계 수립, 요청 제한 한도 설정화 | Accepted — 일부 대체(운영 신뢰 대상은 Next 고정 주소, 로그인 한도는 ADR-0035) |
 | [ADR-0020](ADR-0020-selectable-reusable-backend-layouts.md) | 원본 모듈 구조 유지와 재사용 백엔드 출력 형태 선택 | Accepted — 일부 ADR-0028·ADR-0047·ADR-0062로 대체 |
@@ -97,3 +97,4 @@
 | [ADR-0088](ADR-0088-document-box.md) | 부서 문서는 문서함에 폴더와 버전으로 두고, 볼 사람은 문서함 단위로 정하며, 저장 한도는 올린 사람이 아니라 문서함이 가진다 | Accepted |
 | [ADR-0089](ADR-0089-help-assistant-external-ai.md) | 매뉴얼 도우미는 기관이 연결한 외부 AI에 질문과 근거만 보내고, 연결하지 않으면 찾은 글만 보인다 | Accepted |
 | [ADR-0090](ADR-0090-schedule-ownership.md) | 개인 주관과 부서·전사 공식 일정을 구분하고, 공유 범위와 참석 및 담당 인수를 분리한다 | Accepted |
+| [ADR-0091](ADR-0091-work-menu-groups.md) | 나의 업무의 메뉴를 네 묶음 아래에 두고, 묶음은 펼친 채로 시작한다 | Accepted |
