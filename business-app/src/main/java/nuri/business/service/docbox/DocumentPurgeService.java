@@ -5,12 +5,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import nuri.business.domain.docbox.DocumentBox;
 import nuri.business.domain.docbox.DocumentBoxRepository;
 import nuri.business.domain.docbox.DocumentBoxTargetRepository;
 import nuri.business.domain.docbox.DocumentVersionRepository;
 import nuri.business.domain.docbox.StoredDocument;
 import nuri.business.domain.docbox.StoredDocumentRepository;
 import nuri.business.service.file.AttachmentAssignmentPolicy;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -44,7 +48,27 @@ public class DocumentPurgeService {
     /** 쓰기 대상이 기한을 기다리지 않고 지운다. 휴지통도 한도에 세므로 이 길이 없으면 가득 찬 문서함이 한 달 동안 막힌다. */
     @Transactional(propagation = Propagation.SUPPORTS)
     public void purgeDocument(Long kpngDocSn, Integer version) {
-        purge(kpngDocSn, access::lockWritable, document -> {
+        Long docSn = Objects.requireNonNull(kpngDocSn);
+        purge(docSn, () -> {
+            StoredDocument document = documents.findById(docSn).orElseThrow(DocumentAccess::missing);
+            DocumentBox box = boxes.findById(document.getDocBoxSn()).orElseThrow(DocumentAccess::missing);
+            access.assertWritable(box);
+            EntityVersions.assertCurrent(version, document.getVersion());
+            if (!document.trashed()) {
+                throw DocumentAccess.conflict("휴지통에 있는 문서만 영구 삭제할 수 있습니다.");
+            }
+            return versions.findFiles(docSn);
+        }, () -> {
+            // 쓰기 트랜잭션 안에서 엔티티를 잠금 전에 올리면 L1 캐시에 옛 값이 남으므로 프로젝션만 읽는다.
+            Long docBoxSn = documents.findDocBoxSn(docSn).orElseThrow(DocumentAccess::missing);
+            DocumentAccess.Standing standing = access.standing(docBoxSn);
+            if (!standing.reads()) {
+                throw DocumentAccess.missing();
+            }
+            if (!standing.writes()) {
+                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+            }
+        }, access::lockWritable, document -> {
             EntityVersions.assertCurrent(version, document.getVersion());
             if (!document.trashed()) {
                 throw DocumentAccess.conflict("휴지통에 있는 문서만 영구 삭제할 수 있습니다.");
@@ -60,14 +84,22 @@ public class DocumentPurgeService {
      */
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean purgeExpired(Long kpngDocSn, LocalDateTime before) {
+        Long docSn = Objects.requireNonNull(kpngDocSn);
         boolean[] purged = new boolean[1];
-        purge(kpngDocSn, sn -> boxes.findByIdForUpdate(sn).orElseThrow(DocumentAccess::missing),
+        purge(docSn, () -> documents.findById(docSn)
+                        .filter(document -> document.trashed() && document.getDelDt().isBefore(before))
+                        .map(unused -> versions.findFiles(docSn))
+                        .orElseGet(List::of),
+                () -> {},
+                sn -> boxes.findByIdForUpdate(sn).orElseThrow(DocumentAccess::missing),
                 document -> purged[0] = document.trashed() && document.getDelDt().isBefore(before));
         return purged[0];
     }
 
-    private void purge(Long kpngDocSn, Consumer<Long> lockBox, Predicate<StoredDocument> confirmed) {
-        attachmentAssignmentPolicy.runWithPreparedDiscards(() -> versions.findFiles(Objects.requireNonNull(kpngDocSn)), () -> {
+    private void purge(Long kpngDocSn, Supplier<List<Long>> candidateFiles, Runnable preLockCheck,
+                       Consumer<Long> lockBox, Predicate<StoredDocument> confirmed) {
+        attachmentAssignmentPolicy.runWithPreparedDiscards(candidateFiles, () -> {
+            preLockCheck.run();
             List<Long> files = versions.findFiles(kpngDocSn);
             attachmentAssignmentPolicy.lockMastersInOrder(files.toArray(Long[]::new));
             lockBox.accept(documents.findDocBoxSn(kpngDocSn).orElseThrow(DocumentAccess::missing));

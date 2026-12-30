@@ -15,8 +15,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -53,8 +51,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
@@ -64,7 +60,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -358,11 +353,13 @@ class AccessReviewServiceTest {
     }
 
     @Test
-    @DisplayName("조회 기록을 사람마다 화면 조회·내려받기·업무 시간 밖으로 나눠 센다")
+    @DisplayName("조회 기록 집계 결과를 사람 정보와 묶어 담고, 기간과 SQL 집계 계약을 지킨다")
     void countsInquiriesByPerson() {
-        LocalDateTime monday = LocalDateTime.of(2026, 11, 2, 10, 0), saturday = LocalDateTime.of(2026, 11, 7, 10, 0), lastLogin = LocalDateTime.of(2026, 11, 30, 9, 0);
-        db.inquiries = List.of(new Object[]{"login1", monday, "N"}, new Object[]{"login1", saturday, "N"}, new Object[]{"login1", monday, "Y"},
-                new Object[]{"login1", monday, null}, new Object[]{"gone", saturday, "Y"}, new Object[]{null, monday, "N"});
+        LocalDateTime lastLogin = LocalDateTime.of(2026, 11, 30, 9, 0);
+        db.inquiries = List.of(
+                new Object[]{"-", 1, 0, 0, 0},
+                new Object[]{"gone", 0, 1, 0, 1},
+                new Object[]{"login1", 2, 1, 1, 1});
         db.people = List.<Object[]>of(new Object[]{"login1", "U_1", "이름1", "총무과", "P", lastLogin});
         LocalDate to = ServiceTime.now().toLocalDate().minusDays(1), from = to.minusDays(9);
         AccessReviewDetail started = service.startPrivacyReview(new StartPrivacyReview("조회 점검", from.format(YMD), to.format(YMD)));
@@ -375,27 +372,24 @@ class AccessReviewServiceTest {
                 Arrays.asList(REVIEW, null, "gone", null, null, null, null, 0, 1, 1, 0, "reviewer", at, "reviewer", at),
                 Arrays.asList(REVIEW, "U_1", "login1", "이름1", "총무과", "P", Timestamp.valueOf(lastLogin), 2, 1, 1, 1, "reviewer", at, "reviewer", at));
         assertThat(db.period).containsExactly(from.atStartOfDay(), to.plusDays(1).atStartOfDay());
-        assertThat(db.fetchSize).isPositive();
+        assertThat(db.inquirySql)
+                .contains("GROUP BY COALESCE(dmnd_user_id, '-')")
+                .contains("EXTRACT(ISODOW FROM inq_dt) IN (6, 7)")
+                .contains("EXTRACT(HOUR FROM inq_dt) < 7")
+                .contains("EXTRACT(HOUR FROM inq_dt) >= 20")
+                .contains("AuditJournalApiController#%");
         verify(audit).recordMutation("ACCESS_REVIEW_START", "7");
     }
 
     @Test
     @DisplayName("사람이 많으면 나눠 찾고, 한 점검에 담을 수를 넘으면 시작하지 않는다")
     void looksUpPeopleInChunks() {
-        LocalDateTime at = LocalDateTime.of(2026, 11, 2, 10, 0);
         LocalDate day = ServiceTime.now().toLocalDate().minusDays(1);
-        db.inquiries = IntStream.range(0, 501).mapToObj(index -> new Object[]{"login%04d".formatted(index), at, "N"}).toList();
+        db.inquiries = IntStream.range(0, 501).mapToObj(index -> new Object[]{"login%04d".formatted(index), 1, 0, 0, 0}).toList();
         assertThat(service.startPrivacyReview(new StartPrivacyReview("점검", day.format(YMD), day.format(YMD))).summary().targets()).isEqualTo(501);
         assertThat(db.lookups).containsExactly(500, 1);
-        db.inquiries = IntStream.range(0, AccessReviewService.MAX_TARGETS + 1).mapToObj(index -> new Object[]{"login%04d".formatted(index), at, "N"}).toList();
+        db.inquiries = IntStream.range(0, AccessReviewService.MAX_TARGETS + 1).mapToObj(index -> new Object[]{"login%04d".formatted(index), 1, 0, 0, 0}).toList();
         assertThat(refused(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.startPrivacyReview(new StartPrivacyReview("점검", day.format(YMD), day.format(YMD))))).hasMessageContaining("기간을 줄여");
-    }
-
-    @ParameterizedTest
-    @CsvSource({"2026-11-02T07:00,false", "2026-11-02T06:59,true", "2026-11-02T19:59,false", "2026-11-02T20:00,true", "2026-11-07T12:00,true", "2026-11-08T12:00,true", "2026-11-06T12:00,false"})
-    @DisplayName("업무 시간 밖은 토·일요일과 평일 20시부터 다음 날 7시까지다")
-    void workingHours(LocalDateTime at, boolean outside) {
-        assertThat(AccessReviewDao.outOfHours(at)).isEqualTo(outside);
     }
 
     @Test
@@ -590,26 +584,27 @@ class AccessReviewServiceTest {
         private List<Object> sensitiveAsked;
         private List<Object> countArguments;
         private List<Object> period = List.of();
+        private String inquirySql;
         private List<Object[]> inquiries = List.of();
         private List<Object[]> people = List.of();
         private List<Object[]> batch;
         private long assignments = 1;
         private int copied;
-        private int fetchSize;
 
         @Override
         @SuppressWarnings("unchecked")
         public Object answer(InvocationOnMock call) throws Throwable {
             Object[] arguments = call.getArguments();
             String method = call.getMethod().getName();
-            if (method.equals("query") && arguments[0] instanceof PreparedStatementCreator creator) {
-                readPeriod(creator);
-                return each(inquiries, (RowCallbackHandler) arguments[1]);
-            }
             String sql = (String) arguments[0];
             switch (method) {
                 case "query" -> {
                     if (arguments[1] instanceof RowCallbackHandler handler) {
+                        if (sql.contains("FROM tb_privacy_log")) {
+                            inquirySql = sql;
+                            period = List.of(arguments).subList(2, arguments.length);
+                            return each(inquiries, handler);
+                        }
                         lookups.add(arguments.length - 2);
                         return each(people, handler);
                     }
@@ -638,20 +633,6 @@ class AccessReviewServiceTest {
             }
         }
 
-        private void readPeriod(PreparedStatementCreator creator) throws Exception {
-            Connection connection = mock(Connection.class);
-            PreparedStatement statement = mock(PreparedStatement.class);
-            when(connection.prepareStatement(any())).thenReturn(statement);
-            assertThat(creator.createPreparedStatement(connection)).isSameAs(statement);
-            ArgumentCaptor<Object> values = ArgumentCaptor.forClass(Object.class);
-            verify(statement).setObject(eq(1), values.capture());
-            verify(statement).setObject(eq(2), values.capture());
-            period = values.getAllValues();
-            ArgumentCaptor<Integer> size = ArgumentCaptor.forClass(Integer.class);
-            verify(statement).setFetchSize(size.capture());
-            fetchSize = size.getValue();
-        }
-
         private static Object each(List<Object[]> rows, RowCallbackHandler handler) throws Exception {
             for (Object[] row : rows) handler.processRow(resultSet(row));
             return null;
@@ -660,7 +641,11 @@ class AccessReviewServiceTest {
         private static ResultSet resultSet(Object[] row) {
             return mock(ResultSet.class, call -> {
                 Object value = row[(Integer) call.getArgument(0) - 1];
-                return call.getMethod().getName().equals("getLong") ? ((Number) value).longValue() : value;
+                return switch (call.getMethod().getName()) {
+                    case "getLong" -> ((Number) value).longValue();
+                    case "getInt" -> ((Number) value).intValue();
+                    default -> value;
+                };
             });
         }
     }

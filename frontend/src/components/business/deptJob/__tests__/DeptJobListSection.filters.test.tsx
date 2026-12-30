@@ -578,6 +578,27 @@ describe('DeptJobListSection 고도화 조회조건(v2)', () => {
     await waitFor(() => expect(lastQuery()).toMatchObject({ page: 1 }));
   });
 
+  it('2페이지 마지막 업무를 삭제해 총 1페이지로 줄면 1페이지로 되돌린다', async () => {
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ jobPage: 2 }));
+    let deleted = false;
+    mocks.deleteDeptJob.mockResolvedValue(undefined);
+    mocks.getDeptJobList.mockImplementation(({ page }: { page: number }) => {
+      if (!deleted && page === 2) {
+        return Promise.resolve(pageOf([row({ deptTaskSn: 77, deptTaskNm: '마지막 업무', deletable: true })], { page: 2, total: 11, totalPage: 2 }));
+      }
+      if (deleted && page === 2) {
+        return Promise.resolve(pageOf([], { page: 2, total: 10, totalPage: 1 }));
+      }
+      return Promise.resolve(pageOf([row({ deptTaskSn: 1, deptTaskNm: '첫 페이지 업무' })], { page: 1, total: 10, totalPage: 1 }));
+    });
+    const user = setup();
+    await screen.findByText('마지막 업무');
+    deleted = true;
+    await user.click(screen.getByRole('button', { name: '마지막 업무 삭제' }));
+    expect(await screen.findByText('첫 페이지 업무')).toBeInTheDocument();
+    expect(lastQuery()).toMatchObject({ page: 1 });
+  });
+
   it('앞 쪽을 불러오는 동안 남아 있는 행이 아니라 검색 입력창으로 포커스를 옮긴다', async () => {
     window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ jobPage: 3 }));
     let openPreviousPage!: () => void;

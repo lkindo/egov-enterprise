@@ -46,9 +46,9 @@ interface StandardDataTablePaginationProps {
 /** 갱신 중 상태어. 표 안의 sr-only 문장과 페이저의 보이는 문장이 같은 말을 쓴다. */
 export const TABLE_BUSY_STATUS = '불러오는 중…';
 
-/** 페이저가 무언가를 그리는지 — 쪽이 하나뿐이고 총 건수·크기 선택도 없으면 그리지 않는다. */
+/** 페이저가 무언가를 그리는지 — 쪽이 하나뿐이고 총 건수·크기 선택도 없으면 그리지 않는다(범위 초과 쪽은 돌아갈 길이 필요하다). */
 function pagerRenders(pagination: StandardDataTablePaginationOptions): boolean {
-  return pagination.totalPages > 1 || pagination.totalCount !== undefined || pagination.onPageSizeChange !== undefined;
+  return pagination.totalPages > 1 || pagination.currentPage > 1 || pagination.totalCount !== undefined || pagination.onPageSizeChange !== undefined;
 }
 
 /**
@@ -81,9 +81,9 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
   const firstWindowPage = pageNumbers[0] ?? 1;
   const lastWindowPage = pageNumbers.at(-1) ?? totalPages;
 
-  // 현재 페이지가 보여주는 레코드 구간 (totalCount + pageSize 를 모두 준 경우에만)
+  // 현재 페이지가 보여주는 레코드 구간 (totalCount + pageSize 를 모두 준 경우에만; 범위 초과 시 역전 구간을 숨긴다)
   const { totalCount, pageSize } = pagination;
-  const rowRange = (currentPage && pageSize && pageSize > 0 && totalCount !== undefined && totalCount > 0)
+  const rowRange = (currentPage && pageSize && pageSize > 0 && totalCount !== undefined && totalCount > 0 && (currentPage - 1) * pageSize < totalCount)
     ? { from: (currentPage - 1) * pageSize + 1, to: Math.min(currentPage * pageSize, totalCount) }
     : null;
 
@@ -164,7 +164,7 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
         );
       })()}
 
-      {pagination.totalPages > 1 && (
+      {(pagination.totalPages > 1 || pagination.currentPage > 1) && (
         <nav
           role="navigation"
           aria-label="페이지 탐색"
@@ -181,7 +181,12 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
                 className="rounded-lg border-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                 // disabled 는 누른 단추에서 포커스를 빼앗아 첫·끝 페이지에서 포커스가 사라진다 — aria-disabled 로 막는다.
                 aria-disabled={pagination.currentPage <= 1 || undefined}
-                onClick={() => { if (pagination.currentPage > 1) pagination.onPageChange(pagination.currentPage - 1); }}
+                onClick={() => {
+                  if (pagination.currentPage > 1) {
+                    const prevPage = Math.min(pagination.currentPage - 1, Math.max(totalPages, 1));
+                    pagination.onPageChange(prevPage);
+                  }
+                }}
                 aria-label="이전 페이지"
               >
                 <ChevronLeft size={18} aria-hidden="true" />

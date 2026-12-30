@@ -51,7 +51,7 @@ vi.mock('@/app/components/ui/data-export-excel', () => ({
 import CommentModerationClient from '../CommentModerationClient';
 
 const commentRow = { ansSn: 44, ansCn: '삭제할 댓글', wrterId: 'writer', wrterNm: '홍길동', bbsId: 'BBSMSTR_AAAAAAAAAAAA', pstSn: 7, crtDt: '2026-10-01T09:05:33' };
-const page = (list: unknown[]) => ({ list, total: list.length, totalPage: 2 });
+const page = (list: unknown[]) => ({ list, total: list.length === 0 ? 0 : Math.max(list.length, 51), totalPage: list.length === 0 ? 1 : 2 });
 
 function renderScreen(query = '') {
   mocks.query = query;
@@ -402,5 +402,11 @@ describe('댓글 및 평가 관리', () => {
     mocks.comments.mockClear();
     renderScreen();
     await waitFor(() => expect(mocks.comments).toHaveBeenCalledWith({ page: 1, size: 20 }));
+  });
+
+  it('2페이지가 비어 총 1페이지로 줄면 주소의 page 조건을 1페이지로 되돌린다', async () => {
+    mocks.comments.mockResolvedValue({ list: [], total: 1, totalPage: 1 });
+    renderScreen('page=2');
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin/system/comments', { scroll: false }));
   });
 });

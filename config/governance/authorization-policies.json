@@ -7540,6 +7540,27 @@
         "assertOwnerOrPermission",
         "SecurityUtil.hasPermission("
       ]
+    },
+    {
+      "target": "DocumentPurgeService#purgeDocument",
+      "source": "business-app/src/main/java/nuri/business/service/docbox/DocumentPurgeService.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "access.assertWritable(box);",
+        "documents.findDocBoxSn(docSn)",
+        "DocumentAccess.Standing standing = access.standing(docBoxSn);",
+        "if (!standing.reads()) {",
+        "throw DocumentAccess.missing();",
+        "if (!standing.writes()) {",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);",
+        "access::lockWritable"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrPermission",
+        "SecurityUtil.hasPermission("
+      ]
     }
   ],
   "permissionCatalog": "config/governance/permission-catalog.json",

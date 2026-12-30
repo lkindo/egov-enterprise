@@ -723,4 +723,19 @@ describe('ScheduleDeptClient 수정 본문 계약', () => {
     expect(screen.queryByText('부서 정기 회의')).not.toBeInTheDocument();
     expect(harness.getDeptScheduleList).toHaveBeenCalledTimes(2);
   });
+
+  it('2페이지가 비어 총 1페이지로 줄면 1페이지로 자동 복귀한다', async () => {
+    window.sessionStorage.setItem(
+      'egov.list-session.v1:schedule-dept-list',
+      JSON.stringify({ schdlNm: '', startDate: '', endDate: '', sortDir: 'asc', page: 2, pageUnit: 10 }),
+    );
+    harness.getDeptScheduleList.mockImplementation(({ page }: { page: number }) => Promise.resolve(
+      page === 2
+        ? { list: [], total: 1, size: 10, totalPage: 1 }
+        : { list: [SERVER_SHAPED_ROW], total: 1, size: 10, totalPage: 1 },
+    ));
+    render(<ScheduleDeptClient />);
+    expect(await screen.findByText('부서 정기 회의')).toBeInTheDocument();
+    expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+  });
 });

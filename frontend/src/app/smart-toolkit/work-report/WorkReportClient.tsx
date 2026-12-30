@@ -11,6 +11,7 @@ import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/pat
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reportService, type WorkReport } from '@/services/business/user/ReportService';
@@ -117,15 +118,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
   // 가드로 받는 것과 같은 보호를, 같은 문구로 모달에도 준다.
   const requestCloseReport = useDirtyCloseGuard(reportForm.dirty, closeReportModal);
 
-  const {
-    data: reportData,
-    isPending: isReportLoading,
-    isError: isReportError,
-    error: reportError,
-    refetch: refetchReports,
-    isPlaceholderData,
-    isFetching,
-  } = useQuery({
+  const reportQuery = useQuery({
     queryKey: [...workReportKeys.all, searchKeyword, searchCondition, effectiveScope, reportPage, pageUnit],
     queryFn: () => reportService.getReports({
       page: reportPage,
@@ -135,8 +128,25 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
       ...(canReadAllReports ? { scope: effectiveScope } : {}),
     }),
   });
+  const {
+    data: reportData,
+    isPending: isReportLoading,
+    isError: isReportError,
+    error: reportError,
+    refetch: refetchReports,
+    isPlaceholderData,
+    isFetching,
+  } = reportQuery;
   const reports = reportData?.list || [];
   const reportTotalPages = reportData?.totalPage ?? 1;
+  const recovering = useQueryPageClamp({
+    query: reportQuery,
+    page: reportPage,
+    size: pageUnit,
+    enabled: !isReportError,
+    keyForPage: (nextPage) => [...workReportKeys.all, searchKeyword, searchCondition, effectiveScope, nextPage, pageUnit],
+    onPageChange: (nextPage) => updateListState({ reportPage: nextPage }),
+  });
   /*
     [2026-11-24] 상세 창은 연 시점의 행을 들고 있다. 수정 단추와 수정 창이 쓰는 힌트·버전은 지금 목록의 같은 행에서 읽는다 — 권한이
     바뀌면 인증 문맥이 조회를 다시 읽게 하므로, 연 시점의 값으로 그리면 회수된 권한의 단추가 남아 저장 때 403 이었다. 목록을 다시
@@ -389,7 +399,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     });
   }
   const isEmptyRefreshing = isPlaceholderData && isFetching && reports.length === 0;
-  const showEmptyRecovery = !isReportLoading && !isEmptyRefreshing && !isReportError && reports.length === 0 && (hasKeyword || isMineScoped);
+  const showEmptyRecovery = !isReportLoading && !isEmptyRefreshing && !recovering && !isReportError && reports.length === 0 && (hasKeyword || isMineScoped);
 
   return (
     <>
@@ -475,7 +485,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
             data={reports}
             accessibleLabel="업무 보고 목록"
             keyField="rptpSn"
-            loading={isReportLoading || isEmptyRefreshing}
+            loading={isReportLoading || isEmptyRefreshing || recovering}
             refreshing={isPlaceholderData && isFetching}
             onRowClick={(item) => setDetailReport(item)}
             rowActionLabel={(item) => `${item.rptTtl || '제목 없음'} 업무 보고 상세 보기`}

@@ -155,7 +155,28 @@ class FileServiceTest {
     void emptySnapshotHasNoRepositoryInteraction() {
         assertThat(fileService.getReadSnapshot(null).files()).isEmpty();
         assertThat(fileService.getReadSnapshotForUpdate(null).toFileDtos()).isEmpty();
+        assertThat(fileService.countFilesForUpdate(null)).isZero();
         verifyNoInteractions(fileMasterRepository, fileDetailRepository, accessPolicy);
+    }
+
+    @Test
+    @DisplayName("countFilesForUpdate 는 부모 행을 잠그고 열람 권한을 확인한 뒤 현재 파일 수를 돌려준다")
+    void countFilesForUpdateLocksParentAndChecksAccess() {
+        FileMaster master = new FileMaster(123L);
+        FileDetail first = FileDetail.builder().fileMaster(master).atchFileSeq(1).strgFileNm("a.pdf")
+                .fileStrgPath("p").orgnlFileNm("a.pdf").fileEstn("pdf").fileSz(1L).build();
+        FileDetail second = FileDetail.builder().fileMaster(master).atchFileSeq(2).strgFileNm("b.pdf")
+                .fileStrgPath("p").orgnlFileNm("b.pdf").fileEstn("pdf").fileSz(2L).build();
+        given(fileMasterRepository.findByIdForUpdate(123L)).willReturn(Optional.of(master));
+        given(fileDetailRepository.findByFileMaster(master)).willReturn(List.of(first, second));
+
+        assertThat(fileService.countFilesForUpdate(123L)).isEqualTo(2);
+
+        var order = inOrder(fileMasterRepository, accessPolicy, fileDetailRepository);
+        order.verify(fileMasterRepository).findByIdForUpdate(123L);
+        order.verify(accessPolicy).assertReadable(master);
+        order.verify(fileDetailRepository).findByFileMaster(master);
+        verifyNoMoreInteractions(fileMasterRepository, accessPolicy, fileDetailRepository);
     }
 
     @Test

@@ -236,38 +236,48 @@ class AccessReviewIntegrationTest {
     @Test
     @DisplayName("개인정보 조회를 사람마다 조회·내려받기·업무 시간 밖으로 나눠 세고, 지워진 계정과 구분 전 기록도 빠뜨리지 않는다")
     void countsPrivacyReadsByPerson() {
-        // 평일 하루와 그 주 토요일. 다른 시험의 기록이 섞이지 않게 먼 과거를 쓴다.
+        // 평일·주말과 업무 시작·종료 경계 시각(06:59, 07:00, 19:59, 20:00, 금요일, 토요일, 일요일). 다른 시험 기록과 섞이지 않게 먼 과거를 쓴다.
         LocalDate monday = LocalDate.of(2025, 1, 6);
         String gone = fixture.toLowerCase() + "x";
-        read(login(first), monday.atTime(10, 0), "N", "UserApiController#getUser");
+        read(login(first), monday.atTime(6, 59), null, "UserApiController#getUser");
+        read(login(first), monday.atTime(7, 0), "N", "UserApiController#getUser");
         read(login(first), monday.atTime(19, 59), "Y", "LoginLogApiController#exportLoginLogs");
         read(login(first), monday.atTime(20, 0), "N", "UserApiController#getUser");
-        read(login(first), monday.atTime(6, 59), null, "UserApiController#getUser");
+        read(login(first), monday.plusDays(4).atTime(12, 0), "N", "UserApiController#getUser");
         read(login(first), monday.plusDays(5).atTime(11, 0), "N", "UserApiController#getUser");
+        read(login(first), monday.plusDays(6).atTime(12, 0), "N", "UserApiController#getUser");
         read(login(second), monday.atTime(10, 0), "Y", "AuditJournalApiController#exportAuditJournal");
         read(gone, monday.atTime(10, 0), "Y", null);
         read(gone, monday.minusDays(1).atTime(23, 59), "Y", null);
-        AccessReviewService within = withoutRetentionLimit();
-        signIn(reviewer, List.of("ROLE_ADMIN"), PRIVACY);
+        String nullLoginId = read(null, monday.atTime(10, 0), "N", "UserApiController#getUser");
+        try {
+            AccessReviewService within = withoutRetentionLimit();
+            signIn(reviewer, List.of("ROLE_ADMIN"), PRIVACY);
 
-        AccessReviewDetail review = within.startPrivacyReview(new StartPrivacyReview(fixture + " 조회", ymd(monday), ymd(monday.plusDays(5))));
+            AccessReviewDetail review = within.startPrivacyReview(new StartPrivacyReview(fixture + " 조회", ymd(monday), ymd(monday.plusDays(6))));
 
-        assertThat(rows(review)).filteredOn(row -> row.loginId().startsWith(fixture.toLowerCase())).extracting(AccessReviewTargetRow::loginId,
-                AccessReviewTargetRow::userName, AccessReviewTargetRow::views, AccessReviewTargetRow::downloads, AccessReviewTargetRow::unclassified,
-                AccessReviewTargetRow::outOfHours).containsExactlyInAnyOrder(
-                tuple(login(first), "시험 A", 3, 1, 1, 3), tuple(gone, null, 0, 1, 0, 0));
+            assertThat(rows(review)).filteredOn(row -> row.loginId().equals("-") || row.loginId().startsWith(fixture.toLowerCase()))
+                    .extracting(AccessReviewTargetRow::loginId, AccessReviewTargetRow::userName, AccessReviewTargetRow::views,
+                            AccessReviewTargetRow::downloads, AccessReviewTargetRow::unclassified, AccessReviewTargetRow::outOfHours)
+                    .containsExactlyInAnyOrder(
+                            tuple(login(first), "시험 A", 5, 1, 1, 4),
+                            tuple(gone, null, 0, 1, 0, 0),
+                            tuple("-", null, 1, 0, 0, 0));
 
-        List<Long> mine = idsOf(review, first);
-        AccessReviewDetail checked = service.decide(id(review), new DecideAccessReview(review.version(), allIds(review), AccessReviewDecision.CLEAR, null));
-        AccessReviewDetail flagged = service.decide(id(review), new DecideAccessReview(checked.version(), mine, AccessReviewDecision.CHECK, "늦은 시각의 조회가 많음"));
-        assertCode(() -> service.complete(id(review), new CompleteAccessReview(flagged.version(), "확인")), CommonErrorCode.INVALID_INPUT_VALUE);
-        AccessReviewDetail acted = service.recordAction(id(review), mine.getFirst(), new RecordAccessReviewAction(flagged.version(), "본인에게 물어 야간 장애 대응임을 확인"));
-        AccessReviewDetail cleared = service.decide(id(review), new DecideAccessReview(acted.version(), mine, AccessReviewDecision.CLEAR, "소명을 받음"));
-        AccessReviewDetail doubted = service.decide(id(review), new DecideAccessReview(cleared.version(), mine, AccessReviewDecision.CHECK, "내려받은 까닭도 물어야 함"));
-        assertCode(() -> service.complete(id(review), new CompleteAccessReview(doubted.version(), "확인")), CommonErrorCode.INVALID_INPUT_VALUE);
-        AccessReviewDetail answered = service.recordAction(id(review), mine.getFirst(), new RecordAccessReviewAction(doubted.version(), "점검용 명단이었음을 확인"));
-        assertThat(service.complete(id(review), new CompleteAccessReview(answered.version(), "확인할 것 1건, 정상")).summary().status()).isEqualTo(AccessReviewStatus.DONE);
-        assertThat(service.evidence(id(review)).intact()).isTrue();
+            List<Long> mine = idsOf(review, first);
+            AccessReviewDetail checked = service.decide(id(review), new DecideAccessReview(review.version(), allIds(review), AccessReviewDecision.CLEAR, null));
+            AccessReviewDetail flagged = service.decide(id(review), new DecideAccessReview(checked.version(), mine, AccessReviewDecision.CHECK, "늦은 시각의 조회가 많음"));
+            assertCode(() -> service.complete(id(review), new CompleteAccessReview(flagged.version(), "확인")), CommonErrorCode.INVALID_INPUT_VALUE);
+            AccessReviewDetail acted = service.recordAction(id(review), mine.getFirst(), new RecordAccessReviewAction(flagged.version(), "본인에게 물어 야간 장애 대응임을 확인"));
+            AccessReviewDetail cleared = service.decide(id(review), new DecideAccessReview(acted.version(), mine, AccessReviewDecision.CLEAR, "소명을 받음"));
+            AccessReviewDetail doubted = service.decide(id(review), new DecideAccessReview(cleared.version(), mine, AccessReviewDecision.CHECK, "내려받은 까닭도 물어야 함"));
+            assertCode(() -> service.complete(id(review), new CompleteAccessReview(doubted.version(), "확인")), CommonErrorCode.INVALID_INPUT_VALUE);
+            AccessReviewDetail answered = service.recordAction(id(review), mine.getFirst(), new RecordAccessReviewAction(doubted.version(), "점검용 명단이었음을 확인"));
+            assertThat(service.complete(id(review), new CompleteAccessReview(answered.version(), "확인할 것 1건, 정상")).summary().status()).isEqualTo(AccessReviewStatus.DONE);
+            assertThat(service.evidence(id(review)).intact()).isTrue();
+        } finally {
+            AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_privacy_log WHERE dmnd_id = ?", nullLoginId);
+        }
     }
 
     @Test
@@ -358,9 +368,11 @@ class AccessReviewIntegrationTest {
         restore.run();
     }
 
-    private void read(String login, LocalDateTime at, String downloaded, String operation) {
+    private String read(String login, LocalDateTime at, String downloaded, String operation) {
+        String dmndId = UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         jdbc.update("INSERT INTO tb_privacy_log(dmnd_id, inq_dt, srvc_nm, inq_info, dmnd_user_id, dwnld_yn, crt_dt, mdfcn_dt) VALUES (?, ?, ?, '시험', ?, ?, ?, ?)",
-                UUID.randomUUID().toString().replace("-", "").substring(0, 20), at, operation, login, downloaded, at, at);
+                dmndId, at, operation, login, downloaded, at, at);
+        return dmndId;
     }
 
     private AccessReviewDetail startAuthorization(String... groups) {

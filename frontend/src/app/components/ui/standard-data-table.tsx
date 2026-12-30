@@ -410,11 +410,11 @@ export function StandardDataTable<T extends object>({
   const totalPages = Math.max(pagination?.totalPages ?? 0, 0);
 
   // [2026-09-26 DIP C4] 마지막 페이지의 항목을 지워 그 페이지가 비면 마지막 페이지로 되돌린다.
-  //   조회 중·오류일 때의 총 페이지는 초기값이라 되돌리지 않는다.
+  //   조회 중·이전 응답 표시 중(refreshing)·오류일 때의 총 페이지는 새 조건의 값이 아니므로 되돌리지 않는다.
   usePageClamp({
     page: pagination?.currentPage,
     totalPages,
-    ready: Boolean(pagination) && !loading && !error,
+    ready: Boolean(pagination) && !loading && !refreshing && !error,
     onPageChange: pagination?.onPageChange,
   });
   /*

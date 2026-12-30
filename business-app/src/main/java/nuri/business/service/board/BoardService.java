@@ -351,7 +351,7 @@ public class BoardService extends BaseAbstractService {
                 attachmentAlreadyValidated = true;
             }
             if (hasFiles) {
-                assertNewFilesAllowed(master, fileService.getFileList(atchFileSn).size(), files);
+                assertNewFilesAllowed(master, fileService.countFilesForUpdate(atchFileSn), files);
                 if (atchFileSn == null) {
                     atchFileSn = fileService.uploadBoardFiles(files);
                     attachmentAlreadyValidated = true;
@@ -395,7 +395,7 @@ public class BoardService extends BaseAbstractService {
                 if (!Objects.equals(atchFileSn, targetFileGroupId)) {
                     throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
                 }
-                assertNewFilesAllowed(master, fileService.getFileList(atchFileSn).size(), files);
+                assertNewFilesAllowed(master, fileService.countFilesForUpdate(atchFileSn), files);
                 atchFileSn = fileService.commitPreparedBoardUpload(prepared);
                 if (targetFileGroupId == null) {
                     attachmentAlreadyValidated = true;

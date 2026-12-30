@@ -177,4 +177,23 @@ describe('StandardDataTablePagination', () => {
     expect(screen.getByRole('combobox', { name: '페이지당 항목 수' })).toHaveTextContent('20개씩');
     expect(screen.queryByRole('navigation', { name: '페이지 탐색' })).not.toBeInTheDocument();
   });
+
+  it('현재 쪽이 전체 쪽을 넘으면 탐색 nav 를 유지하고 이전·1 페이지 클릭으로 마지막 유효 쪽에 복귀하며 역전 구간을 숨긴다', async () => {
+    const user = userEvent.setup();
+    const onPageChange = vi.fn();
+    const { unmount } = renderPager({ currentPage: 2, totalPages: 1, totalCount: 5, pageSize: 10, onPageChange });
+    expect(screen.getByRole('navigation', { name: '페이지 탐색' })).toBeInTheDocument();
+    expect(screen.queryByText(/번째/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '이전 페이지' }));
+    expect(onPageChange).toHaveBeenLastCalledWith(1);
+    await user.click(screen.getByRole('button', { name: '1 페이지' }));
+    expect(onPageChange).toHaveBeenLastCalledWith(1);
+    unmount();
+
+    onPageChange.mockClear();
+    renderPager({ currentPage: 3, totalPages: 0, onPageChange });
+    expect(screen.getByRole('navigation', { name: '페이지 탐색' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '이전 페이지' }));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+  });
 });

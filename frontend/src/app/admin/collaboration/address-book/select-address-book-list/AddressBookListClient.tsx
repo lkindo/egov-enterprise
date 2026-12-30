@@ -21,6 +21,7 @@ import { logErrorSafely } from '@/lib/safe-error-log';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { clampPage, usePageClamp } from '@/lib/hooks/use-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 
 const DEFAULT_PAGE_UNIT = 10;
@@ -309,6 +310,14 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     shownRef.current = { ...shownRef.current, pageNo: target, scope: activeScope };
     void fetchList(target, appliedSearchWrd, pageUnit, activeScope);
   };
+  const clampReady = !loading && !fetchError && loadedScope !== null;
+  const recovering = clampReady && clampPage(pageNo, totalPages) !== null;
+  usePageClamp({
+    page: pageNo,
+    totalPages,
+    ready: clampReady,
+    onPageChange: handlePageChange,
+  });
 
   /** 페이지당 건수를 바꾸면 현재 페이지 번호는 의미가 달라지므로 1페이지부터 다시 조회한다. */
   const handlePageSizeChange = (size: number) => {
@@ -597,7 +606,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         columns={columns}
         data={visibleList}
         keyField="adbkSn"
-        loading={loading}
+        loading={loading || recovering}
         error={fetchError}
         onRetry={() => { void fetchList(pageNo, appliedSearchWrd, pageUnit, activeScope); }}
         emptyMessage={emptyMessage}

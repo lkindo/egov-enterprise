@@ -623,6 +623,88 @@ class BoardOperationsPostgresIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("PostgreSQL 에서 텍스트 변경 없이 기존 첨부 묶음에 동시에 파일을 더해도 상한을 넘기지 않는다")
+    void concurrentFileOnlyAppendsRespectAttachmentLimit() throws Exception {
+        var principal = CustomUserDetails.builder().userId(author).esntlId(author).enabled(true)
+                .groups(List.of()).permissions(List.of("BOARD_READ", "BOARD_UPDATE")).build();
+        var authentication = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        attachment = files.uploadBoardFiles(List.of(new MockMultipartFile(
+                "files", "initial.txt", "text/plain", "initial".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        long post = pstSn("A");
+        var before = jdbc.queryForMap("SELECT pst_ttl, pst_cn, version FROM tb_bbs_item WHERE pst_sn=?", post);
+        int version = ((Number) before.get("version")).intValue();
+        jdbc.update("UPDATE tb_bbs_master SET file_atch_psblty_yn='Y', atch_psblty_file_qty=2 WHERE bbs_id=?", bbsId);
+        jdbc.update("UPDATE tb_bbs_item SET user_id=?, frst_rgtr_id=?, atch_file_sn=? WHERE pst_sn=?", author, author, attachment, post);
+        var request = new BoardSaveRequest(bbsId, (String) before.get("pst_ttl"), (String) before.get("pst_cn"),
+                null, null, null, null, null, null, "N", "Y", null, version);
+
+        try (var blocker = dataSource.getConnection(); var executor = Executors.newFixedThreadPool(2)) {
+            blocker.setAutoCommit(false);
+            int blockerPid = VendorTestSql.sessionId(VendorTestSql.on(blocker));
+            try (var lock = blocker.prepareStatement(VendorTestSql.rowLock("SELECT atch_file_sn FROM tb_file_master WHERE atch_file_sn=? FOR UPDATE"))) {
+                lock.setLong(1, attachment);
+                lock.executeQuery().close();
+            }
+            java.util.concurrent.Callable<RuntimeException> appendOne = () -> {
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+                try {
+                    boardService.updatePostWithFiles(bbsId, post, request, List.of(new MockMultipartFile(
+                            "files", "extra.txt", "text/plain", "extra".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                } catch (java.io.IOException failure) {
+                    throw new java.io.UncheckedIOException(failure);
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            };
+            Future<RuntimeException> first = executor.submit(appendOne);
+            Future<RuntimeException> second = executor.submit(appendOne);
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                boolean bothWaiting;
+                do {
+                    bothWaiting = waitingOnFileMasterBehind(blockerPid) >= 2;
+                    if (!bothWaiting && (first.isDone() || second.isDone())) {
+                        break;
+                    }
+                    if (!bothWaiting) Thread.sleep(20);
+                } while (!bothWaiting && System.nanoTime() < deadline);
+                assertThat(bothWaiting).as("두 요청 모두 부모 첨부 잠금 앞에서 대기해 같은 개수로 경쟁한다").isTrue();
+            } finally {
+                blocker.rollback();
+            }
+            List<RuntimeException> outcomes = java.util.Arrays.asList(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+            assertThat(outcomes).filteredOn(java.util.Objects::isNull).hasSize(1);
+            assertThat(outcomes).filteredOn(java.util.Objects::nonNull).singleElement()
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_file_detail WHERE atch_file_sn=?", Long.class, attachment))
+                .as("첨부 개수 상한 2개를 넘기지 않는다").isEqualTo(2);
+    }
+
+    /** blocker 뒤에 직접 또는 간접적으로 줄 선 세션 가운데 tb_file_master 잠금을 기다리는 세션 수. */
+    private long waitingOnFileMasterBehind(int blockerPid) {
+        List<VendorTestSql.LockWait> waits = VendorTestSql.lockWaits(jdbc, "%");
+        java.util.Set<Long> chain = new java.util.HashSet<>(List.of((long) blockerPid));
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (VendorTestSql.LockWait wait : waits) {
+                if (!chain.contains(wait.id()) && wait.blockers().stream().anyMatch(chain::contains)) {
+                    grew = chain.add(wait.id());
+                }
+            }
+        }
+        return waits.stream()
+                .filter(wait -> wait.id() != blockerPid && chain.contains(wait.id()) && wait.touches("tb_file_master"))
+                .count();
+    }
+
     private BoardSaveRequest newPost(String title) {
         return new BoardSaveRequest(bbsId, title, "body", null, null, null, null, null, null, "N", "Y", null, null);
     }
