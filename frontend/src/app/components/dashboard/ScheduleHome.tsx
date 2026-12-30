@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useKoreanToday } from '@/lib/hooks/use-korean-today';
 import { toDisplayTime } from '@/lib/format-date';
 import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
+import { distinctOccurrences, isMySchedule } from '@/components/business/schedule/schedule-view';
 import type { DeptSchedule } from '@/types/business/schedule';
 import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
 import { scheduleHomeKey } from '@/app/smart-toolkit/schedule/schedule-query-keys';
@@ -27,10 +28,14 @@ function coversDay(schedule: DeptSchedule, day: string): boolean {
 }
 
 /** 오늘 시작하는 시각이 있는 일정만 시각을 앞에 붙인다 — 어제 시작한 일정의 시각은 오늘의 시각이 아니다. */
-function itemLabel(schedule: DeptSchedule, today: string, fallback: string): string {
+function itemLabel(schedule: DeptSchedule, today: string, fallback: string, loginId?: string): string {
   const name = schedule.schdlNm || fallback;
   const time = schedule.schdlBgngYmd === today ? toDisplayTime(schedule.schdlBgngHm) : '';
-  return time ? `${time} ${name}` : name;
+  const label = time ? `${time} ${name}` : name;
+  if (isMySchedule(schedule, loginId)) return label;
+  if (schedule.schdlSeCd === '1') return `부서 공유 · ${label}`;
+  if (schedule.schdlSeCd === '3') return `전사 공유 · ${label}`;
+  return label;
 }
 
 export function ScheduleTodayCard() {
@@ -45,14 +50,14 @@ export function ScheduleTodayCard() {
     // 홈 카드의 보조 조회다 — 첫 5xx 도 오류 경계로 올리지 않고 카드 안에서 '조회 실패'로 말한다.
     throwOnError: false,
   });
-  const todays = (schedules.data ?? []).filter(schedule => coversDay(schedule, today) && schedule.myAtndRspnsCd !== 'DECLINE');
+  const todays = distinctOccurrences(schedules.data ?? []).filter(schedule => coversDay(schedule, today) && schedule.myAtndRspnsCd !== 'DECLINE');
   const value = useSummaryValue(schedules, schedules.data ? todays.length : null);
   return (
     <HomeSummaryCard
       href="/smart-toolkit/schedule"
       label={t('todayScheduleLabel')}
       value={value}
-      items={todays.slice(0, MAX_ITEMS).map(schedule => itemLabel(schedule, today, t('scheduleFallback')))}
+      items={todays.slice(0, MAX_ITEMS).map(schedule => itemLabel(schedule, today, t('scheduleFallback'), user?.id))}
     />
   );
 }

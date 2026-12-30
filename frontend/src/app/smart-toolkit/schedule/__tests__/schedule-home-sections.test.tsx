@@ -114,6 +114,17 @@ describe('오늘 일정 카드의 내용', () => {
     expect(items).toEqual(['어제부터 하는 점검', '09:30 주간 회의']);
   });
 
+  it('내 일정과 참고용 부서 공유를 구별하고 겹치는 회차를 한 번만 센다', async () => {
+    const shared = { schdlSn: 1, schdlNm: '팀 점검', schdlBgngYmd: '20261020', schdlSeCd: '1', schdlPicId: 'other' };
+    api.getDeptScheduleMonthList.mockResolvedValue([
+      shared, shared, { ...shared, schdlSn: 2, schdlNm: '내 출장', schdlPicId: 'user' },
+    ]);
+    renderCard();
+    await waitFor(() => expect(screen.getByRole('link', { name: /^오늘 일정/ })).toHaveTextContent('오늘 일정2건'));
+    expect(screen.getByText('부서 공유 · 팀 점검')).toBeVisible();
+    expect(screen.getByText('내 출장')).toBeVisible();
+  });
+
   it('오늘 일정이 없으면 0건이고 항목 목록을 두지 않는다', async () => {
     api.getDeptScheduleMonthList.mockResolvedValue([]);
     renderCard();

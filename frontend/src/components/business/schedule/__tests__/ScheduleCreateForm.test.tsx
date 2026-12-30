@@ -64,6 +64,26 @@ describe('ScheduleCreateForm validation', () => {
     expect(mocks.submit.mock.calls[0]![0]).toMatchObject({ schdlSeCd: '3' });
   });
 
+  it('기존 일정의 공유 범위를 넓히면 열람 대상과 항목을 확인해야 하며 대상을 바꾸면 다시 확인한다', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleCreateForm mode="edit" defaultYmd="20260901" canShareCompanyWide
+      initialData={{ schdlNm: '기존 출장', schdlSeCd: '2', schdlBgngYmd: '20260901', schdlEndYmd: '20260901' }}
+      onSubmit={mocks.submit} onCancel={mocks.cancel} />);
+    const save = screen.getByRole('button', { name: '일정 수정' });
+    await user.click(screen.getByRole('radio', { name: '부서 일정으로 공유' }));
+    expect(screen.getByText(/등록자의 현재 소속 부서/)).toHaveTextContent('본문, 참석자와 응답');
+    expect(screen.getByText(/첨부파일은 파일 조회 권한/)).toBeVisible();
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: '공유 대상과 내용을 확인했습니다' }));
+    expect(save).toBeEnabled();
+    await user.click(screen.getByRole('radio', { name: '전사 일정으로 공유' }));
+    expect(save).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '공유 대상과 내용을 확인했습니다' })).not.toBeChecked();
+    await user.click(screen.getByRole('radio', { name: '개인 일정' }));
+    expect(save).toBeEnabled();
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
   it('공백만 있는 일정명을 write sink로 보내지 않고 일정명으로 이동한다', async () => {
     const user = userEvent.setup();
     renderForm();

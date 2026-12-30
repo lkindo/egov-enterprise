@@ -18,6 +18,7 @@ import { StandardModal } from '@/app/components/ui/standard-modal';
 import { MyAttendanceBadge, ScheduleDetail, ScheduleWhen, useScheduleDetail } from '@/components/business/schedule/ScheduleDetail';
 import { ScheduleCreateDialog } from '@/components/business/schedule/ScheduleCreateDialog';
 import { ScheduleDeleteDialog, ScheduleEditDialog, useScheduleEditor } from '@/components/business/schedule/ScheduleEditor';
+import { distinctOccurrences, isMySchedule } from '@/components/business/schedule/schedule-view';
 import { SCHEDULE_SCOPE_LABEL } from '@/components/business/schedule/schedule-time';
 import { useWorkHubTabStrip } from '@/components/business/work-hub/work-hub-tabs';
 import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
@@ -47,23 +48,26 @@ interface ScheduleCalendarClientProps {
 
 const ROUTE = '/smart-toolkit/schedule';
 
-type ScheduleScopeFilter = 'all' | '2' | '1' | '3' | 'attending';
+type ScheduleScopeFilter = 'all' | '2' | '1' | '3' | 'attending' | 'created';
 
 const SCHEDULE_CALENDAR_DEFAULTS = {
   scheduleScope: 'all',
+  showDepartment: true,
+  showCompany: true,
   searchKeyword: '',
 };
 
 const SCHEDULE_SCOPE_FILTER_OPTIONS: ReadonlyArray<{ value: ScheduleScopeFilter; label: string }> = [
   { value: 'all', label: '전체' },
-  { value: '2', label: '개인' },
+  { value: '2', label: '개인 범위' },
   { value: '1', label: '부서' },
   { value: '3', label: '전사' },
+  { value: 'created', label: '내가 등록' },
   { value: 'attending', label: '참석 요청' },
 ];
 
 function normalizeScheduleScope(value: string): ScheduleScopeFilter {
-  return value === '1' || value === '2' || value === '3' || value === 'attending' ? value : 'all';
+  return value === '1' || value === '2' || value === '3' || value === 'created' || value === 'attending' ? value : 'all';
 }
 
 function scheduleScopeFilterLabel(value: ScheduleScopeFilter): string {
@@ -105,7 +109,9 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
   const [listState, updateListState] = useSessionListState('schedule-calendar-list', SCHEDULE_CALENDAR_DEFAULTS);
   const scheduleScope = normalizeScheduleScope(listState.scheduleScope);
-  const searchKeyword = listState.searchKeyword;
+  const { showDepartment, showCompany, searchKeyword } = listState;
+  const mineOnly = !showDepartment && !showCompany;
+  const limitedView = !showDepartment || !showCompany;
   const trimmedKeyword = searchKeyword.trim().toLowerCase();
   const [detailSchedule, setDetailSchedule] = useState<DeptSchedule | null>(null);
   if (prevAuthKey !== authKey) {
@@ -137,12 +143,22 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     queryFn: () => getDeptScheduleMonthList({ yearMonth }),
   });
   // /monthly 는 PageResponse 가 아니라 배열을 그대로 반환한다. 권한 회수 시 placeholderData/캐시를 즉시 차단한다.
-  const schedules: DeptSchedule[] = useMemo(() => (canReadSchedules ? scheduleData || [] : []), [canReadSchedules, scheduleData]);
+  const schedules: DeptSchedule[] = useMemo(
+    () => canReadSchedules ? distinctOccurrences(scheduleData ?? []) : [],
+    [canReadSchedules, scheduleData],
+  );
 
   /** 월별 응답 배열에 클라이언트 구분·검색어 필터를 적용한다(Tier A, 0-DB). */
   const filteredMonthSchedules = useMemo(() => {
     return schedules.filter((item) => {
-      if (scheduleScope === 'attending') {
+      if (!isMySchedule(item, user?.id)) {
+        if (item.schdlSeCd === '1' && !showDepartment) return false;
+        if (item.schdlSeCd === '3' && !showCompany) return false;
+        if (limitedView && item.schdlSeCd !== '1' && item.schdlSeCd !== '3') return false;
+      }
+      if (scheduleScope === 'created') {
+        if (!user?.id || item.frstRgtrId !== user.id) return false;
+      } else if (scheduleScope === 'attending') {
         if (!item.myAtndRspnsCd) return false;
       } else if (scheduleScope !== 'all' && item.schdlSeCd !== scheduleScope) {
         return false;
@@ -153,7 +169,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       const author = item.authorNm?.toLowerCase() ?? '';
       return name.includes(trimmedKeyword) || place.includes(trimmedKeyword) || author.includes(trimmedKeyword);
     });
-  }, [schedules, scheduleScope, trimmedKeyword]);
+  }, [schedules, scheduleScope, trimmedKeyword, showDepartment, showCompany, limitedView, user?.id]);
 
   /** 일정이 하나라도 있는 날짜들 — 캘린더 셀에 마커를 찍는 데 쓴다. */
   const scheduleDates = useMemo(() => {
@@ -188,12 +204,20 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   }, [filteredMonthSchedules, selectedDate]);
 
   const handleResetFilters = () => {
-    updateListState({ searchKeyword: '', scheduleScope: 'all' });
+    updateListState(SCHEDULE_CALENDAR_DEFAULTS);
     setSelectedDate(undefined);
     setResetToken((prev) => prev + 1);
   };
 
+  const showAll = () => updateListState({ showDepartment: true, showCompany: true });
   const activeFilterChips: ActiveFilterChip[] = [];
+  if (limitedView) {
+    activeFilterChips.push({
+      id: 'view',
+      label: mineOnly ? '내 일정만' : showDepartment ? '내 일정과 부서 일정' : '내 일정과 전사 일정',
+      onClear: showAll,
+    });
+  }
   if (scheduleScope !== 'all') {
     activeFilterChips.push({
       id: 'scope',
@@ -216,16 +240,19 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     });
   }
 
-  const isMonthFiltered = scheduleScope !== 'all' || Boolean(trimmedKeyword);
+  const isMonthFiltered = limitedView || scheduleScope !== 'all' || Boolean(trimmedKeyword);
   const hasAnyFilter = Boolean(selectedDate) || isMonthFiltered;
   const fallbackEmptyMessage = selectedDate
-    ? `${formatKoreanMonthDayWeekday(selectedDate)}에 ${scheduleScope !== 'all' ? '조건에 맞는' : '등록된'} 일정이 없습니다.`
-    : scheduleScope !== 'all'
+    ? `${formatKoreanMonthDayWeekday(selectedDate)}에 ${isMonthFiltered ? '조건에 맞는' : '등록된'} 일정이 없습니다.`
+    : isMonthFiltered
       ? `${formatKoreanYearMonth(currentDate)}에 조건에 맞는 일정이 없습니다.`
       : '등록된 일정이 없습니다.';
   const emptyMessage = emptyResultMessage(searchKeyword, fallbackEmptyMessage);
 
   const recoveryActions: EmptyRecoveryAction[] = [];
+  if (limitedView) {
+    recoveryActions.push({ id: 'show-all', label: '모두 함께 보기', onClick: showAll });
+  }
   if (selectedDate) {
     recoveryActions.push({
       id: 'clear-date',
@@ -362,18 +389,34 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
           resetOnEscape
           showDraftNotice
           leading={
-            <div role="group" aria-label="일정 구분" className={SEGMENT_LIST_CLASS}>
-              {SCHEDULE_SCOPE_FILTER_OPTIONS.map(({ value, label }) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={scheduleScope === value}
-                  onClick={() => updateListState({ scheduleScope: value })}
-                  className={segmentItemClass(scheduleScope === value)}
-                >
-                  {label}
+            <div className="flex flex-wrap gap-2">
+              <div role="group" aria-label="내 일정과 함께 보기" className={SEGMENT_LIST_CLASS}>
+                <button type="button" aria-pressed={mineOnly} className={segmentItemClass(mineOnly)}
+                  onClick={() => mineOnly ? showAll() : updateListState({ showDepartment: false, showCompany: false, scheduleScope: 'all' })}>
+                  내 일정만
                 </button>
-              ))}
+                <button type="button" aria-pressed={showDepartment} className={segmentItemClass(showDepartment)}
+                  onClick={() => updateListState({ showDepartment: !showDepartment })}>
+                  부서 함께 보기
+                </button>
+                <button type="button" aria-pressed={showCompany} className={segmentItemClass(showCompany)}
+                  onClick={() => updateListState({ showCompany: !showCompany })}>
+                  전사 함께 보기
+                </button>
+              </div>
+              <div role="group" aria-label="일정 구분" className={SEGMENT_LIST_CLASS}>
+                {SCHEDULE_SCOPE_FILTER_OPTIONS.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={scheduleScope === value}
+                    onClick={() => updateListState({ scheduleScope: value })}
+                    className={segmentItemClass(scheduleScope === value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           }
         />

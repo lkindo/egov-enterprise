@@ -134,6 +134,43 @@ describe('일정 화면 동등성', () => {
     expect(screen.queryByRole('button', { name: '업무함 관리' })).toBeNull();
   });
 
+  it('내가 주관하거나 초대받은 일정은 공유 범위와 무관하게 한 번씩 남고 함께 보기는 타인의 공유만 바꾼다', async () => {
+    const base = { schdlBgngYmd: '20260910', schdlEndYmd: '20260910', schdlSeCd: '1' };
+    const trip = { ...base, schdlSn: 1, schdlNm: '공유한 출장', schdlPicId: 'writer', reptSchdlSn: 1 };
+    mocks.getMonth.mockResolvedValue([
+      trip, trip,
+      { ...trip, schdlSn: 2, schdlNm: '다음 출장', schdlSeCd: '3' },
+      { ...base, schdlSn: 3, schdlNm: '팀 공지', schdlPicId: 'other', editable: true },
+      { ...base, schdlSn: 4, schdlNm: '회사 공지', schdlSeCd: '3' },
+      { ...base, schdlSn: 5, schdlNm: '초대 회의', myAtndRspnsCd: 'WAIT' },
+      { ...base, schdlSn: 6, schdlNm: '거절한 초대', myAtndRspnsCd: 'DECLINE' },
+      { ...base, schdlSn: 7, schdlNm: '옛 일정', schdlSeCd: null, frstRgtrId: 'writer' },
+    ]);
+    const view = await renderScreen();
+    expect(await screen.findAllByText('공유한 출장')).toHaveLength(1);
+    const toggle = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    toggle('내 일정만');
+    for (const name of ['공유한 출장', '다음 출장', '초대 회의', '거절한 초대', '옛 일정']) {
+      expect(screen.getByText(name)).toBeVisible();
+    }
+    expect(screen.queryByText('팀 공지')).toBeNull();
+    expect(screen.queryByText('회사 공지')).toBeNull();
+    expect(screen.getByText('2026년 9월 기준 (전체 7건 중 5건)')).toBeVisible();
+    toggle('부서 함께 보기');
+    expect(screen.getByText('팀 공지')).toBeVisible();
+    expect(screen.queryByText('회사 공지')).toBeNull();
+    expect(mocks.getMonth).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await renderScreen();
+    expect(await screen.findByText('팀 공지')).toBeVisible();
+    expect(screen.queryByText('회사 공지')).toBeNull();
+    toggle('전사 함께 보기');
+    expect(screen.getByText('회사 공지')).toBeVisible();
+    toggle('참석 요청');
+    expect(screen.getByText('초대 회의')).toBeVisible();
+    expect(screen.queryByText('공유한 출장')).toBeNull();
+  });
+
   it('월간 클라이언트 구분·검색 필터와 선택 날짜 0건 빈 상태 복구가 동작한다', async () => {
     mocks.getMonth.mockResolvedValue([
       { schdlSn: 7, schdlNm: '개인 회의', schdlSeCd: '2', schdlPlcNm: '소회의실', authorNm: '홍길동', schdlBgngYmd: '20260910', schdlEndYmd: '20260910', editable: true, deletable: true },

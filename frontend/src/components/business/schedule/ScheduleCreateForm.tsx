@@ -206,6 +206,11 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
   const canNotify = hasDeliveryChannel('notification');
   const [allDay, beginYmd, beginHm, reminder, attendeeIds, repeatUnit] = form.watch(['allDay', 'schdlBgngYmd', 'schdlBgngHm', 'bfhdNotiSeCd', 'attendeeIds', 'repeatUnit']);
   const attendees = attendeeIds ?? [];
+  const scope = form.watch('schdlSeCd');
+  const [sharingConfirmed, setSharingConfirmed] = useState(false);
+  const expandsSharing = isEdit && scope !== initialData?.schdlSeCd &&
+    (scope === '3' || (scope === '1' && initialData?.schdlSeCd !== '3'));
+  const needsConfirmation = expandsSharing && !sharingConfirmed;
   const [isPickerOpen, setPickerOpen] = useState(false);
   /** 참석자의 이름. 폼은 식별자만 보내므로 화면에 보일 이름은 따로 둔다. */
   const [people, setPeople] = useState<ReadonlyMap<string, ScheduleAttendee>>(
@@ -282,7 +287,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
     form.setValue('attendeeIds', attendees.filter((id) => id !== esntlId), { shouldDirty: true });
 
   const handleSubmit = async ({ allDay: savesAllDay, repeatUnit, repeatEvery, repeatDays: weekdays, repeatLastYmd, ...entered }: ScheduleFormFieldValues) => {
-    if (submitPendingRef.current) return;
+    if (submitPendingRef.current || needsConfirmation) return;
     const values: ScheduleFormValues = {
       ...entered,
       // 종일이면 두 시각을 빈 값으로 보내 비운다. 생략하면 서버가 지금 시각을 유지한다.
@@ -601,7 +606,10 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                       aria-label={option.label}
                       className="h-4 w-4 accent-primary"
                       checked={field.value === option.value}
-                      onChange={() => field.onChange(option.value)}
+                      onChange={() => {
+                        setSharingConfirmed(false);
+                        field.onChange(option.value);
+                      }}
                     />
                     <span className="text-xs font-bold tracking-tight text-foreground">
                       {option.label}
@@ -614,6 +622,27 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
             </FormItem>
           )}
         />
+        )}
+
+        {scope === '1' || scope === '3' ? (
+          <div className="space-y-2 text-sm">
+            <p>
+              {scope === '3' ? '전사 사용자' : isEdit && initialData?.schdlSeCd === '1' ? '기존에 공유한 부서' : '등록자의 현재 소속 부서'}
+              에서 본문, 참석자와 응답을 볼 수 있습니다. 첨부파일은 파일 조회 권한이 있어야 열 수 있습니다.
+            </p>
+            <p className="text-muted-foreground">
+              {scope === '1' && '소속이 없으면 부서 미배정 사용자끼리 공유됩니다. '}
+              공유만으로 참석 요청이나 시작 알림을 보내지는 않습니다. 개인 메모와 첨부를 확인하세요.
+            </p>
+            {expandsSharing && (
+              <label className="flex items-center gap-2 font-medium">
+                <Checkbox checked={sharingConfirmed} onCheckedChange={(checked) => setSharingConfirmed(checked === true)} />
+                공유 대상과 내용을 확인했습니다
+              </label>
+            )}
+          </div>
+        ) : attendees.length > 0 && (
+          <p className="text-sm text-muted-foreground">개인 일정으로 저장해도 초대한 참석자는 계속 볼 수 있습니다.</p>
         )}
 
         {isEdit && typeof existingAtchFileSn === 'number' && existingAtchFileSn > 0 && (
@@ -644,7 +673,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
           <Button type="button" variant="outline" onClick={onCancel} disabled={isSavePending} className="flex-1 rounded-lg font-bold">
             취소
           </Button>
-          <Button type="submit" disabled={isSavePending} aria-busy={isSavePending || undefined} className="flex-[2] rounded-lg font-bold shadow-lg">
+          <Button type="submit" disabled={isSavePending || needsConfirmation} aria-busy={isSavePending || undefined} className="flex-[2] rounded-lg font-bold shadow-lg">
             {isSavePending ? '저장 중…' : isEdit ? '일정 수정' : '일정 등록'}
           </Button>
         </div>
