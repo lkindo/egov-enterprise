@@ -6065,7 +6065,9 @@
       "requiredTokens": [
         "Boolean.TRUE.equals(dto.getTakeCharge()) ? SecurityUtil.getCurrentLoginId().filter(ScheduleService::hasText).orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED)) : entity.getSchdlPicId()"
       ],
-      "forbiddenTokens": ["dto.getSchdlPicId()"]
+      "forbiddenTokens": [
+        "dto.getSchdlPicId()"
+      ]
     },
     {
       "target": "ScheduleAttendanceService#respondAsAttendee",
