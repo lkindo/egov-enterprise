@@ -2378,9 +2378,7 @@
       "file": "frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx",
       "owner": "BoardDetailClient",
       "handler": "handleDelete",
-      "writeSinks": [
-        "deleteBoardArticle"
-      ],
+      "writeSinks": ["deleteBoardArticle", "queryClient.removeQueries"],
       "classification": "destructive",
       "status": "compliant",
       "validationMode": "action-only-no-editable-payload",
@@ -2389,7 +2387,8 @@
       "serverErrors": "action-error-feedback-preserves-state",
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
-        "frontend/src/app/admin/community/boards/detail/__tests__/BoardDetailClient.pending.test.tsx"
+        "frontend/src/app/admin/community/boards/detail/__tests__/BoardDetailClient.pending.test.tsx",
+        "frontend/src/app/admin/community/boards/detail/__tests__/BoardDetailClient.auth-switch.test.tsx"
       ]
     },
     {

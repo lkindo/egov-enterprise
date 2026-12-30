@@ -143,15 +143,31 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
   //   온다. 지금 사용자와 다르거나 화면이 떠 있는 동안 계정·권한이 바뀌면 첫 글과 서버 첫 결과(권한 없음·실패)를 쓰지 않고 지금
   //   인증으로 다시 읽는다(useServerInitialData).
   const serverInitial = useServerInitialData(initialPrincipal, user);
-  const readsArticle = hasValidPstSn && (serverInitial.current ? !!initialData.article : Boolean(bbsId));
-  const { data: article, error: articleError, refetch: refetchArticle } = useQuery({
+  const [removedPost, setRemovedPost] = useState<string | null>(null);
+  const firstArticle = removedPost === postKey ? null : initialData.article;
+  const readsArticle = hasValidPstSn && (serverInitial.current ? !!firstArticle : Boolean(bbsId));
+  const readFirstArticle = serverInitial.initialData(firstArticle);
+  const { data: cachedArticle, error: articleError, refetch: refetchArticle, isFetchedAfterMount } = useQuery({
     queryKey: boardPostKeys.detail(bbsId, pstSn),
-    // [2026-11-14] 조회수는 서버가 첫 화면을 그릴 때(BoardDetailServer) 한 번 센다. 이 쿼리는 해결 표시·추천 실패 뒤 무효화나
-    //   창 복귀 때 다시 읽는 것이라 세지 않는다 — 종전에는 다시 읽을 때마다 조회수가 1씩 올랐다.
+    // 조회수는 서버가 첫 화면을 그릴 때 한 번만 센다.
     queryFn: () => knowledgeService.getArticle(bbsId!, pstSn, { countView: false }),
-    initialData: serverInitial.initialData(initialData.article),
+    initialData: readFirstArticle,
     enabled: readsArticle,
   });
+  // initialData는 이미 있는 캐시를 바꾸지 않는다. 서버가 글을 주지 않으면 이전 본문을 숨긴다.
+  // 양쪽에 글이 있으면 수정 버전이 높은 쪽을, 우열이 없으면 이번 방문에서 다시 읽을 때까지 서버 첫 글을 쓴다.
+  const versionDiff = firstArticle?.version != null && cachedArticle?.version != null
+    ? firstArticle.version - cachedArticle.version : 0;
+  const preferServerArticle = serverInitial.current && (
+    !firstArticle || !cachedArticle || versionDiff > 0 || (versionDiff === 0 && !isFetchedAfterMount)
+  );
+  const article = preferServerArticle ? firstArticle : cachedArticle;
+  React.useEffect(() => {
+    if (!preferServerArticle || article === cachedArticle) return;
+    // 그리는 동안 다른 조회가 끝났거나 계정이 바뀌어 캐시가 비워졌으면 덮지 않는다.
+    queryClient.setQueryData<KnowledgeDto | null>(boardPostKeys.detail(bbsId, pstSn),
+      current => current === cachedArticle ? readFirstArticle?.() : undefined);
+  }, [article, bbsId, cachedArticle, preferServerArticle, pstSn, queryClient, readFirstArticle]);
   const canEditBoard = canEditConfiguredBoard(user, masterInfo);
   // [2026-10-23 ADR-0040 결정 1] 사용 안 함 게시판의 글은 조회 대행 권한자만 연다. 서버가 추천·댓글·새 평가를 모두 거부하므로
   //   그 입력을 감추고 사유를 보인다. 메타를 모르면(조회 전·실패) 열린 것으로 두고 판정은 서버가 한다.
@@ -324,7 +340,9 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
       const res = await deleteBoardArticle(null, formData);
       if (res.success) {
         toast('게시글이 삭제되었습니다.', 'success');
-        // 돌아갈 목록이 지운 글을 다시 그리지 않게 한다 — 뒤로 가는 출처 목록 모두다. 지운 글의 상세는 다시 읽지 않는다(404).
+        // 목록으로 이동하기 전 렌더에서 지운 글의 첫 자료로 캐시를 다시 채우지 않는다.
+        setRemovedPost(deletingPost);
+        queryClient.removeQueries({ queryKey: boardPostKeys.detail(bbsId, pstSn), exact: true });
         invalidateBoardPostLists(queryClient, bbsId);
         // 응답을 기다리는 동안 다른 글로 옮겼거나 상세를 떠났으면 그 뒤의 화면은 움직이지 않는다. 알림에 제목을 넣지 않는다 —
         //   그사이 로그아웃·계정 전환이 있었으면 다음 사람의 화면에 이전 사용자의 글 제목이 보인다.
