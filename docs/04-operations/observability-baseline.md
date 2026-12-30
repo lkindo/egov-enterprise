@@ -163,7 +163,7 @@ Prometheus 경보는 메트릭 이름이나 라벨이 틀려도 오류를 내지
   원천 코드와 테스트에 대조하고, Alertmanager 설정·하드닝 오버레이·`amtool`/`promtool` 실행 결속까지 검증한다(수집 대상 경보의 `job` 값은 스크레이프 설정의 `job_name` 에 대조한다). `npm run test:operational-contracts` 로 실행되며 CI 는 required `secret-scan` 이 돌린다.
 - `RateLimitFilterTest` 는 Prometheus 레지스트리의 실제 scrape 출력으로 카운터 이름을 고정한다.
 - `AuthenticationControllerIntegrationTest` 는 실패한 로그인 요청이 `uri`·`status` 태그로 기록되는지 확인한다.
-- [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) 는 실제 `ServerHttpObservationFilter` 의 `outcome="SERVER_ERROR"`·`http_server_requests_seconds_{sum,bucket}`(유한 SLO 10버킷) 및 `DataSourcePoolMetricsAutoConfiguration` 의 `hikaricp_connections_{timeout_total,pending}` (`pool="egov-hikaricp"`) scrape 출력을 고정한다.
+- [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) 는 실제 `ServerHttpObservationFilter` 의 `outcome="SERVER_ERROR"`·`http_server_requests_seconds_{sum,bucket}`(유한 SLO 버킷 9개와 `+Inf`) 및 `DataSourcePoolMetricsAutoConfiguration` 의 `hikaricp_connections_{timeout_total,pending}` (`pool="egov-hikaricp"`) scrape 출력을 고정한다.
 - [AttachmentIntegritySchedulerTest](../../business-core/src/test/java/nuri/business/service/file/AttachmentIntegritySchedulerTest.java)는 실제 Prometheus 노출 이름과 비활성화·미실행·초기 실패·PASS 후 DRIFT 재기동·상태 파일 오류를 확인한다.
 - [DurableWorkIntegrationTest](../../api-server/src/test/java/nuri/api/schema/DurableWorkIntegrationTest.java)는 격리 PostgreSQL의 누적 FAILED·재기동·미래 예약과 만료 임대·소진된 시도 예산·DB 조회 실패 및 스크레이프의 조회 부재를 확인한다.
 - `LogbackConsoleFormatTest` 는 텍스트·ECS·형식 재정의 경로의 encoder, JSON 구조, `traceId`/`spanId` 보존 및 PII·토큰 마스킹 출력을 고정한다.

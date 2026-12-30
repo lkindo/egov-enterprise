@@ -140,7 +140,7 @@ profile 과 순서를 같은 PR 에서 고친다. 각 job의 30/40분 안전 상
 재사용 여덟 job은 즉시 시작했지만 migration 3번 shard가 5분 20초 기다렸다. 다음
 [실행 36583969340](https://github.com/lkindo/egov-enterprise/actions/runs/36583969340)에서 `reusable-base`를
 다섯 개로 제한하자 migration 대기는 줄었지만 뒤로 밀린 `demo/single-module`이 7분 52초 걸려 전체가
-14분 42초가 됐다. 따라서 profile별 상한은 두지 않는다. `secret-scan`은 분류 직후(`needs: [change-scope]`, `ci.yml:231`) 시작하고, 여섯 profile 전체는 `frontend-scope` 완료 뒤 시작해 초기 슬롯은 세 migration shard에 주고 frontend가 반납한 슬롯에서 profile을 함께 실행한다. reusable source는 `!cancelled()`와 분류 성공 검사를 써 취소에는 반응하면서
+14분 42초가 됐다. 따라서 profile별 상한은 두지 않는다. `secret-scan`은 분류 직후(`needs: [change-scope]`, `ci.yml:231`) 시작하고, 선택된 profile job은 `frontend-scope` 완료 뒤 시작해 초기 슬롯은 세 migration shard에 주고 frontend가 반납한 슬롯에서 profile을 함께 실행한다. reusable source는 `!cancelled()`와 분류 성공 검사를 써 취소에는 반응하면서
 frontend 실패·skip에서도 선택된 검증을 실행한다. `secret-scan`은 `always()`를 유지한다. 검사 모집단·
 required context·실패 판정은 바뀌지 않는다.
 
@@ -168,7 +168,7 @@ shard가 현재 런타임에서도 균형이 맞는다는 뜻은 아니다.
 
 ### 재사용 프로필과 독립 이관 검증
 
-`reusable-base`는 영향받는 core·collaboration·demo profile과 두 layout matrix에서 `node scripts/verify-reusable-base.mjs --profile <profile>`을
+`reusable-base`는 영향받는 시작 구성(core·collaboration·demo·survey·approval) profile과 layout matrix에서 `node scripts/verify-reusable-base.mjs --profile <profile>`을
 실행한다. 각 호출은 새 격리 PostgreSQL과 DB·소스 번들을 생성하고 산출물의 거버넌스 무결성·활성 원장·
 Java 컴파일·하네스·실 DB 스키마·프런트 타입·lint·build를 검사한다. 기능 파일(`config/modules`)로 소유가 증명된
 `business-app` 도메인·지원 파일·화면 경로만 그 기능을 담은 시작 구성으로 줄이고, 공용·미분류 입력은 선택한
