@@ -9,12 +9,14 @@ import { runInNewContext } from 'node:vm';
 import {
   buildMigrationShardPlan,
   discoverMigrationTestClasses,
+  hasDisabledWithoutDocker,
   loadMigrationDurationProfile,
   migrationShardGradleArguments,
   parseShard,
   validateMigrationDurationProfile,
   verifyMigrationShardArtifacts,
   verifyMigrationShardResults,
+  verifyMigrationTestSourcesNoDockerSkip,
 } from './migration-test-shard.mjs';
 import { parseWorkflowJobs, reviewedActionPin } from './required-checks-contract.mjs';
 import { verifySourceMigrationProfileProvenance } from './migration-profile-provenance.mjs';
@@ -373,6 +375,10 @@ test('migration shard profile and evidence drift are reproducible reds', (t) => 
     assert.match(validateMigrationDurationProfile(changed, classes).join('\n'), /must be an object/);
   }
 
+  const suiteXml = (className, count = 1, { skipped = 0, failures = 0, errors = 0 } = {}) => {
+    const cases = Array.from({ length: count }, (_, i) => `<testcase classname="${className}" name="case${i}" />`).join('');
+    return `<testsuite tests="${count}" skipped="${skipped}" failures="${failures}" errors="${errors}">${cases}</testsuite>`;
+  };
   const root = mkdtempSync(join(tmpdir(), 'migration-shards-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const plan = buildMigrationShardPlan(profile, classes);
@@ -383,7 +389,7 @@ test('migration shard profile and evidence drift are reproducible reds', (t) => 
     mkdirSync(resultRoot, { recursive: true });
     writeFileSync(join(buildRoot, 'jacoco', 'test.exec'), `exec-${index}`);
     for (const className of shard.classes) {
-      writeFileSync(join(resultRoot, `TEST-${className}.xml`), '<testsuite/>');
+      writeFileSync(join(resultRoot, `TEST-${className}.xml`), suiteXml(className, 1));
     }
     writeFileSync(join(buildRoot, 'migration-shard-manifest.json'), JSON.stringify({
       schemaVersion: 1, shard: shard.shard, profileCommit: profile.source.commit, classes: shard.classes,
@@ -396,10 +402,88 @@ test('migration shard profile and evidence drift are reproducible reds', (t) => 
   const results = join(root, 'results');
   mkdirSync(results);
   const selected = plan[0].classes.slice(0, 2);
-  selected.forEach((className) => writeFileSync(join(results, `TEST-${className}.xml`), '<testsuite/>'));
+  selected.forEach((className) => writeFileSync(join(results, `TEST-${className}.xml`), suiteXml(className, 1)));
   assert.deepEqual(verifyMigrationShardResults(selected, results), selected);
-  writeFileSync(join(results, 'TEST-nuri.migration.UnexpectedTest.xml'), '<testsuite/>');
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`), suiteXml(selected[0], 1, { skipped: 1 }));
+  assert.throws(() => verifyMigrationShardResults(selected, results), /skipped tests/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`), '<testsuite tests="0" skipped="0" failures="0" errors="0"/>');
+  assert.throws(() => verifyMigrationShardResults(selected, results), /executed no tests/);
+  writeFileSync(join(results, `TEST-${selected[0]}$Nested.xml`), suiteXml(`${selected[0]}$Nested`, 2));
+  assert.deepEqual(verifyMigrationShardResults(selected, results), selected);
+  writeFileSync(join(results, `TEST-${selected[0]}$Nested.xml`), suiteXml(`${selected[0]}$Nested`, 2, { skipped: 1 }));
+  assert.throws(() => verifyMigrationShardResults(selected, results), /skipped tests/);
+  rmSync(join(results, `TEST-${selected[0]}$Nested.xml`));
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`), suiteXml(selected[0], 1, { failures: 1 }));
+  assert.throws(() => verifyMigrationShardResults(selected, results), /has failures/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`), suiteXml(selected[0], 1, { errors: 1 }));
+  assert.throws(() => verifyMigrationShardResults(selected, results), /has failures/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`), '<testsuite tests="1" skipped="0" errors="0"/>');
+  assert.throws(() => verifyMigrationShardResults(selected, results), /missing valid 'failures' count/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`), '<testsuite tests="1" skipped="0" failures="0"/>');
+  assert.throws(() => verifyMigrationShardResults(selected, results), /missing valid 'errors' count/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`), '<testsuite/>');
+  assert.throws(() => verifyMigrationShardResults(selected, results), /missing valid 'tests' count/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`), '<testsuite tests="1" skipped="0" failures="0" errors="0"/>');
+  assert.throws(() => verifyMigrationShardResults(selected, results), /does not match actual <testcase> count 0/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    `<testsuite tests="2" skipped="0" failures="0" errors="0"><testcase classname="${selected[0]}" name="onlyOne" /></testsuite>`);
+  assert.throws(() => verifyMigrationShardResults(selected, results), /does not match actual <testcase> count 1/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`), suiteXml(selected[0], 1));
+  writeFileSync(join(results, 'TEST-nuri.migration.UnexpectedTest.xml'), suiteXml('nuri.migration.UnexpectedTest', 1));
   assert.throws(() => verifyMigrationShardResults(selected, results), /result census mismatch/);
+  rmSync(join(results, 'TEST-nuri.migration.UnexpectedTest.xml'));
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    '<testsuites><testsuite tests="1" skipped="0" failures="0" errors="0"/><testsuite tests="1" skipped="1" failures="0" errors="0"/></testsuites>');
+  assert.throws(() => verifyMigrationShardResults(selected, results), /root must be a single <testsuite>/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    '<testsuite tests="1" data-skipped="0" skipped="1" failures="0" errors="0"/>');
+  assert.throws(() => verifyMigrationShardResults(selected, results), /skipped tests/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    '<!-- <testsuite tests="1" skipped="0" failures="0" errors="0"/> --><testsuite tests="1" skipped="1" failures="0" errors="0"/>');
+  assert.throws(() => verifyMigrationShardResults(selected, results), /skipped tests/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    `<testsuite tests="1" skipped="0" failures="0" errors="0"><testcase name="a" classname="${selected[0]}"/>`);
+  assert.throws(() => verifyMigrationShardResults(selected, results), /unclosed/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    `<testsuite tests="1" skipped="0" failures="0" errors="0"><testcase name="a" classname="${selected[0]}"></testsuite>`);
+  assert.throws(() => verifyMigrationShardResults(selected, results), /mismatched or unclosed/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    '<testsuite tests="1" skipped="0" failures="0" errors="0"><testsuite tests="1" skipped="0" failures="0" errors="0"/></testsuite>');
+  assert.throws(() => verifyMigrationShardResults(selected, results), /nested or multiple <testsuite>/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    `<testsuite tests="1" skipped="0" failures="0" errors="0"><testcase name="x" classname="nuri.migration.OtherTest"/></testsuite>`);
+  assert.throws(() => verifyMigrationShardResults(selected, results), /does not match/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    `<testsuite tests="1" skipped="0" failures="0" errors="0"><testcase classname="${selected[0]}" name="ok" /><system-out><![CDATA[<!--]]></system-out><skipped/><system-err><![CDATA[-->]]></system-err></testsuite>`);
+  assert.throws(() => verifyMigrationShardResults(selected, results), /<skipped>/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    `<testsuite tests="1" skipped="0" failures="0" errors="0"><testcase classname="${selected[0]}" name="ok" /><system-out><![CDATA[<!--]]></system-out><testcase classname="nuri.migration.OtherTest" name="x" /><system-err><![CDATA[-->]]></system-err></testsuite>`);
+  assert.throws(() => verifyMigrationShardResults(selected, results), /does not match/);
+  writeFileSync(join(results, `TEST-${selected[0]}.xml`),
+    `<testsuite tests="1" skipped="0" failures="0" errors="0"><testcase classname="${selected[0]}" name="ok" /><system-out><![CDATA[<skipped/>]]></system-out></testsuite>`);
+  assert.deepEqual(verifyMigrationShardResults(selected, results), selected);
+});
+
+test('migration test sources cannot skip PostgreSQL tests with disabledWithoutDocker', (t) => {
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+  verifyMigrationTestSourcesNoDockerSkip(repoRoot);
+  assert.equal(hasDisabledWithoutDocker('@org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true) class T {}'), true);
+  assert.equal(hasDisabledWithoutDocker('@ Testcontainers(disabledWithoutDocker = true) class T {}'), true);
+  assert.equal(hasDisabledWithoutDocker('@/* comment */Testcontainers(disabledWithoutDocker = true) class T {}'), true);
+  assert.equal(hasDisabledWithoutDocker('@Testcontainers(disabledWithout\\u0044ocker = true) class T {}'), true);
+  assert.equal(hasDisabledWithoutDocker('@Testcontainers(disabledWithoutDocker = (true)) class T {}'), true);
+  assert.equal(hasDisabledWithoutDocker('@Testcontainers(parallel = (true), disabledWithoutDocker = true) class T {}'), true);
+  assert.equal(hasDisabledWithoutDocker('@Testcontainers(disabledWithoutDocker = FLAG) class T {}'), true);
+  assert.equal(hasDisabledWithoutDocker('@Testcontainers class T {}'), false);
+  assert.equal(hasDisabledWithoutDocker('@Testcontainers(disabledWithoutDocker = false) class T {}'), false);
+  const root = mkdtempSync(join(tmpdir(), 'migration-docker-skip-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const targetDir = join(root, 'migration-tool', 'src', 'test', 'java', 'nuri', 'migration');
+  mkdirSync(targetDir, { recursive: true });
+  const original = readFileSync(join(repoRoot, 'migration-tool', 'src', 'test', 'java', 'nuri', 'migration', 'EtlSequenceResetPostgresIntegrationTest.java'), 'utf8');
+  writeFileSync(join(targetDir, 'EtlSequenceResetPostgresIntegrationTest.java'),
+    original.replace('@Testcontainers', '@Testcontainers(disabledWithoutDocker = true)'));
+  assert.throws(() => verifyMigrationTestSourcesNoDockerSkip(root), /disabledWithoutDocker/);
 });
 
 test('child-only PIT probes are excluded only from the four exact CI target scopes while ordinary Test retains them', () => {

@@ -34,7 +34,8 @@ public class FileDetail extends BaseEntity {
     @JoinColumn(name = "ATCH_FILE_SN", nullable = false)
     private FileMaster fileMaster;
 
-        private Integer atchFileSeq;
+    @Column(nullable = false)
+    private Integer atchFileSeq;
 
     @Column(length = 1000)
     private String fileStrgPath; // 파일저장경로

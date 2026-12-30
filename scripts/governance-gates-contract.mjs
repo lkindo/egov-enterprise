@@ -1035,10 +1035,100 @@ function hasRunnableTestAnnotation(source, archUnit) {
     : /@(?:Test|ParameterizedTest|RepeatedTest|TestFactory|ArchTest)\b/.test(code);
 }
 
+function stripOuterParens(expr) {
+  let current = expr.trim();
+  while (current.startsWith('(') && current.endsWith(')')) {
+    let depth = 0;
+    let wrapsAll = true;
+    for (let i = 0; i < current.length; i += 1) {
+      if (current[i] === '(') depth += 1;
+      else if (current[i] === ')') depth -= 1;
+      if (depth === 0 && i < current.length - 1) {
+        wrapsAll = false;
+        break;
+      }
+    }
+    if (!wrapsAll || depth !== 0) break;
+    current = current.slice(1, -1).trim();
+  }
+  return current;
+}
+
+function decodeJavaUnicodeEscapes(source) {
+  let out = '';
+  let i = 0;
+  while (i < source.length) {
+    if (source[i] !== '\\') {
+      out += source[i];
+      i += 1;
+      continue;
+    }
+    let slashEnd = i;
+    while (slashEnd < source.length && source[slashEnd] === '\\') slashEnd += 1;
+    const count = slashEnd - i;
+    if (count % 2 === 1 && source[slashEnd] === 'u') {
+      let uEnd = slashEnd;
+      while (uEnd < source.length && source[uEnd] === 'u') uEnd += 1;
+      const hex = source.slice(uEnd, uEnd + 4);
+      if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+        out += '\\'.repeat(count - 1) + String.fromCharCode(parseInt(hex, 16));
+        i = uEnd + 4;
+        continue;
+      }
+    }
+    out += source.slice(i, slashEnd);
+    i = slashEnd;
+  }
+  return out;
+}
+
+export function hasDisabledWithoutDocker(source) {
+  const code = javaCodeMask(decodeJavaUnicodeEscapes(source));
+  const re = /@\s*(?:[A-Za-z_$][\w$]*\s*\.\s*)*Testcontainers\b/g;
+  let match;
+  while ((match = re.exec(code)) !== null) {
+    let cursor = re.lastIndex;
+    while (cursor < code.length && /\s/.test(code[cursor])) cursor += 1;
+    if (code[cursor] !== '(') continue;
+    let depth = 0;
+    let end = -1;
+    for (let i = cursor; i < code.length; i += 1) {
+      if (code[i] === '(') depth += 1;
+      else if (code[i] === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end < 0) return true;
+    const inner = code.slice(cursor + 1, end);
+    const args = [];
+    let argDepth = 0;
+    let start = 0;
+    for (let i = 0; i < inner.length; i += 1) {
+      if (inner[i] === '(' || inner[i] === '{') argDepth += 1;
+      else if (inner[i] === ')' || inner[i] === '}') argDepth -= 1;
+      else if (inner[i] === ',' && argDepth === 0) {
+        args.push(inner.slice(start, i));
+        start = i + 1;
+      }
+    }
+    args.push(inner.slice(start));
+    for (const arg of args) {
+      const kv = /^\s*disabledWithoutDocker\s*=\s*([\s\S]+?)\s*$/.exec(arg);
+      if (kv && stripOuterParens(kv[1]) !== 'false') return true;
+    }
+  }
+  return false;
+}
+
 export function hasGateSkipConstruct(source) {
   const code = javaCodeMask(source);
   return /@(?:Disabled|EnabledIf|DisabledIf|EnabledOn|DisabledOn)[A-Za-z0-9_]*\b/.test(code)
-    || /\b(?:Assumptions\s*\.\s*)?assume(?:True|False)\s*\(/.test(code);
+    || /\b(?:Assumptions\s*\.\s*)?assume(?:True|False)\s*\(/.test(code)
+    || hasDisabledWithoutDocker(source);
 }
 
 /**

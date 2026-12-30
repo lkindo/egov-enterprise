@@ -268,7 +268,7 @@ Windows/macOS에서는 Linux 기준선을 비교하는 `quality/visual-baselines
 
 ## 8. 이행 증거와 현재 검증 상태
 
-이행 시 원본의 정적 test 선언 **117개**를 대조했다. 반복 생성되는 인가 행렬·viewport·route 사례 때문에 원본 실행 사례는 **140개**였다. **112개 선언을 유지하고 중복 선언 5개를 통합**한 결과 현재 실행 사례는 **135개**다. 새 파일이 50개로 늘어난 이유는 HTTP·브라우저·품질 소유권 분리이며, 파일 수나 테스트 수를 성과 목표로 사용하지 않는다.
+이행 시 원본의 정적 test 선언 **117개**를 대조했다. 반복 생성되는 인가 행렬·viewport·route 사례 때문에 원본 실행 사례는 **140개**였다. **112개 선언을 유지하고 중복 선언 5개를 통합**한 결과 PR #699 이행 당시 실행 사례는 **135개**였다. 새 파일이 50개로 늘어난 이유는 HTTP·브라우저·품질 소유권 분리이며, 파일 수나 테스트 수를 성과 목표로 사용하지 않는다.
 
 main `6ac17d46f`의 UI·시각 기준선을 통합한 변경의 PR은 [#699](https://github.com/lkindo/egov-enterprise/pull/699)다. [CI run 35579358480](https://github.com/lkindo/egov-enterprise/actions/runs/35579358480), SHA `56aa75d7`에서 Linux E2E·VRT와 `e2e-test` required context가 성공했다. 최종 커밋의 전체 required 결과는 PR 검증 기록에서 확인한다. [이전 PR #698](https://github.com/lkindo/egov-enterprise/pull/698)은 대체되어 닫혔다. 초기 run `35575211930`의 E2E 성공과 합성 fixture 리터럴 탐지 후 전체 실행 취소는 별도 이력이다.
 
@@ -297,11 +297,11 @@ CI·게이트의 실행/부정 검증 정본은 [shard 계약](../../scripts/e2e
 
 ## 9. 측정·유지와 다음 판단
 
-[duration profile](../../frontend/e2e/shard-duration-profile.json)은 현재 [Linux run `35579358480`](https://github.com/lkindo/egov-enterprise/actions/runs/35579358480)의 SHA `56aa75d7cafb30b242244a3867b776f3fc806151`에서 관측한 **50개 파일별 본 테스트 duration 합**이다. `weightMethod=observed-passed-attempt-duration-sum`, workers=2, Playwright 1.63.0, 두 diagnostics artifact ID·입력 SHA256을 함께 기록했다. 본 테스트 합은 **548,848ms**이며 setup 4회는 제외했다. 현재 가중치는 이 한 실행의 관측값이며 전체 CI wall-clock·p50/p95·보장 절감률이 아니다. 이전 실측 `35575211930`과 그 전 선언 수 배분 추정의 출처는 `source.previousSource` 이력에 보존했다. 오래된 측정값은 재측정 신호로 보고하되 잘못된 provenance·누락 spec·0 이하 duration은 계속 차단한다.
+[duration profile](../../frontend/e2e/shard-duration-profile.json)은 현재 [Linux run `52708018274`](https://github.com/lkindo/egov-enterprise/actions/runs/52708018274)의 SHA `37762665114b58f2efb6f30342eb9db6fa6614c8`에서 관측한 **60개 파일별 본 테스트 duration 합**이다. `weightMethod=observed-passed-attempt-duration-sum`, workers=2, Playwright 1.66.1, 두 diagnostics artifact ID(`18222449395`/`18222519140`)·입력 SHA256을 함께 기록했다. 본 테스트 합은 **1,442,130ms**이며 setup 4회는 제외했다(shard 1/2 Playwright wall time: 400.851초 / 366.861초). 현재 가중치는 이 한 실행의 관측값이며 전체 CI wall-clock·p50/p95·보장 절감률이 아니다. 이전 실측 `35579358480`·`35575211930`과 그 전 선언 수 배분 추정의 출처는 `source.previousSource` 이력에 보존했다. 오래된 측정값은 재측정 신호로 보고하되 잘못된 provenance·누락 spec·0 이하 duration은 계속 차단한다.
 
-현재 측정 커밋은 저장소에 존재하고 HEAD의 조상이어야 한다. 실제 측정 SHA를 다른 SHA로 바꾸지 않는다. 현재 출처 `56aa75d7`은 작업 브랜치의 조상이며 merge commit으로 main에 통합해 도달 가능성을 유지한다. 과거 `1ddbabd60`은 `previousSource`의 역사적 출처로 남으므로 현재 검증을 위해 대체된 원격 브랜치를 영구 보존할 필요는 없다. 출처 확인은 새 HEAD의 실행 성공이나 시간 동일성을 보증하지 않는다.
+현재 측정 커밋은 저장소에 존재하고 HEAD의 조상이어야 한다. 실제 측정 SHA를 다른 SHA로 바꾸지 않는다. 아래 표와 비교 문단은 PR #699 통합 당시 기준선(`35579358480`)의 역사적 기록으로 유지한다.
 
-| 현재 Linux 측정: run 35579358480 | shard 1 | shard 2 |
+| 이전 Linux 측정(PR #699): run 35579358480 | shard 1 | shard 2 |
 |---|---|---|
 | Playwright report wall time | **135.458초** | **155.931초** |
 | GitHub E2E 실행 스텝 | **150초** | **171초** |

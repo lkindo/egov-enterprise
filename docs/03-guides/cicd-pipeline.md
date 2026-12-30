@@ -329,7 +329,7 @@ pnpm run test:coverage
 
 ### Playwright Sharding
 
-`1/2`·`2/2`은 내부 실행 job label이다. 브랜치 보호에는 shard 개수와 무관한 안정 context `e2e-test` 하나만 노출한다. 실제 spec 배정은 Playwright의 개수 기반 `--shard`가 아니라 [duration profile](../../frontend/e2e/shard-duration-profile.json)을 [planner](../../scripts/e2e-shard-plan.mjs)가 LPT 방식으로 균형 분배한다. 현재 profile은 Linux run `35579358480`·commit `56aa75d7cafb30b242244a3867b776f3fc806151`의 성공한 E2E 두 shard에서 본 테스트 duration을 파일별로 합산한 실측값이며 총 548,848ms다. 50개 spec·135개 본 테스트(API 36·browser 99)가 각각 한 번 실행됐으며 setup 4회는 제외했다. 이전 실측과 그 전 선언 수 배분 추정의 출처는 `source.previousSource` 이력에 남긴다. 현재 값은 workers 2 조건의 단일 실행 표본이며 전체 CI 성공이나 향후 실제 shard 균형을 보장하지 않는다. 새·삭제 spec, 잘못된 source 증거, 누락·중복 또는 15% 초과 예상 편차는 운영 계약이 실패 처리한다.
+`1/2`·`2/2`은 내부 실행 job label이다. 브랜치 보호에는 shard 개수와 무관한 안정 context `e2e-test` 하나만 노출한다. 실제 spec 배정은 Playwright의 개수 기반 `--shard`가 아니라 [duration profile](../../frontend/e2e/shard-duration-profile.json)을 [planner](../../scripts/e2e-shard-plan.mjs)가 LPT 방식으로 균형 분배한다. 현재 profile은 Linux run `52708018274`·commit `37762665114b58f2efb6f30342eb9db6fa6614c8`의 성공한 E2E 두 shard에서 본 테스트 duration을 파일별로 합산한 실측값이며 총 1,442,130ms다. 60개 spec·312개 본 테스트(API 39·browser 273)가 각각 한 번 실행됐으며 setup 4회는 제외했다. 이전 실측과 그 전 선언 수 배분 추정의 출처는 `source.previousSource` 이력에 남긴다. 현재 값은 workers 2 조건의 단일 실행 표본이며 전체 CI 성공이나 향후 실제 shard 균형을 보장하지 않는다. 새·삭제 spec, 잘못된 source 증거, 누락·중복 또는 15% 초과 예상 편차는 운영 계약이 실패 처리한다.
 
 ```yaml
 strategy:
@@ -466,7 +466,7 @@ dependencyCheck {
 
 [API 이미지](../../api-server/Dockerfile)의 `bootJar` 빌드가 의존성 저장소의 HTTP 429로 실패하면 15초, 45초 뒤에 한 번씩 더 시도한다. 다른 오류나 마지막 시도의 실패는 Gradle 종료 코드로 보고한다. 같은 Dockerfile을 쓰는 릴리스와 생성 프로젝트에도 적용된다.
 
-Buildx의 `type=gha,scope=e2e-api`로 두 shard가 layer 복원을 시도하고 첫 shard만 `mode=max`로 내보낸다. cache export 오류만 비치명으로 처리하며 이미지 빌드·로컬 적재·테스트 오류는 계속 실패한다. API 태그를 Compose의 `API_IMAGE_REF`와 결속하고 `--no-build`로 같은 이미지를 사용한다. upstream artifact 전달이나 완료 대기는 추가하지 않는다. 현재 Linux run `35579358480`의 API image build step은 첫 shard 299초, 두 번째 111초이며 둘 다 Buildx `CACHED` 표시는 0건이었다. 첫 shard의 GHA cache export 단계는 184.1초로 전체 build step과 구분한다. 같은 실행의 FE build는 62/65초였다. 이 실행은 cache hit에 따른 절감의 증거가 아니다.
+Buildx의 `type=gha,scope=e2e-api`로 두 shard가 layer 복원을 시도하고 첫 shard만 `mode=max`로 내보낸다. cache export 오류만 비치명으로 처리하며 이미지 빌드·로컬 적재·테스트 오류는 계속 실패한다. API 태그를 Compose의 `API_IMAGE_REF`와 결속하고 `--no-build`로 같은 이미지를 사용한다. upstream artifact 전달이나 완료 대기는 추가하지 않는다. PR #699 기준선 Linux run `35579358480`의 API image build step은 첫 shard 299초, 두 번째 111초이며 둘 다 Buildx `CACHED` 표시는 0건이었다. 첫 shard의 GHA cache export 단계는 184.1초로 전체 build step과 구분한다. 같은 실행의 FE build는 62/65초였다. 이 실행은 cache hit에 따른 절감의 증거가 아니다.
 
 ### Next.js 캐싱 — E2E에서는 사용하지 않는다
 
@@ -638,7 +638,7 @@ pnpm -C frontend exec playwright install --with-deps chromium
 
 ### OWASP 스캔 타임아웃
 
-**증상**: NVD 데이터베이스 다운로드超时
+**증상**: NVD 데이터베이스 다운로드 타임아웃
 
 **해결**:
 ```bash
