@@ -472,7 +472,7 @@ export interface paths {
         post?: never;
         /**
          * 부서 업무 삭제
-         * @description 부서 업무를 삭제합니다. 담당자 본인 또는 관리자만 가능합니다.
+         * @description 부서 업무를 삭제합니다. 담당자 본인 또는 관리자만 가능하며, 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteDeptJob"];
         options?: never;
@@ -22310,7 +22310,10 @@ export interface operations {
     };
     deleteDeptJob: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 deptTaskSn: number;
@@ -22357,6 +22360,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

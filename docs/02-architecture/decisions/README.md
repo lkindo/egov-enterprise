@@ -95,4 +95,5 @@
 | [ADR-0086](ADR-0086-organization-single-sign-on.md) | 기관의 인증 서버(OpenID Connect) 하나를 본인이 자기 계정에 이어 로그인하되 비밀번호 단계만 대신하며, 이름이나 사번으로 저절로 맞추지 않는다 | Accepted |
 | [ADR-0087](ADR-0087-meeting-minutes.md) | 회의록은 적은 사람과 참석자만 보고, 확정하면 내용을 고정해 참석자가 확인하며, 할 일은 적은 사람이 고른 것만 부서 업무로 만든다 | Accepted |
 | [ADR-0088](ADR-0088-document-box.md) | 부서 문서는 문서함에 폴더와 버전으로 두고, 볼 사람은 문서함 단위로 정하며, 저장 한도는 올린 사람이 아니라 문서함이 가진다 | Accepted |
+| [ADR-0089](ADR-0089-help-assistant-external-ai.md) | 매뉴얼 도우미는 기관이 연결한 외부 AI에 질문과 근거만 보내고, 연결하지 않으면 찾은 글만 보인다 | Accepted |
 | [ADR-0090](ADR-0090-schedule-ownership.md) | 개인 주관과 부서·전사 공식 일정을 구분하고, 공유 범위와 참석 및 담당 인수를 분리한다 | Accepted |

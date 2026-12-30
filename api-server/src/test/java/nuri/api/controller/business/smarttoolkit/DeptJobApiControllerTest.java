@@ -562,13 +562,16 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     }
 
     @Test
-    @DisplayName("부서 업무 삭제 성공")
+    @DisplayName("부서 업무 삭제 — 화면이 읽은 버전을 서비스에 넘기고 음수 버전은 400")
     @WithMockCustomUser
-    void deleteDeptJob_Success() throws Exception {
-        doNothing().when(deptJobService).deleteDeptJob(1L);
-
-        mockMvc.perform(delete("/api/v1/dept-jobs/1").with(csrf()))
+    void deleteDeptJob_passesReadVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/dept-jobs/1").param("version", "4").with(csrf()))
                 .andExpect(status().isOk());
+        verify(deptJobService).deleteDeptJob(1L, 4);
+
+        mockMvc.perform(delete("/api/v1/dept-jobs/1").param("version", "-1").with(csrf()))
+                .andExpect(status().isBadRequest());
+        verifyNoMoreInteractions(deptJobService);
     }
 
     static Stream<Arguments> invalidDeptJobBoxBodies() {

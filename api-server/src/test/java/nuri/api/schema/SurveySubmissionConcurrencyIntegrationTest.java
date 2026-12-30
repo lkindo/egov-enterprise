@@ -12,6 +12,7 @@ import nuri.business.service.survey.dto.SurveyResponseSubmitDto;
 import nuri.business.service.survey.dto.SurveyResultDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.util.LikePatterns;
+import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.security.service.CustomUserDetails;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -36,6 +37,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -94,6 +97,7 @@ class SurveySubmissionConcurrencyIntegrationTest {
         QueryCountInspector.clear();
         removeSurveyFixture(survey);
         if (foreignSurvey != null) removeSurveyFixture(foreignSurvey);
+        jdbc.update("DELETE FROM tb_srvy_info WHERE srvy_tmplt_sn=?", template);
         jdbc.update("DELETE FROM tb_srvy_tmplt WHERE srvy_tmplt_sn=?", template);
         cancellationUsers.forEach(user -> jdbc.update("DELETE FROM tb_user_info WHERE user_id=?", user));
     }
@@ -659,6 +663,62 @@ class SurveySubmissionConcurrencyIntegrationTest {
 
         assertThat(results.searchResponses(null, LikePatterns.literal(literal), PageRequest.of(0, 10)).getContent())
                 .extracting(SurveyResult::getRspnsNm).containsExactly(literal);
+    }
+
+    /**
+     * 상태 조건은 화면의 판정(survey-status.ts)과 같은 설문을 고른다. 손상된 날짜는 어느 상태에도 넣지 않는다 — 글자 순서로만 보면
+     * 잘린 시작일은 이미 시작한 것으로, 없는 날짜의 종료일은 아직 끝나지 않은 것으로 읽힌다.
+     */
+    @Test
+    void statusConditionsFollowThePeriodAndNeverMatchBrokenDates() {
+        LocalDate today = LocalDate.now(ServiceTime.clock());
+        String now = today.format(DateTimeFormatter.BASIC_ISO_DATE);
+        String yesterday = today.minusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
+        String tomorrow = today.plusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
+        listed("기간 안", yesterday, tomorrow, "Y");
+        listed("오늘 시작", now, null, "Y");
+        listed("오늘 종료", null, now, "Y");
+        listed("빈 기간", "", "  ", "Y");
+        listed("내일 시작", tomorrow, null, "Y");
+        listed("어제 종료", null, yesterday, "Y");
+        listed("작성 중", yesterday, tomorrow, "N");
+        listed("잘린 시작일", "2026-05-", null, "Y");
+        listed("잘린 종료일", null, "2026-05-", "Y");
+        listed("없는 종료일", yesterday, "29990231", "Y");
+        listed("없는 시작일", "29990231", null, "Y");
+
+        authenticateEditor();
+        assertThat(titles("", "ACTIVE")).containsExactlyInAnyOrder("기간 안", "오늘 시작", "오늘 종료", "빈 기간");
+        assertThat(titles("", "SCHEDULED")).containsExactly("내일 시작");
+        assertThat(titles("", "CLOSED")).containsExactly("어제 종료");
+        assertThat(titles("", "DRAFT")).containsExactly("작성 중");
+        authenticate("survey-list-reader");
+        assertThat(titles("", "DRAFT")).as("작성 중인 설문은 고칠 수 없는 사람에게 있는지도 알리지 않는다").isEmpty();
+    }
+
+    @Test
+    void statusConditionsSearchPatternCharactersLiterally() {
+        listed("100%_a\\b!", null, null, "Y");
+        listed("100XX_a\\b!", null, null, "Y");
+        listed("100%Xa\\b!", null, null, "Y");
+
+        authenticateEditor();
+        assertThat(titles("100%_a\\b!", "ACTIVE")).containsExactly("100%_a\\b!");
+    }
+
+    /** 제목 앞에 템플릿 번호를 붙여 이 시험이 만든 설문만 찾게 한다. */
+    private void listed(String title, String begin, String end, String released) {
+        jdbc.update("INSERT INTO tb_srvy_info (srvy_ttl, srvy_tmplt_sn, srvy_bgng_ymd, srvy_end_ymd, rls_yn) VALUES (?, ?, ?, ?, ?)",
+                listPrefix() + title, template, begin, end, released);
+    }
+
+    private List<String> titles(String keyword, String status) {
+        return editor.getSurveyList(listPrefix() + keyword, status, null, PageRequest.of(0, 50)).getContent().stream()
+                .map(found -> found.getSrvyTtl().substring(listPrefix().length())).toList();
+    }
+
+    private String listPrefix() {
+        return "목록-" + template + "-";
     }
 
     /** 설문으로 좁히면 행과 총건수가 함께 줄고, 좁히지 않은 목록은 행마다 제 설문의 제목을 싣는다. */

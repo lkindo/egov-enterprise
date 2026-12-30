@@ -98,7 +98,7 @@ describe('DeptJobUserService generated contract', () => {
     await expect(deptJobUserService.getDeptJob(5)).resolves.toEqual(jobResponse);
     await expect(deptJobUserService.createDeptJob(jobRequest)).resolves.toBe(5);
     await expect(deptJobUserService.updateDeptJob(5, jobRequest)).resolves.toBeUndefined();
-    await expect(deptJobUserService.deleteDeptJob(5)).resolves.toBeUndefined();
+    await expect(deptJobUserService.deleteDeptJob(5, 3)).resolves.toBeUndefined();
 
     expect(client.getRaw).toHaveBeenNthCalledWith(1, 'dept-jobs/boxes', {
       params: { page: 2, size: 25, deptId: 'DEPT01' },
@@ -128,6 +128,8 @@ describe('DeptJobUserService generated contract', () => {
       method: 'post',
       data: jobRequest,
     });
+    // 삭제도 화면이 읽은 버전을 싣는다 — 그 사이 바뀐 업무를 모르고 지우지 않게 서버가 대조한다.
+    expect(client.requestRaw).toHaveBeenNthCalledWith(6, { url: 'dept-jobs/5', method: 'delete', params: { version: 3 } });
   });
 
   it('assignableOnly 옵션을 getDeptJobBoxes query 계약으로 직렬화한다', async () => {

@@ -7,6 +7,7 @@ import { expect,test } from '../fixtures/browser-test';
 import { DeptJobPage } from '../pages/DeptJobPage';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { deleteDepartment } from '../helpers/department-delete';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 const JOB_API = '/api/v1/dept-jobs';
 const BOX_API = `${JOB_API}/boxes`;
 const DEPT_API = '/api/v1/admin/system/departments';
@@ -159,7 +160,8 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             await expect(deptJobPage.emptyMessage, '일치하지 않는 검색어는 빈 표가 되어야 한다').toBeVisible({ timeout: 20000 });
         }
         finally {
-            await request.delete(`${JOB_API}/${deptTaskSn}`, { headers: auth });
+            const cleanup = await deleteOwnedVersionedFixture(request, `${JOB_API}/${deptTaskSn}`, auth);
+            expect(cleanup.status(), '이 시험이 만든 업무를 정리한다').toBe(200);
         }
     });
     test('부서 업무 등록 후 서버 채번 id 의 상세 화면에 착지한다', async ({ page, request }) => {
@@ -192,7 +194,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                 await page.goto('about:blank');
             } finally {
                 if (deptTaskSn) {
-                    const cleanup = await request.delete(`${JOB_API}/${deptTaskSn}`, { headers: auth });
+                    const cleanup = await deleteOwnedVersionedFixture(request, `${JOB_API}/${deptTaskSn}`, auth);
                     expect(cleanup.status(), '이 시험이 만든 업무를 정리한다').toBe(200);
                 }
             }
@@ -240,7 +242,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                 await page.goto('about:blank');
             } finally {
                 if (!deleted) {
-                    const cleanup = await request.delete(`${JOB_API}/${deptTaskSn}`, { headers: auth });
+                    const cleanup = await deleteOwnedVersionedFixture(request, `${JOB_API}/${deptTaskSn}`, auth);
                     expect(cleanup.status(), '이 시험이 만든 업무를 정리한다').toBe(200);
                 }
             }
@@ -319,7 +321,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                 await page.goto('about:blank');
             } finally {
                 if (deptTaskSn) {
-                    const cleanup = await request.delete(`${JOB_API}/${deptTaskSn}`, { headers: auth });
+                    const cleanup = await deleteOwnedVersionedFixture(request, `${JOB_API}/${deptTaskSn}`, auth);
                     expect(cleanup.status(), '이 시험이 만든 업무를 정리한다').toBe(200);
                 }
             }
@@ -442,7 +444,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             }
             finally {
                 for (const deptTaskSn of [createdDeleted ? 0 : createdSn, assignedSn].filter(sn => sn > 0)) {
-                    const cleanup = await request.delete(`${JOB_API}/${deptTaskSn}`, { headers: auth });
+                    const cleanup = await deleteOwnedVersionedFixture(request, `${JOB_API}/${deptTaskSn}`, auth);
                     expect(cleanup.status(), '이 시험이 만든 업무를 정리한다').toBe(200);
                 }
                 if (assigneeCreated) {

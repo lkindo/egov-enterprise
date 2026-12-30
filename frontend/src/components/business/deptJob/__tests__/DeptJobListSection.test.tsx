@@ -210,6 +210,7 @@ vi.mock('@/components/business/deptJob/DeptJobBoxManageDialog', () => ({
 }));
 
 import { DeptJobListSection } from '../DeptJobListSection';
+import { deptJobKeys } from '@/queries/dept-job-keys';
 
 describe('DeptJobListSection composed write contract', () => {
   beforeEach(() => {
@@ -346,6 +347,7 @@ describe('DeptJobListSection composed write contract', () => {
       picNm: null,
       prrtyRnk: '2',
       deletable: true,
+      version: 0,
     }];
     mocks.deleteDeptJob.mockReturnValueOnce(new Promise<void>((_, reject) => {
       rejectDelete = reject;
@@ -371,7 +373,7 @@ describe('DeptJobListSection composed write contract', () => {
     expect(mocks.createDeptJob).not.toHaveBeenCalled();
     expect(dialog).toBeVisible();
 
-    rejectDelete(new Error('업무 삭제 실패'));
+    rejectDelete(new Error('Network Error'));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
       '삭제에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.',
       'error',
@@ -397,6 +399,7 @@ describe('DeptJobListSection composed write contract', () => {
       picNm: null,
       prrtyRnk: '2',
       deletable: true,
+      version: 4,
     }];
     // handleDeleteJob 이 부르는 sink 를 붙잡아 둔다 — 해소 전까지 pending 상태를 관찰한다.
     mocks.deleteDeptJob.mockReturnValueOnce(new Promise<void>((_, reject) => {
@@ -412,19 +415,30 @@ describe('DeptJobListSection composed write contract', () => {
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.deleteDeptJob).toHaveBeenCalledTimes(1));
-    expect(mocks.deleteDeptJob).toHaveBeenCalledWith(77);
+    expect(mocks.deleteDeptJob).toHaveBeenCalledWith(77, 4);
     expect(remove).toBeDisabled();
     expect(remove).toHaveAttribute('aria-busy', 'true');
     expect(remove).toHaveAccessibleName('삭제 대상 업무 삭제 중');
     expect(screen.getByRole('button', { name: '삭제 대상 업무 상세 보기' })).toBeDisabled();
 
-    rejectDeleteJob(new Error('업무 삭제 서버 오류'));
+    rejectDeleteJob(new Error('Network Error'));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
       '삭제에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.',
       'error',
     ));
     expect(remove).not.toBeDisabled();
     expect(screen.getByText('삭제 대상 업무')).toBeInTheDocument();
+  });
+
+  it('그 사이 바뀐 업무는 지우지 않은 이유를 알리고 목록을 다시 읽는다', async () => {
+    mocks.jobRows = [{ deptTaskSn: 78, deptTaskNm: '바뀐 업무', deptTaskBoxNm: null, picNm: null, prrtyRnk: '2', deletable: true, version: 4 }];
+    mocks.deleteDeptJob.mockRejectedValueOnce({ response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } });
+    render(<DeptJobListSection />);
+
+    fireEvent.click(screen.getByTestId('job-delete'));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 바꿔 삭제하지 않았습니다. 최신 내용을 확인한 뒤 다시 삭제해 주세요.', 'error'));
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: deptJobKeys.jobsRoot });
   });
 
   // 같은 부서 사람은 업무를 보지만 지울 수 있는 사람은 서버가 정한다 — 지울 수 없는 행에는 삭제를 그리지 않는다.

@@ -364,7 +364,11 @@ class DeptJobWorkflowIntegrationTest {
                 tuple(assignee, "업무에 댓글이 등록되었습니다", fixture + " 업무"));
 
         signIn(assignee, assignee);
-        service.deleteDeptJob(task);
+        service.changeDeptJobStatus(task, "DOING", 0);
+        assertThatThrownBy(() -> service.deleteDeptJob(task, 0)).as("화면이 읽은 뒤 바뀐 업무는 지우지 않는다")
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        assertThat(commentCount()).isEqualTo(2);
+        service.deleteDeptJob(task, 1);
         assertThat(commentCount()).isZero();
     }
 

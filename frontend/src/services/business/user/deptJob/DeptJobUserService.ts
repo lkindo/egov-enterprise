@@ -205,11 +205,12 @@ class DeptJobUserService extends ApiService {
   }
 
   /**
-   * 부서 업무 삭제
+   * 부서 업무 삭제. 화면이 읽은 버전을 보내 그 사이 바뀐 업무를 모르고 지우지 않게 한다(다르면 409).
    */
-  async deleteDeptJob(deptTaskSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deleteDeptJob(deptTaskSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deleteDeptJobOperation, {
       path: { deptTaskSn },
+      query: { version },
       config,
     });
   }

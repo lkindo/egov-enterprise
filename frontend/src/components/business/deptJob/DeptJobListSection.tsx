@@ -28,7 +28,7 @@ import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUti
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
-import { getHttpStatus } from '@/lib/query/list-query-defaults';
+import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
 import { DeptJobBoxManageDialog } from '@/components/business/deptJob/DeptJobBoxManageDialog';
 import { DeptJobBoxCombobox } from '@/components/business/deptJob/DeptJobBoxCombobox';
 import { useWorkHubTabStrip } from '@/components/business/work-hub/work-hub-tabs';
@@ -410,8 +410,15 @@ export function DeptJobListSection({
     }
   };
 
-  const handleDeleteJob = async (item: { deptTaskSn: number; deptTaskNm?: string | null }) => {
+  const handleDeleteJob = async (item: Pick<DeptJobVO, 'deptTaskSn' | 'deptTaskNm' | 'version'>) => {
     if (jobActionPendingRef.current) return;
+    // 확인창을 띄운 때의 버전으로 지운다. 확인하는 사이 목록이 다시 읽혀도 바꾸지 않는다.
+    const { version } = item;
+    if (version == null) {
+      toast('업무 정보를 다시 불러옵니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.', 'error');
+      await queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
+      return;
+    }
     jobActionPendingRef.current = true;
     setJobAction({ type: 'delete', id: item.deptTaskSn });
     try {
@@ -422,11 +429,17 @@ export function DeptJobListSection({
         confirmText: '삭제',
       });
       if (!ok) return;
-      await deptJobUserService.deleteDeptJob(item.deptTaskSn);
+      await deptJobUserService.deleteDeptJob(item.deptTaskSn, version);
       toast('업무가 삭제되었습니다.', 'success');
       await queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
-    } catch {
-      toast('삭제에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.', 'error');
+    } catch (error) {
+      if (isConflictError(error)) {
+        // 서버의 409 문장은 저장할 때의 안내라 삭제에 맞게 말한다.
+        toast('다른 사용자가 먼저 바꿔 삭제하지 않았습니다. 최신 내용을 확인한 뒤 다시 삭제해 주세요.', 'error');
+        void queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
+      } else {
+        toast(failureMessage(error, '삭제에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.'), 'error');
+      }
     } finally {
       jobActionPendingRef.current = false;
       setJobAction(null);
