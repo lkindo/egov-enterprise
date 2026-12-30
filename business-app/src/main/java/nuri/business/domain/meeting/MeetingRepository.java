@@ -32,18 +32,17 @@ public interface MeetingRepository extends JpaRepository<Meeting, Long>, Meeting
     @Query("SELECT count(m) > 0 FROM Meeting m WHERE m.mtgSn = :mtgSn AND " + PARTY)
     boolean isParty(@Param("mtgSn") Long mtgSn, @Param("me") String me);
 
-    /** 목록 한 줄. 작성자 이름은 지금의 것이고, 계정이 지워졌으면 비어 있다. */
+    /** 목록 한 줄. 작성자 이름은 지금의 것이고, 계정이 지워졌으면 비어 있다. 참석자 집계는 페이지 단위로 따로 읽는다. */
     record Row(Long mtgSn, String mtgNm, String mtgYmd, String mtgBgngHm, String mtgEndHm, String mtgPlcNm, String mtgSttsCd, String authorId,
-               String authorNm, long attendees, long acknowledged) {
+               String authorNm) {
     }
 
     String LISTED = " FROM Meeting m LEFT JOIN User u ON u.esntlId = m.userInsdIdntfr "
             + "WHERE (:everyone = TRUE OR " + PARTY + ") AND (:status IS NULL OR m.mtgSttsCd = :status) "
-            + "AND (:pattern IS NULL OR LOWER(m.mtgNm) LIKE :pattern ESCAPE '!')";
+            + "AND (:pattern IS NULL OR m.mtgNm ILIKE :pattern ESCAPE '!')";
 
     @Query(value = "SELECT new nuri.business.domain.meeting.MeetingRepository$Row(m.mtgSn, m.mtgNm, m.mtgYmd, m.mtgBgngHm, m.mtgEndHm, m.mtgPlcNm, "
-            + "m.mtgSttsCd, m.userInsdIdntfr, u.userNm, (SELECT count(p) FROM MeetingAttendee p WHERE p.mtgSn = m.mtgSn), "
-            + "(SELECT count(c) FROM MeetingAttendee c WHERE c.mtgSn = m.mtgSn AND c.idntyDt IS NOT NULL))" + LISTED,
+            + "m.mtgSttsCd, m.userInsdIdntfr, u.userNm)" + LISTED,
             countQuery = "SELECT count(m)" + LISTED)
     Page<Row> search(@Param("everyone") boolean everyone, @Param("me") String me, @Param("status") String status, @Param("pattern") String pattern,
                      Pageable pageable);

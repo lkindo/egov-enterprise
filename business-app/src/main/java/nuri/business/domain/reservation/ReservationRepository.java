@@ -47,7 +47,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             + "AND (:rsrcSeCd = 'ALL' OR res.rsrcSeCd = :rsrcSeCd) "
             + "AND (:cancelledFilter = 'ALL' OR (:cancelledFilter = 'Y' AND r.rsvtRtrcnDt IS NOT NULL) "
             + "OR (:cancelledFilter = 'N' AND r.rsvtRtrcnDt IS NULL)) "
-            + "AND (LOWER(r.rsvtNm) LIKE :keyword ESCAPE '!' OR LOWER(res.rsrcNm) LIKE :keyword ESCAPE '!') ";
+            + "AND (:keyword IS NULL OR r.rsvtNm ILIKE :keyword ESCAPE '!' OR res.rsrcNm ILIKE :keyword ESCAPE '!') ";
 
     @Query(MINE_BASE + "AND r.rsvtEndDt > :now ORDER BY r.rsvtBgngDt ASC, r.rsvtSn ASC")
     Page<Reservation> findUpcoming(@Param("bkrId") String bkrId, @Param("now") LocalDateTime now,

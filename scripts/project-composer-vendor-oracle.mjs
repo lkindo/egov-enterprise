@@ -2,7 +2,7 @@
  * Oracle 어댑터(설계서 §5·§6). 기준은 19c 다. 23 계열에서만 되는 기능에 기대지 않는다.
  * 기본 설정(MAX_STRING_SIZE=STANDARD)에서 VARCHAR2 는 4,000바이트까지라 글자 수 1,000 을 넘는 컬럼은 CLOB 로 둔다.
  */
-import { gap, keyColumns } from './project-composer-vendor-model.mjs';
+import { columnsIn, containsOp, gap, keyColumns } from './project-composer-vendor-model.mjs';
 import { assertCoverage, createEmission, emitRows, escapeString, nextValues, renderExpression } from './project-composer-vendor-sql.mjs';
 
 const string = value => `'${escapeString(value)}'`;
@@ -118,6 +118,37 @@ BEGIN
 END;`;
 
 /**
+ * 조건부 유일 인덱스의 WHERE 는 CHECK 의 삼값(UNKNOWN 허용)과 의미가 다르다.
+ * CHECK 용 {@link compareEmpty} 를 재사용하면 nullable {@code flag <> ''} 가 항상 참으로 넓어지므로,
+ * Oracle 이 의미를 정확히 보존할 수 있는 절만 허용하고 나머지는 멈춘다.
+ */
+function partialUniquePredicate(node, indexName) {
+  const unsupported = () => gap(`${indexName}: 지원하지 않는 조건식의 조건부 유일 인덱스는 옮길 수 없다`);
+  const literal = item => {
+    if (item.op === 'number') return String(item.value);
+    if (item.op === 'string' && item.value !== '') return string(item.value);
+    return unsupported();
+  };
+  switch (node.op) {
+    case 'and': return `(${node.args.map(arg => partialUniquePredicate(arg, indexName)).join(' AND ')})`;
+    case 'or': return `(${node.args.map(arg => partialUniquePredicate(arg, indexName)).join(' OR ')})`;
+    case 'isNull':
+      if (node.arg.op !== 'column') return unsupported();
+      return `${node.arg.name} IS NULL`;
+    case 'isNotNull':
+      if (node.arg.op !== 'column') return unsupported();
+      return `${node.arg.name} IS NOT NULL`;
+    case 'in':
+      if (node.arg.op !== 'column' || node.values.some(value => value === '')) return unsupported();
+      return `${node.arg.name} IN (${node.values.map(string).join(', ')})`;
+    case 'compare':
+      if (!['=', '<>', '<', '<=', '>', '>='].includes(node.operator) || node.left.op !== 'column') return unsupported();
+      return `${node.left.name} ${node.operator} ${literal(node.right)}`;
+    default: return unsupported();
+  }
+}
+
+/**
  * 복합 UNIQUE 는 일부만 NULL 인 행도 중복으로 본다. PostgreSQL 은 허용하므로 모든 키가 찼을 때만 값을 내는 인덱스로 옮긴다.
  * 유일 인덱스에는 DESC 를 두지 않는다 — 내림차순 열은 NULL 을 '00' 으로 담아 NULL 행끼리 다시 중복이 된다(Oracle 23 실측). 순서는 유일성과 무관하다.
  */
@@ -179,8 +210,20 @@ function emitSchema(model) {
         emission.degrade(index.name, '부분 문자열 검색 인덱스가 없어 URL 부분 검색이 느려진다. 결과는 같다');
         continue;
       }
-      // 조건을 버린 UNIQUE 는 PostgreSQL 이 받는 행을 거부한다. 성능 저하가 아니라 뜻이 바뀌므로 저하로 두지 않는다.
-      if (index.where && index.unique) gap(`${index.name}: 조건부 유일 인덱스는 조건 없이 옮길 수 없다`);
+      if (index.where && index.unique) {
+        if (index.columns.some(column => column.expression)) gap(`${index.name}: 식이 든 조건부 유일 인덱스는 유일성을 지켜 옮길 수 없다`);
+        const predicate = partialUniquePredicate(index.where, index.name);
+        const condition = index.columns.some(column => nullable(table, column.name))
+          ? `(${predicate}) AND ${index.columns.map(column => `${column.name} IS NOT NULL`).join(' AND ')}`
+          : predicate;
+        emission.sql(`CREATE UNIQUE INDEX ${index.name} ON ${table.name} (${index.columns.map(column => `CASE WHEN ${condition} THEN ${column.name} END`).join(', ')})`);
+        emission.expect('indexes', table.name, index.name);
+        const cols = index.columns.map(column => column.name);
+        const refs = [...new Set([...cols, ...columnsIn(index.where)])];
+        emission.expectUnique(table.name, index.name, cols, refs);
+        emission.cover(index.name, 'function-based-unique-index');
+        continue;
+      }
       if (index.where) emission.degrade(`${index.name}:partial`, '부분 인덱스가 없어 일반 인덱스로 둔다. 유일성이 없어 성능만 달라진다');
       if (index.unique && index.columns.length > 1 && index.columns.some(column => nullable(table, column.name))) {
         // 독립 유일 인덱스도 제약과 같이 일부 NULL 행을 중복으로 본다. 식 키는 TRIM 이 공백뿐인 값을 NULL 로 만들어 NULL 판정이 달라지므로 멈춘다.

@@ -85,8 +85,14 @@ public class MeetingService {
             SecurityUtil.assertPermission("MTG_READ_ALL");
         }
         String me = MeetingAccess.currentUser();
-        return meetings.search(everyone, me, status.code(), likePattern(keyword), PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), NEWEST))
-                .map(row -> MeetingSummaryDto.of(row, me));
+        Page<MeetingRepository.Row> page = meetings.search(everyone, me, status.code(), likePattern(keyword),
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), NEWEST));
+        List<Long> mtgSns = page.getContent().stream().map(MeetingRepository.Row::mtgSn).toList();
+        Map<Long, MeetingAttendeeRepository.Tally> tallies = new HashMap<>();
+        if (!mtgSns.isEmpty()) {
+            attendees.tally(mtgSns).forEach(tally -> tallies.put(tally.mtgSn(), tally));
+        }
+        return page.map(row -> MeetingSummaryDto.of(row, me, tallies.get(row.mtgSn())));
     }
 
     /** 확정한 회의록에서 내가 맡은 할 일. 기한이 이른 것부터 보인다. */

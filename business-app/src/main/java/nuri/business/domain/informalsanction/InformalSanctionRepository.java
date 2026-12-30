@@ -17,15 +17,18 @@ import java.util.Optional;
  * 비정형 결재 Repository
  */
 public interface InformalSanctionRepository extends JpaRepository<InformalSanction, Long>, InformalSanctionRepositoryCustom {
+    /** 목록 조회 공통 날짜·상태 조건. */
+    String LIST_DATE_AND_STATUS = " and (:fromYmd is null or s.reqYmd >= :fromYmd) and (:toYmd is null or s.reqYmd <= :toYmd)"
+            + " and (:status is null or s.aprvYn = :status)";
+
     /**
      * 목록 조회 조건 — 비어 있는 조건은 걸지 않는다. 검색어는 서비스가 소문자·LIKE 이스케이프를
      * 마친 패턴이고, 기간은 요청일(yyyyMMdd) 포함 범위다. 검색어는 제목과 문서 번호에서 찾는다 — 알림이 말하는
      * '결재(번호 N)' 으로 문서를 찾을 수 있어야 한다.
      */
-    String LIST_FILTER = " and (:keyword is null or lower(s.docTtl) like :keyword escape '!'"
+    String LIST_FILTER = " and (:keyword is null or s.docTtl ilike :keyword escape '!'"
             + " or cast(s.ifmlAtrzSn as string) like :keyword escape '!')"
-            + " and (:fromYmd is null or s.reqYmd >= :fromYmd) and (:toYmd is null or s.reqYmd <= :toYmd)"
-            + " and (:status is null or s.aprvYn = :status)";
+            + LIST_DATE_AND_STATUS;
 
     /** '내가 올린 결재'. 아래 네 조건은 네 목록과 통합 검색이 함께 쓴다 — 어느 한쪽에만 고치지 않는다. */
     String SUBMITTED = "s.aplcntId = :userId";
@@ -58,25 +61,40 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
             + "where r.id.ifmlAtrzSn = s.ifmlAtrzSn and r.id.userId = :userId)";
 
     /**
-     * 네 목록에 있는 문서에서 그 사람에게 보이는 제목. 이전 차수에만 참여한 결재자는 그 차수의 제목을 본다
-     * ({@code InformalSanctionReadAssembler#toParticipantDto} 의 보이는 차수와 같은 판정이다).
+     * 대리결재 위임 없이 지금 차수의 제목을 보는 참여자인가(처리함 목록의 {@code toDtoPage(..., aprvrId)} 와 같은 판정).
+     * 이전 차수에만 참여한 결재자는 {@link #LATEST_PARTICIPATED_HISTORY_TITLE} 만 검색 대상으로 삼아 재상신 새 제목을 추론할 수 없다.
      */
-    String VISIBLE_TITLE = "case when " + SUBMITTED + " or (" + PENDING_WITH_SUBSTITUTION + ") or " + REFERENCED
+    String SEES_CURRENT_TITLE_WITHOUT_DELEGATION = "(" + SUBMITTED + " or " + REFERENCED
             + " or exists (select c.id from InformalSanctionDetail c where c.id.ifmlAtrzSn = s.ifmlAtrzSn "
-            + "and c.id.atrzCycl = s.atrzCycl and (c.id.userId = :userId or c.sbtAprvrId = :userId)) then s.docTtl "
-            + "else (select h.docTtl from InformalSanctionHistory h where h.id.ifmlAtrzSn = s.ifmlAtrzSn "
-            + "and h.id.atrzCycl = (select max(l.id.atrzCycl) from InformalSanctionDetail l where l.id.ifmlAtrzSn = s.ifmlAtrzSn "
-            + "and (l.id.userId = :userId or l.sbtAprvrId = :userId))) end";
+            + "and c.id.atrzCycl = s.atrzCycl and (c.id.userId = :userId or c.sbtAprvrId = :userId)))";
+
+    /** 지금 차수의 제목을 보는 참여자인가(통합 검색용 — 오늘 대리결재 위임으로 대기 중인 문서 포함). */
+    String SEES_CURRENT_TITLE = "(" + SEES_CURRENT_TITLE_WITHOUT_DELEGATION + " or (" + PENDING_WITH_SUBSTITUTION + "))";
+
+    /** 이전 차수에만 참여한 결재자가 마지막으로 참여한 차수의 제목 검색 조건. */
+    String LATEST_PARTICIPATED_HISTORY_TITLE = "exists ("
+            + "select h.id from InformalSanctionHistory h where h.id.ifmlAtrzSn = s.ifmlAtrzSn "
+            + "and h.docTtl ilike :keyword escape '!'"
+            + " and h.id.atrzCycl = (select max(l.id.atrzCycl) from InformalSanctionDetail l "
+            + "where l.id.ifmlAtrzSn = s.ifmlAtrzSn and (l.id.userId = :userId or l.sbtAprvrId = :userId)))";
+
+    /** 처리함 전용 목록 조건 — 이전 차수 참여자는 현재 {@code s.docTtl} 대신 마지막 참여 차수 이력 제목만 검색한다(ADR-0076). */
+    String PROCESSED_LIST_FILTER = " and (:keyword is null or cast(s.ifmlAtrzSn as string) like :keyword escape '!'"
+            + " or (" + SEES_CURRENT_TITLE_WITHOUT_DELEGATION + " and s.docTtl ilike :keyword escape '!')"
+            + " or (not " + SEES_CURRENT_TITLE_WITHOUT_DELEGATION + " and " + LATEST_PARTICIPATED_HISTORY_TITLE + "))"
+            + LIST_DATE_AND_STATUS;
 
     /**
      * 네 목록 가운데 하나에라도 있는 문서를 제목과 문서 번호로 찾는다(ADR-0076). 상세의 열람 조건({@link #findByIdAndParticipant})을 쓰지
      * 않는다 — 아직 차례가 오지 않은 결재자도 상세는 열 수 있어, 그 조건을 쓰면 목록에 없던 문서가 미리 보인다. 제목은 그 사람에게 보이는
-     * 것({@link #VISIBLE_TITLE})으로 찾는다. 돌려주는 것은 문서의 지금 모습이라, 부르는 쪽이 목록과 같은 변환으로 보이는 차수의 제목을
-     * 만들어야 한다.
+     * 것({@link #SEES_CURRENT_TITLE})과 같은 조건을 {@code ilike} 분기로 풀어 pg_trgm 인덱스를 탈 수 있게 한다. 돌려주는 것은 문서의 지금 모습이라,
+     * 부르는 쪽이 목록과 같은 변환으로 보이는 차수의 제목을 만들어야 한다.
      */
     @Query("select s from InformalSanction s where (" + SUBMITTED
             + " or (" + PENDING_WITH_SUBSTITUTION + ") or " + PROCESSED + " or " + REFERENCED + ")"
-            + " and (cast(s.ifmlAtrzSn as string) like :keyword escape '!' or lower(" + VISIBLE_TITLE + ") like :keyword escape '!')"
+            + " and (cast(s.ifmlAtrzSn as string) like :keyword escape '!' or ("
+            + SEES_CURRENT_TITLE + " and s.docTtl ilike :keyword escape '!')"
+            + " or (not " + SEES_CURRENT_TITLE + " and " + LATEST_PARTICIPATED_HISTORY_TITLE + "))"
             + " order by s.reqYmd desc, s.ifmlAtrzSn desc")
     List<InformalSanction> searchListed(@Param("userId") String userId, @Param("delegators") Collection<String> delegators,
             @Param("aprvYns") Collection<String> aprvYns, @Param("keyword") String keyword, Limit limit);
@@ -101,7 +119,7 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
     long countPendingWithSubstitution(@Param("userId") String aprvrId,
             @Param("delegators") Collection<String> delegators);
 
-    @Query("select s from InformalSanction s where " + PROCESSED + LIST_FILTER)
+    @Query("select s from InformalSanction s where " + PROCESSED + PROCESSED_LIST_FILTER)
     Page<InformalSanction> findProcessed(@Param("userId") String aprvrId,
             @Param("aprvYns") Collection<String> aprvYns,
             @Param("keyword") String keyword, @Param("fromYmd") String fromYmd, @Param("toYmd") String toYmd,

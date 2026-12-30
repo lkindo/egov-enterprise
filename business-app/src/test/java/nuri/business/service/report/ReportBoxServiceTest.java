@@ -204,7 +204,7 @@ class ReportBoxServiceTest {
         service.getReports(true, true, " 100%_A! ", PageRequest.of(0, 10));
         service.getReports(false, true, "  ", PageRequest.of(0, 10));
 
-        assertThat(works.queries).containsExactly(new ReportBoxQuery(true, true, null, "%100!%!_a!!%"), new ReportBoxQuery(false, false, null, "%%"));
+        assertThat(works.queries).containsExactly(new ReportBoxQuery(true, true, null, "%100!%!_a!!%"), new ReportBoxQuery(false, false, null, null));
     }
 
     @Test
@@ -216,7 +216,7 @@ class ReportBoxServiceTest {
 
         assertThat(titles(service.getReports(true, false, ReportBoxKind.WORK, true, null, PageRequest.of(0, 10))))
                 .containsExactly("WORK-1");
-        assertThat(works.queries).containsExactly(new ReportBoxQuery(true, false, true, "%%"));
+        assertThat(works.queries).containsExactly(new ReportBoxQuery(true, false, true, null));
         assertThat(memos.queries).isEmpty();
 
         memos.readable = false;

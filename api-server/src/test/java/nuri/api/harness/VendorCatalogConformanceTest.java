@@ -90,7 +90,7 @@ class VendorCatalogConformanceTest {
     }
 
     @Test
-    @DisplayName("엔티티 매핑이 실제 컬럼에 맞는다 — PK 전략·숫자 변환·길이 초과·단방향 NOT NULL(물리→JPA)")
+    @DisplayName("엔티티 매핑이 실제 컬럼에 맞는다 — PK 전략·숫자 변환·길이 초과·양방향 NOT NULL")
     void entityMappingsFitThePhysicalColumns() {
         var entities = SchemaConformanceRules.entityClasses("nuri");
         var audit = SchemaConformanceRules.auditEntities(entities, schema, notNullColumns);

@@ -22,7 +22,7 @@ public interface WorkReportRepository extends JpaRepository<WorkReport, Long>, W
             + " and (:answeredFilter = 'ALL'"
             + " or (:answeredFilter = 'Y' and exists (select 1 from WorkReportReceiver r2 where r2.rptpSn = w.rptpSn and r2.opnnCn is not null))"
             + " or (:answeredFilter = 'N' and not exists (select 1 from WorkReportReceiver r2 where r2.rptpSn = w.rptpSn and r2.opnnCn is not null)))";
-    String TITLE = " and lower(w.rptTtl) like :title escape '!'";
+    String TITLE = " and (:title is null or w.rptTtl ilike :title escape '!')";
     String NEWEST_FIRST = " order by case when w.crtDt is null then 1 else 0 end, w.crtDt desc, w.rptpSn desc";
 
     @Query(KEY + RECEIVED + TITLE + NEWEST_FIRST)

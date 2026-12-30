@@ -3,8 +3,8 @@
  * CHECK 를 엔진이 집행하지 않아 BEFORE 트리거로 옮기고, 트리거 조건은 NULL 이면 결과가 흔들리므로 위반식으로 쓴다.
  * 참조 무결성은 트리거로 판정하지 않는다. 경합에서 고아가 남기 때문이다(ADR-0047 결정 9).
  */
-import { columnsIn, gap } from './project-composer-vendor-model.mjs';
-import { assertCoverage, createEmission, emitRows, escapeString, nextValues, violationExpression } from './project-composer-vendor-sql.mjs';
+import { columnsIn, containsOp, gap } from './project-composer-vendor-model.mjs';
+import { assertCoverage, createEmission, emitRows, escapeString, nextValues, renderExpression, violationExpression } from './project-composer-vendor-sql.mjs';
 
 /** 따옴표로 감싸 만드는 예약어 컬럼. Hibernate 방언(NuriCubridDialect.RESERVED_IDENTIFIERS)이 같은 이름만 따옴표로 낸다 — 벤더 시험이 대조한다. */
 export const CUBRID_RESERVED = Object.freeze(new Set(['role', 'data_type']));
@@ -98,8 +98,8 @@ function shadowTextLength({ type }) {
   }
 }
 
-/** 복합 UNIQUE 의 일부 NULL 중복을 엔진이 거부한다. 모든 키가 찼을 때만 값을 갖는 그림자 키에 UNIQUE 를 건다. */
-function shadowUnique(emission, table, unique, order) {
+/** 복합 UNIQUE 의 일부 NULL 중복을 엔진이 거부한다. 모든 키가 찼을 때만(부분 유일이면 조건까지 만족할 때만) 값을 갖는 그림자 키에 UNIQUE 를 건다. */
+function shadowUnique(emission, table, unique, order, condition = null) {
   // 값을 VARCHAR(1100) 으로 바꿔 VARCHAR(2500) 키에 잇는다. 더 길 수 있으면 잘리거나 거부돼, PostgreSQL 이 구분하는 두 값을 같게 보거나 정상 행을 막는다.
   const lengths = unique.columns.map(name => shadowTextLength(table.columns.find(column => column.name === name)));
   if (lengths.some(length => length === null || length > SHADOW_PART)) gap(`${unique.name}: 그림자 키에 ${SHADOW_PART}자를 넘을 수 있는 컬럼이 있어 유일성을 지켜 옮길 수 없다`);
@@ -107,13 +107,14 @@ function shadowUnique(emission, table, unique, order) {
   if (keyLength > SHADOW_KEY) gap(`${unique.name}: 그림자 키가 ${SHADOW_KEY}자를 넘을 수 있어 유일성을 지켜 옮길 수 없다`);
   const key = `uq_key_${order}`;
   const whole = unique.columns.map(name => `obj.${name} IS NOT NULL`).join(' AND ');
+  const guard = condition ? `(${condition}) AND ${whole}` : whole;
   // 길이를 앞에 붙여 구분자가 값에 들어 있어도 서로 다른 키가 같아지지 않게 한다.
   const value = unique.columns.map(name => `CAST(CHAR_LENGTH(CAST(obj.${name} AS VARCHAR(${SHADOW_PART}))) AS VARCHAR(10)) || ':' || CAST(obj.${name} AS VARCHAR(${SHADOW_PART}))`).join(" || ':' || ");
   const where = table.primaryKey.columns.map(name => `${name} = obj.${name}`).join(' AND ');
   emission.sql(`ALTER TABLE ${table.name} ADD COLUMN ${key} VARCHAR(${SHADOW_KEY})`);
   emission.sql(`CREATE UNIQUE INDEX ${unique.name} ON ${table.name} (${key})`);
-  emission.sql(`CREATE TRIGGER ${unique.name}_ki AFTER INSERT ON ${table.name} IF (${whole}) EXECUTE UPDATE ${table.name} SET ${key} = ${value} WHERE ${where}`);
-  emission.sql(`CREATE TRIGGER ${unique.name}_ku AFTER UPDATE ON ${table.name} IF (NVL(obj.${key}, CHR(30)) <> NVL(CASE WHEN ${whole} THEN ${value} END, CHR(30))) EXECUTE UPDATE ${table.name} SET ${key} = CASE WHEN ${whole} THEN ${value} END WHERE ${where}`);
+  emission.sql(`CREATE TRIGGER ${unique.name}_ki AFTER INSERT ON ${table.name} IF (${guard}) EXECUTE UPDATE ${table.name} SET ${key} = ${value} WHERE ${where}`);
+  emission.sql(`CREATE TRIGGER ${unique.name}_ku AFTER UPDATE ON ${table.name} IF (NVL(obj.${key}, CHR(30)) <> NVL(CASE WHEN ${guard} THEN ${value} END, CHR(30))) EXECUTE UPDATE ${table.name} SET ${key} = CASE WHEN ${guard} THEN ${value} END WHERE ${where}`);
   emission.expect('columns', table.name, key);
   emission.expect('indexes', table.name, unique.name);
   emission.expectUnique(table.name, unique.name, [key]);
@@ -229,8 +230,16 @@ function emitSchema(model) {
         emission.degrade(index.name, '부분 문자열 검색 인덱스가 없어 URL 부분 검색이 느려진다. 결과는 같다');
         continue;
       }
-      // 조건을 버린 UNIQUE 는 PostgreSQL 이 받는 행을 거부한다. 성능 저하가 아니라 뜻이 바뀌므로 저하로 두지 않는다.
-      if (index.where && index.unique) gap(`${index.name}: 조건부 유일 인덱스는 조건 없이 옮길 수 없다`);
+      if (index.where && index.unique) {
+        if (index.columns.some(column => column.expression)) gap(`${index.name}: 식이 든 조건부 유일 인덱스는 유일성을 지켜 옮길 수 없다`);
+        if (['jsonType', 'octetLength', 'regex', 'addSeconds'].some(op => containsOp(index.where, op))) {
+          gap(`${index.name}: 지원하지 않는 조건식의 조건부 유일 인덱스는 옮길 수 없다`);
+        }
+        shadow += 1;
+        const condition = renderExpression(index.where, dialectFor('obj.'), table);
+        shadowUnique(emission, table, { name: index.name, columns: index.columns.map(column => column.name) }, shadow, condition);
+        continue;
+      }
       if (index.where) emission.degrade(`${index.name}:partial`, '부분 인덱스 문법을 쓰지 않고 일반 인덱스로 둔다');
       if (index.unique && index.columns.length > 1 && index.columns.some(column => table.columns.find(item => item.name === column.name).nullable)) {
         // 독립 유일 인덱스도 제약과 같이 일부 NULL 행을 중복으로 본다. 그림자 키는 컬럼 값을 이으므로 식 키는 옮기지 못해 멈춘다.

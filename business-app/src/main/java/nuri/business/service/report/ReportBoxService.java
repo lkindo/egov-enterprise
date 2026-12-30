@@ -103,9 +103,15 @@ public class ReportBoxService {
         return new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "없거나 볼 수 없는 보고입니다.");
     }
 
-    /** 검색어가 없으면 모두 맞는 식이다(제목은 비지 않는다). */
+    /** 검색어가 없으면 null 로 두어 빈 LIKE '%%' 조건을 건너뛴다. */
     private static String titlePattern(String keyword) {
-        String trimmed = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        if (keyword == null) {
+            return null;
+        }
+        String trimmed = keyword.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty()) {
+            return null;
+        }
         return "%" + trimmed.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 }

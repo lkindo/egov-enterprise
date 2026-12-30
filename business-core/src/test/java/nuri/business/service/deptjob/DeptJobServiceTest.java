@@ -1206,20 +1206,23 @@ class DeptJobServiceTest {
     }
 
     @Test
-    @DisplayName("담당자 검색은 기존 고유 ID와 이름·로그인 ID 하위 질의를 함께 쓴다")
+    @DisplayName("담당자 검색은 기존 고유 ID와 이름·로그인 ID 하위 질의를 ILIKE·이스케이프와 함께 쓴다")
     void assigneeSearchIncludesNameAndLoginIdSubquery() {
-        BooleanBuilder predicate = assertInstanceOf(BooleanBuilder.class, capturePredicate(null, null, "2", "KW"));
+        BooleanBuilder predicate = assertInstanceOf(BooleanBuilder.class, capturePredicate(null, null, "2", "K%W_!"));
         Operation<?> search = assertInstanceOf(Operation.class, predicate.getValue());
         assertEquals(com.querydsl.core.types.Ops.OR, search.getOperator());
         var picId = nuri.business.domain.deptjob.QDeptJob.deptJob.picId;
-        assertEquals(picId.contains("KW"), search.getArg(0));
+        var expectedPic = com.querydsl.core.types.dsl.Expressions.booleanTemplate("{0} ilike {1} escape '!'", picId, "%K!%W!_!!%");
+        assertEquals(expectedPic, search.getArg(0));
         Operation<?> match = assertInstanceOf(Operation.class, search.getArg(1));
         assertEquals(com.querydsl.core.types.Ops.IN, match.getOperator());
         assertEquals(picId, match.getArg(0));
         SubQueryExpression<?> users = assertInstanceOf(SubQueryExpression.class, match.getArg(1));
         var user = nuri.business.domain.user.entity.QUser.user;
         assertEquals(user.esntlId, users.getMetadata().getProjection());
-        assertEquals(user.userNm.contains("KW").or(user.userId.contains("KW")), users.getMetadata().getWhere());
+        var expectedWhere = com.querydsl.core.types.dsl.Expressions.booleanTemplate("{0} ilike {1} escape '!'", user.userNm, "%K!%W!_!!%")
+                .or(com.querydsl.core.types.dsl.Expressions.booleanTemplate("{0} ilike {1} escape '!'", user.userId, "%K!%W!_!!%"));
+        assertEquals(expectedWhere, users.getMetadata().getWhere());
         verifyNoInteractions(userRepository);
     }
 

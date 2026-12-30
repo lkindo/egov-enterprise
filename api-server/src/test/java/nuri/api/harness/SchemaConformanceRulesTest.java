@@ -153,7 +153,8 @@ class SchemaConformanceRulesTest {
 
     private static List<String> audit(String id, String name, String number) {
         return SchemaConformanceRules.auditEntities(List.of(SampleEntity.class),
-                Map.of("tb_sample", Map.of("sample_sn", id, "sample_nm", name, "sample_no", number))).violations();
+                Map.of("tb_sample", Map.of("sample_sn", id, "sample_nm", name, "sample_no", number)),
+                Map.of("tb_sample", Set.of("sample_sn"))).violations();
     }
 
     @Test
@@ -246,6 +247,54 @@ class SchemaConformanceRulesTest {
         assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_unaudited_sample.created_by") && msg.contains("[NOT NULL 불일치]"));
         assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_excluded_listener.created_at") && msg.contains("[NOT NULL 불일치]"));
         assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_noninsertable_audit.created_at") && msg.contains("[NOT NULL 불일치]"));
+    }
+
+    @Test
+    @DisplayName("엔티티가 명시 non-null 인데 물리 컬럼이 NULL 을 허용하면 붉고, @CreatedBy 는 허용한다")
+    void nullablePhysicalColumnsRejectJpaNonNullDeclaration() {
+        Map<String, Map<String, String>> schema = Map.of(
+                "tb_null_sample", Map.of("created_by", "VARCHAR(20)", "flag", "BOOLEAN", "req_ok", "VARCHAR(10)"));
+        var result = SchemaConformanceRules.auditEntities(
+                List.of(NullSampleEntity.class), schema, Map.of());
+        assertThat(result.violations()).hasSize(2);
+        assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_null_sample.flag") && msg.contains("NULL 을 허용"));
+        assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_null_sample.req_ok") && msg.contains("NULL 을 허용"));
+        assertThat(result.violations()).noneMatch(msg -> msg.contains("created_by"));
+
+        var pgAudit = SchemaConformanceRules.auditNotNullColumns(
+                List.of(NullSampleEntity.class),
+                Map.of("tb_null_sample", Set.of("created_by", "flag", "req_ok")),
+                Map.of());
+        assertThat(pgAudit.violations()).hasSize(2);
+        assertThat(pgAudit.violations()).anyMatch(msg -> msg.contains("tb_null_sample.flag") && msg.contains("NULL 을 허용"));
+        assertThat(pgAudit.violations()).anyMatch(msg -> msg.contains("tb_null_sample.req_ok") && msg.contains("NULL 을 허용"));
+    }
+
+    @Table(name = "tb_version_sample")
+    private static class VersionSampleEntity {
+        @Version @Column(name = "nullable_ver") Integer nullableVersion;
+        @Version @Column(name = "required_ver", nullable = false) Integer requiredVersion;
+        @Version @Column(name = "primitive_ver") int primitiveVersion;
+    }
+
+    @Test
+    @DisplayName("참조형 @Version 은 NULL 허용·NOT NULL DB 모두 허용하고 명시 nullable=false·기본형 @Version 은 역방향에서 붉다")
+    void boxedVersionAllowsNullableDbColumnWhileExplicitNonNullOrPrimitiveFails() {
+        Map<String, Map<String, String>> schema = Map.of(
+                "tb_version_sample", Map.of(
+                        "nullable_ver", "INTEGER", "required_ver", "INTEGER", "primitive_ver", "INTEGER"));
+        var allNullable = SchemaConformanceRules.auditEntities(
+                List.of(VersionSampleEntity.class), schema, Map.of());
+        assertThat(allNullable.violations()).hasSize(2);
+        assertThat(allNullable.violations()).anyMatch(msg -> msg.contains("tb_version_sample.required_ver") && msg.contains("NULL 을 허용"));
+        assertThat(allNullable.violations()).anyMatch(msg -> msg.contains("tb_version_sample.primitive_ver") && msg.contains("NULL 을 허용"));
+        assertThat(allNullable.violations()).noneMatch(msg -> msg.contains("nullable_ver"));
+
+        var allNotNull = SchemaConformanceRules.auditEntities(
+                List.of(VersionSampleEntity.class),
+                schema,
+                Map.of("tb_version_sample", Set.of("nullable_ver", "required_ver", "primitive_ver")));
+        assertThat(allNotNull.violations()).isEmpty();
     }
 
     @Test
