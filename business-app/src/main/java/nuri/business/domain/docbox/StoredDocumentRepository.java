@@ -27,7 +27,7 @@ public interface StoredDocumentRepository extends JpaRepository<StoredDocument, 
             + "WHERE (:docBoxSn IS NULL OR d.docBoxSn = :docBoxSn) AND (:docFldrSn IS NULL OR d.docFldrSn = :docFldrSn) "
             + "AND ((:trash = TRUE AND d.delDt IS NOT NULL) OR (:trash = FALSE AND d.delDt IS NULL)) "
             + "AND EXISTS (SELECT 1 FROM DocumentBoxTarget t WHERE t.docBoxSn = d.docBoxSn AND (:trash = FALSE OR t.authrtSeCd = 'WRITE') AND "
-            + DocumentBoxTargetRepository.MINE + ") AND (:pattern IS NULL OR LOWER(d.docTtl) LIKE :pattern ESCAPE '!')";
+            + DocumentBoxTargetRepository.MINE + ") AND (:pattern IS NULL OR d.docTtl ILIKE :pattern ESCAPE '!')";
 
     /** 볼 수 있는 문서함의 문서. 휴지통은 쓰기 대상에게만 보인다. */
     @Query(value = "SELECT new nuri.business.domain.docbox.StoredDocumentRepository$Row(d.kpngDocSn, d.version, d.docTtl, d.docBoxSn, b.docBoxNm, d.docFldrSn, "

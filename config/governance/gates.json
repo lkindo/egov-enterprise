@@ -1383,6 +1383,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/DocumentBoxMigrationIntegrationTest.java"
         },
         {
+          "id": "DB-SEARCH-INDEXES-SCHEMA-CONSTRAINTS",
+          "source": "api-server/src/test/java/nuri/api/schema/SearchIndexesAndSchemaConstraintsMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-MEETING",
           "source": "api-server/src/test/java/nuri/api/schema/MeetingIntegrationTest.java"
         },

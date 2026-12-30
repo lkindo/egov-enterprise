@@ -43,6 +43,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -325,13 +326,13 @@ class ReservationServiceTest {
         var pageable = org.springframework.data.domain.PageRequest.of(0, 20);
         when(reservations.findUpcoming(eq("A"), any(), eq("ROOM"), eq("N"), eq("%100!%!_회의!!%"), eq(pageable)))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(booked)));
-        when(reservations.findPast(eq("A"), any(), eq("ALL"), eq("Y"), eq("%%"), eq(pageable)))
+        when(reservations.findPast(eq("A"), any(), eq("ALL"), eq("Y"), isNull(), eq(pageable)))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of()));
 
         assertThat(service.getMyReservations(false, ReservationResourceType.ROOM, false, " 100%_회의! ", pageable).getContent())
                 .hasSize(1);
         assertThat(service.getMyReservations(true, null, true, "  ", pageable).getContent()).isEmpty();
         verify(reservations).findUpcoming(eq("A"), any(), eq("ROOM"), eq("N"), eq("%100!%!_회의!!%"), eq(pageable));
-        verify(reservations).findPast(eq("A"), any(), eq("ALL"), eq("Y"), eq("%%"), eq(pageable));
+        verify(reservations).findPast(eq("A"), any(), eq("ALL"), eq("Y"), isNull(), eq(pageable));
     }
 }

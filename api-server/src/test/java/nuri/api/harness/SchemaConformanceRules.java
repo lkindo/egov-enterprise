@@ -195,9 +195,12 @@ public final class SchemaConformanceRules {
     }
 
     /**
-     * 단방향 정합 규칙: 운영 물리 스키마가 {@code NOT NULL} 인 컬럼은 JPA 엔티티에서도 비-null 근거가 있어야 한다
-     * (H2 {@code create-drop} 이 nullable 로 열어 두어 런타임 NOT NULL 위반을 놓치는 방향 차단 — 기존 {@code 길이 초과} 와 동일한 단방향 보호).
-     * 역방향({@code @Column(nullable = false)} 인데 물리 컬럼이 NULL 허용인 기존 7건)은 Batch 3 라이브 DB 실측(H1) 및 ZDM 마이그레이션으로 별도 처리한다.
+     * 양방향 NOT NULL 정합 규칙:
+     * <ul>
+     *   <li>물리 {@code NOT NULL} → JPA 엔티티 비-null 근거({@code @Column(nullable=false)}, {@code @Id}, {@code @Version}, 기본형, 삽입 가능한 Auditing)</li>
+     *   <li>JPA 명시 비-null 선언({@code @Column(nullable=false)}, {@code @Id}, {@code @Version}, 기본형) → 물리 {@code NOT NULL}
+     *       (감사 필드는 {@code frst_rgtr_id}/{@code last_mdfr_id} 처럼 DB 가 NULL 을 허용할 수 있어 역방향에서 제외한다)</li>
+     * </ul>
      */
     static List<FieldProblem> fieldProblems(Class<?> clazz, String table, String column, Field field, String physicalType,
                                             boolean embeddedId, boolean dbNotNull) {
@@ -206,17 +209,26 @@ public final class SchemaConformanceRules {
             problems.add(new FieldProblem("not-null", String.format(
                     "%s → %s.%s [NOT NULL 불일치] 물리 컬럼은 NOT NULL 인데 엔티티에 @Column(nullable = false) 가 없습니다",
                     clazz.getSimpleName(), table, column)));
+        } else if (!dbNotNull && isJpaDeclaredNonNull(field, embeddedId)) {
+            problems.add(new FieldProblem("not-null", String.format(
+                    "%s → %s.%s [NOT NULL 불일치] 엔티티는 non-null 인데 물리 컬럼이 NULL 을 허용합니다",
+                    clazz.getSimpleName(), table, column)));
         }
         return problems;
     }
 
-    private static boolean isJpaNonNull(Class<?> entityClass, Field field, boolean embeddedId) {
+    private static boolean isJpaDeclaredNonNull(Field field, boolean embeddedId) {
         Column column = field.getAnnotation(Column.class);
-        if (embeddedId || field.isAnnotationPresent(Id.class) || field.isAnnotationPresent(Version.class)
+        return embeddedId || field.isAnnotationPresent(Id.class) || field.isAnnotationPresent(Version.class)
                 || field.getType().isPrimitive()
-                || (column != null && !column.nullable())) {
+                || (column != null && !column.nullable());
+    }
+
+    private static boolean isJpaNonNull(Class<?> entityClass, Field field, boolean embeddedId) {
+        if (isJpaDeclaredNonNull(field, embeddedId)) {
             return true;
         }
+        Column column = field.getAnnotation(Column.class);
         return isAuditingField(field) && (column == null || column.insertable()) && hasAuditingListener(entityClass);
     }
 
@@ -366,8 +378,8 @@ public final class SchemaConformanceRules {
     }
 
     /**
-     * 실 PostgreSQL {@code information_schema.columns} 기준 단방향 NOT NULL 검증(물리 {@code NOT NULL} → JPA 비-null 선언).
-     * 역방향 기존 7건은 Batch 3 라이브 DB NULL 실측(H1) 및 ZDM 마이그레이션으로 별도 처리한다.
+     * 실 PostgreSQL {@code information_schema.columns} 기준 양방향 NOT NULL 검증
+     * (물리 {@code NOT NULL} → JPA 비-null 선언, JPA 명시 비-null 선언 → 물리 {@code NOT NULL}).
      */
     public static NotNullAudit auditNotNullColumns(List<Class<?>> entities, Map<String, Set<String>> physicalColumns,
                                                    Map<String, Set<String>> notNullColumns) {
@@ -388,13 +400,18 @@ public final class SchemaConformanceRules {
                     continue;
                 }
                 checked++;
-                if (tableNotNulls.contains(column)) {
+                boolean dbNotNull = tableNotNulls.contains(column);
+                if (dbNotNull) {
                     checkedNotNull++;
                     if (!isJpaNonNull(clazz, field, entry.embeddedId())) {
                         violations.add(String.format(
                                 "%s → %s.%s [NOT NULL 불일치] 물리 컬럼은 NOT NULL 인데 엔티티에 @Column(nullable = false) 가 없습니다",
                                 clazz.getSimpleName(), table, column));
                     }
+                } else if (isJpaDeclaredNonNull(field, entry.embeddedId())) {
+                    violations.add(String.format(
+                            "%s → %s.%s [NOT NULL 불일치] 엔티티는 non-null 인데 물리 컬럼이 NULL 을 허용합니다",
+                            clazz.getSimpleName(), table, column));
                 }
             }
         }

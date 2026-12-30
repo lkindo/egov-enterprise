@@ -230,12 +230,11 @@ class SchemaValidationIntegrationTest {
     }
 
     /**
-     * 실 PostgreSQL {@code information_schema.columns} 기반 단방향 NOT NULL 검증(물리 {@code NOT NULL} → JPA 비-null 선언).
-     * 정적 SQL 재생 대신 실제 Flyway 적용 카탈로그를 사용한다. 역방향 기존 7건({@code @Column(nullable = false)} 인데 물리 컬럼이 NULL 허용)은
-     * Batch 3 라이브 DB 실측(H1) 및 ZDM 마이그레이션으로 별도 처리한다.
+     * 실 PostgreSQL {@code information_schema.columns} 기반 양방향 NOT NULL 검증
+     * (물리 {@code NOT NULL} → JPA 비-null 선언, JPA 명시 비-null 선언 → 물리 {@code NOT NULL}).
      */
     @Test
-    @DisplayName("실 PostgreSQL NOT NULL 컬럼은 엔티티에 비-null 근거(@Column(nullable=false) 등)가 있어야 한다")
+    @DisplayName("실 PostgreSQL NOT NULL 컬럼과 엔티티 비-null 선언이 양방향으로 일치한다")
     void physicalNotNullColumnsAreDeclaredNonNullInEntities() throws SQLException {
         Map<String, Set<String>> physicalColumns = new TreeMap<>();
         Map<String, Set<String>> notNullColumns = new TreeMap<>();
@@ -261,6 +260,94 @@ class SchemaValidationIntegrationTest {
         assertThat(audit.violations())
                 .as("물리 NOT NULL 컬럼과 엔티티 매핑 불일치:\n%s", String.join("\n", audit.violations()))
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("V2_193 조회·검색 인덱스와 V2_194 부분 고유 인덱스가 존재하는 표에 유효한 상태로 있다")
+    void lookupTrigramAndPartialUniqueIndexesAreValidWhenTablesExist() throws SQLException {
+        List<Map.Entry<String, String>> btreeIndexes = List.of(
+                Map.entry("tb_dept_task_info", "ix_tb_dept_task_info_frst_rgtr_id"),
+                Map.entry("tb_ifml_atrz_info", "ix_tb_ifml_atrz_info_aplcnt_id"),
+                Map.entry("tb_memo_rpt_info", "ix_tb_memo_rpt_info_rptr_crt_dt"),
+                Map.entry("tb_memo_rpt_info", "ix_tb_memo_rpt_info_user_crt_dt"),
+                Map.entry("tb_rpt_info", "ix_tb_rpt_info_rgtr_crt_dt"),
+                Map.entry("tb_kpng_doc_ver", "ix_tb_kpng_doc_ver_kpng_doc_sn_sz"));
+        List<Map.Entry<String, String>> trgmIndexes = List.of(
+                Map.entry("tb_kpng_doc_info", "ix_tb_kpng_doc_info_doc_ttl_trgm"),
+                Map.entry("tb_mtg_info", "ix_tb_mtg_info_mtg_nm_trgm"),
+                Map.entry("tb_schdl_info", "ix_tb_schdl_info_schdl_nm_trgm"),
+                Map.entry("tb_ifml_atrz_info", "ix_tb_ifml_atrz_info_doc_ttl_trgm"),
+                Map.entry("tb_ifml_atrz_hstry", "ix_tb_ifml_atrz_hstry_doc_ttl_trgm"),
+                Map.entry("tb_dept_task_info", "ix_tb_dept_task_info_dept_task_nm_trgm"),
+                Map.entry("tb_dept_task_info", "ix_tb_dept_task_info_dept_task_cn_trgm"),
+                Map.entry("tb_admdst_cd", "ix_tb_admdst_cd_admdst_zone_nm_trgm"),
+                Map.entry("tb_admdst_cd", "ix_tb_admdst_cd_admdst_cd_trgm"),
+                Map.entry("tb_inst_cd", "ix_tb_inst_cd_all_inst_nm_trgm"),
+                Map.entry("tb_inst_cd", "ix_tb_inst_cd_inst_cd_trgm"),
+                Map.entry("tb_memo_rpt_info", "ix_tb_memo_rpt_info_rpt_ttl_trgm"),
+                Map.entry("tb_rpt_info", "ix_tb_rpt_info_rpt_ttl_trgm"));
+        try (Connection conn = dataSource.getConnection(); Statement st = conn.createStatement()) {
+            for (var spec : btreeIndexes) {
+                assertIndexValidIfTableExists(st, spec.getKey(), spec.getValue(), false);
+            }
+            boolean hasTrgm;
+            try (ResultSet rs = st.executeQuery("SELECT count(*) FROM pg_extension WHERE extname = 'pg_trgm'")) {
+                rs.next();
+                hasTrgm = rs.getInt(1) == 1;
+            }
+            if (hasTrgm) {
+                for (var spec : trgmIndexes) {
+                    assertIndexValidIfTableExists(st, spec.getKey(), spec.getValue(), true);
+                }
+            }
+            assertPartialUniqueIfTableExists(st, "tb_doc_fldr", "uk_tb_doc_fldr_root_box", "(doc_box_sn)", "(up_doc_fldr_sn IS NULL)");
+            assertPartialUniqueIfTableExists(st, "tb_doc_box_trgt", "uk_tb_doc_box_trgt_all_box", "(doc_box_sn)", "((trgt_se_cd)::text = 'ALL'::text)");
+        }
+    }
+
+    private static void assertPartialUniqueIfTableExists(Statement st, String tableName, String indexName,
+                                                         String expectedKeyFragment, String expectedPredicate)
+            throws SQLException {
+        boolean tableExists;
+        try (ResultSet rs = st.executeQuery("SELECT to_regclass('" + tableName + "') IS NOT NULL")) {
+            rs.next();
+            tableExists = rs.getBoolean(1);
+        }
+        if (!tableExists) {
+            return;
+        }
+        try (ResultSet rs = st.executeQuery(
+                "SELECT i.indisvalid, i.indisready, i.indisunique, pg_get_indexdef(i.indexrelid), pg_get_expr(i.indpred, i.indrelid) "
+                        + "FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid "
+                        + "WHERE c.relname = '" + indexName + "' AND i.indrelid = '" + tableName + "'::regclass")) {
+            assertThat(rs.next()).as(tableName + " 에 부분 고유 인덱스 " + indexName + " 가 있어야 한다").isTrue();
+            assertThat(rs.getBoolean(1) && rs.getBoolean(2)).as(indexName + " 은 유효해야 한다").isTrue();
+            assertThat(rs.getBoolean(3)).as(indexName + " 은 UNIQUE 여야 한다").isTrue();
+            assertThat(rs.getString(4)).as(indexName + " 정의").contains(expectedKeyFragment);
+            assertThat(rs.getString(5)).as(indexName + " WHERE 조건").isEqualTo(expectedPredicate);
+        }
+    }
+
+    private static void assertIndexValidIfTableExists(Statement st, String tableName, String indexName, boolean expectGin)
+            throws SQLException {
+        boolean tableExists;
+        try (ResultSet rs = st.executeQuery("SELECT to_regclass('" + tableName + "') IS NOT NULL")) {
+            rs.next();
+            tableExists = rs.getBoolean(1);
+        }
+        if (!tableExists) {
+            return;
+        }
+        try (ResultSet rs = st.executeQuery(
+                "SELECT i.indisvalid, i.indisready, pg_get_indexdef(i.indexrelid) "
+                        + "FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid "
+                        + "WHERE c.relname = '" + indexName + "' AND i.indrelid = '" + tableName + "'::regclass")) {
+            assertThat(rs.next()).as(tableName + " 에 인덱스 " + indexName + " 가 있어야 한다").isTrue();
+            assertThat(rs.getBoolean(1) && rs.getBoolean(2)).as(indexName + " 은 유효해야 한다").isTrue();
+            if (expectGin) {
+                assertThat(rs.getString(3)).as(indexName).contains("USING gin (").contains("gin_trgm_ops)");
+            }
+        }
     }
 
     @Test

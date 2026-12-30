@@ -18,8 +18,8 @@ public interface InstitutionCodeRepository extends JpaRepository<InstitutionCode
     @Query("""
             SELECT i FROM InstitutionCode i
             WHERE (:keywordPattern IS NULL
-                   OR LOWER(i.allInstNm) LIKE :keywordPattern ESCAPE '!'
-                   OR LOWER(i.instCd) LIKE :keywordPattern ESCAPE '!')
+                   OR i.allInstNm ILIKE :keywordPattern ESCAPE '!'
+                   OR i.instCd ILIKE :keywordPattern ESCAPE '!')
               AND (:ablYn IS NULL OR i.ablYn = :ablYn)
             """)
     Page<InstitutionCode> searchByFilter(

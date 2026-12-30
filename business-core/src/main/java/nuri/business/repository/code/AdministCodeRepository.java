@@ -19,8 +19,8 @@ public interface AdministCodeRepository extends JpaRepository<AdministCode, Stri
     @Query("""
             SELECT a FROM AdministCode a
             WHERE (:keywordPattern IS NULL
-                   OR LOWER(a.admdstZoneNm) LIKE :keywordPattern ESCAPE '!'
-                   OR LOWER(a.admdstCd) LIKE :keywordPattern ESCAPE '!')
+                   OR a.admdstZoneNm ILIKE :keywordPattern ESCAPE '!'
+                   OR a.admdstCd ILIKE :keywordPattern ESCAPE '!')
               AND (:admdstSeCd IS NULL OR a.admdstSeCd = :admdstSeCd)
               AND (:useYn IS NULL OR a.useYn = :useYn)
             """)

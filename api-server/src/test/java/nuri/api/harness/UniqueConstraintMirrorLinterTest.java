@@ -50,6 +50,7 @@ class UniqueConstraintMirrorLinterTest {
     // CREATE UNIQUE INDEX <name> ON <table> (<cols>)  — 부분 UNIQUE(WHERE) 는 별도 처리(면제)
     private static final Pattern CREATE_UNIQUE_INDEX = Pattern.compile(
             "(?is)CREATE\\s+UNIQUE\\s+INDEX\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+NOT\\s+EXISTS\\s+)?[\"\\w]+\\s+ON\\s+(?:public\\.)?([\"\\w]+)[^(]*\\(([^)]+)\\)");
+    private static final Pattern PARTIAL_WHERE_CLAUSE = Pattern.compile("(?is)^\\s*WHERE\\b");
     // CREATE TABLE <table> ( ... [CONSTRAINT <name>] UNIQUE (<cols>) ... ) — 새 표를 만들며 함께 적은 표 제약.
     // 종전에는 ALTER TABLE·CREATE UNIQUE INDEX 형태만 읽어, 표 정의 안의 UNIQUE(V2_152 tb_evnt_aply)는 원본에서 보이지 않고
     // pg_dump 기준선(ALTER TABLE ... ADD CONSTRAINT)을 쓰는 생성물에서만 붉었다. 컬럼 정의 뒤에 붙인 열 단위 UNIQUE 는 읽지 않는다.
@@ -138,12 +139,54 @@ class UniqueConstraintMirrorLinterTest {
             // 다른 문장으로 새어나가 테이블↔UNIQUE 오귀속되는 것을 방지.
             for (String stmt : sql.split(";")) {
                 addMatches(ADD_UNIQUE, stmt, result);
-                addMatches(CREATE_UNIQUE_INDEX, stmt, result);
+                addUniqueIndexes(stmt, result);
                 addInlineUniques(stmt, result);
                 removeDroppedColumnUniques(stmt, result);
             }
         }
         return result;
+    }
+
+    static void addUniqueIndexes(String stmt, Map<String, List<Set<String>>> result) {
+        Matcher m = CREATE_UNIQUE_INDEX.matcher(stmt);
+        while (m.find()) {
+            // DB 헌법 제6조 7항: 부분 UNIQUE(WHERE) 는 게이트가 면제한다.
+            if (PARTIAL_WHERE_CLAUSE.matcher(stmt.substring(m.end())).find()) {
+                continue;
+            }
+            String table = unquote(m.group(1));
+            Set<String> cols = parseColumns(m.group(2));
+            if (cols.isEmpty()) {
+                continue;
+            }
+            result.computeIfAbsent(table, k -> new ArrayList<>()).add(cols);
+        }
+    }
+
+    @Test
+    @DisplayName("부분 UNIQUE(WHERE) 인덱스는 면제되고 일반 UNIQUE 인덱스는 계속 수집된다")
+    void partialUniqueIndexesAreExemptWhilePlainUniqueIndexesAreEnforced() {
+        Map<String, List<Set<String>>> parsed = new HashMap<>();
+        addUniqueIndexes("CREATE UNIQUE INDEX uk_tb_foo_partial ON tb_foo (doc_box_sn) WHERE up_doc_fldr_sn IS NULL", parsed);
+        addUniqueIndexes("CREATE UNIQUE INDEX uk_tb_foo_partial_str ON tb_foo (doc_box_sn) WHERE trgt_se_cd = 'ALL'", parsed);
+        org.assertj.core.api.Assertions.assertThat(parsed).isEmpty();
+
+        addUniqueIndexes("CREATE UNIQUE INDEX uk_tb_foo_plain ON tb_foo (doc_box_sn)", parsed);
+        org.assertj.core.api.Assertions.assertThat(parsed.get("tb_foo"))
+                .containsExactly(Set.of("doc_box_sn"));
+
+        // 세미콜론 없는 DO $$ VALUES 블록에 부분 UNIQUE 와 일반 UNIQUE 가 함께 있어도 일반 UNIQUE 가 삼켜지지 않는다.
+        Map<String, List<Set<String>>> partialFirst = new HashMap<>();
+        addUniqueIndexes("DO $$ BEGIN PERFORM 'CREATE UNIQUE INDEX uk_p ON tb_foo (doc_box_sn) WHERE up_doc_fldr_sn IS NULL', "
+                + "'CREATE UNIQUE INDEX uk_plain ON tb_bar (code_vl)' END $$", partialFirst);
+        org.assertj.core.api.Assertions.assertThat(partialFirst).containsOnlyKeys("tb_bar");
+        org.assertj.core.api.Assertions.assertThat(partialFirst.get("tb_bar")).containsExactly(Set.of("code_vl"));
+
+        Map<String, List<Set<String>>> plainFirst = new HashMap<>();
+        addUniqueIndexes("DO $$ BEGIN PERFORM 'CREATE UNIQUE INDEX uk_plain ON tb_bar (code_vl)', "
+                + "'CREATE UNIQUE INDEX uk_p ON tb_foo (doc_box_sn) WHERE up_doc_fldr_sn IS NULL' END $$", plainFirst);
+        org.assertj.core.api.Assertions.assertThat(plainFirst).containsOnlyKeys("tb_bar");
+        org.assertj.core.api.Assertions.assertThat(plainFirst.get("tb_bar")).containsExactly(Set.of("code_vl"));
     }
 
     private void addInlineUniques(String stmt, Map<String, List<Set<String>>> result) {

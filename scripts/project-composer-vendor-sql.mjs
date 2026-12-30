@@ -12,10 +12,15 @@ export function createEmission(vendor) {
     vendor, statements: [], degradations: [],
     expected: { columns: [], constraints: [], indexes: [], triggers: [], sequences: [] },
     uniqueColumns: new Map(),
+    uniqueReferences: new Map(),
     sql(sql, options = {}) { emission.statements.push({ sql, raw: Boolean(options.raw) }); },
     expect(kind, table, name) { emission.expected[kind].push(`${table}.${name}`); },
     /** 키·유니크의 컬럼. 이름 대조는 컬럼이 달라져도 통과하므로 따로 남긴다. 컬럼 조회를 연 벤더의 어댑터가 쓴다. */
-    expectUnique(table, name, columns) { emission.uniqueColumns.set(`${table}.${name}`.toLowerCase(), columns.map(column => column.toLowerCase())); },
+    expectUnique(table, name, columns, references = columns) {
+      const key = `${table}.${name}`.toLowerCase();
+      emission.uniqueColumns.set(key, columns.map(column => column.toLowerCase()));
+      emission.uniqueReferences.set(key, references.map(column => column.toLowerCase()));
+    },
     /** 모델의 한 항목을 어떻게 옮겼는지 남긴다. */
     cover(name, how) { coverage.set(name, how); },
     degrade(name, reason) { coverage.set(name, 'degraded'); emission.degradations.push({ name, reason }); },
@@ -206,10 +211,16 @@ export function assertUniqueColumns(emission, actual, { ignoreTables = [] } = {}
   const problems = [];
   for (const [name, columns] of emission.uniqueColumns) {
     const expected = new Set(columns);
+    const expectedRefs = new Set(emission.uniqueReferences?.get(name) ?? columns);
     const item = found.get(name);
     found.delete(name);
     if (!item) problems.push(`${name} 없음(기대 ${show(expected)})`);
-    else if (!sameSet(item.keys, expected) || !sameSet(item.references, expected)) problems.push(`${name} 기대 (${show(expected)}), 실제 키 (${show(item.keys)}), 식 참조 (${show(item.references)})`);
+    else if (!sameSet(item.keys, expected) || !sameSet(item.references, expectedRefs)) {
+      const label = sameSet(expectedRefs, expected)
+        ? `기대 (${show(expected)})`
+        : `기대 키 (${show(expected)}), 기대 참조 (${show(expectedRefs)})`;
+      problems.push(`${name} ${label}, 실제 키 (${show(item.keys)}), 식 참조 (${show(item.references)})`);
+    }
   }
   for (const [name, item] of found) problems.push(`${name} 기대에 없는 유니크(${show(item.keys)})`);
   if (problems.length) {

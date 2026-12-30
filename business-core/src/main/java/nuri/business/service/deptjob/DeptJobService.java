@@ -1,6 +1,7 @@
 package nuri.business.service.deptjob;
 
 import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.jpa.JPAExpressions;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.LikePatterns;
 import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.core.validation.Ymd;
 import org.springframework.context.ApplicationEventPublisher;
@@ -197,15 +199,18 @@ public class DeptJobService extends BaseAbstractService {
         String keyword = criteria.keyword();
         String searchCondition = criteria.searchCondition();
         if (keyword != null && !keyword.isEmpty()) {
+            String pattern = "%" + LikePatterns.literal(keyword) + "%";
             if ("0".equals(searchCondition)) { // 부서업무명
-                builder.and(deptJob.deptTaskNm.contains(keyword));
+                builder.and(Expressions.booleanTemplate("{0} ilike {1} escape '!'", deptJob.deptTaskNm, pattern));
             } else if ("1".equals(searchCondition)) { // 부서업무내용
-                builder.and(deptJob.deptTaskCn.contains(keyword));
+                builder.and(Expressions.booleanTemplate("{0} ilike {1} escape '!'", deptJob.deptTaskCn, pattern));
             } else if ("2".equals(searchCondition)) { // 담당자 이름·로그인 ID·고유 ID
                 QUser assignee = QUser.user;
                 var matchingAssignees = JPAExpressions.select(assignee.esntlId).from(assignee)
-                        .where(assignee.userNm.contains(keyword).or(assignee.userId.contains(keyword)));
-                builder.and(deptJob.picId.contains(keyword).or(deptJob.picId.in(matchingAssignees)));
+                        .where(Expressions.booleanTemplate("{0} ilike {1} escape '!'", assignee.userNm, pattern)
+                                .or(Expressions.booleanTemplate("{0} ilike {1} escape '!'", assignee.userId, pattern)));
+                builder.and(Expressions.booleanTemplate("{0} ilike {1} escape '!'", deptJob.picId, pattern)
+                        .or(deptJob.picId.in(matchingAssignees)));
             }
         }
         // 정렬 없는 페이지 조회는 DB 가 순서를 보장하지 않아 페이지 사이에 같은 업무가 겹치거나 빠질 수 있다.
