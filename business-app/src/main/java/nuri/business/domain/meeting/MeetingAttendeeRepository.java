@@ -17,6 +17,14 @@ public interface MeetingAttendeeRepository extends JpaRepository<MeetingAttendee
     record Line(String esntlId, String userNm, String ognzNm, LocalDateTime idntyDt) {
     }
 
+    record Tally(Long mtgSn, long attendees, long acknowledged) {
+    }
+
+    @Query("SELECT new nuri.business.domain.meeting.MeetingAttendeeRepository$Tally(a.mtgSn, count(a), "
+            + "coalesce(sum(case when a.idntyDt is not null then 1L else 0L end), 0L)) "
+            + "FROM MeetingAttendee a WHERE a.mtgSn IN :mtgSns GROUP BY a.mtgSn")
+    List<Tally> tally(@Param("mtgSns") Collection<Long> mtgSns);
+
     @Query("SELECT new nuri.business.domain.meeting.MeetingAttendeeRepository$Line(u.esntlId, u.userNm, o.ognzNm, a.idntyDt) FROM MeetingAttendee a "
             + "JOIN User u ON u.esntlId = a.userInsdIdntfr LEFT JOIN OrganizationManage o ON o.ognzId = u.ognzId "
             + "WHERE a.mtgSn = :mtgSn ORDER BY u.userNm ASC, u.esntlId ASC")

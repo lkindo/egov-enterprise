@@ -1,6 +1,7 @@
 package nuri.business.service.meeting.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import nuri.business.domain.meeting.MeetingAttendeeRepository;
 import nuri.business.domain.meeting.MeetingRepository;
 
 @Schema(description = "회의록 목록의 한 줄")
@@ -17,8 +18,10 @@ public record MeetingSummaryDto(
         @Schema(description = "참석자 수") long attendees,
         @Schema(description = "확인한 참석자 수") long acknowledged) {
 
-    public static MeetingSummaryDto of(MeetingRepository.Row row, String me) {
+    public static MeetingSummaryDto of(MeetingRepository.Row row, String me, MeetingAttendeeRepository.Tally tally) {
+        long attendees = tally == null ? 0L : tally.attendees();
+        long acknowledged = tally == null ? 0L : tally.acknowledged();
         return new MeetingSummaryDto(row.mtgSn(), row.mtgNm(), row.mtgYmd(), row.mtgBgngHm(), row.mtgEndHm(), row.mtgPlcNm(), row.mtgSttsCd(), row.authorNm(),
-                me.equals(row.authorId()), row.attendees(), row.acknowledged());
+                me.equals(row.authorId()), attendees, acknowledged);
     }
 }

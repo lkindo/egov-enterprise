@@ -112,7 +112,13 @@ public class ReservationService {
     }
 
     private static String likePattern(String keyword) {
-        String text = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        if (keyword == null) {
+            return null;
+        }
+        String text = keyword.trim().toLowerCase(Locale.ROOT);
+        if (text.isEmpty()) {
+            return null;
+        }
         return "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 

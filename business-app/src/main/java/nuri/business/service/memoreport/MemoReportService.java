@@ -111,7 +111,13 @@ public class MemoReportService {
     }
 
     private static String titlePattern(String keyword) {
-        String trimmed = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        if (keyword == null) {
+            return null;
+        }
+        String trimmed = keyword.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty()) {
+            return null;
+        }
         return "%" + trimmed.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 

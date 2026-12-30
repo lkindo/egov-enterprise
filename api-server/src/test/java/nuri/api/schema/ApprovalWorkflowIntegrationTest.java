@@ -1083,6 +1083,51 @@ class ApprovalWorkflowIntegrationTest {
         return id;
     }
 
+    /**
+     * [ADR-0076 / Batch 3 B1] 이전 차수에만 참여한 결재자가 처리함 목록 검색으로 재상신된 새 제목을 추론할 수 없어야 한다.
+     * 실제 PostgreSQL 17 질의에서 새 제목 검색의 목록·건수·통합검색이 모두 비고, 이전 차수 제목 검색만 일치하는지 본다.
+     */
+    @Test
+    void processedListSearchDoesNotLeakResubmittedTitleToPreviousCycleApprover() {
+        String oldTitle = "초안제목_9831";
+        String newTitle = "재상신제목_9831";
+        authenticate(OWNER);
+        long id = service.registerInformalSanction(document(oldTitle, "최초 문서 내용"),
+                List.of(stage(ApprovalStageKind.APPROVAL, FIRST)));
+        ownDocuments.add(id);
+
+        authenticate(FIRST);
+        service.confirmInformalSanction(id, "R", "제목 수정 후 재상신 요청",
+                service.getInformalSanction(id, FIRST).getVersion());
+
+        authenticate(OWNER);
+        service.resubmitInformalSanction(id, document(newTitle, "새 결재자용 본문"),
+                service.getInformalSanction(id, OWNER).getVersion(),
+                List.of(stage(ApprovalStageKind.APPROVAL, SECOND)));
+
+        authenticate(FIRST);
+        var leakedPage = service.getProcessedApprovalList(FIRST,
+                new nuri.business.service.informalsanction.ApprovalListFilter(newTitle, null, null, null),
+                PageRequest.of(0, 20));
+        assertThat(leakedPage.getContent()).isEmpty();
+        assertThat(leakedPage.getTotalElements()).isZero();
+        assertThat(service.searchApprovals(FIRST, newTitle))
+                .extracting(item -> item.ifmlAtrzSn()).doesNotContain(id);
+
+        var oldPage = service.getProcessedApprovalList(FIRST,
+                new nuri.business.service.informalsanction.ApprovalListFilter(oldTitle, null, null, null),
+                PageRequest.of(0, 20));
+        assertThat(oldPage.getTotalElements()).isEqualTo(1);
+        assertThat(oldPage.getContent()).singleElement()
+                .extracting(InformalSanctionDto::getDocTtl).isEqualTo(oldTitle);
+        assertThat(service.searchApprovals(FIRST, oldTitle))
+                .extracting(item -> item.ifmlAtrzSn()).contains(id);
+
+        authenticate(OWNER);
+        assertThat(service.searchApprovals(OWNER, newTitle))
+                .extracting(item -> item.ifmlAtrzSn()).contains(id);
+    }
+
     private InformalSanctionDto document(String title, String content) {
         return InformalSanctionDto.builder().aplcntId(OWNER).taskSeCd("WF").reqYmd("20260916")
                 .docTtl(title).docCn(content).build();
