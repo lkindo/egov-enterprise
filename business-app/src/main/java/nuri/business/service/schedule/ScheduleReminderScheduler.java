@@ -29,7 +29,7 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 보낼 시각이 된 일정을 등록자와 불참하지 않은 참석자에게 한 번 알린다.
+ * 보낼 시각이 되면 불참하지 않은 참석자에게 한 번 알린다. 개인 주관인 경우 등록자도 받는다.
  *
  * <p>일정 하나를 트랜잭션 하나로 처리한다 — 받을 사람을 잠그고, 보낼 시각을 조건부로 비우고, 지금 내용으로 알림을 저장한다. 비우는 일과
  * 알림이 함께 저장되므로 중간에 멈추면 둘 다 남지 않고 다음 실행이 다시 시도한다. 서버가 멈춰 있었으면 시작 전까지는 늦게라도 보내고,
@@ -123,7 +123,9 @@ public class ScheduleReminderScheduler {
         }
         List<String> receivers = new ArrayList<>(attendeeRepository.findBySchedule(candidate.schdlSn()).stream()
                 .filter(attendee -> !attendee.declined()).map(ScheduleAttendee::esntlId).toList());
-        registrar.ifPresent(receivers::add);
+        if (!schedule.isOfficial()) {
+            registrar.ifPresent(receivers::add);
+        }
         if (!people.containsAll(receivers)) {
             // 읽은 뒤 참석자가 늘었다. 잠그지 않은 사람에게 알림을 저장하면 계정 삭제와 서로 기다릴 수 있어 다음 실행에 맡긴다.
             status.setRollbackOnly();

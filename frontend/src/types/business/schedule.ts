@@ -28,7 +28,9 @@ export interface FollowingInvitation {
 
 interface Schedule {
   schdlSn: number;
-  schdlSeCd: string; // 1 (부서) 2 (개인)
+  schdlSeCd: string; // 공유 범위 1 부서, 2 개인, 3 전사
+  /** 주관. 비어 있거나 1이면 개인, 2는 부서 공식, 3은 전사 공식. */
+  psnSeCd?: string | null;
   schdlDeptId?: string;
   schdlKndCd?: string;
   // ⚠ 물리 컬럼은 varchar(8), DTO 는 @Size(max = 8) — 'yyyyMMdd' 다. 시각을 붙여 보내면 400 이다.
@@ -59,6 +61,7 @@ interface Schedule {
   reptSeCd?: string;
   frstRgtrId?: string;
   authorNm?: string;
+  managerNm?: string;
   crtDt?: string;
   schdlIpAddr?: string;
   lastMdfrId?: string;

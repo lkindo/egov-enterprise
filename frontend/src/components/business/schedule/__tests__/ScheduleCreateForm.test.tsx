@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleCreateForm, type ScheduleFormValues } from '../ScheduleCreateForm';
 
 const mocks = vi.hoisted(() => ({
+  user: { id: 'viewer', esntlId: 'VIEWER', name: '일정 담당' },
   cancel: vi.fn(),
   submit: vi.fn(),
   toast: vi.fn(),
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => null }));
+vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => ({ user: mocks.user }) }));
 
 // 알림이 빠진 생성물에서도 같은 화면을 본다.
 vi.mock('@/lib/delivery-channels', () => ({ hasDeliveryChannel: () => true }));
@@ -48,6 +49,62 @@ describe('ScheduleCreateForm validation', () => {
     mocks.submit.mockResolvedValue(undefined);
   });
 
+  it('공식 일정은 대행 권한자가 주관을 선택하고 본인 참석을 따로 선택한다', async () => {
+    const user = userEvent.setup();
+    const first = renderForm();
+    expect(screen.queryByRole('radio', { name: '부서 공식 일정' })).toBeNull();
+    first.unmount();
+    renderForm('20260901', true);
+    const fields = getFormFields();
+    await user.type(fields.name, '부서 교육');
+    await user.click(screen.getByRole('radio', { name: '부서 공식 일정' }));
+    expect(screen.queryByRole('radio', { name: '개인 일정' })).toBeNull();
+    const attend = screen.getByRole('checkbox', { name: '나도 참석' });
+    expect(attend).not.toBeChecked();
+    await user.click(attend);
+    await user.click(fields.submit);
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce());
+    expect(mocks.submit.mock.calls[0]![0]).toMatchObject({ psnSeCd: '2', schdlSeCd: '1', attendeeIds: ['VIEWER'] });
+  });
+
+  it('공식 일정 인수는 담당자 값을 직접 보내지 않고 본인 인수 요청만 보낸다', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleCreateForm mode="edit" defaultYmd="20260901" canShareCompanyWide
+      initialData={{ schdlNm: '점검', psnSeCd: '3', schdlSeCd: '3', schdlBgngYmd: '20260901',
+        schdlEndYmd: '20260901', schdlPicId: 'other', managerNm: '이전 담당자' }}
+      onSubmit={mocks.submit} onCancel={mocks.cancel} />);
+    expect(screen.getByText(/현재 담당자 이전 담당자/)).toBeVisible();
+    expect(screen.queryByRole('radio', { name: '개인 일정' })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: '내가 담당을 인수합니다' }));
+    await user.click(screen.getByRole('button', { name: '일정 수정' }));
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce());
+    const body = mocks.submit.mock.calls[0]![0];
+    expect(body).toMatchObject({ psnSeCd: '3', schdlSeCd: '3', takeCharge: true });
+    expect(body).not.toHaveProperty('schdlPicId');
+    expect(body).not.toHaveProperty('managerNm');
+  });
+
+  it('공식 일정 수정 시 아직 초대되지 않은 담당자가 참석을 직접 선택할 수 있다', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleCreateForm mode="edit" defaultYmd="20260901" canShareCompanyWide
+      initialData={{ schdlNm: '점검', psnSeCd: '3', schdlSeCd: '3', schdlBgngYmd: '20260901',
+        schdlEndYmd: '20260901', schdlPicId: 'viewer' }}
+      onSubmit={mocks.submit} onCancel={mocks.cancel} />);
+    await user.click(screen.getByRole('checkbox', { name: '나도 참석' }));
+    await user.click(screen.getByRole('button', { name: '일정 수정' }));
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce());
+    expect(mocks.submit.mock.calls[0]![0]).toMatchObject({ attendeeIds: ['VIEWER'] });
+  });
+
+  it('이미 초대된 담당자는 수정 창에서 나도 참석을 다시 선택하지 않는다', () => {
+    render(<ScheduleCreateForm mode="edit" defaultYmd="20260901" canShareCompanyWide
+      initialData={{ schdlNm: '점검', psnSeCd: '3', schdlSeCd: '3', schdlBgngYmd: '20260901',
+        schdlEndYmd: '20260901', attendees: [{ esntlId: 'VIEWER', userNm: '일정 담당', atndRspnsCd: 'WAIT' }] }}
+      onSubmit={mocks.submit} onCancel={mocks.cancel} />);
+    expect(screen.getByRole('button', { name: '일정 담당 참석자에서 빼기' })).toBeVisible();
+    expect(screen.queryByRole('checkbox', { name: '나도 참석' })).toBeNull();
+  });
+
   it('전사 일정 공유는 화면이 허용할 때만 보이고, 고르면 공유 범위 3 으로 보낸다', async () => {
     const user = userEvent.setup();
     const first = renderForm();
@@ -62,6 +119,26 @@ describe('ScheduleCreateForm validation', () => {
     fireEvent.submit(fields.form);
     await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(1));
     expect(mocks.submit.mock.calls[0]![0]).toMatchObject({ schdlSeCd: '3' });
+  });
+
+  it('기존 일정의 공유 범위를 넓히면 열람 대상과 항목을 확인해야 하며 대상을 바꾸면 다시 확인한다', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleCreateForm mode="edit" defaultYmd="20260901" canShareCompanyWide
+      initialData={{ schdlNm: '기존 출장', schdlSeCd: '2', schdlBgngYmd: '20260901', schdlEndYmd: '20260901' }}
+      onSubmit={mocks.submit} onCancel={mocks.cancel} />);
+    const save = screen.getByRole('button', { name: '일정 수정' });
+    await user.click(screen.getByRole('radio', { name: '부서 일정으로 공유' }));
+    expect(screen.getByText(/등록자의 현재 소속 부서/)).toHaveTextContent('본문, 참석자와 응답');
+    expect(screen.getByText(/첨부파일은 파일 조회 권한/)).toBeVisible();
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: '공유 대상과 내용을 확인했습니다' }));
+    expect(save).toBeEnabled();
+    await user.click(screen.getByRole('radio', { name: '전사 일정으로 공유' }));
+    expect(save).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: '공유 대상과 내용을 확인했습니다' })).not.toBeChecked();
+    await user.click(screen.getByRole('radio', { name: '개인 일정' }));
+    expect(save).toBeEnabled();
+    expect(mocks.submit).not.toHaveBeenCalled();
   });
 
   it('공백만 있는 일정명을 write sink로 보내지 않고 일정명으로 이동한다', async () => {

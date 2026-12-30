@@ -78,6 +78,7 @@ export default function EventParticipationClient() {
   });
   const refresh = (_data: unknown, _error: unknown, evntSn: number) => Promise.all([
     queryClient.invalidateQueries({ queryKey: openEventsKey }),
+    queryClient.invalidateQueries({ queryKey: operationKeys.eventsRoot }),
     queryClient.invalidateQueries({ queryKey: operationKeys.eventApplications(evntSn) }),
   ]);
   const apply = useMutation({ mutationFn: (evntSn: number) => eventParticipationService.apply(evntSn), onSettled: refresh });
