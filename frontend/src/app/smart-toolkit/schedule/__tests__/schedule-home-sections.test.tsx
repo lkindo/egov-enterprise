@@ -125,6 +125,16 @@ describe('오늘 일정 카드의 내용', () => {
     expect(screen.getByText('내 출장')).toBeVisible();
   });
 
+  it('참석하지 않는 공식 일정은 개인이 공유한 일정과 구분해 보여 준다', async () => {
+    api.getDeptScheduleMonthList.mockResolvedValue([
+      { schdlSn: 1, schdlNm: '팀 점검', schdlBgngYmd: '20261020', schdlSeCd: '1', psnSeCd: '2', schdlPicId: 'user' },
+      { schdlSn: 2, schdlNm: '정기 행사', schdlBgngYmd: '20261020', schdlSeCd: '3', psnSeCd: '3' },
+    ]);
+    renderCard();
+    expect(await screen.findByText('부서 공식 일정 · 팀 점검')).toBeVisible();
+    expect(screen.getByText('전사 공식 일정 · 정기 행사')).toBeVisible();
+  });
+
   it('오늘 일정이 없으면 0건이고 항목 목록을 두지 않는다', async () => {
     api.getDeptScheduleMonthList.mockResolvedValue([]);
     renderCard();

@@ -9,7 +9,7 @@ export function isMySchedule(schedule: DeptSchedule, loginId?: string): boolean 
 export function officialScheduleLabel(schedule: Pick<DeptSchedule, 'psnSeCd'>) {
   if (schedule.psnSeCd === '2') return '부서 공식 일정';
   if (schedule.psnSeCd === '3') return '전사 공식 일정';
-  return null;
+  return schedule.psnSeCd == null || schedule.psnSeCd === '1' ? null : '주관 확인 필요';
 }
 
 export function distinctOccurrences(rows: DeptSchedule[]): DeptSchedule[] {

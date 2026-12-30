@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useKoreanToday } from '@/lib/hooks/use-korean-today';
 import { toDisplayTime } from '@/lib/format-date';
 import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
-import { distinctOccurrences, isMySchedule } from '@/components/business/schedule/schedule-view';
+import { distinctOccurrences, isMySchedule, officialScheduleLabel } from '@/components/business/schedule/schedule-view';
 import type { DeptSchedule } from '@/types/business/schedule';
 import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
 import { scheduleHomeKey } from '@/app/smart-toolkit/schedule/schedule-query-keys';
@@ -33,6 +33,8 @@ function itemLabel(schedule: DeptSchedule, today: string, fallback: string, logi
   const time = schedule.schdlBgngYmd === today ? toDisplayTime(schedule.schdlBgngHm) : '';
   const label = time ? `${time} ${name}` : name;
   if (isMySchedule(schedule, loginId)) return label;
+  const official = officialScheduleLabel(schedule);
+  if (official) return `${official} · ${label}`;
   if (schedule.schdlSeCd === '1') return `부서 공유 · ${label}`;
   if (schedule.schdlSeCd === '3') return `전사 공유 · ${label}`;
   return label;

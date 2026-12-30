@@ -156,6 +156,13 @@ describe('일정 화면 동등성', () => {
     expect(screen.queryByText('팀 공지')).toBeNull();
     expect(screen.queryByText('회사 공지')).toBeNull();
     expect(screen.getByText('2026년 9월 기준 (전체 7건 중 5건)')).toBeVisible();
+    const scope = within(screen.getByRole('group', { name: '일정 구분' }));
+    fireEvent.click(scope.getByRole('button', { name: '부서' }));
+    expect(screen.getByText('공유한 출장')).toBeVisible();
+    expect(screen.queryByText('다음 출장')).toBeNull();
+    expect(screen.queryByText('팀 공지')).toBeNull();
+    expect(screen.getByText(/다른 사람의 부서 일정도 보려면/)).toBeVisible();
+    fireEvent.click(scope.getByRole('button', { name: '전체' }));
     toggle('부서 함께 보기');
     expect(screen.getByText('팀 공지')).toBeVisible();
     expect(screen.queryByText('회사 공지')).toBeNull();

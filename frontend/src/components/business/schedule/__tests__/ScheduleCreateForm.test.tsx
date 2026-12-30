@@ -84,6 +84,18 @@ describe('ScheduleCreateForm validation', () => {
     expect(body).not.toHaveProperty('managerNm');
   });
 
+  it('공식 일정 수정 시 아직 초대되지 않은 담당자가 참석을 직접 선택할 수 있다', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleCreateForm mode="edit" defaultYmd="20260901" canShareCompanyWide
+      initialData={{ schdlNm: '점검', psnSeCd: '3', schdlSeCd: '3', schdlBgngYmd: '20260901',
+        schdlEndYmd: '20260901', schdlPicId: 'viewer' }}
+      onSubmit={mocks.submit} onCancel={mocks.cancel} />);
+    await user.click(screen.getByRole('checkbox', { name: '나도 참석' }));
+    await user.click(screen.getByRole('button', { name: '일정 수정' }));
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce());
+    expect(mocks.submit.mock.calls[0]![0]).toMatchObject({ attendeeIds: ['VIEWER'] });
+  });
+
   it('전사 일정 공유는 화면이 허용할 때만 보이고, 고르면 공유 범위 3 으로 보낸다', async () => {
     const user = userEvent.setup();
     const first = renderForm();

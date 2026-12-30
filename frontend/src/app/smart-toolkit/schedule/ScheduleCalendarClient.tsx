@@ -52,8 +52,8 @@ type ScheduleScopeFilter = 'all' | '2' | '1' | '3' | 'attending' | 'created' | '
 
 const SCHEDULE_CALENDAR_DEFAULTS = {
   scheduleScope: 'all',
-  showDepartment: true,
-  showCompany: true,
+  showDepartment: 'on',
+  showCompany: 'on',
   searchKeyword: '',
 };
 
@@ -110,8 +110,12 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
   const [listState, updateListState] = useSessionListState('schedule-calendar-list', SCHEDULE_CALENDAR_DEFAULTS);
   const scheduleScope = normalizeScheduleScope(listState.scheduleScope);
-  const { showDepartment, showCompany, searchKeyword } = listState;
+  const { searchKeyword } = listState;
+  const showDepartment = listState.showDepartment !== 'off';
+  const showCompany = listState.showCompany !== 'off';
   const loginId = user?.id;
+  const hiddenScope = scheduleScope === '1' && !showDepartment ? '부서'
+    : scheduleScope === '3' && !showCompany ? '전사' : null;
   const mineOnly = !showDepartment && !showCompany;
   const limitedView = !showDepartment || !showCompany;
   const trimmedKeyword = searchKeyword.trim().toLowerCase();
@@ -214,7 +218,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     setResetToken((prev) => prev + 1);
   };
 
-  const showAll = () => updateListState({ showDepartment: true, showCompany: true });
+  const showAll = () => updateListState({ showDepartment: 'on', showCompany: 'on' });
   const activeFilterChips: ActiveFilterChip[] = [];
   if (limitedView) {
     activeFilterChips.push({
@@ -402,15 +406,15 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
             <div className="flex flex-wrap gap-2">
               <div role="group" aria-label="내 일정과 함께 보기" className={SEGMENT_LIST_CLASS}>
                 <button type="button" aria-pressed={mineOnly} className={segmentItemClass(mineOnly)}
-                  onClick={() => mineOnly ? showAll() : updateListState({ showDepartment: false, showCompany: false, scheduleScope: 'all' })}>
+                  onClick={() => mineOnly ? showAll() : updateListState({ showDepartment: 'off', showCompany: 'off', scheduleScope: 'all' })}>
                   내 일정만
                 </button>
                 <button type="button" aria-pressed={showDepartment} className={segmentItemClass(showDepartment)}
-                  onClick={() => updateListState({ showDepartment: !showDepartment })}>
+                  onClick={() => updateListState({ showDepartment: showDepartment ? 'off' : 'on' })}>
                   부서 함께 보기
                 </button>
                 <button type="button" aria-pressed={showCompany} className={segmentItemClass(showCompany)}
-                  onClick={() => updateListState({ showCompany: !showCompany })}>
+                  onClick={() => updateListState({ showCompany: showCompany ? 'off' : 'on' })}>
                   전사 함께 보기
                 </button>
               </div>
@@ -421,7 +425,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
                     type="button"
                     aria-pressed={scheduleScope === value}
                     onClick={() => updateListState(value === 'created' || value === 'managing'
-                      ? { scheduleScope: value, showDepartment: true, showCompany: true }
+                      ? { scheduleScope: value, showDepartment: 'on', showCompany: 'on' }
                       : { scheduleScope: value })}
                     className={segmentItemClass(scheduleScope === value)}
                   >
@@ -429,6 +433,11 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
                   </button>
                 ))}
               </div>
+              {hiddenScope && (
+                <p className="w-full text-xs text-muted-foreground" role="status">
+                  다른 사람의 {hiddenScope} 일정도 보려면 ‘{hiddenScope} 함께 보기’를 선택하세요.
+                </p>
+              )}
             </div>
           }
         />

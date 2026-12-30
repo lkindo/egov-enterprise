@@ -555,7 +555,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                 <legend className="px-1 text-xs font-bold tracking-tight text-foreground">
                   {attendees.length > 0 ? `참석자 (${attendees.length}명)` : '참석자'}
                 </legend>
-                {official && !isEdit && user?.esntlId && (
+                {official && user?.esntlId && !initialData?.attendees?.some((person) => person.esntlId === user.esntlId) && (
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox
                       checked={attendees.includes(user.esntlId)}
@@ -576,7 +576,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                   <ul aria-label="참석자 목록" className="flex flex-wrap gap-2">
                     {attendees.map((id) => {
                       const person = people.get(id);
-                      const name = person?.userNm || (id === user?.esntlId ? user.name : '알 수 없는 사용자');
+                      const name = person?.userNm || (id === user?.esntlId ? user.name || '나' : '알 수 없는 사용자');
                       return (
                         <li key={id} className="flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2.5 pr-0.5 text-xs">
                           <span className="font-bold text-foreground">{name}</span>
