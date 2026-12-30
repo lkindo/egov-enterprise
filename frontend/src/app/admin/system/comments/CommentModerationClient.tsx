@@ -17,11 +17,12 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
-import { commentMutationOptions, commentQueryOptions } from '@/queries/comment-query-options';
+import { commentKeys, commentMutationOptions, commentQueryOptions } from '@/queries/comment-query-options';
 import { boardMasterQueryOptions } from '@/queries/board-master-query-options';
 import { isPositiveIntegerText, normalizeRouteKey, parsePositivePage } from '@/lib/navigation/url-state-values';
 import type { CommentDetail } from '@/services/foundation/system/CommentAdminService';
@@ -132,12 +133,26 @@ export default function CommentModerationClient() {
 
   // ⚠ 백엔드 CommentApiController 는 키워드 검색을 지원하지 않는다(CommentAdminService 주석 참조) — 검색어 입력을 두지 않는다.
   //   게시판·글 조건(bbsId·pstSn)은 서버가 받는다. 빈 조건은 보내지 않는다.
-  const { data: commentData, isPending: isListPending, isError, isPlaceholderData, isFetching, error, refetch } = useQuery(commentQueryOptions.adminList({
+  const commentQuery = useQuery(commentQueryOptions.adminList({
     page,
     size: pageSize,
     ...(boardId ? { bbsId: boardId } : {}),
     ...(postNumber ? { pstSn: Number(postNumber) } : {}),
   }));
+  const { data: commentData, isPending: isListPending, isError, isPlaceholderData, isFetching, error, refetch } = commentQuery;
+  const recovering = useQueryPageClamp({
+    query: commentQuery,
+    page,
+    size: pageSize,
+    enabled: !isError && !isPending,
+    keyForPage: (nextPage) => commentKeys.adminList({
+      page: nextPage,
+      size: pageSize,
+      ...(boardId ? { bbsId: boardId } : {}),
+      ...(postNumber ? { pstSn: Number(postNumber) } : {}),
+    }),
+    onPageChange: setPage,
+  });
   const comments = useMemo(() => commentData?.list || [], [commentData]);
   const selectedItem = useMemo(
     () => (selectedItemId === null ? null : comments.find((comment) => comment.ansSn === selectedItemId) ?? null),
@@ -187,7 +202,7 @@ export default function CommentModerationClient() {
         }]
       : []),
   ];
-  const showRecovery = !isListPending && !isPending && !isPlaceholderData && !isError && commentData !== undefined && comments.length === 0 && filtered;
+  const showRecovery = !isListPending && !isPending && !recovering && !isPlaceholderData && !isError && commentData !== undefined && comments.length === 0 && filtered;
 
   const deleteCommentMutation = useMutation({
     ...commentMutationOptions.removeAdmin(queryClient),
@@ -348,7 +363,7 @@ export default function CommentModerationClient() {
           accessibleLabel={`${LIST_LABEL} 목록`}
           columns={columns}
           data={comments}
-          loading={isListPending || isPending}
+          loading={isListPending || isPending || recovering}
           refreshing={isPlaceholderData && isFetching}
           error={error}
           onRetry={() => { void refetch(); }}

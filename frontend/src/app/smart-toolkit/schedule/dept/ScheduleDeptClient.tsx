@@ -17,6 +17,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { todayStorageYmd, toDisplayYmd } from '@/lib/format-date';
 import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { getDeptScheduleList } from '@/services/business/schedule/deptScheduleService';
@@ -66,15 +67,7 @@ export default function ScheduleDeptClient() {
     endDate: appliedEndDate,
   });
 
-  const {
-    data: schedulePageData,
-    isPending,
-    isError,
-    error: queryError,
-    refetch,
-    isPlaceholderData,
-    isFetching,
-  } = useQuery({
+  const scheduleQuery = useQuery({
     queryKey: [...SCHEDULE_LIST_ROOT, 'dept', authKey, appliedKeyword, appliedStartDate, appliedEndDate, appliedSortDir, page, pageUnit],
     enabled: !permissionPending && canReadSchedules,
     // 같은 권한 버전 안의 페이지 전환만 직전 데이터를 자리표시로 남긴다.
@@ -89,10 +82,27 @@ export default function ScheduleDeptClient() {
         ...(appliedSortDir === 'desc' ? { sortBy: 'schdlBgngYmd', sortDir: 'desc' } : {}),
       }),
   });
+  const {
+    data: schedulePageData,
+    isPending,
+    isError,
+    error: queryError,
+    refetch,
+    isPlaceholderData,
+    isFetching,
+  } = scheduleQuery;
+  const effectiveSize = schedulePageData && schedulePageData.size > 0 ? schedulePageData.size : pageUnit;
+  const recovering = useQueryPageClamp({
+    query: scheduleQuery,
+    page,
+    size: effectiveSize,
+    enabled: !permissionPending && canReadSchedules && !isError,
+    keyForPage: (nextPage) => [...SCHEDULE_LIST_ROOT, 'dept', authKey, appliedKeyword, appliedStartDate, appliedEndDate, appliedSortDir, nextPage, pageUnit],
+    onPageChange: (nextPage) => updateListState({ page: nextPage }),
+  });
 
   const schedules: DeptSchedule[] = canReadSchedules ? (schedulePageData?.list ?? []) : [];
   const total = schedulePageData?.total ?? 0;
-  const effectiveSize = schedulePageData && schedulePageData.size > 0 ? schedulePageData.size : pageUnit;
   const totalPages = Math.max(1, schedulePageData?.totalPage ?? Math.ceil(total / effectiveSize));
 
   const handleSubmitFilters = (keyword: string) => {
@@ -237,7 +247,7 @@ export default function ScheduleDeptClient() {
   }
   const hasAnyFilter = Boolean(appliedKeyword.trim()) || periodApplied;
   const isEmptyRefreshing = isPlaceholderData && isFetching && schedules.length === 0;
-  const showEmptyRecovery = !permissionPending && canReadSchedules && !isPending && !isEmptyRefreshing && !isError
+  const showEmptyRecovery = !permissionPending && canReadSchedules && !isPending && !isEmptyRefreshing && !recovering && !isError
     && schedules.length === 0 && hasAnyFilter;
 
   return (
@@ -336,7 +346,7 @@ export default function ScheduleDeptClient() {
               data={schedules}
               accessibleLabel="부서 일정 목록"
               keyField="schdlSn"
-              loading={permissionPending || isPending || isEmptyRefreshing}
+              loading={permissionPending || isPending || isEmptyRefreshing || recovering}
               refreshing={isPlaceholderData && isFetching}
               emptyMessage={emptyResultMessage(appliedKeyword, '등록된 부서 일정이 존재하지 않습니다.', periodApplied)}
               error={isError ? queryError : null}

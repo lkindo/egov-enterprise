@@ -3,7 +3,6 @@ package nuri.business.service.auth;
 import static nuri.business.service.auth.AuthorizationAdministrationSupport.placeholders;
 
 import java.sql.Timestamp;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -21,9 +20,21 @@ final class AccessReviewDao {
 
     /** 한 번에 넘기는 로그인 ID 수. */
     private static final int LOOKUP_SIZE = 500;
-    private static final int FETCH_SIZE = 1_000;
     private static final int WORK_BEGINS = 7;
     private static final int WORK_ENDS = 20;
+
+    private static final String COUNT_INQUIRIES_SQL =
+            "SELECT COALESCE(dmnd_user_id, '-'),"
+                    + " COUNT(*) FILTER (WHERE dwnld_yn IS NOT NULL AND dwnld_yn <> 'Y'),"
+                    + " COUNT(*) FILTER (WHERE dwnld_yn = 'Y'),"
+                    + " COUNT(*) FILTER (WHERE dwnld_yn IS NULL),"
+                    + " COUNT(*) FILTER (WHERE EXTRACT(ISODOW FROM inq_dt) IN (6, 7)"
+                    + " OR EXTRACT(HOUR FROM inq_dt) < " + WORK_BEGINS
+                    + " OR EXTRACT(HOUR FROM inq_dt) >= " + WORK_ENDS + ")"
+                    + " FROM tb_privacy_log"
+                    + " WHERE inq_dt >= ? AND inq_dt < ?"
+                    + " AND (srvc_nm IS NULL OR srvc_nm NOT LIKE 'AuditJournalApiController#%')"
+                    + " GROUP BY COALESCE(dmnd_user_id, '-')";
 
     /** 유효한 배정. 첫 값으로 오늘을 받는다. */
     private static final String ASSIGNMENTS = " FROM tb_authrt_user_map m JOIN tb_user_info u ON u.esntl_id=m.scrty_dcsn_trgt_id"
@@ -80,44 +91,22 @@ final class AccessReviewDao {
     }
 
     /** 한 사람의 조회 합계. */
-    static final class Inquiries {
-        private int views;
-        private int downloads;
-        private int unclassified;
-        private int outOfHours;
-
-        private void add(String downloaded, LocalDateTime at) {
-            if (downloaded == null) unclassified++;
-            else if ("Y".equals(downloaded)) downloads++;
-            else views++;
-            if (outOfHours(at)) outOfHours++;
-        }
-    }
-
-    /** 토·일요일과 평일 20시~다음 날 7시. 공휴일은 모른다. */
-    static boolean outOfHours(LocalDateTime at) {
-        DayOfWeek day = at.getDayOfWeek();
-        return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY || at.getHour() < WORK_BEGINS || at.getHour() >= WORK_ENDS;
+    record Inquiries(int views, int downloads, int unclassified, int outOfHours) {
     }
 
     /**
-     * 기간의 개인정보 조회 기록을 조회한 사람의 로그인 ID 로 센다. 기록은 한 줄씩 흘려 읽는다 — 석 달치를 한꺼번에 올리지 않는다. 감사 원장을
-     * 내려받은 기록은 뺀다. 원장을 보는 사람의 일이 이 점검으로 새어 나가지 않게 한다.
+     * 기간의 개인정보 조회 기록을 조회한 사람의 로그인 ID 로 센다. 감사 원장을 내려받은 기록은 뺀다 — 원장을 보는 사람의 일이
+     * 이 점검으로 새어 나가지 않게 한다. 업무 시간 밖은 토·일요일과 평일 20시~다음 날 7시(공휴일은 모른다).
      */
     Map<String, Inquiries> countInquiries(LocalDate from, LocalDate to) {
         Map<String, Inquiries> byLogin = new TreeMap<>();
-        jdbc.query(connection -> {
-            var statement = connection.prepareStatement("SELECT dmnd_user_id,inq_dt,dwnld_yn FROM tb_privacy_log WHERE inq_dt>=? AND inq_dt<?"
-                    + " AND (srvc_nm IS NULL OR srvc_nm NOT LIKE 'AuditJournalApiController#%')");
-            statement.setFetchSize(FETCH_SIZE);
-            statement.setObject(1, from.atStartOfDay());
-            statement.setObject(2, to.plusDays(1).atStartOfDay());
-            return statement;
-        }, rs -> {
-            String login = rs.getString(1);
-            byLogin.computeIfAbsent(login == null ? "-" : login, ignored -> new Inquiries())
-                    .add(rs.getString(3), rs.getObject(2, LocalDateTime.class));
-        });
+        jdbc.query(COUNT_INQUIRIES_SQL, rs -> {
+            byLogin.put(rs.getString(1), new Inquiries(
+                    Math.toIntExact(rs.getLong(2)),
+                    Math.toIntExact(rs.getLong(3)),
+                    Math.toIntExact(rs.getLong(4)),
+                    Math.toIntExact(rs.getLong(5))));
+        }, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
         return byLogin;
     }
 
@@ -131,8 +120,8 @@ final class AccessReviewDao {
         byLogin.forEach((login, inquiries) -> {
             Person person = people.getOrDefault(login, new Person(null, null, null, null, null));
             rows.add(new Object[]{reviewSn, person.esntlId(), login, person.name(), person.department(), person.status(),
-                    person.lastLogin() == null ? null : Timestamp.valueOf(person.lastLogin()), inquiries.views, inquiries.downloads,
-                    inquiries.outOfHours, inquiries.unclassified, actor, at, actor, at});
+                    person.lastLogin() == null ? null : Timestamp.valueOf(person.lastLogin()), inquiries.views(), inquiries.downloads(),
+                    inquiries.outOfHours(), inquiries.unclassified(), actor, at, actor, at});
         });
         jdbc.batchUpdate("INSERT INTO tb_acs_chck_trgt(acs_chck_sn,scrty_dcsn_trgt_id,user_id,user_nm,ognz_nm,user_stts_cd,last_lgn_dt,"
                 + "inq_nocs,dwnld_cnt,ovtm_inq_nocs,etc_nocs,onslf_yn,chg_yn,frst_rgtr_id,crt_dt,last_mdfr_id,mdfcn_dt)"

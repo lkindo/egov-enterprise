@@ -118,10 +118,12 @@ describe('보고함', () => {
     expect(await screen.findByText('받는 사람 없음')).toBeInTheDocument();
   });
 
-  it('메모 보고를 읽고 닫으면 메모 보고 화면이 들고 있던 같은 보고도 낡은 것으로 돌린다', async () => {
+  it('보고를 읽고 닫으면 종류에 따라 메모 보고 또는 업무 보고 화면이 들고 있던 같은 보고 캐시도 낡은 것으로 돌린다', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const held = [['memo-reports', 'received'], ['memo-report-detail', 'member', 5]];
-    for (const key of held) client.setQueryData(key, { drctnMttr: null });
+    const memoHeld = [['memo-reports', 'received'], ['memo-report-detail', 'member', 5]];
+    const workHeld = [['work-reports', '', '0', 'all', 1, 10]];
+    for (const key of memoHeld) client.setQueryData(key, { drctnMttr: null });
+    for (const key of workHeld) client.setQueryData(key, { list: [], total: 0 });
     const closeOpened = async (name: string) => {
       fireEvent.click(await screen.findByRole('button', { name }));
       fireEvent.click(within(await screen.findByRole('dialog')).getAllByRole('button', { name: '닫기' }).at(-1)!);
@@ -130,9 +132,10 @@ describe('보고함', () => {
     show('RECEIVED', client);
 
     await closeOpened('업무 보고 주간 업무 열기');
-    expect(held.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([false, false]);
+    expect(memoHeld.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([false, false]);
+    expect(workHeld.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true]);
     await closeOpened('메모 보고 장비 현황 열기');
-    expect(held.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true]);
+    expect(memoHeld.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true]);
   });
 
   it('1만 건을 넘으면 서버가 주는 데까지만 쪽을 내고 제목으로 찾으라고 한다', async () => {

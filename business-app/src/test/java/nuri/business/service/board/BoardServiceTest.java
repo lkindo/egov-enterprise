@@ -1261,7 +1261,7 @@ class BoardServiceTest {
         given(boardRepository.findById(pstSn)).willReturn(Optional.of(board));
         org.springframework.test.util.ReflectionTestUtils.setField(board, "version", 0); // [ADR-0040 결정 10] 상세에서 읽은 버전과 같다
         securityUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of("user1"));
-        given(fileService.getFileList(77L)).willReturn(java.util.Collections.nCopies(2, (nuri.business.service.file.dto.FileDto) null));
+        given(fileService.countFilesForUpdate(77L)).willReturn(2);
         given(boardMasterRepository.findById("BBS_01")).willReturn(Optional.of(BoardMaster.builder().bbsId("BBS_01")
                 .fileAtchPsbltyYn("Y").atchPsbltyFileQty(3).build()));
 
@@ -1269,6 +1269,7 @@ class BoardServiceTest {
                 java.util.List.of(upload("a.txt", 1), upload("b.txt", 1))))
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
         verify(fileService, never()).updateBoardFiles(any(), any());
+        verify(fileService, never()).getFileList(77L);
 
         boardService.updatePostWithFiles("BBS_01", pstSn, request, java.util.List.of(upload("a.txt", 1)));
         verify(fileService).updateBoardFiles(eq(77L), any());

@@ -561,4 +561,43 @@ describe('SmartNotificationHub', () => {
       .toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
     expect(mocks.toast).toHaveBeenCalledWith('선택한 알림 분류를 찾을 수 없어 조건을 해제했습니다.', 'info');
   });
+
+  it('2페이지가 비어 총 1페이지로 줄면 1페이지로 복귀하고, 읽지 않은 필터에서 모두 읽음 처리해도 1페이지로 이동한다', async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem(
+      'egov.list-session.v1:notifications-center',
+      JSON.stringify({ readFilter: 'all', category: 'all', keyword: '', sortDir: 'desc', page: 2, pageUnit: 20 }),
+    );
+    serve({
+      getNotifications: ({ query }) => (query?.page === 2
+        ? { list: [], total: 2, page: 1, size: 20, totalPage: 1 }
+        : { list: [UNREAD, READ], total: 2, page: 0, size: 20, totalPage: 1 }),
+    });
+    const { unmount } = renderHub();
+    await waitFor(() => expect(calls('getNotifications').some((call) => (
+      call[1]?.query?.page === 2 && call[1]?.query?.size === 20
+    ))).toBe(true));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+    expect(await screen.findByText('결재 요청')).toBeInTheDocument();
+    expect(mocks.toast).not.toHaveBeenCalledWith('선택한 알림 분류를 찾을 수 없어 조건을 해제했습니다.', 'info');
+    unmount();
+
+    window.sessionStorage.setItem(
+      'egov.list-session.v1:notifications-center',
+      JSON.stringify({ readFilter: 'unread', category: 'all', keyword: '', sortDir: 'desc', page: 2, pageUnit: 20 }),
+    );
+    serve({
+      getNotifications: ({ query }) => ({ list: query?.page === 2 ? [UNREAD] : [], total: query?.page === 2 ? 21 : 0, page: query?.page === 2 ? 1 : 0, size: 20, totalPage: query?.page === 2 ? 2 : 1 }),
+      markAllAsRead: () => 21,
+    });
+    renderHub();
+    await screen.findByText('결재 요청');
+    expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { readYn: 'N', page: 2, size: 20 }, config: { suppressErrorToast: true } });
+    await user.click(screen.getByRole('button', { name: '받은 알림 모두 읽음' }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { readYn: 'N', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+    expect(mocks.toast).not.toHaveBeenCalledWith('선택한 알림 분류를 찾을 수 없어 조건을 해제했습니다.', 'info');
+  });
 });

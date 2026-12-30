@@ -298,6 +298,12 @@ public class FileService extends BaseAbstractService {
         return readSupport.snapshotForUpdate(atchFileSn);
     }
 
+    /** 첨부 개수 상한 검사와 파일 추가를 같은 부모 잠금 아래 직렬화한다. */
+    @Transactional
+    public int countFilesForUpdate(@Nullable Long atchFileSn) {
+        return atchFileSn == null ? 0 : readSupport.snapshotForUpdate(atchFileSn).files().size();
+    }
+
     /** 파일 다운로드를 위한 리소스 조회 — 메타데이터 조회·인가 후 DB 연결 밖에서 저장소를 읽는다. */
     @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public Resource getFileResource(Long atchFileSn, Integer fileSn) throws IOException {

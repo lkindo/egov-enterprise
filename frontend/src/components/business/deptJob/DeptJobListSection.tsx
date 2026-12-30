@@ -27,6 +27,7 @@ import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { DeptJobBoxManageDialog } from '@/components/business/deptJob/DeptJobBoxManageDialog';
 import { DeptJobBoxCombobox } from '@/components/business/deptJob/DeptJobBoxCombobox';
@@ -179,15 +180,7 @@ export function DeptJobListSection({
 
   const effectiveDeptId = canUpdateAll && jobScope === 'dept' ? deptId : '';
   const showDeptFilter = canUpdateAll && canReadDepts && jobScope === 'dept';
-  const {
-    data: jobData,
-    isPending: isJobLoading,
-    isError: isJobError,
-    error: jobError,
-    refetch: refetchJobs,
-    isPlaceholderData,
-    isFetching,
-  } = useQuery({
+  const jobQuery = useQuery({
     queryKey: deptJobKeys.jobs(searchKeyword, jobPage, jobScope, pageUnit, jobStatus, {
       searchCondition,
       deptTaskBoxSn,
@@ -214,8 +207,33 @@ export function DeptJobListSection({
         ...(parsedSort.sortBy ? { sortBy: parsedSort.sortBy, sortDir: parsedSort.sortDir } : {}),
       }),
   });
+  const {
+    data: jobData,
+    isPending: isJobLoading,
+    isError: isJobError,
+    error: jobError,
+    refetch: refetchJobs,
+    isPlaceholderData,
+    isFetching,
+  } = jobQuery;
   const jobs = jobData?.list || [];
   const jobTotalPages = jobData?.totalPage ?? 1;
+  const recovering = useQueryPageClamp({
+    query: jobQuery,
+    page: jobPage,
+    size: pageUnit,
+    enabled: !isJobError,
+    keyForPage: (nextPage) => deptJobKeys.jobs(searchKeyword, nextPage, jobScope, pageUnit, jobStatus, {
+      searchCondition,
+      deptTaskBoxSn,
+      deptId: effectiveDeptId,
+      urgentOnly,
+      priority,
+      taskStatus,
+      sortKey,
+    }),
+    onPageChange: (nextPage) => updateListState({ jobPage: nextPage }),
+  });
 
   // 삭제된 업무함(404)만 자동 해제한다. 403 은 타 부서 업무함의 본인 담당 업무를 정상 열람할 수 있어
   // 다른 필터·마지막 완료로 0건이 돼도 조건을 유지하고, 필요하면 조건 칩이나 복구 버튼으로 수동 해제한다.
@@ -752,7 +770,7 @@ export function DeptJobListSection({
     });
   }
 
-  const showEmptyRecovery = !isJobLoading && !isJobError && jobs.length === 0 && (recoveryActions.length > 0 || hasExtraFilter);
+  const showEmptyRecovery = !isJobLoading && !recovering && !isJobError && jobs.length === 0 && (recoveryActions.length > 0 || hasExtraFilter);
   // 배정 가능 여부(assignableOnly) 검증을 통과한 업무함만 등록 모달에 미리 채워 403 제출 실패를 막는다.
   const canPrefillBox = deptTaskBoxSn > 0 && Boolean(storedBox?.deptTaskBoxSn);
 
@@ -763,7 +781,7 @@ export function DeptJobListSection({
         data={jobs}
         keyField="deptTaskSn"
         accessibleLabel="부서 업무 목록"
-        loading={isJobLoading}
+        loading={isJobLoading || recovering}
         refreshing={isPlaceholderData && isFetching}
         emptyMessage={emptyMessage}
         error={isJobError ? (jobError instanceof Error ? jobError : new Error('업무 목록을 불러오지 못했습니다.')) : null}
