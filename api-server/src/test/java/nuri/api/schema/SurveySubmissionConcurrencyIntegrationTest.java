@@ -699,7 +699,8 @@ class SurveySubmissionConcurrencyIntegrationTest {
     @Test
     void statusConditionsSearchPatternCharactersLiterally() {
         listed("100%_a\\b!", null, null, "Y");
-        listed("100XXa\\b!", null, null, "Y");
+        listed("100XX_a\\b!", null, null, "Y");
+        listed("100%Xa\\b!", null, null, "Y");
 
         authenticateEditor();
         assertThat(titles("100%_a\\b!", "ACTIVE")).containsExactly("100%_a\\b!");

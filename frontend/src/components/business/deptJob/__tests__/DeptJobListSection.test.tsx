@@ -437,7 +437,7 @@ describe('DeptJobListSection composed write contract', () => {
 
     fireEvent.click(screen.getByTestId('job-delete'));
 
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.', 'error'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 바꿔 삭제하지 않았습니다. 최신 내용을 확인한 뒤 다시 삭제해 주세요.', 'error'));
     expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: deptJobKeys.jobsRoot });
   });
 

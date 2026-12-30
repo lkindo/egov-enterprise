@@ -1104,6 +1104,23 @@ class DeptJobServiceTest {
     }
 
     @Test
+    @DisplayName("부서업무 삭제 - 첨부가 있는 업무도 버전이 틀리면 저장소에서 지울 준비를 하기 전에 거절한다")
+    void deleteDeptJob_checksVersionBeforePreparingAttachmentDiscard() {
+        authenticateAsAdmin();
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob)); // 지금 버전 0
+        org.springframework.test.util.ReflectionTestUtils.setField(attachmentAssignmentPolicy, "transactionManager",
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
+        // 지울 첨부를 고르는 단계만 실행한다. 여기서 거절하지 않으면 저장소까지 간다.
+        doAnswer(invocation -> invocation.<java.util.function.Supplier<Long>>getArgument(0).get())
+                .when(attachmentAssignmentPolicy).runWithPreparedDiscard(any(), any());
+
+        BusinessException error = assertThrows(BusinessException.class, () -> deptJobService.deleteDeptJob(1L, 3));
+
+        assertEquals(CommonErrorCode.CONCURRENT_MODIFICATION, error.getErrorCode());
+        verify(attachmentAssignmentPolicy).runWithPreparedDiscard(any(), any());
+    }
+
+    @Test
     @DisplayName("부서업무 삭제 - 담당자도 관리자도 아니면 403")
     void deleteDeptJob_deniedForNonPic() {
         when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob)); // picId = USER1

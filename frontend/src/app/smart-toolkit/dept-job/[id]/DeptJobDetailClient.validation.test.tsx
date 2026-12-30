@@ -315,7 +315,7 @@ describe('DeptJobDetailClient server validation ownership', () => {
     view.rerender(<DeptJobDetailClient deptTaskSn={7} />);
     await act(async () => confirmDelete(true));
 
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.'));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('다른 사용자가 먼저 바꿔 삭제하지 않았습니다. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'));
     expect(mocks.deleteDeptJob).toHaveBeenCalledExactlyOnceWith(7, 5);
     expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: deptJobKeys.detail(7) });
     expect(mocks.routerPush).not.toHaveBeenCalled();

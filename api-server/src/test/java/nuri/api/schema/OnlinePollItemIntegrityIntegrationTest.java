@@ -83,9 +83,10 @@ class OnlinePollItemIntegrityIntegrationTest {
         listed("없는 종료일", yesterday, "29990231", "N");
         listed("빈 종료일", yesterday, null, "N");
         listed("100%_a\\b!", now, now, "N");
-        listed("100XXa\\b!", now, now, "N");
+        listed("100XX_a\\b!", now, now, "N");
+        listed("100%Xa\\b!", now, now, "N");
 
-        assertThat(names("", "ACTIVE")).containsExactlyInAnyOrder("기간 안", "오늘 하루", "100%_a\\b!", "100XXa\\b!");
+        assertThat(names("", "ACTIVE")).containsExactlyInAnyOrder("기간 안", "오늘 하루", "100%_a\\b!", "100XX_a\\b!", "100%Xa\\b!");
         assertThat(names("", "SCHEDULED")).containsExactly("내일부터");
         assertThat(names("", "CLOSED")).containsExactly("어제까지");
         assertThat(names("", "SUSPENDED")).containsExactly("중지");
