@@ -17,6 +17,7 @@ const harness = vi.hoisted(() => ({
   getFaqs: vi.fn(),
   getFaqDetail: vi.fn(),
   getQnas: vi.fn(),
+  getHelpGuides: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -25,6 +26,7 @@ vi.mock('@/services/business/user/help/HelpUserService', () => ({
     getFaqs: harness.getFaqs,
     getFaqDetail: harness.getFaqDetail,
     getQnas: harness.getQnas,
+    getHelpGuides: harness.getHelpGuides,
   },
   isQnaSolved: () => false,
 }));
@@ -37,6 +39,30 @@ vi.mock('@/app/components/ui/toast', () => ({
 vi.mock('@/app/components/layout/DynamicBreadcrumb', () => ({ DynamicBreadcrumb: () => null }));
 
 import HelpClient from '../HelpClient';
+
+class TestBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return <div role="alert">전체 화면 오류 경계</div>;
+    }
+    return this.props.children;
+  }
+}
+
+/** 앱과 같은 조회 설정과 오류 경계 안에서 그린다 — 첫 5xx 를 화면 전체 오류로 올리는 설정이 여기에 있다. */
+const renderInApp = () => rtlRender(
+  <QueryClientProvider client={createAppQueryClient()}>
+    <TestBoundary>
+      <HelpClient />
+    </TestBoundary>
+  </QueryClientProvider>,
+);
+
+const http503 = Object.assign(new Error('Service Unavailable'), { response: { status: 503 } });
 
 /**
  * 도움말 센터는 조회 중·조회 실패를 "등록된 … 없습니다"로 말하지 않는다.
@@ -176,34 +202,13 @@ describe('HelpClient 조회 상태', () => {
   });
 
   it('운영 QueryClient 설정에서 1페이지 성공 뒤 다음 페이지 503 실패를 오류 경계로 승격하지 않고 인라인 재시도를 유지한다', async () => {
-    class TestBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
-      state = { hasError: false };
-      static getDerivedStateFromError() {
-        return { hasError: true };
-      }
-      render() {
-        if (this.state.hasError) {
-          return <div role="alert">전체 화면 오류 경계</div>;
-        }
-        return this.props.children;
-      }
-    }
-
-    const http503 = Object.assign(new Error('Service Unavailable'), { response: { status: 503 } });
     harness.getFaqs
       .mockResolvedValueOnce({ list: [{ faqId: '1', qstnTtl: '첫 페이지 질문' }], total: 11, size: 10 })
       .mockRejectedValueOnce(http503)
       .mockResolvedValueOnce({ list: [{ faqId: '11', qstnTtl: '두 번째 페이지 질문' }], total: 11, size: 10 });
 
-    const appClient = createAppQueryClient();
     const user = userEvent.setup();
-    rtlRender(
-      <QueryClientProvider client={appClient}>
-        <TestBoundary>
-          <HelpClient />
-        </TestBoundary>
-      </QueryClientProvider>,
-    );
+    renderInApp();
 
     expect(await screen.findByRole('button', { name: /첫 페이지 질문/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
@@ -213,5 +218,35 @@ describe('HelpClient 조회 상태', () => {
 
     await user.click(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' }));
     expect(await screen.findByRole('button', { name: /두 번째 페이지 질문/ })).toBeInTheDocument();
+  });
+
+  it('탭을 바꾼 직후 이전 탭의 첫 조회가 503 으로 실패해도 화면을 바꾸지 않고 새 탭을 보인다', async () => {
+    let failFaqs: (reason: unknown) => void = () => undefined;
+    harness.getFaqs.mockReturnValue(new Promise((_, reject) => { failFaqs = reject; }));
+    harness.getQnas.mockResolvedValue({ list: [{ qaId: '1', qstnTtl: '합성 문의' }], total: 1, size: 10 });
+    renderInApp();
+    await waitFor(() => expect(harness.getFaqs).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('tab', { name: /1:1 Q&A 문의/ }));
+    // 새 탭의 조회가 시작되기 전이다 — 떠난 탭의 조회가 아직 화면에 붙어 있을 때 실패시킨다.
+    expect(harness.getQnas).not.toHaveBeenCalled();
+    await act(async () => { failFaqs(http503); });
+
+    expect(await screen.findByRole('link', { name: '합성 문의' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['FAQ', /FAQ 자주 묻는 질문/, harness.getFaqs, '자주 묻는 질문을 불러오지 못했습니다.'],
+    ['Q&A', /1:1 Q&A 문의/, harness.getQnas, 'Q&A 문의 내역을 불러오지 못했습니다.'],
+    ['도움말', /^도움말$/, harness.getHelpGuides, '도움말을 불러오지 못했습니다.'],
+  ] as const)('%s 탭의 첫 조회가 503 으로 실패하면 화면을 바꾸지 않고 그 탭 안에서 알린다', async (_label, tabName, load, message) => {
+    load.mockRejectedValue(http503);
+    renderInApp();
+    // 지연 조회가 시작되기 전에 옮긴다 — 먼저 받은 목록이 있으면 첫 조회의 실패로 치지 않는다.
+    fireEvent.click(screen.getByRole('tab', { name: tabName }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: tabName })).toHaveAttribute('aria-selected', 'true');
   });
 });

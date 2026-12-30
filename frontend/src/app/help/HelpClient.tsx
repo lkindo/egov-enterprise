@@ -151,8 +151,8 @@ export default function HelpClient() {
     queryKey: listKey(debouncedQuery),
     enabled: debouncedQuery !== null,
     retry: false,
-    // 온라인 매뉴얼 탭은 두 목록을 따로 받는다. 한쪽의 실패가 화면 전체를 오류로 바꾸지 않는다.
-    ...(debouncedQuery?.tab === 'manual' ? { throwOnError: false } : {}),
+    // 실패는 그 탭 안에서 알린다. 탭을 바꾼 직후에는 떠난 탭의 조회가 아직 붙어 있어, 화면 전체 오류로 올리면 새 탭까지 가린다.
+    throwOnError: false,
     placeholderData: undefined,
     queryFn: async () => {
       const current = debouncedQuery!;
