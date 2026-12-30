@@ -107,8 +107,371 @@ export function migrationShardGradleArguments(shard, profile = loadMigrationDura
   ];
 }
 
+// Zero-skip enforcement targets the Linux CI shard environment (some POSIX-only tests use assumptions on Windows).
+function skipXmlWhitespaceAndComments(xml, startIndex, file) {
+  let i = startIndex;
+  while (i < xml.length) {
+    while (i < xml.length && /\s/.test(xml[i])) i += 1;
+    if (xml.startsWith('<!--', i)) {
+      const end = xml.indexOf('-->', i + 4);
+      if (end < 0) {
+        throw new Error(`migration shard XML has unclosed comment: ${file}`);
+      }
+      i = end + 3;
+      continue;
+    }
+    if (xml.startsWith('-->', i)) {
+      throw new Error(`migration shard XML has stray comment close: ${file}`);
+    }
+    break;
+  }
+  return i;
+}
+
+function scanOpeningTag(xml, startIndex, file) {
+  let quote = null;
+  for (let i = startIndex; i < xml.length; i += 1) {
+    const c = xml[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '>') {
+      const selfClosing = xml[i - 1] === '/';
+      return {
+        raw: xml.slice(startIndex, selfClosing ? i - 1 : i),
+        selfClosing,
+        endIndex: i + 1,
+      };
+    }
+  }
+  throw new Error(`migration shard XML has unclosed tag: ${file}`);
+}
+
+function parseXmlAttributes(attrText, file) {
+  const attrs = new Map();
+  const re = /\s*([A-Za-z_][A-Za-z0-9._:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+  let pos = 0;
+  while (pos < attrText.length) {
+    while (pos < attrText.length && /\s/.test(attrText[pos])) pos += 1;
+    if (pos >= attrText.length) break;
+    re.lastIndex = pos;
+    const match = re.exec(attrText);
+    if (!match) {
+      throw new Error(`migration shard XML has malformed attributes: ${file}`);
+    }
+    const name = match[1];
+    if (attrs.has(name)) {
+      throw new Error(`migration shard XML has duplicate attribute '${name}': ${file}`);
+    }
+    attrs.set(name, match[2] ?? match[3]);
+    pos = re.lastIndex;
+  }
+  return attrs;
+}
+
+function parseCountAttribute(attrs, name, file) {
+  const raw = attrs.get(name);
+  if (raw === undefined || !/^\d+$/.test(raw)) {
+    throw new Error(`migration shard XML missing valid '${name}' count: ${file}`);
+  }
+  return Number(raw);
+}
+
+function parseSuiteCounts(xmlFile, expectedOuterClass) {
+  const xml = readFileSync(xmlFile, 'utf8').replace(/^\uFEFF/, '');
+  let i = 0;
+  while (i < xml.length && /\s/.test(xml[i])) i += 1;
+  if (xml.startsWith('<?xml', i)) {
+    const declEnd = xml.indexOf('?>', i + 5);
+    if (declEnd < 0) {
+      throw new Error(`migration shard XML has unclosed XML declaration: ${xmlFile}`);
+    }
+    i = declEnd + 2;
+  }
+  i = skipXmlWhitespaceAndComments(xml, i, xmlFile);
+  if (xml.startsWith('<!DOCTYPE', i) || xml.startsWith('<![CDATA[', i)) {
+    throw new Error(`migration shard XML has unsupported prolog before <testsuite>: ${xmlFile}`);
+  }
+  if (!/^<testsuite(?:\s|\/|>)/.test(xml.slice(i))) {
+    throw new Error(`migration shard XML root must be a single <testsuite>: ${xmlFile}`);
+  }
+  const openTag = scanOpeningTag(xml, i + '<testsuite'.length, xmlFile);
+  const attrs = parseXmlAttributes(openTag.raw, xmlFile);
+  const tests = parseCountAttribute(attrs, 'tests', xmlFile);
+  const skipped = parseCountAttribute(attrs, 'skipped', xmlFile);
+  const failures = parseCountAttribute(attrs, 'failures', xmlFile);
+  const errors = parseCountAttribute(attrs, 'errors', xmlFile);
+  if (skipped > 0) {
+    throw new Error(`migration shard XML has skipped tests (skipped=${skipped}, tests=${tests}): ${xmlFile}`);
+  }
+  if (failures > 0 || errors > 0) {
+    throw new Error(`migration shard XML has failures (failures=${failures}, errors=${errors}, tests=${tests}): ${xmlFile}`);
+  }
+  i = openTag.endIndex;
+  if (openTag.selfClosing) {
+    const tail = skipXmlWhitespaceAndComments(xml, i, xmlFile);
+    if (tail !== xml.length) {
+      throw new Error(`migration shard XML has trailing content after <testsuite/>: ${xmlFile}`);
+    }
+    if (tests !== 0) {
+      throw new Error(`migration shard XML declared tests=${tests} does not match actual <testcase> count 0: ${xmlFile}`);
+    }
+    return 0;
+  }
+
+  const stack = ['testsuite'];
+  let actualTestcases = 0;
+  while (i < xml.length && stack.length > 0) {
+    if (xml.startsWith('<![CDATA[', i)) {
+      const end = xml.indexOf(']]>', i + 9);
+      if (end < 0) {
+        throw new Error(`migration shard XML has unclosed CDATA section: ${xmlFile}`);
+      }
+      i = end + 3;
+      continue;
+    }
+    if (xml.startsWith('<!--', i)) {
+      const end = xml.indexOf('-->', i + 4);
+      if (end < 0) {
+        throw new Error(`migration shard XML has unclosed comment: ${xmlFile}`);
+      }
+      i = end + 3;
+      continue;
+    }
+    if (xml.startsWith('</', i)) {
+      const end = xml.indexOf('>', i + 2);
+      if (end < 0) {
+        throw new Error(`migration shard XML has unclosed closing tag: ${xmlFile}`);
+      }
+      const closeName = xml.slice(i + 2, end).trim();
+      if (!/^[A-Za-z_][A-Za-z0-9._:-]*$/.test(closeName) || stack[stack.length - 1] !== closeName) {
+        throw new Error(`migration shard XML has mismatched or unclosed tag '</${closeName}>': ${xmlFile}`);
+      }
+      stack.pop();
+      i = end + 1;
+      continue;
+    }
+    if (xml[i] === '<') {
+      if (xml.startsWith('<!', i) || xml.startsWith('<?', i)) {
+        throw new Error(`migration shard XML has unsupported markup inside <testsuite>: ${xmlFile}`);
+      }
+      const nameMatch = /^<([A-Za-z_][A-Za-z0-9._:-]*)(?=[\s/>])/.exec(xml.slice(i));
+      if (!nameMatch) {
+        throw new Error(`migration shard XML has malformed opening tag: ${xmlFile}`);
+      }
+      const tagName = nameMatch[1];
+      if (tagName === 'testsuite') {
+        throw new Error(`migration shard XML has nested or multiple <testsuite> elements: ${xmlFile}`);
+      }
+      if (tagName === 'skipped' || tagName === 'failure' || tagName === 'error') {
+        throw new Error(`migration shard XML contains <skipped>, <failure>, or <error> element: ${xmlFile}`);
+      }
+      const tag = scanOpeningTag(xml, i + 1 + tagName.length, xmlFile);
+      const tagAttrs = parseXmlAttributes(tag.raw, xmlFile);
+      if (tagName === 'testcase') {
+        if (stack.length !== 1 || stack[0] !== 'testsuite') {
+          throw new Error(`migration shard XML has <testcase> outside <testsuite>: ${xmlFile}`);
+        }
+        const className = tagAttrs.get('classname');
+        if (!className || (className !== expectedOuterClass && !className.startsWith(`${expectedOuterClass}$`))) {
+          throw new Error(`migration shard XML testcase classname '${className ?? ''}' does not match '${expectedOuterClass}': ${xmlFile}`);
+        }
+        actualTestcases += 1;
+      }
+      if (!tag.selfClosing) stack.push(tagName);
+      i = tag.endIndex;
+      continue;
+    }
+    const nextLt = xml.indexOf('<', i);
+    const textEnd = nextLt < 0 ? xml.length : nextLt;
+    const text = xml.slice(i, textEnd);
+    if (text.includes('-->') || text.includes(']]>')) {
+      throw new Error(`migration shard XML has stray terminator in text: ${xmlFile}`);
+    }
+    i = textEnd;
+  }
+  if (stack.length !== 0) {
+    throw new Error(`migration shard XML is unclosed (open tag '${stack[stack.length - 1]}'): ${xmlFile}`);
+  }
+  const tail = skipXmlWhitespaceAndComments(xml, i, xmlFile);
+  if (tail !== xml.length) {
+    throw new Error(`migration shard XML has trailing content after </testsuite>: ${xmlFile}`);
+  }
+  if (actualTestcases !== tests) {
+    throw new Error(`migration shard XML declared tests=${tests} does not match actual <testcase> count ${actualTestcases}: ${xmlFile}`);
+  }
+  return tests;
+}
+
+function decodeJavaUnicodeEscapes(source) {
+  let out = '';
+  let i = 0;
+  while (i < source.length) {
+    if (source[i] !== '\\') {
+      out += source[i];
+      i += 1;
+      continue;
+    }
+    let slashEnd = i;
+    while (slashEnd < source.length && source[slashEnd] === '\\') slashEnd += 1;
+    const count = slashEnd - i;
+    if (count % 2 === 1 && source[slashEnd] === 'u') {
+      let uEnd = slashEnd;
+      while (uEnd < source.length && source[uEnd] === 'u') uEnd += 1;
+      const hex = source.slice(uEnd, uEnd + 4);
+      if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+        out += '\\'.repeat(count - 1) + String.fromCharCode(parseInt(hex, 16));
+        i = uEnd + 4;
+        continue;
+      }
+    }
+    out += source.slice(i, slashEnd);
+    i = slashEnd;
+  }
+  return out;
+}
+
+function maskJavaCode(source) {
+  const output = source.split('');
+  let state = 'code';
+  for (let i = 0; i < source.length; i += 1) {
+    const c = source[i];
+    const next = source[i + 1];
+    const third = source[i + 2];
+    if (state === 'line') {
+      if (c === '\n') state = 'code';
+      else output[i] = ' ';
+      continue;
+    }
+    if (state === 'block') {
+      if (c === '*' && next === '/') {
+        output[i] = output[i + 1] = ' ';
+        i += 1;
+        state = 'code';
+      } else if (c !== '\n' && c !== '\r') output[i] = ' ';
+      continue;
+    }
+    if (state === 'string' || state === 'char') {
+      if (c === '\\') {
+        output[i] = ' ';
+        if (i + 1 < output.length) output[i + 1] = ' ';
+        i += 1;
+      } else if ((state === 'string' && c === '"') || (state === 'char' && c === "'")) {
+        output[i] = ' ';
+        state = 'code';
+      } else if (c !== '\n' && c !== '\r') output[i] = ' ';
+      continue;
+    }
+    if (state === 'text-block') {
+      if (c === '"' && next === '"' && third === '"') {
+        output[i] = output[i + 1] = output[i + 2] = ' ';
+        i += 2;
+        state = 'code';
+      } else if (c !== '\n' && c !== '\r') output[i] = ' ';
+      continue;
+    }
+    if (c === '/' && next === '/') {
+      output[i] = output[i + 1] = ' ';
+      i += 1;
+      state = 'line';
+    } else if (c === '/' && next === '*') {
+      output[i] = output[i + 1] = ' ';
+      i += 1;
+      state = 'block';
+    } else if (c === '"' && next === '"' && third === '"') {
+      output[i] = output[i + 1] = output[i + 2] = ' ';
+      i += 2;
+      state = 'text-block';
+    } else if (c === '"') {
+      output[i] = ' ';
+      state = 'string';
+    } else if (c === "'") {
+      output[i] = ' ';
+      state = 'char';
+    }
+  }
+  return output.join('');
+}
+
+function stripOuterParens(expr) {
+  let current = expr.trim();
+  while (current.startsWith('(') && current.endsWith(')')) {
+    let depth = 0;
+    let wrapsAll = true;
+    for (let i = 0; i < current.length; i += 1) {
+      if (current[i] === '(') depth += 1;
+      else if (current[i] === ')') depth -= 1;
+      if (depth === 0 && i < current.length - 1) {
+        wrapsAll = false;
+        break;
+      }
+    }
+    if (!wrapsAll || depth !== 0) break;
+    current = current.slice(1, -1).trim();
+  }
+  return current;
+}
+
+export function hasDisabledWithoutDocker(source) {
+  const code = maskJavaCode(decodeJavaUnicodeEscapes(source));
+  const re = /@\s*(?:[A-Za-z_$][\w$]*\s*\.\s*)*Testcontainers\b/g;
+  let match;
+  while ((match = re.exec(code)) !== null) {
+    let cursor = re.lastIndex;
+    while (cursor < code.length && /\s/.test(code[cursor])) cursor += 1;
+    if (code[cursor] !== '(') continue;
+    let depth = 0;
+    let end = -1;
+    for (let i = cursor; i < code.length; i += 1) {
+      if (code[i] === '(') depth += 1;
+      else if (code[i] === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end < 0) return true;
+    const inner = code.slice(cursor + 1, end);
+    const args = [];
+    let argDepth = 0;
+    let start = 0;
+    for (let i = 0; i < inner.length; i += 1) {
+      if (inner[i] === '(' || inner[i] === '{') argDepth += 1;
+      else if (inner[i] === ')' || inner[i] === '}') argDepth -= 1;
+      else if (inner[i] === ',' && argDepth === 0) {
+        args.push(inner.slice(start, i));
+        start = i + 1;
+      }
+    }
+    args.push(inner.slice(start));
+    for (const arg of args) {
+      const kv = /^\s*disabledWithoutDocker\s*=\s*([\s\S]+?)\s*$/.exec(arg);
+      if (kv && stripOuterParens(kv[1]) !== 'false') return true;
+    }
+  }
+  return false;
+}
+
+export function verifyMigrationTestSourcesNoDockerSkip(root = repoRoot) {
+  const sourceRoot = join(root, 'migration-tool', 'src', 'test', 'java');
+  if (!existsSync(sourceRoot)) throw new Error(`migration test source root is missing: ${relative(root, sourceRoot)}`);
+  for (const file of walkJavaFiles(sourceRoot)) {
+    if (hasDisabledWithoutDocker(readFileSync(file, 'utf8'))) {
+      throw new Error(`migration test must not use @Testcontainers(disabledWithoutDocker != false): ${relative(root, file)}`);
+    }
+  }
+}
+
 export function verifyMigrationShardResults(selectedClasses, resultRoot) {
-  const actual = [...new Set(walkFiles(resultRoot)
+  const xmlFiles = walkFiles(resultRoot)
+    .filter((file) => /^TEST-(.+?)(?:\$.*)?\.xml$/.test(basename(file)));
+  const testsByClass = new Map();
+  const actual = [...new Set(xmlFiles
     .map((file) => basename(file).match(/^TEST-(.+?)(?:\$.*)?\.xml$/)?.[1])
     .filter(Boolean))].sort();
   const expected = [...selectedClasses].sort();
@@ -116,6 +479,15 @@ export function verifyMigrationShardResults(selectedClasses, resultRoot) {
     const missing = expected.filter((name) => !actual.includes(name));
     const unexpected = actual.filter((name) => !expected.includes(name));
     throw new Error(`migration shard result census mismatch; missing=${missing.join(',')} unexpected=${unexpected.join(',')}`);
+  }
+  for (const xmlFile of xmlFiles) {
+    const outerClass = basename(xmlFile).match(/^TEST-(.+?)(?:\$.*)?\.xml$/)[1];
+    testsByClass.set(outerClass, (testsByClass.get(outerClass) ?? 0) + parseSuiteCounts(xmlFile, outerClass));
+  }
+  for (const className of expected) {
+    if ((testsByClass.get(className) ?? 0) <= 0) {
+      throw new Error(`migration shard class executed no tests (tests=0): ${className}`);
+    }
   }
   return actual;
 }

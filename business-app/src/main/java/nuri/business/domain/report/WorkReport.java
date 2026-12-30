@@ -31,7 +31,7 @@ public class WorkReport extends BaseEntity implements Serializable {
     @Column(length = 12)
     private String rptSeCd;
 
-    @Column(length = 20)
+    @Column(length = 20, nullable = false)
     private String userId;
 
     /**

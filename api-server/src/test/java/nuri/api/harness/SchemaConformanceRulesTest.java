@@ -4,10 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.EntityListeners;
+import jakarta.persistence.ExcludeSuperclassListeners;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import org.springframework.data.annotation.CreatedBy;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import java.sql.Types;
 import java.util.List;
 import java.util.Map;
@@ -156,6 +164,88 @@ class SchemaConformanceRulesTest {
         assertThat(audit("NUMERIC(19,0)", "VARCHAR(99)", "NUMERIC(10,0)")).singleElement().asString().contains("[길이 초과]");
         assertThat(audit("NUMERIC(19,0)", "TEXT", "NUMERIC(10,0)")).isEmpty();
         assertThat(audit("NUMERIC(19,0)", "VARCHAR(100)", "NUMERIC(7,0)")).singleElement().asString().contains("[숫자 변환 불일치]");
+    }
+
+    @Embeddable
+    private static class SampleKey {
+        @Column(name = "part_id", length = 20) String partId;
+    }
+
+    @Table(name = "tb_null_sample")
+    @EntityListeners(AuditingEntityListener.class)
+    private static class NullSampleEntity {
+        @EmbeddedId SampleKey key;
+        @Version Integer version;
+        @CreatedDate
+        @Column(length = 20)
+        String createdAt;
+        @CreatedBy
+        @Column(length = 20)
+        String createdBy;
+        @Column(name = "flag") boolean flag;
+        @Column(name = "ro", insertable = false, length = 10) String readOnly;
+        @Column(name = "ro_upd", insertable = false, updatable = false, length = 10) String readOnlyFixed;
+        @Column(name = "req_ok", nullable = false, length = 10) String requiredOk;
+        @Column(name = "req_missing", length = 10) String requiredMissing;
+    }
+
+    @Table(name = "tb_unaudited_sample")
+    private static class UnauditedSampleEntity {
+        @CreatedDate
+        @Column(length = 20)
+        String createdAt;
+        @CreatedBy
+        @Column(length = 20)
+        String createdBy;
+    }
+
+    @EntityListeners(AuditingEntityListener.class)
+    private static class AuditedBase {
+        @CreatedDate
+        @Column(length = 20)
+        String createdAt;
+    }
+
+    @Table(name = "tb_excluded_listener")
+    @ExcludeSuperclassListeners
+    private static class ExcludedListenerEntity extends AuditedBase {
+    }
+
+    @Table(name = "tb_noninsertable_audit")
+    @EntityListeners(AuditingEntityListener.class)
+    private static class NonInsertableAuditEntity {
+        @CreatedDate
+        @Column(length = 20, insertable = false)
+        String createdAt;
+    }
+
+    @Test
+    @DisplayName("물리 NOT NULL 컬럼은 비-null 근거가 없거나 insertable=false 단독·감사 리스너 누락/제외·비삽입 감사 필드면 붉다")
+    void notNullColumnsRequireJpaNonNullDeclaration() {
+        Map<String, Map<String, String>> schema = Map.of(
+                "tb_null_sample", Map.of(
+                        "part_id", "VARCHAR(20)", "version", "INTEGER", "created_at", "VARCHAR(20)",
+                        "created_by", "VARCHAR(20)", "flag", "BOOLEAN", "ro", "VARCHAR(10)", "ro_upd", "VARCHAR(10)",
+                        "req_ok", "VARCHAR(10)", "req_missing", "VARCHAR(10)"),
+                "tb_unaudited_sample", Map.of("created_at", "VARCHAR(20)", "created_by", "VARCHAR(20)"),
+                "tb_excluded_listener", Map.of("created_at", "VARCHAR(20)"),
+                "tb_noninsertable_audit", Map.of("created_at", "VARCHAR(20)"));
+        Map<String, Set<String>> notNulls = Map.of(
+                "tb_null_sample", Set.of("part_id", "version", "created_at", "created_by", "flag", "ro", "ro_upd", "req_ok", "req_missing"),
+                "tb_unaudited_sample", Set.of("created_at", "created_by"),
+                "tb_excluded_listener", Set.of("created_at"),
+                "tb_noninsertable_audit", Set.of("created_at"));
+        var result = SchemaConformanceRules.auditEntities(
+                List.of(NullSampleEntity.class, UnauditedSampleEntity.class, ExcludedListenerEntity.class, NonInsertableAuditEntity.class),
+                schema, notNulls);
+        assertThat(result.violations()).hasSize(7);
+        assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_null_sample.ro ") && msg.contains("[NOT NULL 불일치]"));
+        assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_null_sample.ro_upd") && msg.contains("[NOT NULL 불일치]"));
+        assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_null_sample.req_missing") && msg.contains("[NOT NULL 불일치]"));
+        assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_unaudited_sample.created_at") && msg.contains("[NOT NULL 불일치]"));
+        assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_unaudited_sample.created_by") && msg.contains("[NOT NULL 불일치]"));
+        assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_excluded_listener.created_at") && msg.contains("[NOT NULL 불일치]"));
+        assertThat(result.violations()).anyMatch(msg -> msg.contains("tb_noninsertable_audit.created_at") && msg.contains("[NOT NULL 불일치]"));
     }
 
     @Test
