@@ -1,6 +1,5 @@
 package nuri.business.service.survey;
 import lombok.RequiredArgsConstructor;
-import nuri.business.domain.common.YmdPredicates;
 import nuri.business.domain.survey.*;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.survey.dto.SurveyArticleDto;
@@ -15,6 +14,7 @@ import nuri.business.service.survey.dto.SurveyTemplateDto;
 import nuri.business.service.survey.dto.SurveyTemplateMapper;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.persistence.YmdPredicates;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.LikePatterns;
 import org.jspecify.annotations.Nullable;

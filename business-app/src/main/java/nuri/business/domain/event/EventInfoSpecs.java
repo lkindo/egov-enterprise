@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import nuri.business.domain.common.YmdPredicates;
+import nuri.foundation.core.persistence.YmdPredicates;
 import org.springframework.data.jpa.domain.Specification;
 
 /**

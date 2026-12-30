@@ -1,4 +1,4 @@
-package nuri.business.domain.common;
+package nuri.foundation.core.persistence;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;

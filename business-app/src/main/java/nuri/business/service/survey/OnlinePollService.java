@@ -1,5 +1,4 @@
 package nuri.business.service.survey;
-import nuri.business.domain.common.YmdPredicates;
 import nuri.business.domain.survey.OnlinePollArticle;
 import nuri.business.domain.survey.OnlinePollArticleRepository;
 import nuri.business.domain.survey.OnlinePollManage;
@@ -13,6 +12,7 @@ import nuri.business.service.survey.dto.OnlinePollArticleMapper;
 import nuri.business.service.survey.dto.OnlinePollManageDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.persistence.YmdPredicates;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.LikePatterns;
 import nuri.foundation.core.util.ServiceTime;
