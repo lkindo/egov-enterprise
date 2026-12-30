@@ -12,7 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
- * 부서업무함 저장소
+ * 부서업무함 저장소. 검색어({@code keyword})는 {@link nuri.foundation.core.util.LikePatterns#literal} 로 바꾼 값이다.
  */
 @Repository
 public interface DeptJobBoxRepository extends JpaRepository<DeptJobBox, Long> {
@@ -29,7 +29,7 @@ public interface DeptJobBoxRepository extends JpaRepository<DeptJobBox, Long> {
     Page<DeptJobBox> findByDeptId(@Param("deptId") String deptId, Pageable pageable);
 
     @Query("SELECT d FROM DeptJobBox d WHERE d.deptId = :deptId " +
-            "AND (:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE %:keyword%) " +
+            "AND (:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE CONCAT('%', :keyword, '%') ESCAPE '!') " +
             "ORDER BY d.sortOrdr ASC, d.deptTaskBoxSn ASC")
     Page<DeptJobBox> findByDeptIdAndKeyword(@Param("deptId") String deptId,
             @Param("keyword") String keyword, Pageable pageable);
@@ -65,7 +65,7 @@ public interface DeptJobBoxRepository extends JpaRepository<DeptJobBox, Long> {
             "    AND NULLIF(u.ognzId, '') IS NOT NULL " +
             "    AND u.ognzId = :deptId" +
             ") " +
-            "AND (:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE %:keyword%) " +
+            "AND (:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE CONCAT('%', :keyword, '%') ESCAPE '!') " +
             "ORDER BY d.sortOrdr ASC, d.deptTaskBoxSn ASC")
     Page<DeptJobBox> findSameDeptByUserAndDeptIdAndKeyword(@Param("esntlId") String esntlId,
             @Param("deptId") String deptId, @Param("keyword") String keyword, Pageable pageable);
@@ -106,7 +106,7 @@ public interface DeptJobBoxRepository extends JpaRepository<DeptJobBox, Long> {
     long countByDeptId(String deptId);
 
     @Query("SELECT d FROM DeptJobBox d WHERE " +
-            "(:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE %:keyword%) " +
+            "(:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE CONCAT('%', :keyword, '%') ESCAPE '!') " +
             "ORDER BY d.sortOrdr ASC, d.deptTaskBoxSn ASC")
     Page<DeptJobBox> findByKeyword(@Param("keyword") String keyword, Pageable pageable);
 }

@@ -71,6 +71,23 @@ class UserLogRepositoryTest extends PersistenceTestSupport {
     }
 
     @Test
+    @DisplayName("사용자 로그 검색 - 이름의 % 와 _ 를 글자로 찾고 목록과 총건수가 같다")
+    void searchUserLogsTreatsPatternCharactersLiterally() {
+        for (String[] person : new String[][]{{"ESNTL_11", "user11", "김_민"}, {"ESNTL_12", "user12", "김하민"}}) {
+            entityManager.persist(User.builder().esntlId(person[0]).userId(person[1]).userNm(person[2]).pswd("password").build());
+            userLogRepository.save(UserLog.builder().ocrnYmd("20240408").dmndUserId(person[0]).srvcNm("TestService")
+                    .mthdNm("testMethod").crtCnt(1).build());
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        Page<UserLog> underscore = userLogRepository.searchUserLogs("김_민", null, null, PageRequest.of(0, 1));
+        assertThat(underscore.getContent()).extracting(UserLog::getDmndUserId).containsExactly("ESNTL_11");
+        assertThat(underscore.getTotalElements()).isOne();
+        assertThat(userLogRepository.searchUserLogs("%", null, null, PageRequest.of(0, 1)).getTotalElements()).isZero();
+    }
+
+    @Test
     @DisplayName("사용자 로그 검색 - 모든 조건이 null일 때")
     void searchUserLogs_NullConditions() {
         // given

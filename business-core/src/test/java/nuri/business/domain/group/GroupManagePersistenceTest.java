@@ -87,8 +87,8 @@ class GroupManagePersistenceTest extends PersistenceTestSupport {
     }
 
     @ParameterizedTest
-    @CsvSource({"팀, 3", "팀%, 3", "없는이름, 0"})
-    @DisplayName("검색 총건수는 접두어·LIKE 의미를 유지하고 그룹 엔티티를 적재하지 않는다")
+    @CsvSource({"팀, 3", "팀%, 1", "%, 0", "_, 0", "없는이름, 0"})
+    @DisplayName("검색 총건수는 이름의 앞부분을 글자 그대로 찾고 그룹 엔티티를 적재하지 않는다")
     void countSearchMatchesWithoutLoadingGroups(String keyword, int expectedCount) {
         String[] names = {"팀A", "팀B", "타팀A", "팀%기호", "다른그룹"};
         for (int i = 0; i < names.length; i++) {
@@ -109,6 +109,20 @@ class GroupManagePersistenceTest extends PersistenceTestSupport {
         assertThat(entityManager.unwrap(Session.class).getStatistics().getEntityCount())
                 .as("총건수 조회가 일치하는 그룹 전체를 영속성 컨텍스트에 적재해서는 안 된다")
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("검색 목록도 총건수와 같이 % 와 _ 를 글자로 찾는다")
+    void listSearchTreatsPatternCharactersLiterally() {
+        groupManageRepository.save(GroupManage.builder().groupId("LIST_01").groupNm("팀A").build());
+        groupManageRepository.save(GroupManage.builder().groupId("LIST_02").groupNm("팀%기호").build());
+        groupManageRepository.flush();
+        entityManager.clear();
+        BaseSearchDto search = new BaseSearchDto();
+        search.setSearchKeyword("팀%");
+        GroupManageService service = new GroupManageService(groupManageRepository, userRepository);
+
+        assertThat(service.selectGroupList(search)).extracting(group -> group.getGroupId()).containsExactly("LIST_02");
     }
 
     @Test

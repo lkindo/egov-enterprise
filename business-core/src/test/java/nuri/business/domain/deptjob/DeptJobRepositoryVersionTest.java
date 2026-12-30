@@ -4,6 +4,7 @@ import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import nuri.business.domain.config.JpaConfig;
 import nuri.business.security.audit.LoginUserAuditorAware;
+import nuri.foundation.core.util.LikePatterns;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -184,6 +185,27 @@ class DeptJobRepositoryVersionTest {
         assertThat(deptJobCommentRepository.findById(second.getDeptTaskCmntSn()).orElseThrow().getUserInsdIdntfr())
                 .isEqualTo("ESNTL_STAY");
         assertThat(reload(job).getVersion()).as("댓글을 달아도 업무의 버전은 오르지 않는다").isZero();
+    }
+
+    @Test
+    @DisplayName("부서 업무함 검색은 세 조회 모두 % 와 _ 를 글자로 찾는다")
+    void deptJobBoxSearchTreatsPatternCharactersLiterally() {
+        userRepository.saveAndFlush(nuri.business.domain.user.entity.User.builder()
+                .esntlId("USR_LIKE").userId("like_user").pswd("x").userNm("검색").ognzId("DEPT_LIKE").build());
+        for (String name : List.of("할인 10%", "할인 100건", "a_b", "acb")) {
+            deptJobBoxRepository.saveAndFlush(DeptJobBox.builder().deptTaskBoxNm(name).deptId("DEPT_LIKE").sortOrdr(1L).build());
+        }
+        entityManager.clear();
+
+        PageRequest page = PageRequest.of(0, 10);
+        for (String[] expected : new String[][]{{"10%", "할인 10%"}, {"a_b", "a_b"}}) {
+            String keyword = LikePatterns.literal(expected[0]);
+            assertThat(deptJobBoxRepository.findByKeyword(keyword, page)).extracting(DeptJobBox::getDeptTaskBoxNm).containsExactly(expected[1]);
+            assertThat(deptJobBoxRepository.findByDeptIdAndKeyword("DEPT_LIKE", keyword, page))
+                    .extracting(DeptJobBox::getDeptTaskBoxNm).containsExactly(expected[1]);
+            assertThat(deptJobBoxRepository.findAccessibleByUserAndKeyword("USR_LIKE", keyword, page))
+                    .extracting(DeptJobBox::getDeptTaskBoxNm).containsExactly(expected[1]);
+        }
     }
 
     @Test

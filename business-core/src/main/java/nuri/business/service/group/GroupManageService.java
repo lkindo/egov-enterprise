@@ -17,6 +17,7 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.IdGenerationUtil;
+import nuri.foundation.core.util.LikePatterns;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -47,7 +48,7 @@ public class GroupManageService {
         Page<GroupManage> page;
         String keyword = searchVO.getSearchKeyword();
         if (keyword != null && !keyword.isEmpty()) {
-            page = groupManageRepository.searchByKeyword(keyword, pageable);
+            page = groupManageRepository.searchByKeyword(LikePatterns.literal(keyword), pageable);
         } else {
             page = groupManageRepository.findAll(pageable);
         }
@@ -57,7 +58,7 @@ public class GroupManageService {
     public int selectGroupListTotCnt(BaseSearchDto searchVO) {
         String keyword = searchVO.getSearchKeyword();
         if (keyword != null && !keyword.isEmpty()) {
-            return (int) groupManageRepository.countByKeyword(keyword);
+            return (int) groupManageRepository.countByKeyword(LikePatterns.literal(keyword));
         }
         return (int) groupManageRepository.count();
     }
