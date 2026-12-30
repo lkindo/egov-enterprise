@@ -124,11 +124,11 @@ describe('일정 화면 동등성', () => {
     const filter = screen.getByTestId('work-list-filter');
     expect(within(filter).getByRole('group', { name: '일정 구분' })).toBeInTheDocument();
     expect(within(filter).getByRole('button', { name: '참석 요청' })).toBeInTheDocument();
-    const input = within(filter).getByRole('textbox', { name: '일정명·장소·작성자' });
-    expect(input).toHaveAttribute('placeholder', '일정명, 장소 또는 작성자');
+    const input = within(filter).getByRole('textbox', { name: '일정명·장소·작성자·담당자' });
+    expect(input).toHaveAttribute('placeholder', '일정명, 장소, 작성자 또는 담당자');
     fireEvent.click(within(filter).getByRole('button', { name: '검색 범위 안내' }));
     expect(await screen.findByRole('dialog', { name: '검색 범위' }))
-      .toHaveTextContent('선택한 달의 일정명, 장소, 작성자를 함께 검색합니다.');
+      .toHaveTextContent('선택한 달의 일정명, 장소, 작성자와 공식 일정 담당자를 함께 검색합니다.');
     expect(screen.queryByRole('button', { name: '보고 등록' })).toBeNull();
     expect(screen.queryByRole('link', { name: '메모보고 관리' })).toBeNull();
     expect(screen.queryByRole('button', { name: '업무함 관리' })).toBeNull();
@@ -187,6 +187,28 @@ describe('일정 화면 동등성', () => {
     expect(screen.getByText('대신 등록')).toBeVisible();
   });
 
+  it('인수한 공식 일정을 내 참석이나 최초 등록으로 세지 않고 담당자와 이름으로 찾는다', async () => {
+    const base = { schdlBgngYmd: '20260910', schdlEndYmd: '20260910', schdlSeCd: '1',
+      psnSeCd: '2', frstRgtrId: 'other', authorNm: '전임자' };
+    mocks.getMonth.mockResolvedValue([
+      { ...base, schdlSn: 1, schdlNm: '인수한 교육', schdlPicId: 'writer', managerNm: '후임자' },
+      { ...base, schdlSn: 2, schdlNm: '다른 교육', schdlPicId: 'other', managerNm: '전임자' },
+    ]);
+    await renderScreen();
+    await screen.findByText('인수한 교육');
+    fireEvent.click(screen.getByRole('button', { name: '내 일정만' }));
+    expect(screen.queryByText('인수한 교육')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '내가 담당' }));
+    expect(screen.getByText('인수한 교육')).toBeVisible();
+    expect(screen.queryByText('다른 교육')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: '일정 구분' })).getByRole('button', { name: '전체' }));
+    const input = screen.getByRole('textbox', { name: '일정명·장소·작성자·담당자' });
+    fireEvent.change(input, { target: { value: '후임자' } });
+    fireEvent.submit(input.closest('form')!);
+    expect(screen.getByText('인수한 교육')).toBeVisible();
+    expect(screen.queryByText('다른 교육')).toBeNull();
+  });
+
   it('월간 클라이언트 구분·검색 필터와 선택 날짜 0건 빈 상태 복구가 동작한다', async () => {
     mocks.getMonth.mockResolvedValue([
       { schdlSn: 7, schdlNm: '개인 회의', schdlSeCd: '2', schdlPlcNm: '소회의실', authorNm: '홍길동', schdlBgngYmd: '20260910', schdlEndYmd: '20260910', editable: true, deletable: true },
@@ -210,7 +232,7 @@ describe('일정 화면 동등성', () => {
     expect(screen.getByText('부서 워크숍')).toBeInTheDocument();
 
     // 키워드 필터 0건 복구
-    const input = screen.getByRole('textbox', { name: '일정명·장소·작성자' });
+    const input = screen.getByRole('textbox', { name: '일정명·장소·작성자·담당자' });
     fireEvent.change(input, { target: { value: '없는 일정' } });
     fireEvent.submit(input.closest('form')!);
     expect(screen.getByText('"없는 일정"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();

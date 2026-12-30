@@ -48,7 +48,7 @@ interface ScheduleCalendarClientProps {
 
 const ROUTE = '/smart-toolkit/schedule';
 
-type ScheduleScopeFilter = 'all' | '2' | '1' | '3' | 'attending' | 'created';
+type ScheduleScopeFilter = 'all' | '2' | '1' | '3' | 'attending' | 'created' | 'managing';
 
 const SCHEDULE_CALENDAR_DEFAULTS = {
   scheduleScope: 'all',
@@ -63,11 +63,12 @@ const SCHEDULE_SCOPE_FILTER_OPTIONS: ReadonlyArray<{ value: ScheduleScopeFilter;
   { value: '1', label: '부서' },
   { value: '3', label: '전사' },
   { value: 'created', label: '내가 등록' },
+  { value: 'managing', label: '내가 담당' },
   { value: 'attending', label: '참석 요청' },
 ];
 
 function normalizeScheduleScope(value: string): ScheduleScopeFilter {
-  return value === '1' || value === '2' || value === '3' || value === 'created' || value === 'attending' ? value : 'all';
+  return value === '1' || value === '2' || value === '3' || value === 'created' || value === 'managing' || value === 'attending' ? value : 'all';
 }
 
 function scheduleScopeFilterLabel(value: ScheduleScopeFilter): string {
@@ -159,6 +160,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       }
       if (scheduleScope === 'created') {
         if (!loginId || item.frstRgtrId !== loginId) return false;
+      } else if (scheduleScope === 'managing') {
+        if (!loginId || !officialScheduleLabel(item) || item.schdlPicId !== loginId) return false;
       } else if (scheduleScope === 'attending') {
         if (!item.myAtndRspnsCd) return false;
       } else if (scheduleScope !== 'all' && item.schdlSeCd !== scheduleScope) {
@@ -168,7 +171,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       const name = item.schdlNm?.toLowerCase() ?? '';
       const place = item.schdlPlcNm?.toLowerCase() ?? '';
       const author = item.authorNm?.toLowerCase() ?? '';
-      return name.includes(trimmedKeyword) || place.includes(trimmedKeyword) || author.includes(trimmedKeyword);
+      const manager = item.managerNm?.toLowerCase() ?? '';
+      return [name, place, author, manager].some((field) => field.includes(trimmedKeyword));
     });
   }, [schedules, scheduleScope, trimmedKeyword, showDepartment, showCompany, limitedView, loginId]);
 
@@ -293,7 +297,12 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     },
     {
       header: '작성자',
-      accessor: (item) => <span className="whitespace-nowrap text-xs text-muted-foreground">{item.authorNm || '-'}</span>,
+      accessor: (item) => (
+        <div className="break-keep text-xs text-muted-foreground">
+          {item.authorNm || '-'}
+          {officialScheduleLabel(item) && <div>담당 {item.managerNm || '미지정'}</div>}
+        </div>
+      ),
       className: 'w-24',
     },
     {
@@ -377,10 +386,10 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       }
       filter={canReadSchedules ? (
         <KeywordFilter
-          label="일정명·장소·작성자"
+          label="일정명·장소·작성자·담당자"
           landmarkLabel="월간 일정 조회 조건"
-          placeholder="일정명, 장소 또는 작성자"
-          searchHint="선택한 달의 일정명, 장소, 작성자를 함께 검색합니다."
+          placeholder="일정명, 장소, 작성자 또는 담당자"
+          searchHint="선택한 달의 일정명, 장소, 작성자와 공식 일정 담당자를 함께 검색합니다."
           value={searchKeyword}
           resetToken={resetToken}
           inputRef={keywordInputRef}
@@ -411,7 +420,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
                     key={value}
                     type="button"
                     aria-pressed={scheduleScope === value}
-                    onClick={() => updateListState(value === 'created'
+                    onClick={() => updateListState(value === 'created' || value === 'managing'
                       ? { scheduleScope: value, showDepartment: true, showCompany: true }
                       : { scheduleScope: value })}
                     className={segmentItemClass(scheduleScope === value)}
