@@ -37,7 +37,7 @@ BEGIN
               AND NOT EXISTS (SELECT 1 FROM tb_menu_info child WHERE child.up_menu_sn = m.menu_sn)
             WHERE m.up_menu_sn = work_area AND m.del_yn = 'N')
     THEN
-        RAISE NOTICE 'V2_196: 나의 업무의 배치가 기본과 달라 묶음을 만들지 않습니다.';
+        RAISE NOTICE 'V2_197: 나의 업무의 배치가 기본과 달라 묶음을 만들지 않습니다.';
         RETURN;
     END IF;
 
@@ -73,7 +73,7 @@ BEGIN
         RETURNING authrt_cd, authrt_grnt_cd
     ) INSERT INTO tb_authrt_chg_hstry(dmnd_idntfr, plcy_ver_no, chg_trgt_type_cd, chg_type_cd, authrt_cd,
         authrt_type_cd, authrt_grnt_cd, chg_artcl_nm, chg_bfr_cn, chg_aftr_cn, chg_rsn, frst_rgtr_id, crt_dt)
-    SELECT 'migration:2.196', catalog_version, 'GROUP_GRANT', 'ADD', authrt_cd, 'NAVIGATION', authrt_grnt_cd,
+    SELECT 'migration:2.197', catalog_version, 'GROUP_GRANT', 'ADD', authrt_cd, 'NAVIGATION', authrt_grnt_cd,
         'grant', NULL, authrt_grnt_cd, 'ADR-0091: 나의 업무의 묶음 메뉴', 'SYSTEM',
         now() AT TIME ZONE 'Asia/Seoul' FROM added;
 END $work_groups$;
