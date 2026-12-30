@@ -99,9 +99,13 @@ describe('GlobalCommandCenter accessibility contract', () => {
     mocks.user = { id: 'staff01' };
     mocks.getHeadMenus.mockResolvedValue([
       { menuNo: 1, menuNm: '나의 업무', children: [
-        { menuNo: 2, menuNm: '업무 요청', modernRoute: '/requests', menuOrdr: 2 },
-        { menuNo: 3, menuNm: '회의실·차량 예약', modernRoute: '/reservations', menuOrdr: 4 },
-        { menuNo: 4, menuNm: '메모보고 관리', modernRoute: '/admin/operation/memo-reports', menuOrdr: 7 },
+        { menuNo: 7, menuNm: '업무·일정', children: [
+          { menuNo: 2, menuNm: '업무 요청', modernRoute: '/requests', menuOrdr: 2 },
+          { menuNo: 3, menuNm: '회의실·차량 예약', modernRoute: '/reservations', menuOrdr: 4 },
+        ] },
+        { menuNo: 8, menuNm: '결재·보고', children: [
+          { menuNo: 4, menuNm: '메모보고 관리', modernRoute: '/admin/operation/memo-reports', menuOrdr: 3 },
+        ] },
       ] },
       { menuNo: 5, menuNm: '메일 발송 이력', modernRoute: '/admin/collaboration/mail-history' },
       { menuNo: 6, menuNm: '메일발송', modernRoute: '/admin/collaboration/mail-send' },
@@ -116,10 +120,10 @@ describe('GlobalCommandCenter accessibility contract', () => {
       return screen.getAllByRole('option').slice(0, -1).map(option => option.getAttribute('aria-label'));
     };
     expect(searchMenus('메일 발송')).toEqual(['메일발송', '메일 발송 이력']);
-    expect(searchMenus('업무요청')).toEqual(['나의 업무 > 업무 요청']);
-    expect(searchMenus('메모 보고')).toEqual(['나의 업무 > 메모보고 관리']);
-    expect(searchMenus('회의실 예약')).toEqual(['나의 업무 > 회의실·차량 예약']);
-    expect(searchMenus('업무·일정')).toEqual(['나의 업무 > 업무 요청', '나의 업무 > 회의실·차량 예약']);
+    expect(searchMenus('업무요청')).toEqual(['나의 업무 > 업무·일정 > 업무 요청']);
+    expect(searchMenus('메모 보고')).toEqual(['나의 업무 > 결재·보고 > 메모보고 관리']);
+    expect(searchMenus('회의실 예약')).toEqual(['나의 업무 > 업무·일정 > 회의실·차량 예약']);
+    expect(searchMenus('업무·일정')).toEqual(['나의 업무 > 업무·일정 > 업무 요청', '나의 업무 > 업무·일정 > 회의실·차량 예약']);
     expect(searchMenus('받은 보고')).toEqual([]);
     expect(searchMenus('·')).toEqual([]);
     searchMenus('메일 발송');

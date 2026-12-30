@@ -19,7 +19,7 @@ routes:
 
 | 메뉴 경로 | URL | 설명 |
 |---|---|---|
-| `나의 업무 > 알림 센터` | `/admin/notifications` | 상단 우측 **알림 보내기** 버튼으로 지정 발송 모달을 엽니다. |
+| `나의 업무 > 알림·찾기 > 알림 센터` | `/admin/notifications` | 상단 우측 **알림 보내기** 버튼으로 지정 발송 모달을 엽니다. |
 | (연관 운영 화면) | `/admin/system/durable-jobs` | `NOTIFICATION_DELIVERY` 후속 작업 상태 확인(`DWORK_READ` 명시 부여 전용) |
 
 ## 3. 업무 흐름 및 상태

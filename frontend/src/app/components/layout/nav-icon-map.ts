@@ -86,6 +86,10 @@ const QUERY_SHARED_MENU_ICONS: Readonly<Record<number, ElementType>> = {
  * 규칙으로 떨어진다.
  */
 const GROUP_MENU_ICONS: Readonly<Record<number, ElementType>> = {
+  1070000: Briefcase, // 업무·일정
+  1080000: Inbox, // 결재·보고
+  1090000: FolderOpen, // 회의·문서
+  1100000: Bell, // 알림·찾기
   1020000: Mail, // 메시지·연락처
   9020000: Users, // 사용자·조직
   9020100: ShieldCheck, // 권한·보안

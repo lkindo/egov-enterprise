@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "b323e5650a5461cc1ea9faf49d12f3cf12cf26d2137a09fab52bc7194442e1e6",
+  "sourceMigrationHash": "1dbdafccceaabd366e922557949e1721fbe48c57910c90b03e8525709f7b3c0c",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -14,8 +14,8 @@
     },
     {
       "menu_sn": 1000001,
-      "up_menu_sn": 1000000,
-      "menu_ordr": 11,
+      "up_menu_sn": 1100000,
+      "menu_ordr": 3,
       "menu_nm": "통합 검색",
       "menu_expln": "",
       "modern_route": "/search",
@@ -84,8 +84,8 @@
     },
     {
       "menu_sn": 1050100,
-      "up_menu_sn": 1000000,
-      "menu_ordr": 5,
+      "up_menu_sn": 1080000,
+      "menu_ordr": 1,
       "menu_nm": "내 결재함",
       "menu_expln": "",
       "modern_route": "/approvals",
@@ -94,7 +94,7 @@
     },
     {
       "menu_sn": 1060100,
-      "up_menu_sn": 1000000,
+      "up_menu_sn": 1070000,
       "menu_ordr": 1,
       "menu_nm": "업무 관리",
       "menu_expln": "",
@@ -104,7 +104,7 @@
     },
     {
       "menu_sn": 1060200,
-      "up_menu_sn": 1000000,
+      "up_menu_sn": 1070000,
       "menu_ordr": 3,
       "menu_nm": "일정",
       "menu_expln": "",
@@ -114,11 +114,51 @@
     },
     {
       "menu_sn": 1060300,
-      "up_menu_sn": 1000000,
-      "menu_ordr": 6,
+      "up_menu_sn": 1080000,
+      "menu_ordr": 2,
       "menu_nm": "업무 보고",
       "menu_expln": "",
       "modern_route": "/smart-toolkit/work-report",
+      "use_yn": "Y",
+      "del_yn": "N"
+    },
+    {
+      "menu_sn": 1070000,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 1,
+      "menu_nm": "업무·일정",
+      "menu_expln": "부서 업무와 요청, 일정, 예약",
+      "modern_route": null,
+      "use_yn": "Y",
+      "del_yn": "N"
+    },
+    {
+      "menu_sn": 1080000,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 2,
+      "menu_nm": "결재·보고",
+      "menu_expln": "결재와 업무 보고, 메모 보고",
+      "modern_route": null,
+      "use_yn": "Y",
+      "del_yn": "N"
+    },
+    {
+      "menu_sn": 1090000,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 3,
+      "menu_nm": "회의·문서",
+      "menu_expln": "회의록과 부서 문서",
+      "modern_route": null,
+      "use_yn": "Y",
+      "del_yn": "N"
+    },
+    {
+      "menu_sn": 1100000,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 4,
+      "menu_nm": "알림·찾기",
+      "menu_expln": "알림과 스크랩, 통합 검색",
+      "modern_route": null,
       "use_yn": "Y",
       "del_yn": "N"
     },
@@ -224,8 +264,8 @@
     },
     {
       "menu_sn": 2020100,
-      "up_menu_sn": 1000000,
-      "menu_ordr": 10,
+      "up_menu_sn": 1100000,
+      "menu_ordr": 2,
       "menu_nm": "내 스크랩",
       "menu_expln": "",
       "modern_route": "/admin/collaboration/scraps",
@@ -264,8 +304,8 @@
     },
     {
       "menu_sn": 2030400,
-      "up_menu_sn": 1000000,
-      "menu_ordr": 9,
+      "up_menu_sn": 1100000,
+      "menu_ordr": 1,
       "menu_nm": "알림 센터",
       "menu_expln": "",
       "modern_route": "/admin/notifications",
@@ -574,8 +614,8 @@
     },
     {
       "menu_sn": 9030600,
-      "up_menu_sn": 1000000,
-      "menu_ordr": 7,
+      "up_menu_sn": 1080000,
+      "menu_ordr": 3,
       "menu_nm": "메모보고 관리",
       "menu_expln": "",
       "modern_route": "/admin/operation/memo-reports",
@@ -764,7 +804,7 @@
     },
     {
       "menu_sn": 9040405,
-      "up_menu_sn": 1000000,
+      "up_menu_sn": 1070000,
       "menu_ordr": 4,
       "menu_nm": "회의실·차량 예약",
       "menu_expln": "비어 있는 시간을 보고 회의실과 차량을 예약",
@@ -784,8 +824,8 @@
     },
     {
       "menu_sn": 9040407,
-      "up_menu_sn": 1000000,
-      "menu_ordr": 8,
+      "up_menu_sn": 1080000,
+      "menu_ordr": 4,
       "menu_nm": "보고함",
       "menu_expln": "받은 보고와 보낸 보고를 한곳에서 확인",
       "modern_route": "/reports",
@@ -794,7 +834,7 @@
     },
     {
       "menu_sn": 9040408,
-      "up_menu_sn": 1000000,
+      "up_menu_sn": 1070000,
       "menu_ordr": 2,
       "menu_nm": "업무 요청",
       "menu_expln": "전산·시설처럼 다른 부서의 도움이 필요한 일을 창구에 요청",
@@ -824,8 +864,8 @@
     },
     {
       "menu_sn": 9040411,
-      "up_menu_sn": 1000000,
-      "menu_ordr": 12,
+      "up_menu_sn": 1090000,
+      "menu_ordr": 1,
       "menu_nm": "회의록",
       "menu_expln": "회의에서 정한 일과 맡은 일을 기록하고 확인",
       "modern_route": "/meetings",
@@ -834,8 +874,8 @@
     },
     {
       "menu_sn": 9040412,
-      "up_menu_sn": 1000000,
-      "menu_ordr": 13,
+      "up_menu_sn": 1090000,
+      "menu_ordr": 2,
       "menu_nm": "문서함",
       "menu_expln": "부서 문서를 폴더와 버전으로 보관하고 내려받기",
       "modern_route": "/documents",
@@ -901,6 +941,22 @@
     {
       "authrt_cd": "ROLE_ADMIN",
       "menu_sn": 1060300
+    },
+    {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 1070000
+    },
+    {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 1080000
+    },
+    {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 1090000
+    },
+    {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 1100000
     },
     {
       "authrt_cd": "ROLE_ADMIN",
@@ -1225,6 +1281,22 @@
     {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 1060300
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 1070000
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 1080000
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 1090000
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 1100000
     },
     {
       "authrt_cd": "ROLE_USER",

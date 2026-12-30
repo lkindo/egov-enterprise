@@ -19,7 +19,7 @@ routes:
 
 | 메뉴 경로 | URL | 설명 |
 |---|---|---|
-| `나의 업무 > 업무 보고` | `/smart-toolkit/work-report` | 업무 보고 목록·등록·상세·수정·삭제 |
+| `나의 업무 > 결재·보고 > 업무 보고` | `/smart-toolkit/work-report` | 업무 보고 목록·등록·상세·수정·삭제 |
 
 받은 보고를 읽고 의견을 남기거나, 보낸 보고를 누가 읽었는지 보려면 [보고함](user-report-box.md)(`/reports`)을 이용해 주세요. 한 사람에게 보내 지시를 받는 보고는 `메모보고 관리`(`/admin/operation/memo-reports`)로도 쓸 수 있습니다.
 

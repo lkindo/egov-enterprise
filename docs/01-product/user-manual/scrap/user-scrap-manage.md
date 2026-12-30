@@ -22,7 +22,7 @@ routes:
 
 | 메뉴 경로 | URL | 설명 |
 |---|---|---|
-| `나의 업무 > 내 스크랩` | `/admin/collaboration/scraps` | 협업 허브 `스크랩` 탭(최대 `50`건 요약) |
+| `나의 업무 > 알림·찾기 > 내 스크랩` | `/admin/collaboration/scraps` | 협업 허브 `스크랩` 탭(최대 `50`건 요약) |
 | 허브 내 **스크랩 전체 목록** | `/admin/collaboration/scraps/selectScrapList` | 전체 페이지네이션, URL 링크, 삭제·원본 가용 경고 |
 | (리다이렉트) | `/admin/collaboration/scraps/insertScrap`, `.../selectScrapDetail/[id]` | 목록 화면으로 리다이렉트됩니다. |
 | 게시글 상세 버튼 | `/admin/community/boards/detail?bbsId=...&pstSn=...` | `SCRAP_CREATE` 보유 시 **스크랩** 버튼 노출 |

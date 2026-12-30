@@ -13,6 +13,7 @@ import { resolveMenuInternalRoute } from '@/lib/navigation/internal-route';
 import { findActiveMenu, type ActiveMenuMatch } from '@/lib/navigation/active-menu';
 import { recordRecentMenu } from '@/lib/navigation/recent-menus';
 import { logSections } from '@/lib/navigation/menu-sections';
+import { useNavGroupCollapsed } from '@/lib/navigation/nav-group-collapse';
 import { contentLang } from '@/i18n/content-lang';
 import { navIconForMenu } from './nav-icon-map';
 
@@ -58,9 +59,11 @@ export function NavQueryScope({ menus, children }: { menus: readonly MenuInfo[];
 interface NavItemProps {
   item: MenuInfo;
   depth?: number;
+  /** 하위 메뉴를 펼친 채로 시작하고, 사용자가 접으면 이 브라우저에 기억한다. */
+  startsOpen?: boolean;
 }
 
-export function NavItem({ item, depth = 0 }: NavItemProps) {
+export function NavItem({ item, depth = 0, startsOpen = false }: NavItemProps) {
   const t = useTranslations('shell');
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -77,13 +80,22 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
     [scopedMatch, item, pathname, searchParams]);
   const isCurrentPage = match?.menuNo === item.menuNo;
   const isActive = isCurrentPage || !!match?.ancestorMenuNos.includes(item.menuNo);
-  const [isOpen, setIsOpen] = useState(isActive && hasChildren);
+  // 현재 위치를 품거나 사용자가 펼친 묶음. 접어 둔 묶음도 그 안의 화면을 열면 펼쳐 지금 위치를 보인다.
+  const [isRevealed, setIsRevealed] = useState(isActive && hasChildren);
+  const [isCollapsed, setIsCollapsed] = useNavGroupCollapsed(item.menuNo);
+  const isOpen = isRevealed || (startsOpen && !isCollapsed);
+  const toggleOpen = () => {
+    setIsRevealed(!isOpen);
+    if (startsOpen) setIsCollapsed(isOpen);
+  };
 
-  const [prevIsActive, setPrevIsActive] = useState(isActive);
-  if (isActive !== prevIsActive) {
-    setPrevIsActive(isActive);
+  // 같은 묶음의 다른 화면으로 옮겨도 다시 펼치도록 활성 여부가 아니라 지금 메뉴의 번호를 견준다.
+  const activeMenuNo = isActive ? match?.menuNo : undefined;
+  const [prevActiveMenuNo, setPrevActiveMenuNo] = useState(activeMenuNo);
+  if (activeMenuNo !== prevActiveMenuNo) {
+    setPrevActiveMenuNo(activeMenuNo);
     if (isActive && hasChildren) {
-      setIsOpen(true);
+      setIsRevealed(true);
     }
   }
 
@@ -156,7 +168,7 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
               aria-disabled={!hasChildren ? true : undefined}
               aria-expanded={hasChildren ? isOpen : undefined}
               className="block w-full text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-[var(--radius-hub-item)]"
-              onClick={hasChildren ? () => setIsOpen(!isOpen) : undefined}
+              onClick={hasChildren ? toggleOpen : undefined}
             >
               {innerContent}
               <span className="sr-only">{` ${hasChildren ? t('navToggleSubmenuSuffix') : t('unavailableSuffix')}`}</span>
@@ -183,7 +195,7 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
                       ? 'text-foreground'
                       : 'text-muted-foreground hover:text-foreground peer-hover:text-foreground',
                   )}
-                  onClick={() => setIsOpen(!isOpen)}
+                  onClick={toggleOpen}
                 >
                   <span className="sr-only">
                     <span lang={contentLang(item.menuNm)}>{item.menuNm}</span>{' '}
