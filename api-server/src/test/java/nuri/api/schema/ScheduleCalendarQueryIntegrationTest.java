@@ -314,6 +314,10 @@ class ScheduleCalendarQueryIntegrationTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long official = json.readTree(response).path("data").asLong();
         long personal = createSharedSchedule(owner, "인계 회의", "20261015");
+        String personalPage = mvc.perform(get("/api/v1/schedules").param("schdlNm", "인계").with(user(principal(owner))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(personalPage).path("data").path("list").findValues("schdlSn"))
+                .extracting(JsonNode::asLong).containsExactly(personal);
         assertThat(monthly(owner, "202610")).contains(official, personal);
         jdbc.update("UPDATE tb_user_info SET ognz_id=? WHERE esntl_id=?", otherDepartment, owner);
         assertThat(monthly(owner, "202610")).contains(personal).doesNotContain(official);

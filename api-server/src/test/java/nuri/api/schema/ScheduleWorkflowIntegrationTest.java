@@ -158,11 +158,38 @@ class ScheduleWorkflowIntegrationTest {
         assertThat(service.getSchedule(sn).getMyAtndRspnsCd()).isEqualTo("ACCEPT");
         assertThat(attendeeCount(sn)).isEqualTo(1);
         assertThat(notifications()).isEmpty();
+
+        signInManager(other);
+        service.updateSchedule(sn, login(other), meeting("교육").schdlSeCd("3").psnSeCd("3")
+                .attendeeIds(List.of(registrar, other)).version(0).build());
+        assertThat(responseOf(sn, registrar)).isEqualTo("ACCEPT");
+        assertThat(responseOf(sn, other)).isEqualTo("ACCEPT");
+        assertThat(notifications()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("공식 일정의 불참·시각 변경·취소는 참석하지 않는 최초 등록자에게 알리지 않는다")
+    void officialScheduleDoesNotNotifyNonParticipatingRegistrar() {
+        signInManager(registrar);
+        Long sn = service.createSchedule(login(registrar), meeting("교육").schdlSeCd("3").psnSeCd("3")
+                .attendeeIds(List.of(guest)).build());
+        clearNotifications();
+        attendAs(guest, sn, "DECLINE", 0);
+        assertThat(notifications()).isEmpty();
+
+        signInManager(other);
+        service.updateSchedule(sn, login(other), meeting("교육").schdlSeCd("3").psnSeCd("3")
+                .schdlBgngHm("1600").schdlEndHm("1700").attendeeIds(List.of(guest)).version(0).build());
+        assertThat(responseOf(sn, guest)).isEqualTo("WAIT");
+        service.deleteSchedule(sn, login(other), 1);
+        assertThat(notifications()).extracting(row -> row.toList().get(0), row -> row.toList().get(1)).containsExactly(
+                tuple(guest, "일정의 날짜나 시각이 바뀌었습니다"), tuple(guest, "일정이 취소되었습니다"));
     }
 
     private static void signInManager(String esntlId) {
         var principal = CustomUserDetails.builder().userId(login(esntlId)).esntlId(esntlId).enabled(true)
-                .permissions(List.of("SCHEDULE_READ", "SCHEDULE_CREATE", "SCHEDULE_UPDATE", "SCHEDULE_UPDATE_ALL")).build();
+                .permissions(List.of("SCHEDULE_READ", "SCHEDULE_CREATE", "SCHEDULE_UPDATE", "SCHEDULE_UPDATE_ALL",
+                        "SCHEDULE_DELETE", "SCHEDULE_DELETE_ALL")).build();
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
