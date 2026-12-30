@@ -1,5 +1,8 @@
 package nuri.business.service.help.chat;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -16,7 +19,7 @@ import org.springframework.stereotype.Component;
 import nuri.foundation.core.help.HelpKnowledgeSource;
 
 /**
- * 정적 매뉴얼(1회 캐시)과 동적 DB 출처(요청 시 조회)를 합쳐 질문 관련 조각을 고른다.
+ * 정적 매뉴얼(1회 캐시)과 동적 DB 출처(요청 시 조회, 내용이 같으면 색인만 재사용)를 합쳐 질문 관련 조각을 고른다.
  *
  * <p>관리자 전용({@code audience=admin}) 문서는 점수 계산과 IDF 집계보다 먼저 제외해
  * 일반 사용자가 관리자 문서의 존재나 어휘 빈도까지 유추할 수 없게 한다.
@@ -53,6 +56,13 @@ public class HelpKnowledgeRetriever {
     private final List<HelpKnowledgeSource> staticSources;
     private final List<HelpKnowledgeSource> dynamicSources;
     private volatile List<IndexedDoc> cachedStaticDocs;
+    /**
+     * 동적 출처의 색인. 조각의 내용 전체가 키라 고친 글은 새로 색인되고, 무엇을 볼 수 있는지는 요청마다 출처를 다시 읽어 정한다.
+     */
+    private final Cache<HelpKnowledgeEntry, IndexedDoc> dynamicIndex = Caffeine.newBuilder()
+            .maximumSize(1_000)
+            .expireAfterAccess(Duration.ofHours(1))
+            .build();
 
     @Autowired
     public HelpKnowledgeRetriever(List<HelpKnowledgeSource> sources) {
@@ -195,7 +205,7 @@ public class HelpKnowledgeRetriever {
             try {
                 for (HelpKnowledgeEntry entry : source.loadEntries()) {
                     if (allowAdmin || !"admin".equalsIgnoreCase(entry.audience())) {
-                        all.add(index(entry));
+                        all.add(dynamicIndex.get(entry, HelpKnowledgeRetriever::index));
                     }
                 }
             } catch (RuntimeException failure) {
@@ -204,6 +214,12 @@ public class HelpKnowledgeRetriever {
             }
         }
         return all;
+    }
+
+    /** 색인해 둔 동적 조각 수. 축출은 비동기라 정리한 뒤 센다. */
+    long indexedDynamicEntries() {
+        dynamicIndex.cleanUp();
+        return dynamicIndex.estimatedSize();
     }
 
     private List<IndexedDoc> loadStaticDocs() {

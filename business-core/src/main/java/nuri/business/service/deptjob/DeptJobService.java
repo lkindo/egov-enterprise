@@ -552,14 +552,17 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
-    public void deleteDeptJob(Long deptTaskSn) {
-        java.util.function.Consumer<DeptJob> authorize = target ->
-                assertPicOrAdmin(target, "DEPT_JOB_DELETE_ALL");
+    public void deleteDeptJob(Long deptTaskSn, Integer version) {
+        java.util.function.Consumer<DeptJob> assertDeletable = target -> {
+            assertPicOrAdmin(target, "DEPT_JOB_DELETE_ALL");
+            // 화면이 읽은 뒤 내용·담당자·상태가 바뀐 업무를 보지 않고 지우지 않게 한다(인가 판정 뒤).
+            EntityVersions.assertCurrent(version, target.getVersion());
+        };
         Runnable action = () -> {
             // 없는 id 는 404 로, 남의 업무는 인가 실패로 되돌린다.
             DeptJob deptJob = findDeptJob(deptTaskSn);
 
-            authorize.accept(deptJob);
+            assertDeletable.accept(deptJob);
 
             Long atchFileSn = deptJob.getAtchFileSn();
             if (atchFileSn != null) {
@@ -574,7 +577,8 @@ public class DeptJobService extends BaseAbstractService {
         if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
             attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
                 DeptJob existing = findDeptJob(deptTaskSn);
-                authorize.accept(existing);
+                // 저장소에서 지울 준비를 하기 전에도 본다. 저장소가 답하지 않으면 거절할 요청이 500 이 된다.
+                assertDeletable.accept(existing);
                 return existing.getAtchFileSn();
             }, action);
             return;

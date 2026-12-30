@@ -1,7 +1,10 @@
 package nuri.business.service.help.chat;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import nuri.foundation.core.help.HelpKnowledgeEntry;
+import nuri.foundation.core.help.HelpKnowledgeSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -78,6 +81,43 @@ class HelpKnowledgeRetrieverTest {
         List<HelpKnowledgeEntry> hits = retriever.retrieve("1:1 문의는 어떻게 하나요?", "/help", false);
         assertThat(hits).isNotEmpty();
         assertThat(hits.get(0).sourceId()).isEqualTo("user:help");
+    }
+
+    @Test
+    @DisplayName("동적 출처는 질문마다 다시 읽어 고침·삭제·권한이 바로 드러나고, 내용이 같은 글은 색인을 다시 만들지 않는다")
+    void reusesTheIndexOfUnchangedDynamicEntriesWithoutKeepingOldContent() {
+        AtomicInteger loads = new AtomicInteger();
+        AtomicReference<List<HelpKnowledgeEntry>> stored = new AtomicReference<>(List.of(faq("연차 신청", "연차는 휴가 화면에서 신청합니다.")));
+        HelpKnowledgeRetriever retriever = new HelpKnowledgeRetriever(List.of(new HelpKnowledgeSource() {
+            @Override
+            public boolean isDynamic() {
+                return true;
+            }
+
+            @Override
+            public List<HelpKnowledgeEntry> loadEntries() {
+                loads.incrementAndGet();
+                // DB 는 읽을 때마다 새 객체를 준다.
+                return stored.get().stream().map(entry -> faq(new String(entry.title()), new String(entry.content()))).toList();
+            }
+        }));
+
+        assertThat(retriever.retrieve("연차 신청", "/help", false)).hasSize(1);
+        assertThat(retriever.retrieve("연차 신청", "/help", false)).hasSize(1);
+        assertThat(loads).hasValue(2);
+        assertThat(retriever.indexedDynamicEntries()).isEqualTo(1);
+
+        stored.set(List.of(faq("연차 신청", "연차는 결재 화면에서 신청합니다.")));
+        assertThat(retriever.retrieve("연차 신청", "/help", false))
+                .extracting(HelpKnowledgeEntry::content).containsExactly("연차는 결재 화면에서 신청합니다.");
+        assertThat(retriever.indexedDynamicEntries()).isEqualTo(2);
+
+        stored.set(List.of());
+        assertThat(retriever.retrieve("연차 신청", "/help", false)).as("지웠거나 볼 수 없게 된 글은 색인이 남아 있어도 나오지 않는다").isEmpty();
+    }
+
+    private static HelpKnowledgeEntry faq(String title, String content) {
+        return new HelpKnowledgeEntry("FAQ", "faq:1", title, "자주 묻는 질문", content, "user", List.of("/help"));
     }
 
     @Test

@@ -14,7 +14,9 @@ import nuri.business.service.survey.dto.SurveyTemplateDto;
 import nuri.business.service.survey.dto.SurveyTemplateMapper;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.persistence.YmdPredicates;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.LikePatterns;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -201,17 +203,17 @@ public class SurveyService {
                 predicates.add(cb.equal(root.get("rlsYn"), "Y"));
             }
             if (keyword != null) {
-                predicates.add(cb.like(root.get("srvyTtl"), SurveyDateSpecs.containsPattern(keyword), '\\'));
+                predicates.add(cb.like(root.get("srvyTtl"), "%" + LikePatterns.literal(keyword) + "%", LikePatterns.ESCAPE));
             }
             if (status != null) {
                 Expression<String> bgng = root.get("srvyBgngYmd");
                 Expression<String> end = root.get("srvyEndYmd");
                 jakarta.persistence.criteria.Predicate openOrValidBgng = cb.or(
-                        SurveyDateSpecs.isBlank(cb, bgng),
-                        cb.and(SurveyDateSpecs.isValidYmd8(cb, bgng), cb.lessThanOrEqualTo(bgng, today)));
+                        YmdPredicates.isBlank(cb, bgng),
+                        cb.and(YmdPredicates.isValid(cb, bgng), cb.lessThanOrEqualTo(bgng, today)));
                 jakarta.persistence.criteria.Predicate openOrValidEnd = cb.or(
-                        SurveyDateSpecs.isBlank(cb, end),
-                        cb.and(SurveyDateSpecs.isValidYmd8(cb, end), cb.greaterThanOrEqualTo(end, today)));
+                        YmdPredicates.isBlank(cb, end),
+                        cb.and(YmdPredicates.isValid(cb, end), cb.greaterThanOrEqualTo(end, today)));
                 switch (status) {
                     case "DRAFT" -> predicates.add(cb.equal(root.get("rlsYn"), "N"));
                     case "ACTIVE" -> {
@@ -221,14 +223,14 @@ public class SurveyService {
                     }
                     case "SCHEDULED" -> {
                         predicates.add(cb.equal(root.get("rlsYn"), "Y"));
-                        predicates.add(SurveyDateSpecs.isValidYmd8(cb, bgng));
+                        predicates.add(YmdPredicates.isValid(cb, bgng));
                         predicates.add(cb.greaterThan(bgng, today));
-                        predicates.add(cb.or(SurveyDateSpecs.isBlank(cb, end), SurveyDateSpecs.isValidYmd8(cb, end)));
+                        predicates.add(cb.or(YmdPredicates.isBlank(cb, end), YmdPredicates.isValid(cb, end)));
                     }
                     case "CLOSED" -> {
                         predicates.add(cb.equal(root.get("rlsYn"), "Y"));
                         predicates.add(openOrValidBgng);
-                        predicates.add(SurveyDateSpecs.isValidYmd8(cb, end));
+                        predicates.add(YmdPredicates.isValid(cb, end));
                         predicates.add(cb.lessThan(end, today));
                     }
                     default -> throw new IllegalStateException("Unexpected survey status: " + status);

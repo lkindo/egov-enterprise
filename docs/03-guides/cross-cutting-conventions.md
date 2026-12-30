@@ -84,7 +84,7 @@
 | **관례(현재 Spring Cache 미사용)** | ① 다중 노드 환경에서 로컬 `@CacheEvict` 가 쓴 인스턴스만 비우는 문제를 막기 위해 공통코드(`CommonCodeService`)·정책(`PolicyService`)·메뉴(`MenuService`)에 이어 미사용 로컬 `CacheConfig` / `TestCacheConfig` 까지 제거해 현재 프로덕션 `@EnableCaching`/`@Cacheable`/`@CacheEvict` 는 0건이다. ② 향후 공유 캐시·버전 키와 함께 Spring Cache 를 다시 도입할 때는 캐시 의미·무효화 전파 전략과 소유자, 중앙 상수(SSOT) 규칙을 먼저 확정한 뒤 게이트를 함께 확장한다. |
 | **근거** | `CommonCodeService`·`PolicyService`·`MenuService` 직접 DB 조회 전환 및 `CacheConfig` 제거. |
 | **집행 게이트** | `CachingInvalidationMatrixLinterTest`(pre-push `harnessTest`)가 프로덕션 4개 모듈의 전 클래스를 반사(하한 50클래스 검증 포함)해 `@EnableCaching`·`@Cacheable`·`@CachePut`·`@CacheEvict`·`@Caching`·`@CacheConfig`(메타 애노테이션 포함) 유입을 fail-closed 로 차단하고, 합성 위반 fixture red 증거를 함께 검증한다. |
-| **잔여 갭** | Spring `@Cacheable` 기반 로컬 캐시는 0건으로 정리됐다(`RateLimitFilter` 버킷만 Caffeine 직접 사용). 다중 노드 공유 캐시 도입 시에만 별도 설계가 필요하다. |
+| **잔여 갭** | Spring `@Cacheable` 기반 로컬 캐시는 0건으로 정리됐다(Caffeine 직접 사용은 `RateLimitFilter` 버킷과, 내용 자체가 키라 노드마다 어긋날 값이 없는 매뉴얼 도우미의 색인뿐이다). 다중 노드 공유 캐시 도입 시에만 별도 설계가 필요하다. |
 
 ### 6.1 캐시명 SSOT / 무효화 매트릭스 (재도입 시 권장 규칙)
 

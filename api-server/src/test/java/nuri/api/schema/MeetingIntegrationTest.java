@@ -251,7 +251,7 @@ class MeetingIntegrationTest {
         assertThat(todoOf("견적 받기").job().present()).isTrue();
 
         signIn(first, MEMBER);
-        deptJobs.deleteDeptJob(jdbc.queryForObject("SELECT dept_task_sn FROM tb_mtg_todo WHERE mtg_todo_sn = ?", Long.class, linked));
+        deptJobs.deleteDeptJob(jdbc.queryForObject("SELECT dept_task_sn FROM tb_mtg_todo WHERE mtg_todo_sn = ?", Long.class, linked), 0);
         assertThat(todoOf("견적 받기").job()).isEqualTo(new MeetingDto.MeetingTodoJob(false, null, null));
         confirm();
         Long again = progress.createDeptJob(sn, linked, new MeetingRoundRequest(2));

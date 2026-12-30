@@ -5,6 +5,7 @@ import nuri.business.service.survey.dto.OnlinePollArticleDto;
 import nuri.business.service.survey.dto.OnlinePollManageDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -22,6 +24,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -60,7 +64,48 @@ class OnlinePollItemIntegrityIntegrationTest {
         SecurityContextHolder.clearContext();
         jdbc.update("DELETE FROM tb_onln_poll_rslt WHERE poll_sn=?", poll);
         jdbc.update("DELETE FROM tb_onln_poll_artcl WHERE poll_sn=?", poll);
-        jdbc.update("DELETE FROM tb_onln_poll_manage WHERE poll_sn=?", poll);
+        jdbc.update("DELETE FROM tb_onln_poll_manage WHERE poll_sn=? OR poll_nm LIKE ?", poll, listPrefix() + "%");
+    }
+
+    /** 상태 조건은 화면의 판정(poll-status.ts)과 같은 투표를 고른다. 비었거나 손상된 날짜는 어느 상태에도 넣지 않는다. */
+    @Test
+    void statusConditionsFollowThePeriodAndNeverMatchBrokenDates() {
+        LocalDate today = LocalDate.now(ServiceTime.clock());
+        String now = today.format(DateTimeFormatter.BASIC_ISO_DATE);
+        String yesterday = today.minusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
+        String tomorrow = today.plusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
+        listed("기간 안", yesterday, tomorrow, "N");
+        listed("오늘 하루", now, now, null);
+        listed("내일부터", tomorrow, tomorrow, "N");
+        listed("어제까지", yesterday, yesterday, "N");
+        listed("중지", yesterday, tomorrow, "Y");
+        listed("잘린 시작일", "2026-05-", tomorrow, "N");
+        listed("없는 종료일", yesterday, "29990231", "N");
+        listed("빈 종료일", yesterday, null, "N");
+        listed("100%_a\\b!", now, now, "N");
+        listed("100XX_a\\b!", now, now, "N");
+        listed("100%Xa\\b!", now, now, "N");
+
+        assertThat(names("", "ACTIVE")).containsExactlyInAnyOrder("기간 안", "오늘 하루", "100%_a\\b!", "100XX_a\\b!", "100%Xa\\b!");
+        assertThat(names("", "SCHEDULED")).containsExactly("내일부터");
+        assertThat(names("", "CLOSED")).containsExactly("어제까지");
+        assertThat(names("", "SUSPENDED")).containsExactly("중지");
+        assertThat(names("100%_A\\B!", "ACTIVE")).as("패턴 문자는 글자로, 영문은 대소문자 없이 찾는다").containsExactly("100%_a\\b!");
+    }
+
+    /** 이름 앞에 투표 번호를 붙여 이 시험이 만든 투표만 찾게 한다. */
+    private void listed(String name, String begin, String end, String suspended) {
+        jdbc.update("INSERT INTO tb_onln_poll_manage (poll_nm, poll_bgng_ymd, poll_end_ymd, poll_dsuse_yn) VALUES (?, ?, ?, ?)",
+                listPrefix() + name, begin, end, suspended);
+    }
+
+    private List<String> names(String keyword, String status) {
+        return service.getPollList(listPrefix() + keyword, null, status, PageRequest.of(0, 50)).getContent().stream()
+                .map(found -> found.getPollNm().substring(listPrefix().length())).toList();
+    }
+
+    private String listPrefix() {
+        return "목록-" + poll + "-";
     }
 
     @Test
