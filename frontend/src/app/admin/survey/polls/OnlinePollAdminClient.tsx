@@ -45,7 +45,7 @@ import {
   toStorageYmd,
   todayStorageYmd,
 } from '@/lib/format-date';
-import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
+import { useSurveyToday } from '@/app/survey/use-survey-today';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { koreanDaysFromNow } from '@/lib/date/today-ymd';
@@ -147,10 +147,10 @@ export default function OnlinePollAdminClient() {
   const awaitingPageReset = page !== 1 && pendingResetFilterKey === filterKey;
 
   // 기간 기준일. 저장 포맷과 동일한 'yyyyMMdd' 문자열로 비교해야 상태 판정이 맞는다.
-  const todayYmd = useTodayStorageYmd();
+  const todayYmd = useSurveyToday();
 
   const pollQuery = useQuery({
-    queryKey: [...surveyKeys.adminOnlinePollsRoot, page, keyword, pageSize, status],
+    queryKey: surveyKeys.adminOnlinePolls(page, keyword, pageSize, status, todayYmd),
     // 온라인 투표만 — 여론조사는 여론조사 관리 화면이 소유한다.
     queryFn: () => pollUserService.getPollList({ searchKeyword: keyword, page, size: pageSize, kind: 'POLL', status: statusParam }),
     enabled: !awaitingPageReset,
@@ -160,7 +160,7 @@ export default function OnlinePollAdminClient() {
     query: pollQuery,
     page,
     size: pageSize,
-    keyForPage: (targetPage) => [...surveyKeys.adminOnlinePollsRoot, targetPage, keyword, pageSize, status],
+    keyForPage: (targetPage) => surveyKeys.adminOnlinePolls(targetPage, keyword, pageSize, status, todayYmd),
     onPageChange: setPage,
     enabled: !awaitingPageReset,
   });

@@ -8,7 +8,7 @@
  * 수정은 전체 치환이라, 묻지 않은 값(유형·버전)이 받은 그대로 실려 가는지를 전송된 payload 로 본다.
  */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OnlinePollAdminClient from '../OnlinePollAdminClient';
@@ -48,7 +48,7 @@ vi.mock('@/app/components/ui/toast', () => ({
 }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  WorkListPage: ({ children, filter }: { children: React.ReactNode; filter: React.ReactNode }) => <main>{filter}{children}</main>,
 }));
 // 표의 계약은 표의 시험이 본다. 여기서는 이 화면이 넘긴 열을 행마다 그대로 그려 단추에 닿는다.
 vi.mock('@/app/components/ui/standard-data-table', () => ({
@@ -122,6 +122,28 @@ describe('온라인 투표 관리 — 수정·폐기·삭제', () => {
     mocks.updatePoll.mockResolvedValue(undefined);
     mocks.deletePoll.mockResolvedValue(undefined);
     mocks.confirm.mockResolvedValue(true);
+  });
+
+  it('한국 자정이 지나면 관리 화면의 진행중 필터도 새 날짜로 다시 읽는다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-08-31T14:59:59Z'));
+      mocks.list.mockResolvedValueOnce({ list: [LUNCH], total: 1 })
+        .mockResolvedValueOnce({ list: [WORKSHOP], total: 1 })
+        .mockResolvedValue({ list: [], total: 0 });
+      renderClient();
+      await screen.findByRole('button', { name: '점심 메뉴 투표 수정' });
+      fireEvent.click(screen.getByRole('button', { name: '진행중' }));
+      await screen.findByRole('button', { name: '워크숍 장소 투표 수정' });
+      vi.setSystemTime(new Date('2026-08-31T15:00:01Z'));
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
+      expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'ACTIVE' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: '워크숍 장소 투표 수정' })).toBeNull());
+    } finally {
+      vi.useRealTimers();
+      window.sessionStorage.clear();
+    }
   });
 
   it('수정을 누르면 그 투표의 값으로 모달이 열리고, 진행 상태(폐기) 컨트롤에 닿는다', async () => {

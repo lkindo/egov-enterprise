@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { operationKeys } from '@/queries/operation-keys';
 import EventParticipationClient from '../EventParticipationClient';
 
 /**
@@ -39,6 +40,7 @@ const rejected = { ...open, evntSn: 4, evntNm: '반려 행사', myStatus: 'REJEC
 function renderClient(staleTime = 0) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   render(<QueryClientProvider client={client}><EventParticipationClient /></QueryClientProvider>);
+  return client;
 }
 
 describe('EventParticipationClient', () => {
@@ -49,6 +51,14 @@ describe('EventParticipationClient', () => {
     mocks.apply.mockResolvedValue({});
     mocks.cancel.mockResolvedValue(undefined);
     mocks.confirm.mockResolvedValue(true);
+  });
+
+  it.each(['가을 워크숍 참가 신청', '송년회 신청 취소'])('%s 뒤 관리 목록의 자리 수도 다시 읽도록 한다', async (name) => {
+    const client = renderClient(60_000);
+    const key = [...operationKeys.eventsRoot, '워크숍', 1, 20, 'ALL'];
+    client.setQueryData(key, { list: [open, mine], total: 2 });
+    fireEvent.click(await screen.findByRole('button', { name }));
+    await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
   });
 
   it('여러 줄짜리 짧은 안내는 끝까지 보이고 긴 안내는 펼치고 접을 수 있다', async () => {

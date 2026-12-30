@@ -49,8 +49,12 @@ export const surveyKeys = {
   adminOnlinePollsRoot: ['admin-online-polls'] as const,
   /** 온라인 투표 참여 목록 뿌리. */
   pollParticipateRoot: ['polls', 'participate'] as const,
-  pollParticipateList: (page: number, keyword = '', status = 'ALL') =>
-    [...surveyKeys.pollParticipateRoot, 'list', page, ...(keyword || status !== 'ALL' ? [keyword, status] : [])] as const,
+  // 진행중·예정·종료는 서버가 한국 날짜로 가른다. 전체와 중지는 날짜가 바뀌어도 같은 목록이다.
+  pollParticipateList: (page: number, keyword: string, status: string, today: string) =>
+    [...surveyKeys.pollParticipateRoot, 'list', page, ...(keyword || status !== 'ALL' ? [keyword, status] : []),
+      ...pollStatusDay(status, today)] as const,
+  adminOnlinePolls: (page: number, keyword: string, size: number, status: string, today: string) =>
+    [...surveyKeys.adminOnlinePollsRoot, page, keyword, size, status, ...pollStatusDay(status, today)] as const,
   /** 관리자 여론조사(만족도) 결과 통계 목록 뿌리. */
   adminSurveyStatsRoot: ['admin-survey-stats'] as const,
   adminSurveyStats: (page: number, keyword: string, status = 'ALL') =>
@@ -76,4 +80,8 @@ export function pollListKeys(kind: 'SATISFACTION' | 'POLL' | 'ALL') {
     ...(kind === 'POLL' ? [] : [surveyKeys.adminPollsRoot, surveyKeys.adminSurveyStatsRoot]),
     surveyKeys.pollParticipateRoot,
   ];
+}
+
+function pollStatusDay(status: string, today: string) {
+  return status === 'ALL' || status === 'SUSPENDED' ? [] : [today];
 }
