@@ -73,7 +73,7 @@ vi.mock('@/components/features/satisfaction/SatisfactionSection', () => ({
 vi.mock('@tanstack/react-query', () => ({
   queryOptions: <T,>(options: T) => options,
   mutationOptions: <T,>(options: T) => options,
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn(), removeQueries: vi.fn() }),
   useQuery: ({ initialData }: { initialData?: unknown }) => ({ data: typeof initialData === 'function' ? initialData() : initialData, isError: false, refetch: vi.fn() }),
   useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
