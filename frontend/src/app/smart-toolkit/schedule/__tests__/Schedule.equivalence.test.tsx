@@ -199,14 +199,17 @@ describe('일정 화면 동등성', () => {
       psnSeCd: '2', frstRgtrId: 'other', authorNm: '전임자' };
     mocks.getMonth.mockResolvedValue([
       { ...base, schdlSn: 1, schdlNm: '인수한 교육', schdlPicId: 'writer', managerNm: '후임자' },
+      { ...base, schdlSn: 3, schdlNm: '내 출장', psnSeCd: '1', frstRgtrId: 'writer', schdlPicId: 'writer' },
       { ...base, schdlSn: 2, schdlNm: '다른 교육', schdlPicId: 'other', managerNm: '전임자' },
     ]);
     await renderScreen();
     await screen.findByText('인수한 교육');
     fireEvent.click(screen.getByRole('button', { name: '내 일정만' }));
     expect(screen.queryByText('인수한 교육')).toBeNull();
+    expect(screen.getByText('내 출장')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '내가 담당' }));
     expect(screen.getByText('인수한 교육')).toBeVisible();
+    expect(screen.queryByText('내 출장')).toBeNull();
     expect(screen.queryByText('다른 교육')).toBeNull();
     fireEvent.click(within(screen.getByRole('group', { name: '일정 구분' })).getByRole('button', { name: '전체' }));
     const input = screen.getByRole('textbox', { name: '일정명·장소·작성자·담당자' });

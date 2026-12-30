@@ -96,6 +96,15 @@ describe('ScheduleCreateForm validation', () => {
     expect(mocks.submit.mock.calls[0]![0]).toMatchObject({ attendeeIds: ['VIEWER'] });
   });
 
+  it('이미 초대된 담당자는 수정 창에서 나도 참석을 다시 선택하지 않는다', () => {
+    render(<ScheduleCreateForm mode="edit" defaultYmd="20260901" canShareCompanyWide
+      initialData={{ schdlNm: '점검', psnSeCd: '3', schdlSeCd: '3', schdlBgngYmd: '20260901',
+        schdlEndYmd: '20260901', attendees: [{ esntlId: 'VIEWER', userNm: '일정 담당', atndRspnsCd: 'WAIT' }] }}
+      onSubmit={mocks.submit} onCancel={mocks.cancel} />);
+    expect(screen.getByRole('button', { name: '일정 담당 참석자에서 빼기' })).toBeVisible();
+    expect(screen.queryByRole('checkbox', { name: '나도 참석' })).toBeNull();
+  });
+
   it('전사 일정 공유는 화면이 허용할 때만 보이고, 고르면 공유 범위 3 으로 보낸다', async () => {
     const user = userEvent.setup();
     const first = renderForm();
