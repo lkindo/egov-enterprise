@@ -61,6 +61,8 @@ async function tableAction(user: ReturnType<typeof userEvent.setup>, name: strin
   const action = within(panel).getByRole('button', { name });
   expect(action).toBeEnabled();
   await user.click(action);
+  // 편집기는 다음 프레임에 초점을 돌려받는다. 그 전에 표 도구를 다시 열면 늦게 온 초점 이동이 새로 연 창을 닫는다.
+  await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('게시글 본문'));
 }
 
 describe('RichTextEditor actual table editing', () => {
