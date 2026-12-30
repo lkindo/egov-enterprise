@@ -110,6 +110,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const [listState, updateListState] = useSessionListState('schedule-calendar-list', SCHEDULE_CALENDAR_DEFAULTS);
   const scheduleScope = normalizeScheduleScope(listState.scheduleScope);
   const { showDepartment, showCompany, searchKeyword } = listState;
+  const loginId = user?.id;
   const mineOnly = !showDepartment && !showCompany;
   const limitedView = !showDepartment || !showCompany;
   const trimmedKeyword = searchKeyword.trim().toLowerCase();
@@ -151,13 +152,13 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   /** 월별 응답 배열에 클라이언트 구분·검색어 필터를 적용한다(Tier A, 0-DB). */
   const filteredMonthSchedules = useMemo(() => {
     return schedules.filter((item) => {
-      if (!isMySchedule(item, user?.id)) {
+      if (!isMySchedule(item, loginId)) {
         if (item.schdlSeCd === '1' && !showDepartment) return false;
         if (item.schdlSeCd === '3' && !showCompany) return false;
         if (limitedView && item.schdlSeCd !== '1' && item.schdlSeCd !== '3') return false;
       }
       if (scheduleScope === 'created') {
-        if (!user?.id || item.frstRgtrId !== user.id) return false;
+        if (!loginId || item.frstRgtrId !== loginId) return false;
       } else if (scheduleScope === 'attending') {
         if (!item.myAtndRspnsCd) return false;
       } else if (scheduleScope !== 'all' && item.schdlSeCd !== scheduleScope) {
@@ -169,7 +170,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       const author = item.authorNm?.toLowerCase() ?? '';
       return name.includes(trimmedKeyword) || place.includes(trimmedKeyword) || author.includes(trimmedKeyword);
     });
-  }, [schedules, scheduleScope, trimmedKeyword, showDepartment, showCompany, limitedView, user?.id]);
+  }, [schedules, scheduleScope, trimmedKeyword, showDepartment, showCompany, limitedView, loginId]);
 
   /** 일정이 하나라도 있는 날짜들 — 캘린더 셀에 마커를 찍는 데 쓴다. */
   const scheduleDates = useMemo(() => {

@@ -351,6 +351,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                   <input
                     type="radio"
                     name="psnSeCd"
+                    aria-label={label}
                     value={value}
                     checked={organizer === value}
                     disabled={isSavePending}
