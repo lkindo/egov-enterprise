@@ -20,7 +20,7 @@
 
 ## 2. 변경 전 진단과 현재 구조
 
-변경 전 구조(번호순 27개 파일·140개 테스트, [CI run 35555990020](https://github.com/lkindo/egov-enterprise/actions/runs/35555990020))의 진단과 반영 조치는 [PR #699](https://github.com/lkindo/egov-enterprise/pull/699)와 Git 이력에 있다. 현재 구성은 4절, 이전 파일의 이동 지도는 7절이다.
+변경 전 구조(번호순 27개 파일·140개 테스트, [CI run 35555990020](https://github.com/lkindo/egov-enterprise/actions/runs/35555990020))의 진단과 반영 조치는 [PR #699](https://github.com/lkindo/egov-enterprise/pull/699)와 Git 이력에 있다. 현재 구성은 4절, 소유권 전환 요약은 7절이다.
 
 ## 3. 기능 변경 한 건의 표준 흐름
 
@@ -97,7 +97,7 @@ H2/create-drop, mock-security, API 응답을 주입한 컴포넌트 테스트의
 
 API·브라우저 project 모두 setup에 의존하며 서로의 spec을 선택하지 않는다. 기본 전수 등록은 **137개(setup 2 + 본 검사 135)**다. 실행 전 `--list` inventory와 실제 JSON report의 project/test 좌표를 대조하고, spec 누락·중복·잘못된 project·예상 밖 skip·flaky를 [결과 계약](../../scripts/playwright-result-contract.mjs)이 차단한다. 등록 수 확인은 실제 실행 성공과 구분한다.
 
-화면명이 비슷해도 다른 제품이면 소유자를 나눈다. [조직 정책](../../frontend/e2e/journeys/organization-policy.spec.ts)과 [로그인 보안 정책 화면](../../frontend/e2e/journeys/security-administration.spec.ts), [온라인 투표](../../frontend/e2e/journeys/online-polls.spec.ts)와 [일반 설문 목록 접근](../../frontend/e2e/journeys/public-navigation.spec.ts)는 같은 계약이 아니다. 온라인 투표 여정은 생성·참여·관리자 검색을 보며 집계 수치나 별도 설문 기능의 증거가 아니다. 정적 캔버스도 [실제 결재](../../frontend/e2e/journeys/approvals.spec.ts)와 별개였으며 ADR-0049로 목업과 전용 검사만 퇴역한다. 전체 이동 지도는 7절에 있다.
+화면명이 비슷해도 다른 제품이면 소유자를 나눈다. [조직 정책](../../frontend/e2e/journeys/organization-policy.spec.ts)과 [로그인 보안 정책 화면](../../frontend/e2e/journeys/security-administration.spec.ts), [온라인 투표](../../frontend/e2e/journeys/online-polls.spec.ts)와 [일반 설문 목록 접근](../../frontend/e2e/journeys/public-navigation.spec.ts)는 같은 계약이 아니다. 온라인 투표 여정은 생성·참여·관리자 검색을 보며 집계 수치나 별도 설문 기능의 증거가 아니다. 정적 캔버스도 [실제 결재](../../frontend/e2e/journeys/approvals.spec.ts)와 별개였으며 ADR-0049로 목업과 전용 검사만 퇴역한다. 전환 요약은 7절에 있다.
 
 ### 4.2 fixture는 요청한 자원만 준비한다
 
@@ -105,7 +105,7 @@ API·브라우저 project 모두 setup에 의존하며 서로의 spec을 선택�
 - [browser-test.ts](../../frontend/e2e/fixtures/browser-test.ts)는 실제 사용하는 page만 준비한다. `actorPage`는 역할별 context/page, console·network guard와 종료를 관리한다. 관리자·일반 사용자 page와 다중 결재자·VRT 익명 page도 이 경로를 사용한다.
 - [page-observation.ts](../../frontend/e2e/fixtures/page-observation.ts)가 각 page의 오류 검사를 설치하고 종료 때 검증한다. [base-test.ts](../../frontend/e2e/fixtures/base-test.ts)는 호환 re-export이며 예전의 불필요한 기본 page 자동 준비를 유지하지 않는다.
 - [refresh 계약](../../frontend/e2e/contracts/authentication.spec.ts)은 사용자당 하나인 refresh 기록이 다른 테스트의 로그인·로그아웃과 충돌하지 않도록 [일회용 관리자](../../frontend/e2e/fixtures/visual-admin.ts)를 쓴다. 잠금·IDOR 공격자·권한 회수도 각 테스트의 주체와 준비 조건을 보존한다.
-- [VRT](../../frontend/e2e/quality/visual-baselines.spec.ts)는 전용 사용자와 알림 격리를 유지한다. 스냅샷 4개를 [새 디렉터리](../../frontend/e2e/quality/visual-baselines.spec.ts-snapshots/)로 옮겼다. 세 파일은 원본 바이트를 유지하고 로그인 로그 한 파일은 병행 작업에서 전달된 Linux 기준선 갱신본을 보존한다(§8 출처).
+- [VRT](../../frontend/e2e/quality/visual-baselines.spec.ts)는 전용 사용자와 알림 격리를 유지한다. 스냅샷 4개는 [visual-baselines 스냅샷 디렉터리](../../frontend/e2e/quality/visual-baselines.spec.ts-snapshots/)에 있다.
 - 운영 화면의 불필요한 포털 방문, 통계 검사의 선행 monitoring 방문, 관리자 axe의 이동 후 재로드를 제거했다. [업무 보고 데이터 준비](../../frontend/e2e/helpers/work-report-data.ts)는 API·브라우저 검사에서 공유하고 고유 태그를 사용한다.
 
 데이터 정리의 원칙은 해당 테스트가 만든 ID와 고유 이름으로 범위를 좁히고 실패를 진단에 남기는 것이다. 조회 필터 자체를 검사하는 업무 보고는 필터가 깨져도 반환된 외부 행을 정리하지 않는다. 삭제 API가 없는 결재 이력 등은 실행 전용 DB의 수명으로 폐기한다. 예전의 전역 prefix 삭제를 테스트 종료 시 실행하지 않는다. API seed는 준비에만 사용하고 UI 등록을 검사하는 여정은 폼 입력을 유지한다.
@@ -230,70 +230,18 @@ Windows/macOS에서는 Linux 기준선을 비교하는 `quality/visual-baselines
 
 통합으로 새로 미사용이 된 POM 메서드 5개(FAQ 생성 1개·주소록 진입/검증 2개·일정 진입/검증 2개)를 제거하고, 함께 사라진 FAQ 강제 클릭 1건에 맞춰 하네스의 force-click 기준을 8→7로 낮췄다.
 
-통합으로 뒤 단계가 앞 단계 실패에 묶이는 비용이 있으므로 적은 비용의 독립 검사를 무조건 합치지 않는다. 이후에도 고유 단언 대응을 diff에 남기고 해당 오류가 남은 검사에서 실패하는지 검증한다. 이번 정적 대조의 한계와 실제 실행 상태는 8절에 구분했다.
+통합으로 뒤 단계가 앞 단계 실패에 묶이는 비용이 있으므로 적은 비용의 독립 검사를 무조건 합치지 않는다. 이후에도 고유 단언 대응을 diff에 남기고 해당 오류가 남은 검사에서 실패하는지 검증한다. 현행 검증 정본과 지속 경계는 8절에 정리했다.
 
 ## 7. 이전 27개 파일에서 현재 소유자로의 이동 지도
 
-첫 열은 삭제된 이전 파일의 식별자이며 링크 대상이 아니다. 마지막 열은 실제 존재하는 계약 소유 파일이다. 이 표는 이행 근거이며 경로 이름만으로 실행을 줄이는 allowlist가 아니다. `접근`은 화면을 열어 표시를 단언하는 수준으로, 저장·상태 전이의 증거와 구분한다.
-
-| 이전 spec | 이전된 주요 계약 | 현재 소유 파일 |
-|---|---|---|
-| `01-core-base.spec.ts` | 로그인 axe·폰트, 역할별 dashboard·logout, 관리자 셸 | [quality/login-accessibility](../../frontend/e2e/quality/login-accessibility.spec.ts), [journeys/application-shell](../../frontend/e2e/journeys/application-shell.spec.ts), [quality/admin-accessibility](../../frontend/e2e/quality/admin-accessibility.spec.ts), [journeys/authentication](../../frontend/e2e/journeys/authentication.spec.ts) |
-| `02-admin-system.spec.ts` | 사용자 편집·삭제, 그룹 등록, role 별칭, 행사 등록·삭제 | [journeys/user-administration](../../frontend/e2e/journeys/user-administration.spec.ts), [journeys/security-administration](../../frontend/e2e/journeys/security-administration.spec.ts), [journeys/event-administration](../../frontend/e2e/journeys/event-administration.spec.ts) |
-| `03-board-community.spec.ts` | wizard, 일반/Q&A 글 CRUD, 댓글 UI+API, 커뮤니티 접근, 이전 화면 접근 | [journeys/board-masters](../../frontend/e2e/journeys/board-masters.spec.ts), [journeys/board-articles](../../frontend/e2e/journeys/board-articles.spec.ts), [journeys/community-navigation](../../frontend/e2e/journeys/community-navigation.spec.ts) |
-| `03-board-master-management.spec.ts` | wizard→수정→사용 중지, 빈 이름 오류 | [journeys/board-masters](../../frontend/e2e/journeys/board-masters.spec.ts) |
-| `04-quality-resilience.spec.ts` | API 거절, 추천 표시, 초안, VRT 격리·스냅샷, 감사 날짜, 반응형, axe | [contracts/request-denial](../../frontend/e2e/contracts/request-denial.spec.ts), [journeys/board-articles](../../frontend/e2e/journeys/board-articles.spec.ts), [quality/board-draft-recovery](../../frontend/e2e/quality/board-draft-recovery.spec.ts), [quality/visual-baselines](../../frontend/e2e/quality/visual-baselines.spec.ts), [journeys/audit-log](../../frontend/e2e/journeys/audit-log.spec.ts), [quality/responsive-shell](../../frontend/e2e/quality/responsive-shell.spec.ts), [quality/route-accessibility](../../frontend/e2e/quality/route-accessibility.spec.ts) |
-| `05-public-experience.spec.ts` | API 투표와 목록/중복참여 UI, 홍보 노출, FAQ, 포털 접근 | [journeys/online-polls](../../frontend/e2e/journeys/online-polls.spec.ts), [journeys/portal-promotions](../../frontend/e2e/journeys/portal-promotions.spec.ts), [journeys/help-content](../../frontend/e2e/journeys/help-content.spec.ts), [journeys/public-navigation](../../frontend/e2e/journeys/public-navigation.spec.ts) |
-| `06-ops-governance.spec.ts` | 조직 정책 별칭·탭, 그룹별 메뉴 조회 | [journeys/organization-policy](../../frontend/e2e/journeys/organization-policy.spec.ts), [journeys/menu-administration](../../frontend/e2e/journeys/menu-administration.spec.ts) |
-| `07-productivity-suite.spec.ts` | 정적 양식 제목, 주소록 dialog, 일정 제목 | 정적 양식 검사는 ADR-0049로 퇴역. [journeys/address-book](../../frontend/e2e/journeys/address-book.spec.ts), [journeys/schedules](../../frontend/e2e/journeys/schedules.spec.ts)는 유지 |
-| `08-advanced-collaboration.spec.ts` | 주소록 UI 생성/검색, 통계 다운로드 이벤트·파일명 | [journeys/address-book](../../frontend/e2e/journeys/address-book.spec.ts), [journeys/statistics](../../frontend/e2e/journeys/statistics.spec.ts) |
-| `09-admin-observability-workspace.spec.ts` | 통합 검색의 빈 결과 | [journeys/global-search](../../frontend/e2e/journeys/global-search.spec.ts) |
-| `10-operational-extension.spec.ts` | 포상 수정/삭제, 외부인사 접근, 메모보고 탭, SMS 접수 | [journeys/rewards](../../frontend/e2e/journeys/rewards.spec.ts), [journeys/operations-navigation](../../frontend/e2e/journeys/operations-navigation.spec.ts), [journeys/sms-submission](../../frontend/e2e/journeys/sms-submission.spec.ts) |
-| `11-enterprise-workflow.spec.ts` | 다단계 승인·합의·반려·재상신, 부서일정 접근 | [journeys/approvals](../../frontend/e2e/journeys/approvals.spec.ts), [journeys/schedules](../../frontend/e2e/journeys/schedules.spec.ts) |
-| `12-notification.spec.ts` | 알림 읽음 영속화, 긴 본문 overflow, 검색 | [journeys/notifications](../../frontend/e2e/journeys/notifications.spec.ts) |
-| `13-mail.spec.ts` | 발신 이력·긴 제목·입력 오류·수신자 찾기·이메일 비노출 | [journeys/mail](../../frontend/e2e/journeys/mail.spec.ts) |
-| `14-admin-workflow.spec.ts` | 정적 Process Studio 고지·샘플·노드 선택; 실제 다단계 결재와 캔버스 비연동 설명 | [ADR-0049](decisions/ADR-0049-retire-workflow-demo-screens.md)로 목업과 전용 검사 퇴역. 퇴역 경로 거부는 [페이지 인가 단위 검사](../../frontend/src/lib/auth/__tests__/page-authorization.test.ts), 실제 결재는 `journeys/approvals`가 담당 |
-| `15-collaboration-extension.spec.ts` | 스크랩 목록 제목 | [journeys/scraps](../../frontend/e2e/journeys/scraps.spec.ts) |
-| `16-system-observability.spec.ts` | 계측 부재 고지·새로고침 요청·반출 모달·통계 제목 | [journeys/system-observability](../../frontend/e2e/journeys/system-observability.spec.ts), [journeys/statistics](../../frontend/e2e/journeys/statistics.spec.ts) |
-| `17-support-governance.spec.ts` | 매뉴얼·FAQ·Q&A 생성/검색 | [journeys/help-content](../../frontend/e2e/journeys/help-content.spec.ts) |
-| `18-business-extension.spec.ts` | ISM 별칭→결재 허브, HPCM 제목·표 | [journeys/public-navigation](../../frontend/e2e/journeys/public-navigation.spec.ts), [journeys/help-content](../../frontend/e2e/journeys/help-content.spec.ts) |
-| `19-hierarchy-modernization.spec.ts` | 메뉴 구조/API, 공통코드 A2 master-detail 선택·상세·키보드·reflow, 부서 선택·DnD 영속화 | [journeys/menu-administration](../../frontend/e2e/journeys/menu-administration.spec.ts), [contracts/menu-visibility](../../frontend/e2e/contracts/menu-visibility.spec.ts), [journeys/common-codes](../../frontend/e2e/journeys/common-codes.spec.ts), [journeys/department-hierarchy](../../frontend/e2e/journeys/department-hierarchy.spec.ts) |
-| `20-common-security-validation.spec.ts` | 세션 소실과 보호 경로 이동, 프로그램/메뉴 접근 | [journeys/authentication](../../frontend/e2e/journeys/authentication.spec.ts), [journeys/application-shell](../../frontend/e2e/journeys/application-shell.spec.ts) |
-| `21-advanced-resilience.spec.ts` | 합성 500의 UI 반응, 게시글 256/257자 오류·focus | [quality/error-recovery](../../frontend/e2e/quality/error-recovery.spec.ts) |
-| `22-deep-security-guard.spec.ts` | 저장 댓글 XSS 렌더링·reload, 잘못된 query에서 셸 생존 | [quality/stored-xss](../../frontend/e2e/quality/stored-xss.spec.ts), [quality/error-recovery](../../frontend/e2e/quality/error-recovery.spec.ts) |
-| `23-security-auth-supplement.spec.ts` | 로그인·쿠키·위조 토큰, API/경로 인가, IDOR, 잠금·refresh·Origin, axe·빈 목록 | [journeys/authentication](../../frontend/e2e/journeys/authentication.spec.ts), [contracts/authentication](../../frontend/e2e/contracts/authentication.spec.ts), [contracts/authorization](../../frontend/e2e/contracts/authorization.spec.ts), [journeys/authorization](../../frontend/e2e/journeys/authorization.spec.ts), [contracts/address-book-ownership](../../frontend/e2e/contracts/address-book-ownership.spec.ts), [quality/login-accessibility](../../frontend/e2e/quality/login-accessibility.spec.ts), [journeys/user-administration](../../frontend/e2e/journeys/user-administration.spec.ts) |
-| `24-org-schedule-journey.spec.ts` | 조직 순환/삭제 가드, 일정 API CRUD·담당자, 캘린더 UI 컨트롤 | [contracts/department-hierarchy](../../frontend/e2e/contracts/department-hierarchy.spec.ts), [contracts/schedules](../../frontend/e2e/contracts/schedules.spec.ts), [journeys/schedules](../../frontend/e2e/journeys/schedules.spec.ts) |
-| `25-deptjob-workreport-journey.spec.ts` | 업무함·업무 UI CRUD, 채번/default API, 보고 검색·pageUnit·페이저·수정/삭제 | [journeys/department-work](../../frontend/e2e/journeys/department-work.spec.ts), [contracts/department-work](../../frontend/e2e/contracts/department-work.spec.ts), [contracts/work-reports](../../frontend/e2e/contracts/work-reports.spec.ts), [journeys/work-reports](../../frontend/e2e/journeys/work-reports.spec.ts) |
-| `26-security-admin-coverage.spec.ts` | 그룹 배정·회수·버전 충돌·즉시 인가 반영·편집 UI, 정책 화면 접근 | [journeys/security-administration](../../frontend/e2e/journeys/security-administration.spec.ts) |
+구 27개 번호순 spec은 역할·전송 경계·관찰 수준에 따라 `frontend/e2e/contracts/`(API 계약), `frontend/e2e/journeys/`(브라우저 여정), `frontend/e2e/quality/`(접근성·시각·반응형·보안)로 소유권을 이전했다(정적 워크플로우 캔버스·14번 목업 검사는 [ADR-0049](decisions/ADR-0049-retire-workflow-demo-screens.md)로 퇴역). 파일별 이전 이동표 원본은 [PR #699](https://github.com/lkindo/egov-enterprise/pull/699)와 Git 이력에 보존하며, 현행 계약 소유자는 `frontend/e2e/` 디렉터리와 [Playwright 설정](../../frontend/playwright.config.ts)에서 직접 확인한다.
 
 ## 8. 이행 증거와 현재 검증 상태
 
-이행 시 원본의 정적 test 선언 **117개**를 대조했다. 반복 생성되는 인가 행렬·viewport·route 사례 때문에 원본 실행 사례는 **140개**였다. **112개 선언을 유지하고 중복 선언 5개를 통합**한 결과 PR #699 이행 당시 실행 사례는 **135개**였다. 새 파일이 50개로 늘어난 이유는 HTTP·브라우저·품질 소유권 분리이며, 파일 수나 테스트 수를 성과 목표로 사용하지 않는다.
-
-main `6ac17d46f`의 UI·시각 기준선을 통합한 변경의 PR은 [#699](https://github.com/lkindo/egov-enterprise/pull/699)다. [CI run 35579358480](https://github.com/lkindo/egov-enterprise/actions/runs/35579358480), SHA `56aa75d7`에서 Linux E2E·VRT와 `e2e-test` required context가 성공했다. 최종 커밋의 전체 required 결과는 PR 검증 기록에서 확인한다. [이전 PR #698](https://github.com/lkindo/egov-enterprise/pull/698)은 대체되어 닫혔다. 초기 run `35575211930`의 E2E 성공과 합성 fixture 리터럴 탐지 후 전체 실행 취소는 별도 이력이다.
-
-| 확인 항목 | 2026-09-21에 확보한 근거 | 의미와 한계 |
-|---|---|---|
-| 이전/이후 소유권 | 이행용 `build/e2e-migration-map.json` 117행 대조, 보존 112개 제목이 지정된 owner에 정확히 1회 존재 | 7절에 영구 요약. 동적 등록은 inventory로 별도 대조 |
-| 보존 선언의 단언 | `build/e2e-assertion-preservation.json`에서 보존 112개 본문의 matcher 수 감소 없음 | 보조 정적 증거다. matcher 수만으로 탐지력 동등성을 보증하지 않으며 POM·통합 의미는 6절의 이전 근거와 diff로 검토 |
-| VRT 이동 | 이동 시 4개 SHA256 동일. 최종 대조에서는 3개가 원본과 같고 로그인 로그 1개는 병행 작업의 Linux 생성본과 동일 | 이 작업에서 캡처·재생성하지 않음. 출처와 현재 소스 조합의 Linux 검증은 구분 |
-| 타입·린트 | 프런트엔드 전체·E2E TypeScript 검사와 전체 ESLint 통과 | ESLint 오류 0개·경고 115개로 기존 상한 138개 이내. 실제 연결 성공의 대체 증거가 아님 |
-| 준비/정리 부정 검사 | 합성 응답에 외부 보고서를 섞어도 조회 계약은 실패를 숨기지 않고 정리는 외부 ID를 삭제하지 않음을 확인 | 실제 HTTP 대신 request 대역으로 확인한 준비 함수의 경계 |
-| 등록 모집단 | setup 2개 + API 36개 + browser 99개 등록 확인. 분리 project의 모집단과 실행 좌표를 inventory로 대조하는 경로 연결 | 실제 실행 report가 있어야 성공·누락·skip·flaky 판정 완료 |
-| 실제 Windows E2E | main 통합 전 새 일회용 DB에서 **136 passed(본 테스트 134 + setup 2), 플랫폼 skip 1, unexpected/flaky/global error 0**. 목록·결과 완전성 및 cleanup 통과. Playwright 구간 540.8초 | 로컬 worker 1과 정적 검사 병행 결과로, Linux CI 성능과 직접 비교하지 않음 |
-| 실제 Linux E2E·VRT | run `35579358480`, SHA `56aa75d7`, workers=2. **50개 파일·135개 본 테스트(API 36 + browser 99)**가 두 샤드에 정확히 한 번씩 실행됨. setup은 각 2개·총 4회. skip/retry/flaky/unexpected/global error 모두 0 | Linux VRT 4장 포함. inventory·결과·ID·project 대조 후 현재 프로파일 갱신. 전체 required CI 성공은 별개 |
-| 실제 계측 E2E | main 통합 전 별도의 새 일회용 DB와 계측 production build에서 **136 passed, 플랫폼 skip 1, unexpected/flaky/global error 0**. Playwright 구간 595.0초. 수집 JSON 104개의 형식 검증과 HTML 보고서 생성 성공 | 일반 실행과 분리된 선택적 계측 결과다. 두 실행 모두 소유한 프로세스·DB를 회수했으며 공유 DB를 사용하지 않음 |
-| 변경 계약·산출물 | 격리·선별 후보·결과 완전성·required CI 계약, 인증·정리·오류 관찰·coverage·VRT 하네스 검사와 부정 사례 통과. Java 하네스 결속, 문서 링크·공용 메모리 정합 검사 통과 | 의도적 위반의 red를 확인. 새 원격 CI, PIT 전체 및 CodeQL 실행 성공을 뜻하지 않음 |
-
-이행용 `build/` JSON은 리뷰용 산출물이며 영구적인 두 번째 테스트 원장이 아니다. 지속되는 결론은 이 문서와 실제 spec·[Playwright 설정](../../frontend/playwright.config.ts)·[하네스](../../frontend/src/__tests__/e2e-harness-hygiene.test.ts)가 설명한다. 실행 결과 원본이나 민감 값을 문서에 복제하지 않는다.
-
-이동한 기준선은 `admin-login-logs-baseline-full-suite-linux.png`, `common-code-hub-baseline-full-suite-linux.png`, `dashboard-baseline-full-suite-linux.png`, `login-page-baseline-full-suite-linux.png`다. 현재 위치는 [visual-baselines 스냅샷 디렉터리](../../frontend/e2e/quality/visual-baselines.spec.ts-snapshots/)다. `full-suite` project명은 유지했다. 로그인 로그 이미지의 현재 SHA256은 `36cac96b9cb85afbf05dec035d9320ad7087d8fe52e5deb05ac10cf10cf388be`이며 [Linux baseline run 35565296084](https://github.com/lkindo/egov-enterprise/actions/runs/35565296084)의 생성 커밋 `59ba9a51c` 및 병합된 PR #697의 파일과 일치한다. 이전 기준선으로 덮어쓰지 않았다. 해당 UI 변경과 최신 기준선의 통합 및 초기 검증 run에서 재편된 경로의 Linux 비교를 완료했다. 네 이미지를 재생성하거나 허용 오차를 늘려 통과시키지 않았다.
-
-기존 baseline 인증 경로도 별도 API 진입점으로 정리했다. [launcher](../../scripts/ui-quality-baseline-launch.mjs)는 실제 build attestation·컨테이너·이미지 검증을 다시 실행한 뒤 공용 비공개 인증 writer를 사용하며 일반 E2E teardown에 연결하지 않는다. 이 변경 때문에 FP-006 파일 해시가 바뀌었으나 승인된 490행과 방어 함수의 내용은 원본과 동일함을 대조했다. 예외 범위·사유·만료·fingerprint는 유지했고 source hash와 하네스의 해당 registry 결속만 갱신했다. 하네스 registry 변경도 실제 Java 검사에서 red를 확인한 뒤 산출된 hash와 맞췄다.
-
-선택적 E2E coverage 명령도 같은 격리 runner를 사용한다. `next/font`와 충돌하는 임시 Babel 설정을 없애고 SWC 변환 뒤 Webpack loader에서 Istanbul 계측을 적용한다. 기존 제외 목록과 보안 헤더를 유지하며 기본 빌드는 이 loader를 사용하지 않는다. 실제 계측 build·전수 실행·수집 JSON 검증·`frontend/coverage/index.html` 생성까지 확인했다. 빈 수집 결과나 잘못된 JSON은 성공으로 처리하지 않으며 실행 실패와 보고서 생성 실패도 보존한다. 보고서와 원시 계측 JSON은 로컬 생성물로 Git에 포함하지 않는다.
-
-CI·게이트의 실행/부정 검증 정본은 [shard 계약](../../scripts/e2e-shard-plan.test.mjs), [결과 계약](../../scripts/playwright-result-contract.test.mjs), [격리 계약](../../scripts/e2e-isolation.test.mjs), [required 계약](../../scripts/required-checks-contract.test.mjs)과 [gate registry](../../config/governance/gates.json)다. 메인 CI뿐 아니라 시각 기준선 갱신도 inventory와 실제 결과를 대조한 뒤에만 다음 단계로 진행하며 flaky·skip·누락 결과를 허용하지 않는다. 로컬 정적 green과 새 CI 실행의 required green을 동일시하지 않는다.
+- 이행 당시의 `build/` JSON 산출물과 1회성 실측표(2026-09-21 Windows·Linux·계측 실행 기록)는 영구 테스트 원장이 아니며 [PR #699](https://github.com/lkindo/egov-enterprise/pull/699)와 Git 이력에서 확인한다. 현행 정본은 실제 spec, [Playwright 설정](../../frontend/playwright.config.ts), [하네스](../../frontend/src/__tests__/e2e-harness-hygiene.test.ts)다.
+- VRT 스냅샷 4개(`admin-login-logs-baseline-full-suite-linux.png`, `common-code-hub-baseline-full-suite-linux.png`, `dashboard-baseline-full-suite-linux.png`, `login-page-baseline-full-suite-linux.png`)는 [visual-baselines 스냅샷 디렉터리](../../frontend/e2e/quality/visual-baselines.spec.ts-snapshots/)에 두며 `full-suite` project명을 유지한다. 파일 해시·기준선 출처는 현재 추적 파일과 갱신 PR에서 확인한다.
+- baseline 인증 경로는 일반 E2E teardown과 분리해 [launcher](../../scripts/ui-quality-baseline-launch.mjs)가 빌드 attestation·컨테이너·이미지 검증 뒤 공용 비공개 인증 writer를 사용한다. 선택적 E2E coverage는 같은 격리 runner에서 SWC 변환 뒤 Webpack loader로 Istanbul 계측을 적용하며(기본 빌드 미사용), 원시 계측 JSON과 HTML 보고서는 Git에 포함하지 않는다.
+- CI·게이트 실행 및 부정 검증 정본은 [shard 계약](../../scripts/e2e-shard-plan.test.mjs), [결과 계약](../../scripts/playwright-result-contract.test.mjs), [격리 계약](../../scripts/e2e-isolation.test.mjs), [required 계약](../../scripts/required-checks-contract.test.mjs), [gate registry](../../config/governance/gates.json)다. 로컬 정적 green과 원격 required CI green은 구분한다.
 
 ## 9. 측정·유지와 다음 판단
 

@@ -481,8 +481,8 @@ DB에서 접근할 수 없는 실물이 남을 수 있고, 기존 첨부 무결�
 
 ### 수정 전후 검증 (2026-09-25)
 
-[당시 비교 시험과 격리 환경 결과](https://github.com/lkindo/egov-enterprise/blob/0bea549bf74523b196d8be39e01c81d5d7345aef/docs/04-operations/readiness-followups.md?plain=1#L455-L475)에는 커뮤니티 승인·반려의 PostgreSQL 잠금 경합, 로그인 초기 응답 지연, 첨부 롤백과 권한 검증의 대조 실행이 있다. 적용 범위는 로컬 영향 검증과 격리 E2E로 한정한다.
+당시 비교 시험·격리 환경 결과는 [보존본](https://github.com/lkindo/egov-enterprise/blob/0bea549bf74523b196d8be39e01c81d5d7345aef/docs/04-operations/readiness-followups.md?plain=1#L455-L475)에서 조회한다.
 
 ## 과거 운영 계약 비용 측정
 
-[실행 당시 측정과 검토](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/04-operations/readiness-followups.md#운영-계약-비용-실측-2026-10-19) · [현재 검증 시간 예산](../03-guides/orchestration-protocol.md#6-연속-배치-작업의-시간-예산-batch-time-budget)
+[실행 당시 측정 기록](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/04-operations/readiness-followups.md#운영-계약-비용-실측-2026-10-19) · [현재 검증 시간 예산](../03-guides/orchestration-protocol.md#6-연속-배치-작업의-시간-예산-batch-time-budget)
