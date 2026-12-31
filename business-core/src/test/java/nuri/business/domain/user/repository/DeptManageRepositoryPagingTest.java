@@ -93,4 +93,16 @@ class DeptManageRepositoryPagingTest extends PersistenceTestSupport {
         assertThat(first.getContent()).extracting(DeptManage::getOgnzId).containsExactly("D_A", "D_B");
         assertThat(second.getContent()).extracting(DeptManage::getOgnzId).containsExactly("D_C", "D_D");
     }
+
+    @Test
+    void searchEscapesLikeWildcardsAndIgnoresCase() {
+        repository.deleteAll();
+        repository.save(DeptManage.builder().ognzId("D_LIT").ognzNm("Dept 100%_!Team").build());
+        repository.save(DeptManage.builder().ognzId("D_FAKE").ognzNm("Dept 100XXTeam").build());
+        repository.save(DeptManage.builder().ognzId("D_BANG").ognzNm("Dept 100%_Team").build());
+
+        var result = repository.searchDeptManages("dept 100%_!team", Pageable.unpaged());
+
+        assertThat(result.getContent()).extracting(DeptManage::getOgnzId).containsExactly("D_LIT");
+    }
 }

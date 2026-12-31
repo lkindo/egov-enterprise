@@ -4,6 +4,8 @@ import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -27,10 +29,14 @@ public class FileUsageRepositoryImpl implements FileUsageRepository {
 
     @Override
     public Page<UsageRow> findUsageByUploader(String uploaderId, Pageable pageable) {
+        long offset = pageable.getOffset();
+        if (offset < 0 || offset > Integer.MAX_VALUE) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "조회 가능한 페이지 범위를 초과했습니다.");
+        }
         List<UsageRow> rows = List.copyOf(entityManager.createQuery("SELECT new nuri.business.domain.file.FileUsageRepositoryImpl$Usage(fm.atchFileSn, fm.frstRgtrId, "
                         + "fd.id, fd.orgnlFileNm, fd.fileSz)" + counted + " ORDER BY fm.atchFileSn DESC, fd.atchFileSeq ASC", Usage.class)
                 .setParameter("uploaderId", uploaderId)
-                .setFirstResult(Math.toIntExact(pageable.getOffset())).setMaxResults(pageable.getPageSize()).getResultList());
+                .setFirstResult((int) offset).setMaxResults(pageable.getPageSize()).getResultList());
         return new PageImpl<>(rows, pageable, single("SELECT count(fd)", uploaderId));
     }
 

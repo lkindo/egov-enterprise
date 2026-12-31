@@ -381,7 +381,7 @@ export function HelpChatPanel({ isOpen, side, onSideChange, onClose }: HelpChatP
       </div>
 
       <form ref={formRef} noValidate onSubmit={handleSubmit} className="border-t p-3">
-        <FormErrorSummary errors={validation.errors} onNavigate={validation.focusError} />
+        <FormErrorSummary errors={validation.errors} labels={validationLabels} onNavigate={validation.focusError} />
         {submitError && (
           <p role="alert" className="mb-2 text-xs text-destructive-emphasis">
             {submitError}

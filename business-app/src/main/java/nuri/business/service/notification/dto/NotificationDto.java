@@ -1,5 +1,6 @@
 package nuri.business.service.notification.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -10,8 +11,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 @Data
 @Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@NoArgsConstructor(onConstructor_ = @JsonCreator)
+// ConstructorProperties must not turn READ_ONLY fields into JSON creator inputs.
+@AllArgsConstructor(onConstructor_ = @JsonCreator(mode = JsonCreator.Mode.DISABLED))
 @Schema(description = "사용자 알림 DTO")
 public class NotificationDto {
 

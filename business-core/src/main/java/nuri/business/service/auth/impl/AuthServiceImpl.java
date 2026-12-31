@@ -81,8 +81,9 @@ public class AuthServiceImpl implements AuthService {
      */
     static final Duration REUSE_GRACE = Duration.ofSeconds(60);
 
-    /** 로그인 기록의 접속 방법. 2단계 인증을 거친 로그인은 어느 쪽으로 시작했든 마지막 확인이 이 화면의 인증앱이라 이 값이다. */
+    /** 로그인 기록의 접속 방법. 비밀번호 로그인과 OIDC 통합로그인을 MFA 완료 뒤에도 구분한다. */
     private static final String PASSWORD_LOGIN = "WEB";
+    private static final String OIDC_LOGIN = "OIDC";
 
     public AuthServiceImpl(
             AuthenticationManager authenticationManager,
@@ -186,13 +187,17 @@ public class AuthServiceImpl implements AuthService {
             userRepository.refreshForUpdate(user);
             loginId = user.getUserId();
             if (user.isLocked() && !user.hasLockExpired(Duration.ofMinutes(lockMinutes))) throw new LoginRejectedException(LoginFailureReason.LOCKED);
+            if (user.isLocked()) {
+                user.unlockAccount();
+                userRepository.saveAndFlush(user);
+            }
             CustomUserDetails principal = requireCurrentPrincipal(userDetailsService.loadUserByUsername(esntlId), esntlId);
             assertLoginPolicy(loginId, clientIp);
-            var challenge = mfaService.beginLogin(principal, legacyOtpRequired(loginId));
+            var challenge = mfaService.beginLogin(principal, legacyOtpRequired(loginId), true);
             if (challenge != null) return TokenResponse.challenge(challenge);
-            return issueSession(principal, null, clientIp, true, "OIDC");
+            return issueSession(principal, null, clientIp, true, OIDC_LOGIN);
         } catch (AuthenticationException rejected) {
-            recordLoginFailure(loginId, clientIp, LoginFailureReason.of(rejected), "OIDC");
+            recordLoginFailure(loginId, clientIp, LoginFailureReason.of(rejected), OIDC_LOGIN);
             throw rejected;
         }
     }
@@ -287,7 +292,8 @@ public class AuthServiceImpl implements AuthService {
      */
     private void recordMfaCodeFailure(MfaRejectedException rejected, String clientIp) {
         if (rejected.getLoginId() != null) {
-            recordLoginFailure(rejected.getLoginId(), clientIp, LoginFailureReason.OTP_INVALID);
+            recordLoginFailure(rejected.getLoginId(), clientIp, LoginFailureReason.OTP_INVALID,
+                    rejected.isOidc() ? OIDC_LOGIN : PASSWORD_LOGIN);
         }
     }
 
@@ -303,7 +309,8 @@ public class AuthServiceImpl implements AuthService {
         if (!Objects.equals(principal.getMfaCredentialVersion(), completed.credentialVersion())
                 || completed.verifiedAt() == null) throw new MfaRejectedException();
         assertLoginPolicy(principal.getLoginId(), clientIp);
-        return issueSession(principal, completed.verifiedAt(), clientIp, signIn, PASSWORD_LOGIN).withRecoveryCodes(completed.recoveryCodes());
+        return issueSession(principal, completed.verifiedAt(), clientIp, signIn,
+                completed.oidc() ? OIDC_LOGIN : PASSWORD_LOGIN).withRecoveryCodes(completed.recoveryCodes());
     }
 
     /**

@@ -259,6 +259,10 @@ public class SmsService {
 
     /** 게이트웨이가 보낼 수 없는 본문은 접수하지 않는다 — 접수 뒤 수신자 전원이 실패로 끝나는 것보다 지금 알리는 편이 낫다. */
     private void assertDeliverable(SmsDto dto) {
+        if (smsSender.rejectsSender(dto.getSndngTelno())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "등록된 발신번호로만 문자를 보낼 수 있습니다.");
+        }
         if (smsSender.rejectsMessage(dto.getSndngCn())) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "연결된 문자 게이트웨이가 보낼 수 없는 내용입니다. 길이를 줄이거나 지원하지 않는 문자(이모지 등)를 빼 주세요.");

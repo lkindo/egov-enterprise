@@ -12,7 +12,13 @@
     "retry": "다시 시도",
     "cancel": "취소",
     "confirm": "확인",
-    "detailsLabel": "자세한 내용"
+    "detailsLabel": "자세한 내용",
+    "paginationNav": "페이지 탐색",
+    "paginationPrevAria": "이전 페이지로 이동",
+    "paginationPrev": "이전",
+    "paginationNextAria": "다음 페이지로 이동",
+    "paginationNext": "다음",
+    "paginationMore": "더 많은 페이지"
   },
   "locale": {
     "label": "언어",

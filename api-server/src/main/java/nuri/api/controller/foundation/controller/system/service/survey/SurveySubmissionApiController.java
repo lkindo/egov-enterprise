@@ -84,12 +84,18 @@ public class SurveySubmissionApiController {
                 + LocalDate.now(ServiceTime.ZONE).format(DateTimeFormatter.BASIC_ISO_DATE) + ".xlsx";
         return XlsxExport.attachment(fileName, "설문 결과", STATS_EXPORT_HEADERS, rows, (row, stat) -> {
             row.createCell(0).setCellValue(XlsxExport.nullSafe(stat.qstnCn()));
-            row.createCell(1).setCellValue(XlsxExport.nullSafe(stat.qstnTypeCd()));
+            row.createCell(1).setCellValue(questionTypeLabel(stat.qstnTypeCd()));
             row.createCell(2).setCellValue(XlsxExport.nullSafe(stat.artclCn()));
             row.createCell(3).setCellValue(stat.count());
             row.createCell(4).setCellValue(stat.percentage());
             row.createCell(5).setCellValue(stat.respondentCount());
         });
+    }
+
+    private static String questionTypeLabel(String qstnTypeCd) {
+        if ("2".equals(qstnTypeCd)) return "주관식";
+        if ("1".equals(qstnTypeCd)) return "객관식";
+        return XlsxExport.nullSafe(qstnTypeCd);
     }
 
     @Operation(summary = "설문 응답 제출",

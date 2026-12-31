@@ -80,7 +80,7 @@ public class AdministCodeService {
         //   null 은 조회 자체가 실패(500)하므로 건너뛴다 — 상위 판정을 지나면 아래 입력 검사가 400 으로 거부한다.
         if (dto.getAdmdstCd() != null && administCodeRepository.existsById(dto.getAdmdstCd())) {
             throw new BusinessException(CodeErrorCode.DUPLICATE_CODE,
-                    "이미 등록된 행정구역 코드입니다: " + dto.getAdmdstCd());
+                    "이미 등록된 행정구역 코드입니다.");
         }
         assertHierarchy(dto.getAdmdstCd(), dto.getUpAdmdstCd(), null);
         // 입력 검사는 중복(409)·상위(400/404) 판정 뒤에 둔다 — 그 판정으로 거부되던 요청은 같은 응답을 받는다.
@@ -147,7 +147,7 @@ public class AdministCodeService {
     private AdministCode findAdministCode(String code) {
         return administCodeRepository.findById(code)
                 .orElseThrow(() -> new BusinessException(
-                        CodeErrorCode.CODE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
+                        CodeErrorCode.CODE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다."));
     }
 
     private AdministCodeDto convertToDto(AdministCode entity) {
@@ -251,18 +251,18 @@ public class AdministCodeService {
         }
         if (upAdmdstCd.equals(code)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "자기 자신을 상위 행정구역으로 지정할 수 없습니다: " + code);
+                    "자기 자신을 상위 행정구역으로 지정할 수 없습니다.");
         }
         if (!administCodeRepository.existsById(upAdmdstCd)) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
-                    "상위 행정구역 코드를 찾을 수 없습니다: " + upAdmdstCd);
+                    "상위 행정구역 코드를 찾을 수 없습니다.");
         }
         Set<String> visited = new HashSet<>();
         String ancestor = upAdmdstCd;
         for (int depth = 0; depth < MAX_HIERARCHY_DEPTH && ancestor != null; depth++) {
             if (ancestor.equals(code)) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "상위 행정구역이 순환합니다: " + code + " → " + upAdmdstCd);
+                        "상위 행정구역이 순환합니다.");
             }
             if (!visited.add(ancestor)) {
                 return; // 기존 데이터에 이미 있는 순환 — 이 요청이 만든 것이 아니므로 통과시킨다.
@@ -274,8 +274,7 @@ public class AdministCodeService {
         }
         if (ancestor != null && !upAdmdstCd.equals(currentUpAdmdstCd)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "상위 행정구역 계층이 " + MAX_HIERARCHY_DEPTH + "단계를 넘어 순환 여부를 확인할 수 없습니다: "
-                            + code + " → " + upAdmdstCd);
+                    "상위 행정구역 계층이 " + MAX_HIERARCHY_DEPTH + "단계를 넘어 순환 여부를 확인할 수 없습니다.");
         }
     }
 }

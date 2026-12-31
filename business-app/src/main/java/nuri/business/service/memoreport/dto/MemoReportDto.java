@@ -2,6 +2,7 @@ package nuri.business.service.memoreport.dto;
 
 import nuri.foundation.core.validation.Ymd;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
 
@@ -14,8 +15,9 @@ import java.time.LocalDateTime;
 
 @Data
 @Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@NoArgsConstructor(onConstructor_ = @JsonCreator)
+// ConstructorProperties must not turn READ_ONLY fields into JSON creator inputs.
+@AllArgsConstructor(onConstructor_ = @JsonCreator(mode = JsonCreator.Mode.DISABLED))
 @Schema(description = "메모보고 정보")
 public class MemoReportDto {
 

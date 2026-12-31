@@ -11,7 +11,9 @@ import org.springframework.data.domain.Pageable;
 import org.jspecify.annotations.NonNull;
 import org.springframework.util.StringUtils;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import nuri.foundation.core.util.LikePatterns;
 import static nuri.business.domain.code.QCommonCode.commonCode;
 import static nuri.business.domain.code.QCommonCodeGroup.commonCodeGroup;
 
@@ -66,12 +68,13 @@ public class CommonCodeRepositoryImpl implements CommonCodeRepositoryCustom {
             return null;
         }
 
+        String pattern = "%" + LikePatterns.literal(searchKeyword.toLowerCase(Locale.ROOT)) + "%";
         if ("1".equals(searchCondition)) {
-            return commonCode.cdId.contains(searchKeyword);
+            return commonCode.cdId.lower().like(pattern, LikePatterns.ESCAPE);
         } else if ("2".equals(searchCondition)) {
-            return commonCode.dtlCd.contains(searchKeyword);
+            return commonCode.dtlCd.lower().like(pattern, LikePatterns.ESCAPE);
         } else if ("3".equals(searchCondition)) {
-            return commonCode.dtlCdNm.contains(searchKeyword);
+            return commonCode.dtlCdNm.lower().like(pattern, LikePatterns.ESCAPE);
         }
 
         return null;

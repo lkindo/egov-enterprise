@@ -284,7 +284,8 @@ class CommonCodeServiceTest {
     @DisplayName("[DIP B5 F11] 상세 코드 등록은 그룹·상세 코드와 등록 값을 남긴다")
     void detailInsertRecordsAdd() {
         given(commonCodeRepository.existsById(any())).willReturn(false);
-        given(commonCodeGroupRepository.existsById("GRP1")).willReturn(true);
+        given(commonCodeGroupRepository.findById("GRP1")).willReturn(Optional.of(
+                CommonCodeGroup.builder().cdId("GRP1").cdIdNm("그룹").clsfCd("CL1").useYn("Y").build()));
 
         commonCodeService.insertCmmnDetailCode(CmmnDetailCodeDto.builder()
                 .cdId("GRP1").dtlCd("D01").dtlCdNm("상세").useYn("Y").build());
@@ -382,7 +383,8 @@ class CommonCodeServiceTest {
 
     @Test
     void insertCmmnCodeUsesCreationOnlyWrite() {
-        given(commonCodeCategoryRepository.existsById("CL1")).willReturn(true);
+        given(commonCodeCategoryRepository.findById("CL1")).willReturn(Optional.of(
+                CommonCodeCategory.builder().clsfCd("CL1").clsfCdNm("분류").useYn("Y").build()));
         commonCodeService.insertCmmnCode(CmmnCodeDto.builder()
                 .cdId("GRP1").cdIdNm("그룹").clsfCd("CL1").useYn("Y").build());
 
@@ -394,13 +396,27 @@ class CommonCodeServiceTest {
     @Test
     @DisplayName("[2026-11-24] 공통코드 그룹 등록 - 없는 분류에는 등록하지 않고 404(계층 저장과 같은 판정)")
     void insertCmmnCodeRejectsGhostClassification() {
-        given(commonCodeCategoryRepository.existsById("GHOST")).willReturn(false);
+        given(commonCodeCategoryRepository.findById("GHOST")).willReturn(Optional.empty());
 
         BusinessException missing = assertThrows(BusinessException.class, () -> commonCodeService.insertCmmnCode(
                 CmmnCodeDto.builder().cdId("GRP1").cdIdNm("그룹").clsfCd("GHOST").useYn("Y").build()));
 
         assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, missing.getErrorCode());
         verify(commonCodeGroupRepository, never()).insert(any(CommonCodeGroup.class));
+    }
+
+    @Test
+    @DisplayName("공통코드 그룹 등록 - 사용 중이 아닌 분류에는 등록하지 않고 400")
+    void insertCmmnCodeRejectsInactiveClassification() {
+        given(commonCodeCategoryRepository.findById("OLD")).willReturn(Optional.of(
+                CommonCodeCategory.builder().clsfCd("OLD").clsfCdNm("미사용 분류").useYn("N").build()));
+
+        BusinessException inactive = assertThrows(BusinessException.class, () -> commonCodeService.insertCmmnCode(
+                CmmnCodeDto.builder().cdId("GRP1").cdIdNm("그룹").clsfCd("OLD").useYn("Y").build()));
+
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, inactive.getErrorCode());
+        verify(commonCodeGroupRepository, never()).insert(any(CommonCodeGroup.class));
+        verify(changeRepository, never()).save(any());
     }
 
     @Test
@@ -494,7 +510,8 @@ class CommonCodeServiceTest {
         CmmnDetailCodeDto dto = CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("CD1").dtlCdNm("Code 1").build();
         CommonCodeId id = new CommonCodeId("GRP1", "CD1");
         given(commonCodeRepository.existsById(id)).willReturn(false);
-        given(commonCodeGroupRepository.existsById("GRP1")).willReturn(true);
+        given(commonCodeGroupRepository.findById("GRP1")).willReturn(Optional.of(
+                CommonCodeGroup.builder().cdId("GRP1").cdIdNm("그룹").clsfCd("CL1").useYn("Y").build()));
 
         commonCodeService.insertCmmnDetailCode(dto);
         verify(commonCodeRepository).insert(any(CommonCode.class));
@@ -504,7 +521,7 @@ class CommonCodeServiceTest {
     @DisplayName("공통상세코드 등록 - 없는 그룹에는 등록하지 않고 404(그룹 등록이 분류를 확인하는 것과 같은 판정)")
     void insertCmmnDetailCodeRejectsGhostGroup() {
         given(commonCodeRepository.existsById(new CommonCodeId("GHOST", "CD1"))).willReturn(false);
-        given(commonCodeGroupRepository.existsById("GHOST")).willReturn(false);
+        given(commonCodeGroupRepository.findById("GHOST")).willReturn(Optional.empty());
 
         BusinessException missing = assertThrows(BusinessException.class, () -> commonCodeService.insertCmmnDetailCode(
                 CmmnDetailCodeDto.builder().cdId("GHOST").dtlCd("CD1").dtlCdNm("상세").useYn("Y").build()));
@@ -515,10 +532,29 @@ class CommonCodeServiceTest {
     }
 
     @Test
+    @DisplayName("공통상세코드 등록 - 사용 중이 아닌 그룹에는 등록하지 않고 400")
+    void insertCmmnDetailCodeRejectsInactiveGroup() {
+        given(commonCodeRepository.existsById(new CommonCodeId("OLD", "CD1"))).willReturn(false);
+        given(commonCodeGroupRepository.findById("OLD")).willReturn(Optional.of(
+                CommonCodeGroup.builder().cdId("OLD").cdIdNm("미사용 그룹").clsfCd("CL1").useYn("N").build()));
+
+        BusinessException inactive = assertThrows(BusinessException.class, () -> commonCodeService.insertCmmnDetailCode(
+                CmmnDetailCodeDto.builder().cdId("OLD").dtlCd("CD1").dtlCdNm("상세").useYn("Y").build()));
+
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, inactive.getErrorCode());
+        verify(commonCodeRepository, never()).insert(any(CommonCode.class));
+        verify(changeRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("등록은 빈 문자열·공백만인 식별자와 이름을 받지 않는다(400) — 아무것도 저장하지 않는다")
     void insertRejectsBlankIdentifiersAndNames() {
-        given(commonCodeCategoryRepository.existsById("CL1")).willReturn(false, true);
-        given(commonCodeGroupRepository.existsById("GRP1")).willReturn(false, true);
+        given(commonCodeCategoryRepository.existsById("CL1")).willReturn(false);
+        given(commonCodeCategoryRepository.findById("CL1")).willReturn(Optional.of(
+                CommonCodeCategory.builder().clsfCd("CL1").clsfCdNm("분류").useYn("Y").build()));
+        given(commonCodeGroupRepository.existsById("GRP1")).willReturn(false);
+        given(commonCodeGroupRepository.findById("GRP1")).willReturn(Optional.of(
+                CommonCodeGroup.builder().cdId("GRP1").cdIdNm("그룹").clsfCd("CL1").useYn("Y").build()));
 
         // 식별자
         assertThrows(IllegalArgumentException.class, () -> commonCodeService.insertCmmnClCode(
@@ -660,7 +696,7 @@ class CommonCodeServiceTest {
     /** 계층 저장은 분류·그룹을 한 번씩 묶어 읽는다 — 있는 분류와 그룹만 돌려준다. */
     private void stubHierarchyLookups(List<String> categories, CommonCodeGroup... groups) {
         given(commonCodeCategoryRepository.findAllById(any())).willReturn(categories.stream()
-                .map(clsfCd -> CommonCodeCategory.builder().clsfCd(clsfCd).build()).toList());
+                .map(clsfCd -> CommonCodeCategory.builder().clsfCd(clsfCd).useYn("Y").build()).toList());
         given(commonCodeGroupRepository.findAllById(any())).willReturn(List.of(groups));
     }
 
@@ -684,7 +720,7 @@ class CommonCodeServiceTest {
 
         verify(commonCodeCategoryRepository, times(1)).findAllById(java.util.Set.of("CL1", "CL2"));
         verify(commonCodeGroupRepository, times(1)).findAllById(java.util.Set.of("CD1", "CD2"));
-        verify(commonCodeCategoryRepository, never()).existsById(any());
+        verify(commonCodeCategoryRepository, never()).findById(any());
         verify(commonCodeGroupRepository, never()).findById(any());
         verify(first).updateClassification("CL2");
         verify(second).updateClassification("CL1");
@@ -695,15 +731,39 @@ class CommonCodeServiceTest {
     void updateHierarchyFallsBackToSingleLookupsOnlyForMisses() {
         CommonCodeGroup stored = groupMock("CD1", 0);
         stubHierarchyLookups(List.of("CL1"), stored);
-        given(commonCodeCategoryRepository.existsById("CL1 ")).willReturn(true);
+        given(commonCodeCategoryRepository.findById("CL1 ")).willReturn(Optional.of(
+                CommonCodeCategory.builder().clsfCd("CL1").useYn("Y").build()));
         given(commonCodeGroupRepository.findById("CD1 ")).willReturn(Optional.of(stored));
 
         commonCodeService.updateCmmnCodeHierarchy(List.of(
                 CmmnCodeHierarchyDto.builder().cdId("CD1 ").clsfCd("CL1 ").version(0).build()));
 
-        verify(commonCodeCategoryRepository).existsById("CL1 ");
+        verify(commonCodeCategoryRepository).findById("CL1 ");
         verify(commonCodeGroupRepository).findById("CD1 ");
         verify(stored).updateClassification("CL1 ");
+    }
+
+    @Test
+    @DisplayName("계층 변경: 사용 중이 아닌 상위 분류로는 이동하지 않고 400 이지만, 이미 그 분류에 있는 항목을 그대로 두면 통과한다")
+    void updateHierarchyRejectsInactiveClassification() {
+        CommonCodeGroup moving = groupMock("CD1", null);
+        given(moving.getClsfCd()).willReturn("ACTIVE");
+        CommonCodeGroup unchanged = groupMock("CD2", 0);
+        given(unchanged.getClsfCd()).willReturn("OLD");
+        given(commonCodeCategoryRepository.findAllById(any())).willReturn(List.of(
+                CommonCodeCategory.builder().clsfCd("OLD").clsfCdNm("미사용 분류").useYn("N").build()));
+        given(commonCodeGroupRepository.findAllById(any())).willReturn(List.of(moving, unchanged));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> commonCodeService.updateCmmnCodeHierarchy(List.of(
+                CmmnCodeHierarchyDto.builder().cdId("CD1").clsfCd("OLD").version(0).build())));
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, ex.getErrorCode());
+        verify(moving, never()).updateClassification(any());
+        verify(changeRepository, never()).save(any());
+
+        commonCodeService.updateCmmnCodeHierarchy(List.of(
+                CmmnCodeHierarchyDto.builder().cdId("CD2").clsfCd("OLD").version(0).build()));
+        verify(unchanged).updateClassification("OLD");
+        verify(changeRepository, never()).save(any());
     }
 
     @Test

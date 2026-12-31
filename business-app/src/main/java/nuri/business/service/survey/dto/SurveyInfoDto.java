@@ -5,6 +5,7 @@ import nuri.foundation.core.validation.YmdRange;
 
 import jakarta.validation.constraints.*;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -15,8 +16,9 @@ import java.time.LocalDateTime;
 
 @Data
 @Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@NoArgsConstructor(onConstructor_ = @JsonCreator)
+// ConstructorProperties must not turn READ_ONLY fields into JSON creator inputs.
+@AllArgsConstructor(onConstructor_ = @JsonCreator(mode = JsonCreator.Mode.DISABLED))
 @Schema(description = "설문정보 DTO (표준화)")
 @YmdRange(start = "srvyBgngYmd", end = "srvyEndYmd")
 public class SurveyInfoDto {

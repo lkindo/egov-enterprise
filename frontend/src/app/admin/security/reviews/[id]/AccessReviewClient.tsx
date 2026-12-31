@@ -99,13 +99,19 @@ export default function AccessReviewClient({ id }: { id: number }) {
   const recovering = useQueryPageClamp({ query: targets, page, size, keyForPage: (next) => [...targetsKey, next] as const, onPageChange: setPage });
 
   if (detail.isError && (!review || getHttpStatus(detail.error) === 404 || getHttpStatus(detail.error) === 403)) {
-    const missing = getHttpStatus(detail.error) === 404;
+    const status = getHttpStatus(detail.error);
+    const missing = status === 404;
+    const forbidden = status === 403;
     return (
       <div className="space-y-4 p-10 text-center">
-        <h1 className="text-base font-semibold">{missing ? '점검을 볼 수 없습니다.' : '점검을 불러오지 못했습니다.'}</h1>
-        <p className="text-sm text-muted-foreground">{missing ? '없는 점검이거나, 볼 수 없는 종류의 점검입니다.' : '잠시 뒤 다시 시도해 주세요.'}</p>
+        <h1 className="text-base font-semibold">
+          {missing ? '점검을 볼 수 없습니다.' : forbidden ? '점검을 볼 권한이 없습니다.' : '점검을 불러오지 못했습니다.'}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {missing ? '없는 점검이거나, 볼 수 없는 종류의 점검입니다.' : forbidden ? '접근 권한이 없거나 변경되었습니다.' : '잠시 뒤 다시 시도해 주세요.'}
+        </p>
         <div className="flex justify-center gap-2">
-          {!missing && <Button type="button" variant="outline" disabled={detail.isFetching} onClick={() => { void detail.refetch(); }}>다시 불러오기</Button>}
+          {!missing && !forbidden && <Button type="button" variant="outline" disabled={detail.isFetching} onClick={() => { void detail.refetch(); }}>다시 불러오기</Button>}
           <Button type="button" variant="outline" onClick={returnToList}>목록으로</Button>
         </div>
       </div>

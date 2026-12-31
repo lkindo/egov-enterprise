@@ -70,6 +70,9 @@ export const TRANSLATED_SURFACES: readonly TranslatedSurface[] = [
       'src/components/account/ChangePasswordForm.tsx',
       'src/components/account/MfaSettings.tsx',
       'src/components/account/SsoLinkSettings.tsx',
+      'src/components/account/MyAttachments.tsx',
+      'src/components/common/PagePagination.tsx',
+      'src/components/ui/pagination.tsx',
     ],
   },
   {

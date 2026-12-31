@@ -75,7 +75,7 @@ public class SentMail extends BaseEntity {
     @jakarta.persistence.PrePersist
     protected void onCreate() {
         if (this.dsptchDt == null) {
-            this.dsptchDt = java.time.LocalDateTime.now();
+            this.dsptchDt = nuri.foundation.core.util.ServiceTime.now();
         }
     }
 

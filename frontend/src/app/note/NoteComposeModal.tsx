@@ -11,6 +11,7 @@ import { RecipientPicker, type RecipientSelection } from '@/app/components/ui/re
 import { useRecipientDepartmentSource } from '@/app/components/ui/recipient-department-source';
 import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
 import { useToast } from '@/app/components/ui/toast';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
@@ -18,7 +19,11 @@ import { failureMessage } from '@/lib/safe-error-log';
 import { fileService } from '@/services/foundation/file/FileService';
 import { noteService, type Note } from '@/services/business/user/NoteService';
 import { noteComposeSchema } from './note-form-validation';
-import { noteListTabKey } from './note-query-keys';
+import {
+  NOTE_HUB_UNREAD_COUNT_ROOT,
+  invalidateNoteUnreadCount,
+  noteListTabKey,
+} from './note-query-keys';
 import {
   INITIAL_NOTE_COMPOSE_FORM,
   NOTE_FORM_LABELS,
@@ -58,6 +63,7 @@ const EMPTY_COMPOSE_BASELINE: ComposeBaseline = {
 export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteComposeModalProps>(
   function NoteComposeModal({ canUploadAttachments }, ref) {
     const queryClient = useQueryClient();
+    const user = useOptionalAuth()?.user;
     const { toast } = useToast();
     // 부서 탭은 조직·사용자 조회 권한이 있을 때만 보인다(메일·문자와 같은 출처).
     const departmentSource = useRecipientDepartmentSource();
@@ -194,6 +200,7 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
           ? { ...validated, atchFileSn: uploadedAtchFileSn }
           : validated;
         await noteService.sendNote(payload);
+        const sentToSelf = Boolean(user?.esntlId) && recipients.some((r) => r.esntlId === user?.esntlId);
         toast('쪽지가 성공적으로 전송되었습니다.', 'success');
         setWriteOpen(false);
         setFormData(INITIAL_NOTE_COMPOSE_FORM);
@@ -201,6 +208,11 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
         resetComposeAttachments();
         validation.setFormErrors({}, false);
         void queryClient.invalidateQueries({ queryKey: noteListTabKey('sent') });
+        if (sentToSelf) {
+          void queryClient.invalidateQueries({ queryKey: noteListTabKey('received') });
+          void queryClient.invalidateQueries({ queryKey: NOTE_HUB_UNREAD_COUNT_ROOT });
+          void invalidateNoteUnreadCount(queryClient);
+        }
       } catch (error) {
         const fieldErrors = extractFieldErrors(error);
         if (fieldErrors) validation.setFormErrors(fieldErrors);

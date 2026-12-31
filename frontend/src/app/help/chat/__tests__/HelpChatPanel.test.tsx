@@ -50,7 +50,9 @@ describe('HelpChatPanel', () => {
 
     await user.click(screen.getByRole('button', { name: '질문 전송' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('질문을 입력해 주세요.');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('질문: 질문을 입력해 주세요.');
+    expect(alert.textContent).not.toContain('question:');
     expect(mocks.askHelpChat).not.toHaveBeenCalled();
   });
 

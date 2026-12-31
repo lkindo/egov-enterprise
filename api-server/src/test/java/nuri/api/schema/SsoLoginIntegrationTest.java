@@ -177,7 +177,7 @@ class SsoLoginIntegrationTest {
 
     @Test
     @DisplayName("2단계 인증을 쓰는 계정은 통합로그인 뒤에도 인증앱 코드를 넣어야 들어온다")
-    void multiFactorStillApplies() {
+    void multiFactorStillApplies() throws Exception {
         Instant now = Instant.ofEpochSecond((Instant.now().getEpochSecond() / 30 - 120) * 30);
         clock(now);
         authenticate(passwordLogin(first));
@@ -186,14 +186,47 @@ class SsoLoginIntegrationTest {
         SecurityContextHolder.clearContext();
         TokenResponse enrolled = auth.confirmMfaEnrollment(enrollment.challengeToken(), code(enrollment.secret(), now), IP);
 
+        int oidcBefore = loginLogCount("OIDC", "N", null);
+        awaitLoginLogCount("WEB", "N", null, 2);
+        int webBefore = loginLogCount("WEB", "N", null);
+
         TokenResponse challenged = ssoLogin();
         assertThat(challenged.getAuthenticationStage()).isEqualTo("MFA_REQUIRED");
         assertThat(challenged.getAccessToken()).isNull();
         Instant later = now.plusSeconds(30);
         clock(later);
         assertThat(auth.verifyMfaLogin(challenged.getMfaChallenge(), code(enrollment.secret(), later), null, IP).getAccessToken()).isNotBlank();
+        awaitLoginLogCount("OIDC", "N", null, oidcBefore + 1);
+        assertThat(loginLogCount("WEB", "N", null)).isEqualTo(webBefore);
+
+        Instant passwordAt = later.plusSeconds(30);
+        clock(passwordAt);
+        TokenResponse passwordChallenged = passwordLogin(first);
+        assertThat(auth.verifyMfaLogin(passwordChallenged.getMfaChallenge(), code(enrollment.secret(), passwordAt), null, IP).getAccessToken()).isNotBlank();
+        awaitLoginLogCount("WEB", "N", null, webBefore + 1);
 
         assertThatThrownBy(() -> jwt.getAuthentication(enrolled.getAccessToken())).isInstanceOf(CredentialsExpiredException.class);
+    }
+
+    @Test
+    @DisplayName("잠금 기간이 지난 계정이 통합로그인에 성공하면 DB 잠금 상태도 함께 해제된다")
+    void expiredLockIsClearedOnOidcLogin() throws Exception {
+        authenticate(passwordLogin(first));
+        link();
+        SecurityContextHolder.clearContext();
+
+        jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=CURRENT_TIMESTAMP WHERE esntl_id=?", first);
+        assertThatThrownBy(this::ssoLogin).isInstanceOf(LoginRejectedException.class);
+
+        jdbc.update(VendorTestSql.sql(jdbc,
+                "UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=CURRENT_TIMESTAMP - INTERVAL '20 minutes' WHERE esntl_id=?"),
+                first);
+        TokenResponse session = ssoLogin();
+        assertThat(jwt.getAuthentication(session.getAccessToken()).getName()).isEqualTo(first);
+        var state = jdbc.queryForMap("SELECT lck_yn, lck_cnt, lck_last_pnttm FROM tb_user_info WHERE esntl_id=?", first);
+        assertThat(state.get("lck_yn")).isEqualTo("N");
+        assertThat(((Number) state.get("lck_cnt")).intValue()).isZero();
+        assertThat(state.get("lck_last_pnttm")).isNull();
     }
 
     @Test
@@ -310,15 +343,23 @@ class SsoLoginIntegrationTest {
                 .andExpect(status().isUnauthorized()).andReturn().getResponse().getContentAsString().replaceAll("\"(timestamp|traceId|requestId)\":\"[^\"]*\"", "");
     }
 
+    private int loginLogCount(String method, String failed, String reason) {
+        return jdbc.queryForObject("SELECT count(*) FROM tb_login_log WHERE user_id=? AND cntn_mthd_cd=? AND err_ocrn_yn=? AND coalesce(err_cd,'-')=coalesce(?,'-')",
+                Integer.class, loginId(first), method, failed, reason);
+    }
+
     private void awaitLoginLog(String method, String failed, String reason) throws InterruptedException {
+        awaitLoginLogCount(method, failed, reason, 1);
+    }
+
+    private void awaitLoginLogCount(String method, String failed, String reason, int expected) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        Integer found = 0;
-        while (found == 0 && System.nanoTime() < deadline) {
-            found = jdbc.queryForObject("SELECT count(*) FROM tb_login_log WHERE user_id=? AND cntn_mthd_cd=? AND err_ocrn_yn=? AND coalesce(err_cd,'-')=coalesce(?,'-')",
-                    Integer.class, loginId(first), method, failed, reason);
-            if (found == 0) TimeUnit.MILLISECONDS.sleep(50);
+        int found = 0;
+        while (found < expected && System.nanoTime() < deadline) {
+            found = loginLogCount(method, failed, reason);
+            if (found < expected) TimeUnit.MILLISECONDS.sleep(50);
         }
-        assertThat(found).as("접속 방법이 남는다").isEqualTo(1);
+        assertThat(found).as("접속 방법이 남는다").isEqualTo(expected);
     }
 
     private nuri.business.service.auth.sso.dto.SsoDto.SsoLink link() {

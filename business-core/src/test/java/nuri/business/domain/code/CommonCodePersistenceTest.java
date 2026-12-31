@@ -179,4 +179,44 @@ class CommonCodePersistenceTest extends PersistenceTestSupport {
         CommonCode updated = codeRepository.findById(id).orElseThrow();
         assertThat(updated.getDtlCdNm()).isEqualTo("수정된 상세");
     }
+
+    @Test
+    @DisplayName("공통분류·그룹·상세 검색은 대소문자를 구분하지 않고 LIKE 와일드카드(%_!)를 문자로 찾는다")
+    void searchesIgnoreCaseAndEscapeLikeWildcards() {
+        categoryRepository.save(CommonCodeCategory.builder()
+                .clsfCd("CA1").clsfCdNm("Alpha 100%_!Cat").useYn("Y").build());
+        categoryRepository.save(CommonCodeCategory.builder()
+                .clsfCd("CA2").clsfCdNm("Alpha 100XXCat").useYn("Y").build());
+        categoryRepository.save(CommonCodeCategory.builder()
+                .clsfCd("CA3").clsfCdNm("Alpha 100%_Cat").useYn("Y").build());
+        groupRepository.save(CommonCodeGroup.builder()
+                .cdId("GA1").cdIdNm("Beta 100%_!Grp").clsfCd("CA1").useYn("Y").build());
+        groupRepository.save(CommonCodeGroup.builder()
+                .cdId("GA2").cdIdNm("Beta 100XXGrp").clsfCd("CA1").useYn("Y").build());
+        groupRepository.save(CommonCodeGroup.builder()
+                .cdId("GA3").cdIdNm("Beta 100%_Grp").clsfCd("CA1").useYn("Y").build());
+        codeRepository.save(CommonCode.builder()
+                .cdId("GA1").dtlCd("DA1").dtlCdNm("Gamma 100%_!Dtl").useYn("Y").build());
+        codeRepository.save(CommonCode.builder()
+                .cdId("GA1").dtlCd("DA2").dtlCdNm("Gamma 100XXDtl").useYn("Y").build());
+        codeRepository.save(CommonCode.builder()
+                .cdId("GA1").dtlCd("DA3").dtlCdNm("Gamma 100%_Dtl").useYn("Y").build());
+        categoryRepository.flush();
+        groupRepository.flush();
+        codeRepository.flush();
+        entityManager.clear();
+
+        assertThat(categoryRepository.searchCommonCodeCategories("2", "alpha 100%_!cat", PageRequest.of(0, 10)).getContent())
+                .extracting(CommonCodeCategory::getClsfCd).containsExactly("CA1");
+        assertThat(categoryRepository.searchCommonCodeCategories("1", "ca1", PageRequest.of(0, 10)).getContent())
+                .extracting(CommonCodeCategory::getClsfCd).containsExactly("CA1");
+        assertThat(groupRepository.searchCommonCodeGroups("2", "beta 100%_!grp", PageRequest.of(0, 10)).getContent())
+                .extracting(CommonCodeGroupProjection::getCdId).containsExactly("GA1");
+        assertThat(groupRepository.searchCommonCodeGroups("1", "ga1", PageRequest.of(0, 10)).getContent())
+                .extracting(CommonCodeGroupProjection::getCdId).containsExactly("GA1");
+        assertThat(codeRepository.searchCommonCodeDetails("3", "gamma 100%_!dtl", PageRequest.of(0, 10)).getContent())
+                .extracting(CommonCodeDetailProjection::getDtlCd).containsExactly("DA1");
+        assertThat(codeRepository.searchCommonCodeDetails("2", "da1", PageRequest.of(0, 10)).getContent())
+                .extracting(CommonCodeDetailProjection::getDtlCd).containsExactly("DA1");
+    }
 }
