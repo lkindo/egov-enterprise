@@ -50,9 +50,8 @@ export interface OperationPermissionMatrixProps {
 }
 
 /*
- * [2026-10-05 한 화면 압축] 칸 패딩은 업무 표 행 토큰(--work-cell-px/py, 카탈로그 §4)이다 — 화면별 권한 표와 같은 이유·같은 등재
- * (work-screen-grammar-contract WORK_TABLE_TOKEN_OWNERS). 행 일괄 선택은 행 머리 셋째 줄의 버튼에서 좁은 '전체' 열의 24px 버튼으로
- * 옮겨 행이 한 줄이다(종전 약 109px). 열·분류 일괄 버튼도 이름표와 같은 줄이다.
+ * 칸 패딩은 업무 표 행 토큰(--work-cell-px/py, 카탈로그 §4)이다 — 화면별 권한 표와 같은 등재
+ * (work-screen-grammar-contract WORK_TABLE_TOKEN_OWNERS). 행 일괄 선택은 좁은 '전체' 열에 둔다.
  */
 const CELL_PAD = 'px-[var(--work-cell-px)] py-[var(--work-cell-py)]';
 /** 행 머리 폭. 고정 첫 열이라 스크롤 여백(scroll-pl)과 같은 값이어야 칸이 첫 열 밑에 가리지 않는다. */
@@ -184,13 +183,10 @@ export function OperationPermissionMatrix({
           <option value="">전체 분류</option>
           {categories.map((category) => <option key={category.key} value={category.key}>{category.label}</option>)}
         </FilterSelect>
-        {/* [2026-10-05 반박 리뷰 반영] 도구 줄을 한 줄로 — 결과 수는 거를 때만(거르지 않으면 표시 수와 전체 수가 같다), '보호' 표시의
-            뜻은 '이 표 읽는 법'으로 옮겼다. 표가 남은 높이를 더 받는다. */}
+        {/* 결과 수는 거를 때만 보인다(거르지 않으면 표시 수와 전체 수가 같다). */}
         {(query.trim() !== '' || categoryFilter !== '') && <span className="text-sm text-muted-foreground">표시 {visibleRows.length} / 전체 {totalRows}개 영역</span>}
         <p className="text-sm" aria-live="polite">{changedCount > 0 ? `이 표에서 바꾼 칸 ${changedCount}개` : ''}</p>
-        {/* '이 표 읽는 법'은 도구 줄 오른쪽 끝(ml-auto)에 두지 않고 거르기 단추 뒤에 잇는다(2026-10-05 실측 반영). 오른쪽 끝에 붙이면 글자 끝이
-            스크롤 상자(탭 내용)의 잘림 경계와 표의 오른쪽 테두리에 맞닿아, 바로 아래 가로로 잘려 나간 표 머리와 함께 마지막 글자가 잘린 것처럼
-            보였고(1366×768) 포커스 표시도 경계에 붙었다. 줄이 모자라면 줄째 다음 줄로 내려가고(flex-wrap), 글자는 한 줄을 지킨다. */}
+        {/* '이 표 읽는 법'은 도구 줄 오른쪽 끝 대신 거르기 단추 뒤에 둔다 — 스크롤 상자 잘림 경계와 맞닿아 잘려 보이지 않게 한다(2026-10-05, 1366×768 실측). */}
         <details className="open:basis-full">
           <summary className="w-fit cursor-pointer whitespace-nowrap text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">이 표 읽는 법</summary>
           <div className="mt-2 space-y-2 rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
@@ -201,8 +197,8 @@ export function OperationPermissionMatrix({
         </details>
       </div>
       <span id={changedDescriptionId} className="sr-only">저장하지 않은 변경</span>
-      {/* 보호 권한 설명은 닫힌 '이 표 읽는 법' 밖에 늘 둔다 — 닫힌 details 안을 가리키는 설명은 브라우저 접근성 트리에서 비어 버린다
-          (2026-10-05 반박 리뷰 CDP 실측, jsdom 은 이를 모델링하지 않아 계약은 대상이 details 밖인지를 본다). */}
+      {/* 보호 권한 설명은 닫힌 details 밖에 늘 둔다 — 닫힌 details 안을 가리키는 설명은 브라우저 접근성 트리에서 비어 버린다
+          (2026-10-05 CDP 실측, jsdom 은 이를 모델링하지 않아 계약은 대상이 details 밖인지를 본다). */}
       <span id={protectedDescriptionId} className="sr-only">{PROTECTED_DESCRIPTION}</span>
       {visibleRows.length === 0 ? <p role="status" className="text-sm">조건에 맞는 업무 영역이 없습니다.</p> : (
         <PermissionScrollRegion label="기능별 권한 표 스크롤 영역" fill={fill} scrollPaddingClassName={SCROLL_PADDING_CLASS}>

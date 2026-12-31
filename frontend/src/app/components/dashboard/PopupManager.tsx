@@ -13,9 +13,7 @@ import { nextKoreanMidnight } from '@/lib/date/today-ymd';
 import { cn } from '@/lib/utils';
 
 /*
-  [2026-09-26 DIP V9] 브라우저 저장소는 사생활 모드·저장소 차단에서 예외를 던진다. 종전에는 그 예외가
-  팝업 조회 전체를 실패로 만들어, 저장소를 못 쓰는 사용자는 공지 팝업을 아예 보지 못했다.
-  '오늘 하루' 숨김은 편의 기능이므로 저장소가 안 되면 숨김만 잃는다.
+  사생활 모드·저장소 차단에서 localStorage 예외가 팝업 조회를 막지 않도록 '오늘 하루' 숨김만 포기한다.
 */
 function readHiddenUntil(popupSn: number): number | null {
     try {
@@ -44,12 +42,8 @@ function hideUntilMidnight(popupSn: number) {
 }
 
 /*
-  [2026-10-20] 공지 팝업의 자리와 크기.
-
-  종전에는 저장된 좌표·크기를 px 그대로 `fixed` 상자에 넣었다 — 휴대폰 폭에서는 화면 밖으로 넘쳤고, 팝업이 여럿이면 같은 자리에 겹쳤다.
-  이제 저장값은 CSS 변수로만 넘기고, 자리는 감싸는 틀(size 컨테이너)의 크기 안으로 CSS 가 묶는다. 틀 폭이 40rem(휴대폰 폭) 미만이면 저장값을
-  쓰지 않고 아래쪽 시트로 보인다. 전환은 CSS 만 한다(ADR-0006 — 화면 폭을 JS 로 읽어 분기하지 않는다). 틀이 화면 전체면 사용자 화면이고,
-  관리 화면의 미리보기는 같은 패널을 휴대폰·데스크톱 크기의 틀에 넣는다 — 그래서 미리보기도 사용자 화면과 같은 규칙으로 그려진다.
+  공지 팝업 자리·크기 — 저장값은 CSS 변수로만 넘기고 size 컨테이너 안에서 묶으며, 폭 40rem 미만은 CSS 만으로
+  아래쪽 시트로 전환한다(ADR-0006 — JS 폭 분기 금지). 관리 화면 미리보기도 같은 패널을 쓴다.
 */
 const POSITION_MAX = 10000;
 const SIZE_MIN = 100;
@@ -133,10 +127,8 @@ interface NoticePopupPanelProps {
 }
 
 /**
- * 공지 팝업 패널 — 사용자 화면의 대화상자와 관리 화면의 미리보기가 같은 이 패널을 그린다.
- *
- * 닫기·오늘 하루 보지 않기는 지금 공지만 닫고, 남은 공지가 있으면 다음 공지가 이어진다('다음 공지').
- * '오늘 하루 보지 않기' 는 관리자가 '다시보지않기 처리' 를 끄면 두지 않는다(종전에는 그 설정과 관계없이 늘 보였다).
+ * 공지 팝업 패널 — 사용자 화면 대화상자와 관리 화면 미리보기가 공유한다.
+ * '오늘 하루 보지 않기' 는 관리자가 '다시보지않기 처리' 를 켠 경우에만 노출한다.
  */
 export function NoticePopupPanel({ popup, mode, previewImageUrl, position, total, onDismiss, onHideForToday, titleRef }: NoticePopupPanelProps) {
     const t = useTranslations('home');
@@ -193,7 +185,7 @@ export function NoticePopupPanel({ popup, mode, previewImageUrl, position, total
                 ) : safeImageSrc ? (
                     <Image src={safeImageSrc} alt={title} lang={contentLang(title)} fill unoptimized className="object-contain" />
                 ) : (
-                    // 종전에는 없는 자리 표시 경로(/api/placeholder)를 그림으로 걸었다 — 깨진 그림 대신 사실을 말한다.
+                    // 이미지가 없으면 없는 자리 표시 경로 대신 안내 문구를 보인다.
                     <p className="flex h-full items-center justify-center p-4 text-sm text-muted-foreground">{t('popupNoImage')}</p>
                 )}
             </div>
@@ -307,8 +299,7 @@ export function PopupManager() {
                 setPopups(filteredPopups);
                 setIndex(0);
             } catch (error) {
-                // [2026-09-16] 취소는 실패가 아니다 — 인증 상태 변경으로 이전 요청 결과를 버린 경우다.
-                // [2026-11-16] 세션이 끝나 로그인 화면으로 넘어가는 중의 거절도 실패가 아니다.
+                // 인증 상태 변경으로 취소됐거나 세션 만료로 로그인 이동 중인 거절은 실패가 아니다.
                 if (!isCanceledRequest(error) && !isSessionExpiredRejection(error)) {
                     logErrorSafely('Failed to fetch popups:', error);
                 }

@@ -56,9 +56,8 @@ import {
 } from './promotion-asset-form';
 
 /*
-  [2026-10-20] 배너 관리 패널 — 종전 BannerAdminClient(1,140줄)에서 배너의 조회·표·등록/수정 창·삭제를 그대로 옮겼다(동작 변경 없음).
-  URL(탭·페이지)·페이지 크기·업무 목록 셸은 셸(BannerAdminClient)이 소유하고, 이 패널은 그 셸에 조립할 조각을 돌려준다.
-  쓰기 처리기와 그 권한 판정은 같은 파일에 둔다 — 쓰기 권한 표시 census 가 파일 단위로 읽는다.
+  배너 관리 패널. URL(탭·페이지)·페이지 크기·목록 셸은 BannerAdminClient 가 소유하고,
+  쓰기 처리기와 권한 판정은 census 가 파일 단위로 읽도록 같은 파일에 둔다.
 */
 
 export const bannerSchema = BannerDtoSchema.extend({
@@ -91,8 +90,7 @@ export function useBannerAssetsPanel({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
-  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다. 이 화면은 조회 권한(BANNER_ADMIN_READ)만으로 들어올 수 있어,
-  //   종전에는 배너·팝업의 등록·수정·삭제가 모두 보였고 폼을 다 채운 뒤에야 403 을 만났다.
+  // 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로다, H3).
   //   파일 첨부는 업로드 권한(FILE_UPLOAD_ALL)이 따로 있어, 없으면 첨부 컨트롤만 두지 않는다 — 기존 파일은 그대로 유지된다.
   //   표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const { user } = useAuth();
@@ -164,11 +162,7 @@ export function useBannerAssetsPanel({
   /** 비활성 탭은 지표(전체 건수)만 필요하므로 항상 1페이지를 조회한다. */
   const bannerPage = active ? page : 1;
 
-  /*
-   * 배너/팝업 컨트롤러는 모두 page(1부터)·size 만 읽는다(ADR-0036).
-   * 종전의 pageUnit:999 는 바인딩 대상이 아니라 그대로 무시됐고, 실제로는 서버 기본값(size=10)만
-   * 내려와 11번째 자산부터는 수정·게시중단이 UI 상 불가능했다. 정상 페이징 + 페이저 연결로 정정한다.
-   */
+  /* 배너/팝업 컨트롤러는 모두 page(1부터)·size 만 읽는다(ADR-0036). */
   const bannerQuery = useQuery({
     queryKey: ['admin-banners', bannerPage, pageSize, keyword, rfltYn],
     enabled: canReadBanners && !awaitingPageReset,
@@ -294,7 +288,7 @@ export function useBannerAssetsPanel({
         data.atchFileSn = editingItem.atchFileSn;
         data.bnrImgNm = editingItem.bnrImgNm;
       }
-      // [2026-10-18] 창을 열 때 읽은 버전을 함께 보낸다 — 다른 사람이 먼저 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
+      // 창을 열 때 읽은 버전을 함께 보낸다 — 다른 사람이 먼저 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
       if (editingItem) data.version = editingItem.version;
 
       const res = await saveBannerAction(null, {

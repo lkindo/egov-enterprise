@@ -48,8 +48,8 @@ export function supportFileOwners(root, entries, appDomainList) {
 }
 
 /**
- * 소스 생성기가 받는 DB 번들은 같은 구성으로 만들어 빈 DB 재적용 검증까지 통과한 번들이어야 한다.
- * 프리셋도 같은 규칙이다(2026-10-07 Phase 0b). 원인이 다르면 고칠 행동도 다르므로 메시지를 나눈다.
+ * 소스 생성기가 받는 DB 번들은 프리셋을 포함해 같은 구성으로 만들어 빈 DB 재적용 검증까지 통과한 번들이어야 한다.
+ * 원인이 다르면 고칠 행동도 다르므로 메시지를 나눈다.
  */
 export function assertCompositionDatabaseLock(lock, composition) {
   if (!lock?.composition || lock.validated !== true) {
@@ -79,7 +79,7 @@ export function verifyCompositionDatabaseFiles(migrationDirectory, lock) {
 
 /**
  * 선택 기능 RBAC 매트릭스(데모 표면) 파일. 어느 표면을 어느 기능이 지키는지는 기능 파일의 owns.rbacMatrix 가 정한다(로더의 extras.rbac,
- * composerOwnership 의 rbac — 게이트 소유·시작 구성 기대치와 같은 원천이다). 통계는 Phase 0c 에서 core 로 옮겨 core 매트릭스가 검사한다.
+ * composerOwnership 의 rbac — 게이트 소유·시작 구성 기대치와 같은 원천이다). 통계는 core 소유라 core 매트릭스가 검사한다.
  */
 export const RBAC = 'api-server/src/test/java/nuri/security/RbacDemoSurfaceAuthorizationMatrixTest.java';
 // 데모 매트릭스를 설문과 함께 지우는 표지. 설문을 고르지 않은 구성은 남은 표면을 지키려고 이 줄을 지운다.
@@ -87,7 +87,7 @@ export const RBAC = 'api-server/src/test/java/nuri/security/RbacDemoSurfaceAutho
 const RBAC_SURVEY_BOUNDARY = /^ *(?:@SuppressWarnings\("unused"\)\r?\n *)?private static final Class<\?> SURVEY_PACK_BOUNDARY = nuri\.business\.service\.survey\.SurveyService\.class;\r?\n/m;
 
 /**
- * 생성기가 투영에 쓰는 프로필(11단계 C3). 시작 구성과 직접 선택이 같은 모양이다 — 투영은 해석된 기능 목록(resolvedDomains)과 화면
+ * 생성기가 투영에 쓰는 프로필. 시작 구성과 직접 선택이 같은 모양이다 — 투영은 해석된 기능 목록(resolvedDomains)과 화면
  * 제외 경로(frontendRemovePaths)로만 하고 pack 을 보지 않는다. 시작 구성은 승인 기대치(지워지는 게이트·규칙·Java 연쇄)를 매니페스트
  * v2 의 presets.json 에서 받고, 직접 선택은 기능 파일의 게이트 소유에서 계산한다. `modules` 는 loadComposerModules 결과다.
  */
@@ -193,8 +193,7 @@ export function projectComposerJava(file, source, profile, rbac) {
   if (!method) throw new Error('Mixed RBAC projection contract drifted');
   const blocks = method[0];
   const promotion = blocks.match(/        for \(String path : List\.of\("\/api\/v1\/admin\/system\/banners"[\s\S]*?\n        \}/)?.[0];
-  // [2026-10-18 ADR-0034] 약식결재 관리 경로(PATCH /admin/system/ism/{id}/confirm) 단언은 그 API 와 함께 걷혔다. 남은 단언은
-  //   배너·팝업(promotion) 하나라 그 기능이 없으면 시험을 통째로 뺀다. 다른 단언이 다시 섞이면 아래 대조가 red 다.
+  // ADR-0034 로 ISM 관리 API 단언이 제외되어 배너·팝업(promotion) 단언만 남았으므로 그 기능이 없으면 시험을 통째로 뺀다. 다른 단언이 다시 섞이면 아래 대조가 red 다.
   if (!promotion || blocks.split('mockMvc.perform(').length !== 2) throw new Error('Mixed RBAC assertion inventory drifted');
   if (!selected.has('promotion')) source = removeTest(source, 'ordinaryUserCannotEnterDemoOwnedAdministrativeEndpoints');
   return source;
@@ -216,7 +215,7 @@ export function projectedScreenLosses(expectation, pagePresent) {
 /** Selected source roots are an expected population, never inferred from what survived cascading removal. */
 // `present` 는 생성물에 그 파일이 남았는지 답한다. 생성기는 디스크를, 정밀 점검(plan/deep)은 제거 계획을 본다.
 // `lostScreens`(projectedScreenLosses 결과)를 함께 받아, 정밀 점검처럼 빠진 화면과 소스를 모두 모아 SOURCE_SURVIVAL 하나로 알린다.
-// `ownership` 은 기능 소유(composerOwnership — 기능 id·지원 파일)다. 시작 구성도 직접 선택과 같은 기대 모집단을 본다(11단계 C3).
+// `ownership` 은 기능 소유(composerOwnership — 기능 id·지원 파일)다. 시작 구성도 직접 선택과 같은 기대 모집단을 본다.
 export function assertComposerSourceSurvives(sourceRoot, outputRoot, composition, ownership, { present = path => existsSync(join(outputRoot, path)), lostScreens = [] } = {}) {
   const lost = new Set(lostScreens.map(entry => entry.source));
   collectComposerSourceLosses(sourceRoot, composition, ownership, present, lost);

@@ -50,11 +50,8 @@ export default function CommunityDetailHubClient({
   });
 
   /**
-   * 내 멤버십 상태. 승인 절차가 생겼으므로(관리자 '커뮤니티 관리 → 회원 관리') 화면이
-   * 신청 뒤 상태를 말할 수 있다 — NONE 이면 신청 버튼, REQUESTED 면 '승인 대기', MEMBER 면 '회원' 과 탈퇴 버튼,
-   * WITHDRAWN 이면 다시 신청 버튼(2026-09-25 — 탈퇴한 사용자는 새 신청으로 돌아온다).
-   * 아직 모르는 동안(로딩·조회 실패)은 버튼을 연다: 서버가 중복·비활성을 409 로 막으므로 열어 두는 쪽이 안전하고,
-   * 조회 실패 하나로 가입 경로를 닫지 않기 위해서다.
+   * 내 멤버십 상태 — NONE 신청, REQUESTED 승인 대기, MEMBER 회원·탈퇴, WITHDRAWN 재신청.
+   * 로딩·조회 실패 동안은 버튼을 열어 둔다(서버가 중복·비활성을 409 로 막으므로 조회 실패 하나로 가입 경로를 닫지 않는다).
    */
   const { data: membership } = useQuery({
     queryKey: communityKeys.membership(cmntySn),
@@ -70,9 +67,9 @@ export default function CommunityDetailHubClient({
    */
   const isOperator = membershipStatus === 'MEMBER' && membership?.operator === true
     && canPermission(user, 'COMMUNITY_OPERATE');
-  // [2026-10-24] 아직 데이터가 없는 조회가 진행 중이면 TanStack Query 는 무효화해도 새로 받지 않고 그 요청을 재사용한다 — 화면을
-  //   열자마자 가입하면 가입 전에 나간 조회의 NONE 이 최종 결과가 되어 '승인 대기' 대신 신청 버튼이 다시 보였다(PR #973 run
-  //   40071454996 trace). 진행 중인 조회를 먼저 취소해 가입·탈퇴 뒤의 조회가 반드시 새로 나가게 한다.
+  // 아직 데이터가 없는 조회가 진행 중이면 TanStack Query 는 무효화해도 새로 받지 않고 그 요청을 재사용한다 — 화면을
+  //   열자마자 가입하면 가입 전에 나간 조회의 NONE 이 최종 결과가 되어 '승인 대기' 대신 신청 버튼이 다시 보인다.
+  //   진행 중인 조회를 먼저 취소해 가입·탈퇴 뒤의 조회가 반드시 새로 나가게 한다.
   const refreshMembership = async () => {
     const keys = communityMemberKeys(cmntySn);
     await Promise.all(keys.map(queryKey => queryClient.cancelQueries({ queryKey })));
@@ -80,17 +77,9 @@ export default function CommunityDetailHubClient({
   };
 
   /*
-    [2026-09-08 PD-CMTY-001] 회원 자격이 처음으로 여는 기능 — 커뮤니티 귀속 게시판 목록.
-
-    종전에는 이 화면의 '커뮤니티 게시글' 섹션이 아무 조회도 하지 않고 '아직 제공되지 않습니다'
-    라고만 말했다. `tb_bbs_master.cmnty_sn` 과 `findByCmntySnAndUseYn` 은 있었지만 호출자가
-    0 이었다(GAP-CMTY-001). 이제 서버가 승인된 회원에게만 목록을 내려준다.
-
-    회원이 아닐 때는 **조회 자체를 하지 않는다** — 서버가 403 을 줄 것이 확실한 요청을 보내
-    콘솔에 오류를 남길 이유가 없고, 화면은 어차피 안내를 보여 준다.
+    [PD-CMTY-001, GAP-CMTY-001] 커뮤니티 귀속 게시판 목록 — 목록 API 는 COMMUNITY_READ + (회원 || BOARD_READ_ALL ||
+    BBS_MST_READ_ALL), 게시판 열기 링크는 (회원 || BOARD_READ_ALL) + BOARD_READ 일 때만 열어 403 요청을 피한다.
   */
-  // 커뮤니티 게시판 목록 API 는 COMMUNITY_READ + (회원 || BOARD_READ_ALL || BBS_MST_READ_ALL),
-  // 게시판 열기 링크는 (회원 || BOARD_READ_ALL) + BOARD_READ 와 맞춘다.
   const canReadCommunity = canPermission(user, 'COMMUNITY_READ');
   const canReadBoards = canPermission(user, 'BOARD_READ');
   const eligibleForCommunityBoards = membershipStatus === 'MEMBER' || canPermission(user, 'BOARD_READ_ALL');
@@ -107,17 +96,8 @@ export default function CommunityDetailHubClient({
   });
 
   /**
-   * 커뮤니티 가입 신청.
-   *
-   * 서버는 상태 위반을 구분해 돌려준다 — 비활성 커뮤니티는 409(RESOURCE_IN_USE),
-   * 이미 가입/신청 중이면 409(DUPLICATE_RESOURCE). 그래서 성공·실패를 같은 문구로 뭉개지 않고
-   * 서버 메시지를 그대로 보여 준다(A3 금지 항목과 같은 규율).
-   *
-   * [2026-08-28] 성공 문구에서 '관리자 승인 후 이용할 수 있습니다' 를 뺐었다 — 당시에는 그 승인 절차가
-   * 존재하지 않았다(가입이 만드는 `mbrSttsCd='A'` 를 읽거나 옮기는 코드가 0건).
-   * 승인·반려 API 와 관리자 화면이 생겨 이제는 사실이다 — 문구를 되살리되
-   * 화면이 실제로 하는 일만 말한다(관리자가 승인하면 회원이 된다). 회원이 되어도 열리는 기능은 아직 없으므로
-   * '이용할 수 있다' 고는 말하지 않는다.
+   * 커뮤니티 가입 신청. 서버가 비활성(409 RESOURCE_IN_USE)·중복(409 DUPLICATE_RESOURCE)을 구분해 돌려주므로
+   * 메시지를 그대로 보여 준다. 성공 문구는 실제 절차(관리자 승인 시 회원 전환)만 말한다.
    */
   const joinMutation = useMutation({
     mutationFn: () => communityUserService.joinCommunity(cmntySn),
@@ -142,8 +122,7 @@ export default function CommunityDetailHubClient({
   };
 
   /**
-   * [2026-09-25] 본인 탈퇴. 종전에는 가입만 있고 나갈 길이 없었다(서버에 전이 메서드는 있었지만 경로가 없었다).
-   * 회원 전용 게시판 접근이 끊기므로 destructive 확인을 거친다. 실패는 서버 메시지를 그대로 보여 준다.
+   * 본인 탈퇴. 회원 전용 게시판 접근이 끊기므로 destructive 확인을 거치며 실패는 서버 메시지를 그대로 보여 준다.
    */
   const handleLeave = async () => {
     if (!canLeave) return;
@@ -230,15 +209,12 @@ export default function CommunityDetailHubClient({
           }
         />
 
-        {/* [2026-08-26] 페이지 헤더가 두 겹이었다 — PageHeader 아래 HubHeader(`Space Detail` +
-            `IDENTITY NODE: n` 문구)가 한 번 더 있었다. 거기 붙어 있던 두 버튼은 **onClick 이 없는
-            죽은 컨트롤**이었다(G10). 공유 기능은 정의된 적이 없어 삭제하고, 가입 신청은 실제
-            API(`POST /communities/{cmntySn}/join`)가 있으므로 페이지 헤더에서 배선한다. */}
+        {/* 가입 신청은 실제 API(POST /communities/{cmntySn}/join)가 있으므로 페이지 헤더에서 배선한다(중복 헤더·죽은 버튼 없음, G10). */}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-[var(--gap-hub-section)]">
           {/* Main Content Area */}
           <div className="min-w-0 lg:col-span-8 space-y-[var(--gap-hub-section)]">
-            {/* [2026-08-28] 영문·의사코드 라벨을 업무 문구로 정정한다(ADR-0002 한국어 우선). */}
+            {/* 라벨은 한국어 업무 문구로 적는다(ADR-0002). */}
             <HubSectionCard
               title="커뮤니티 소개"
               description="커뮤니티 소개와 등록 정보입니다"
@@ -258,37 +234,15 @@ export default function CommunityDetailHubClient({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                  {/*
-                    [2026-08-28] 'Operational Manager = frstRegisterNm || System_Admin' 을 걷어냈다.
-                    **서버는 frstRegisterNm 을 어떤 경로에서도 채우지 않는다** — CommunityDto.from()
-                    이 frstRgtrId 만 매핑하고 그 필드는 빌더에서 빠져 있다(목록·상세·포틀릿 모두
-                    같은 from() 을 쓴다). 그래서 모든 커뮤니티가 'System_Admin' 으로 보였다 —
-                    바로 옆에서 지운 '42_Active_Entities' 와 정확히 같은 부류의 지어낸 값이다.
-                    서버가 실제로 채우는 등록자 ID(BaseEntity 규약상 loginId)를 그대로 보여 준다.
-
-                    [2026-09-26 DIP V9] 그 '등록자' 칸도 걷었다. 로그인 ID 는 사람에게 보여 줄 이름이 아니라
-                    계정 식별자이고, 모든 회원에게 개설자의 로그인 ID 를 알리는 것은 계정 열거 표면이다
-                    (메모보고 응답에 식별자를 싣지 않은 것과 같은 이유). 이름이 필요하면
-                    서버가 이름을 싣도록 계약을 넓히는 것이 먼저다.
-                  */}
+                  {/* 등록자 ID 는 계정 열거 표면이므로(이름 미제공) 노출하지 않는다. */}
                   <DetailBlock icon={<Calendar size={18} />} label="등록일" value={community.crtDt?.substring(0, 10) || '알 수 없음'} />
-                  {/*
-                    [2026-08-28] 'Member Count 42_Active_Entities' 제거.
-                    **회원 수를 내려주는 API 가 없다** — /api/v1/communities 는 목록·상세·join 3개뿐이고
-                    CommunityDto 에 회원 수 필드가 없다(실측). 고정 문자열을 실측값처럼 보여 주면
-                    관리자가 그 숫자를 근거로 판단한다. 값을 지어내는 대신 노출하지 않는다.
-                  */}
+                  {/* CommunityDto 에 회원 수 필드가 없으므로 지어낸 수치를 노출하지 않는다. */}
                   <DetailBlock icon={<Globe size={18} />} label="사용 여부" value={community.useYn === 'Y' ? '사용' : '미사용'} />
                 </div>
               </div>
             </HubSectionCard>
 
-            {/*
-              [2026-09-08 PD-CMTY-001] '아직 제공되지 않습니다' 를 실제 목록으로 바꾼다.
-              [2026-08-28] 그 이전에는 '등록된 게시글이 없습니다' 라고 단정했는데 이 섹션은 어떤
-              조회도 하지 않았다 — 글이 있는 커뮤니티에서도 비었다고 말했다. 지금은 조회하고,
-              조회할 수 없는 사람에게는 그 이유를 말한다.
-            */}
+            {/* [PD-CMTY-001] 커뮤니티 귀속 게시판 목록 — 조회할 수 없는 사람에게는 그 이유를 말한다. */}
             <HubSectionCard
               title="커뮤니티 게시판"
               description="이 커뮤니티에 귀속된 게시판입니다. 회원만 볼 수 있습니다."
@@ -379,13 +333,7 @@ export default function CommunityDetailHubClient({
                   <ShieldCheck size={40} className="text-primary" />
                 </div>
                 <div className="space-y-4">
-                  {/*
-                    [2026-08-28] '_ SECURITY POLICY / 가입 승인 필요 / 내부 임직원 전용' 을 걷어냈다.
-                    당시에는 승인 절차가 없었고, '내부 임직원 전용' 을 집행하는 게이트도 없었다(가입 API 는
-                    인증 사용자면 통과한다 — 지금도 그렇다).
-                    승인 절차가 생겼다(관리자 '커뮤니티 관리 → 회원 관리'). 화면은
-                    실제 절차만 말한다 — 임직원 전용 같은 집행되지 않는 정책은 여전히 표방하지 않는다.
-                  */}
+                  {/* 가입 API 는 COMMUNITY_JOIN 권한 보유자만 통과하므로 '임직원 전용' 같은 집행되지 않는 정책은 표방하지 않는다. */}
                   <h2 className="text-lg font-bold tracking-tight leading-tight">
                     {membershipStatus === 'MEMBER'
                       ? (isOperator ? '운영자 안내' : '회원 안내')
@@ -404,25 +352,15 @@ export default function CommunityDetailHubClient({
                             ? '탈퇴한 커뮤니티입니다. 다시 신청하면 운영자나 관리자가 검토해 승인하거나 반려합니다.'
                             : '신청하면 운영자나 관리자가 검토해 승인하거나 반려합니다.'}
                     <br />
-                    {/* [2026-09-08 PD-CMTY-001] 회원 전용 게시판이 생겼으므로 미제공 고지를 걷는다. */}
+                    {/* [PD-CMTY-001] 회원 전용 게시판 안내. */}
                     회원이 되면 이 커뮤니티에 귀속된 게시판을 이용할 수 있습니다.
                   </p>
                 </div>
-                {/*
-                  [2026-08-28] 'ADMIN_PANEL_LOGIN' 버튼 제거 — onClick·href 가 없어 눌러도 아무 일이
-                  일어나지 않았고, 가리키던 대상 라우트가 정의된 적도 없다.
-                */}
+                {/* onClick 없는 관리자 패널 버튼은 두지 않는다. */}
               </div>
             </div>
 
-            {/*
-              [2026-08-28] 'Member_Pulse' 패널 통째 제거.
-              하드코딩한 다섯 명(_ Active_Entity_1~5)을 'Live' 라벨과 초록 점으로 **접속 중인 실제
-              회원처럼** 보여 주고 있었다. 회원 목록을 내려주는 API 는 없고
-              (CommunityUserRepository.findByIdCmntySn 은 main 소스에서 호출자 0건),
-              'VIEW_ALL_ENTITIES' 버튼도 onClick·href 가 없어 죽어 있었다.
-              실측 데이터가 생기면 그때 되살린다 — 지금은 없는 것을 있는 척하지 않는다.
-            */}
+            {/* 실시간 접속 현황 API 가 없어 가짜 접속 현황 패널(Member_Pulse)을 두지 않는다(운영자용 회원 목록 API 는 아래 운영 섹션이 쓴다). */}
           </div>
         </div>
       </div>

@@ -45,16 +45,12 @@ interface AppNotificationDrawerProps {
   onMarkRead: (id: number) => void;
   onMarkAllRead: () => void;
   /**
-   * 알림 한 건 삭제.
-   *
-   * <p>서버는 본인 알림만 지운다. 일괄 삭제는 서버 경로가 없고 파괴적이라 범위·확인 절차를
-   * 정하는 제품 결정이 선행이다(2026-08-29 판단) — 여기서는 단건만 노출한다.
+   * 알림 한 건 삭제(본인 알림만). 일괄 삭제는 서버 경로가 없고 파괴적이라 범위·확인 절차를 정하는 제품 결정이
+   * 선행돼야 하므로 단건만 노출한다.
    */
   onDelete: (id: number) => void;
   /**
-   * [2026-08-04] 조회 실패 사유. null 이면 정상.
-   * 이 값이 없던 동안 드로어는 실패와 '알림 없음' 을 **같은 화면**으로 렌더했다 —
-   * 보안 알림이 오고 있어도 사용자는 조용하다고 믿었다.
+   * 조회 실패 사유(null 이면 정상). 실패를 '알림 없음' 과 구분해 그린다.
    */
   error?: string | null;
   /** 오류 상태에서 사용자가 직접 재시도할 수 있게 한다(알림은 자동 폴링이 60초라 체감이 길다). */
@@ -62,8 +58,7 @@ interface AppNotificationDrawerProps {
   /** 첫 조회가 끝나기 전이면 true 다. 이때 빈 목록을 '알림 없음'으로 말하지 않는다. */
   loading?: boolean;
   /**
-   * [2026-09-26 DIP B4 P2] 서버 전체 미읽음 수. '모두 읽음' 은 서버 일괄 읽음이라, 드로어에 불러온 알림이 모두 읽음이어도
-   * 서버에 미읽음이 남아 있으면 누를 수 있어야 한다.
+   * 서버 전체 미읽음 수('모두 읽음' 은 서버 일괄 읽음이라 불러온 목록이 모두 읽음이어도 누를 수 있어야 한다).
    */
   unreadCount?: number;
   /** 알림 센터로 가는 길. 들어갈 수 없는 사람에게는 넘기지 않는다(라우트와 같은 판정). */
@@ -71,9 +66,7 @@ interface AppNotificationDrawerProps {
 }
 
 /**
- * [2026-10-01] 드로어 필터는 사실로만 거른다. 종전의 '보안·시스템·활동' 은 제목 글자로 추측한 분류였고, 그마저
- * 드로어가 불러온 최근 알림 안에서만 걸러 '보안 알림 없음' 이 전체에 대한 말처럼 읽혔다(알림 센터는 먼저
- * 같은 탭을 걷었다). 읽음 여부는 서버가 주는 사실이다. 범위가 최근 알림이라는 것은 문구가 말한다.
+ * 드로어 필터는 서버가 주는 사실(읽음 여부)로만 거른다.
  */
 type FilterType = 'ALL' | 'UNREAD';
 
@@ -94,10 +87,8 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
   const [activeFilter, setActiveFilter] = useState<FilterType>('ALL');
   const hasUnreadNotifications = unreadCount > 0 || notifications.some(n => !n.isRead);
   /*
-    [2026-10-16] 알림 카드의 바로 처리 단추는 다른 기능이 notification-actions 슬롯에 기여한다(결재 차례 알림의 [승인]). 이 드로어는
-    알림 기능 소유라 결재 코드를 import 하지 않는다 — 결재가 빠진 구성에서 레지스트리가 비면 단추만 사라지고 드로어는 남는다.
-    잠금(알림마다 한 번)·상태 문구·토스트·되돌리기 단추·[열기] 링크는 이 호스트가 소유하고, 기여는 match·submit 만 준다(post-actions 선례).
-    쿼리 클라이언트가 없는 곳(공급자 밖)에서는 단추를 두지 않는다 — submit 이 문서를 다시 읽어야 한다.
+    알림 카드의 바로 처리 단추는 다른 기능이 notification-actions 슬롯에 기여한다(호스트는 잠금·상태 문구·토스트·되돌리기·[열기] 링크를 소유).
+    쿼리 클라이언트가 없는 공급자 밖에서는 단추를 두지 않는다.
   */
   const contributedActions = useSlotEntries(notificationActions);
   const queryClient = useContext(QueryClientContext);
@@ -254,10 +245,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                   onClick={onMarkAllRead}
                   className="px-2 text-xs hover:text-primary dark:hover:text-foreground"
                 >
-                  {/*
-                    [2026-09-26 DIP B4 P2] '불러온 알림 읽음' → '모두 읽음'. 서버 일괄 읽음이 생겨 이 동작은
-                    드로어에 불러온 범위가 아니라 받은 알림 전체를 읽음 처리한다(use-notifications markAllAsRead).
-                  */}
+                  {/* 서버 일괄 읽음 — 드로어에 불러온 범위가 아니라 받은 알림 전체를 읽음 처리한다. */}
                   {t('notifMarkAll')}
                 </Button>
               )}
@@ -291,13 +279,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                 </button>
              ))}
              <span className="ml-auto self-center text-xs text-muted-foreground">{t('notifRecentHeading')}</span>
-             {/*
-                [2026-08-29] '알림 전체 삭제' 휴지통 버튼을 걷었다.
-                onClick·type·form 이 전혀 없어 눌러도 아무 일이 없었는데, hover 하면 빨갛게
-                변하고 cursor-pointer 라 눌리는 것처럼 보였다. 되살리려면 대상 자체가 필요하다 —
-                서버에는 단건 DELETE /api/v1/notifications/{notiSn} 만 있고 일괄 삭제 경로가 없다.
-                일괄 삭제는 파괴적 작업이라 범위·확인 절차를 정하는 제품 결정이 선행된다.
-             */}
+             {/* 서버에는 단건 DELETE /api/v1/notifications/{notiSn} 만 있고 일괄 삭제 경로가 없어 전체 삭제 버튼을 두지 않는다. */}
           </div>
 
           {/* 바로 처리의 진행·결과를 보조기술에 알린다(카드 안 문구와 같은 문장). 목록의 '불러오는 중' 상태(role=status)와 겹치지 않게
@@ -308,9 +290,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
 
           {/* Notification Stream */}
           <div className="custom-scrollbar relative z-10 flex-1 space-y-2 overflow-y-auto p-3">
-             {/* [2026-08-04] 조회 실패를 '알림 없음' 으로 렌더하지 않는다.
-                 오류 상태를 빈 상태보다 **먼저** 판정한다 — 실패 시 목록이 비어 있는 경우가
-                 대부분이라, 순서를 뒤집으면 오류 화면이 영원히 도달하지 못한다. */}
+             {/* 조회 실패를 '알림 없음' 보다 먼저 판정한다(실패 시 목록이 비어 있을 수 있다). */}
              {error ? (
                 <div className="flex flex-col items-center justify-center h-full gap-4 px-8 text-center">
                   <AlertTriangle size={28} className="text-destructive-emphasis" aria-hidden="true" />
@@ -389,18 +369,8 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                     <div className="relative z-10 mt-1.5 flex items-center justify-between">
                       <span className="text-xs tabular-nums text-muted-foreground">{toSeoulDisplayDateTime(notif.time)}</span>
                       {/*
-                         [2026-08-29] '상세 보기 →' 버튼을 걷었다. onClick·href·router.push 가
-                         전혀 없었고, 갈 곳도 없었다.
-
-                         [2026-09-02] 갈 곳이 생겨서 되살린다 — 다만 '상세 보기' 가 아니라
-                         **업무로 이동**이다. 서버의 알림 producer 3종이 결재함·쪽지함·게시글로
-                         가는 경로를 계산해 저장하고, 훅이 그것을 내부 경로로 검증해 넘긴다.
-                         목적지가 없는 알림(관리자 수기 공지 등)에는 아무것도 그리지 않는다 —
-                         누를 수 없는 버튼을 두는 것이 종전에 걷어낸 바로 그 문제였다.
-
-                         ⚠ Link 클릭이 바깥 카드의 onClick(읽음 처리)까지 타지 않게 stopPropagation
-                         하지 않는다. 오히려 반대로, 이동하면서 읽음 처리도 되는 것이 맞다 —
-                         사용자가 알림을 눌러 업무로 갔는데 그 알림이 미읽음으로 남으면 안 된다.
+                         내부 경로로 검증된 linkUrl 이 있을 때만 이동 링크를 그린다.
+                         링크 자체 onClick 이 미읽음이면 읽음 처리(onMarkRead)하고 드로어를 닫는다(링크가 있는 카드는 button 이 아니다).
                       */}
                       {notif.linkUrl && matchedActions.length === 0 ? (
                         <Link
@@ -419,10 +389,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                       ) : null}
                     </div>
 
-                    {/*
-                      [2026-10-16] 바로 처리 단추(예: 결재 차례 알림의 [승인])와 [열기]. 처리 결과·되돌리기·실패 사유를 카드 안에 남긴다.
-                      [열기] 는 '바로가기' 와 같은 목적지다 — 단추가 붙은 카드는 두 동작을 나란히 둔다.
-                    */}
+                    {/* 바로 처리 단추가 붙은 카드는 처리 결과·되돌리기와 [열기] 링크를 나란히 둔다. */}
                     {notif.linkUrl && matchedActions.length > 0 && (
                       <div className="relative z-10 mt-2 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -482,9 +449,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                   );
 
                   /*
-                    [2026-09-08] 삭제 버튼은 카드 **바깥**에 둔다. 미읽음 카드는 카드 전체가
-                    button(클릭 = 읽음 처리)이라 그 안에 버튼을 넣으면 중첩 button 이 되고
-                    보조기술이 두 동작을 구분하지 못한다.
+                    삭제 버튼은 카드 바깥에 둔다 — 링크 없는 미읽음 카드 전체가 button 이라 중첩 button 이 된다.
                   */
                   return (
                     <div key={notif.id} className="flex items-start gap-2">

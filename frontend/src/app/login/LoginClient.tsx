@@ -30,14 +30,7 @@ import {
 
 /**
  * 로그인 후 기본 착지 — 요청된 redirect 가 없거나 안전하지 않을 때의 안전한 목적지다.
- *
- * ⚠ [2026-09-12] 종전 값 `/admin/work-hub` 는 **파생 제품의 로그인 착지부터 404** 였다 — 그때 워크허브는 demo pack
- *   소유라 core·collaboration 프로필에서 제거되는데, `generated-permissions` 에는 항목이 남아 프록시가
- *   통과시키고 Next 가 404 를 냈다(아무것도 실패하지 않으므로 조용했다). 업무 허브 분해 W1(2026-10-12) 뒤 나의 업무는
- *   core 라 모든 구성에 남지만, 착지는 그대로 업무 홈이다.
- *
- * `/` 는 모든 프로필에 남고, **프록시가 이미 권한 부족 시 보내는 곳**이며(proxy.ts 의 /admin 게이트),
- * 의미도 업무 홈이다. 즉 제품이 이미 안전 착지로 쓰는 값과 같아진다.
+ * `/` 는 모든 프로필에 남고, 프록시가 권한 부족 시 보내는 업무 홈과 같다.
  */
 const DEFAULT_POST_LOGIN_PATH = '/';
 const REDIRECT_VALIDATION_ORIGIN = 'https://internal.invalid';
@@ -71,7 +64,7 @@ export function resolveInternalRedirect(rawRedirect: string | null): string {
         const navigationTarget = new URL(canonicalPath, REDIRECT_VALIDATION_ORIGIN);
         if (navigationTarget.origin !== REDIRECT_VALIDATION_ORIGIN) return DEFAULT_POST_LOGIN_PATH;
 
-        // [2026-10-01 결정 17] 자리를 가리키는 구조 키(게시판·글·탭·쪽)만 되살린다. 자유 입력은 넘기지 않는다.
+        // 자리를 가리키는 구조 키(게시판·글·탭·쪽)만 되살린다. 자유 입력은 넘기지 않는다.
         return `${canonicalPath}${restorableQuery(parsed.searchParams)}`;
     } catch {
         return DEFAULT_POST_LOGIN_PATH;
@@ -81,7 +74,7 @@ export function resolveInternalRedirect(rawRedirect: string | null): string {
 function LoginContent({ ssoLabel }: { ssoLabel: string | null }) {
     const [id, setId] = useState('');
     const [password, setPassword] = useState('');
-    // [2026-11-26 ADR-0063] 로그인 화면은 번역을 마친 화면이다 — 고정 문구는 모두 카탈로그(login)에서 그린다.
+    // [ADR-0063] 로그인 화면은 번역을 마친 화면이다 — 고정 문구는 모두 카탈로그(login)에서 그린다.
     const t = useTranslations('login');
     const tRoot = useTranslations();
     const loginFormLabels = React.useMemo(() => ({ userId: t('userIdLabel'), password: t('passwordLabel') }), [t]);
@@ -111,7 +104,7 @@ function LoginContent({ ssoLabel }: { ssoLabel: string | null }) {
     const expiredParam = searchParams.get('expired');
     const sessionReplaced = expiredParam === 'replaced';
     const sessionExpired = expiredParam === 'true' || sessionReplaced;
-    // [2026-11-25 품질 평가] 세션이 끝나며 보내지 못했거나 결과를 모르는 일(결재 대기 승인)의 안내 — 이 탭이 남긴 것을 한 번 읽는다.
+    // 세션이 끝나며 보내지 못했거나 결과를 모르는 일(결재 대기 승인)의 안내 — 이 탭이 남긴 것을 한 번 읽는다.
     //   서버 렌더와 하이드레이션은 빈 목록이고, 그 뒤 브라우저가 한 번 꺼낸 목록을 같은 화면 동안 그대로 보인다.
     const storedSignOutNotices = React.useSyncExternalStore(subscribeSignOutNotices, signOutNoticesSnapshot, serverSignOutNoticesSnapshot);
     // 카탈로그에 없는 키(다른 판이 남긴 안내·조작된 저장소 값)는 보이지 않는다 — 빈 상태 영역도 만들지 않는다.
@@ -220,10 +213,8 @@ function LoginContent({ ssoLabel }: { ssoLabel: string | null }) {
             {/* Background Overlay from previous design style */}
 
 
-            {/* [2026-11-14] 로그인 카드·제목·입력 칸은 진입 애니메이션 없이 서버가 그린 그대로 보인다. 종전에는 투명(opacity 0)에서
-                시작해 하이드레이션·애니메이션이 끝나야 보였다 — 같은 기계 Lighthouse 관측값에서 첫 그림 316ms 뒤 제목(LCP)이 649ms 에
-                나타났고, 바꾼 뒤에는 첫 그림과 같은 419ms 다. (Lighthouse 모의 LCP 14초대는 이것이 아니라 첫 그림 전에 받기 시작하는
-                2MB 글꼴이 정한다.) 제출 중 표시처럼 사용자 동작 뒤의 애니메이션은 그대로 둔다. */}
+            {/* 로그인 카드·제목·입력 칸은 진입 애니메이션 없이 서버가 그린 그대로 보인다(LCP 지연 방지).
+              제출 중 표시처럼 사용자 동작 뒤의 애니메이션은 그대로 둔다. */}
             <div className="relative z-10 mx-auto w-full max-w-md">
                 <Card
                     data-login-card
@@ -277,10 +268,8 @@ function LoginContent({ ssoLabel }: { ssoLabel: string | null }) {
                             ⚠ 제거한 문구를 이 주석에 인용하지 않는다 — 원장 검증기는 주석을 거르지 않고 부재를 검사한다. */}
                     </CardHeader>
 
-                    {/* [2026-09-23 ZAP 10024] method 를 생략하면 HTML 기본값이 GET 이라, 하이드레이션 전에
-                        제출되면 아이디·비밀번호가 주소창·history·Referer·접근 로그에 그대로 실린다
-                        (주간 스캔이 그 URL 을 실제로 만들어 냈다). handleSubmit 이 preventDefault 하므로
-                        하이드레이션 뒤 동작은 변하지 않고, 그 전 제출은 URL 에 값을 남기지 않는다. */}
+                    {/* method 를 생략하면 HTML 기본값이 GET 이라 하이드레이션 전 제출 시 자격증명이 URL·Referer·로그에
+                        실린다(ZAP 10024). handleSubmit 이 preventDefault 하므로 하이드레이션 뒤 동작은 바뀌지 않는다. */}
                     {mfaStage ? <CardContent className="px-8 pb-8"><MfaChallengePanel stage={mfaStage} expiresAt={mfaExpiresAt}
                         onComplete={() => {
                             // 추가 인증을 마친 이 응답으로 공유 세션이 바뀌었다 — 다른 탭이 이전 계정 상태로 남지 않게 알린다(결정 17).

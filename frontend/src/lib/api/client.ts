@@ -91,14 +91,9 @@ let inFlightReissue: Promise<void> | null = null;
 /**
  * 세션 재발급을 **단일 실행(single-flight)** 으로 수행한다.
  *
- * <p>백엔드는 재발급 때 리프레시 토큰을 <b>회전</b>시킨다 — 같은 토큰으로 두 번 부르면 두 번째는
- * 401(SESSION_EXPIRED)이다(2026-08-27 실측). 그런데 재발급을 부르는 경로는 둘이다:
- * 401 을 만난 요청의 자동 재발급(아래 인터셉터)과, 사용자가 누르는 세션 연장 버튼
- * ({@link ../../app/components/ui/session-expiry-warning}). 종전에는 두 경로가 서로를 몰라
- * 겹치면 늦게 도착한 쪽만 401 이 됐고, <b>세션은 연장됐는데 버튼만 실패</b>로 보였다.
- *
- * <p>여기서 한 번만 쏘고 결과를 공유하면 그 경합 자체가 사라진다. 실패도 공유되므로
- * 호출자마다 다른 결론을 내리는 일이 없다.
+ * <p>백엔드는 재발급 때 리프레시 토큰을 회전시키므로 같은 토큰으로 두 번 부르면 두 번째는
+ * 401(SESSION_EXPIRED)이다(2026-08-27 실측). 자동 재발급(아래 인터셉터)과 세션 연장 버튼
+ * ({@link ../../app/components/ui/session-expiry-warning})이 겹치지 않게 한 번만 보내고 결과와 실패를 공유한다.
  */
 export function reissueSession(): Promise<void> {
   if (inFlightReissue) return inFlightReissue;
@@ -216,7 +211,7 @@ export function installAuthInterceptors(
     if (token && !config.headers['Authorization']) {
       config.headers['Authorization'] = `Bearer ${token}`;
     }
-    // [2026-11-26 ADR-0063] 백엔드 오류 문구도 지금 화면의 로케일을 따른다(ko/en MessageSource, ADR-0002 가 유지한 계약) — 번역을 마치지
+    // [ADR-0063] 백엔드 오류 문구도 지금 화면의 로케일을 따른다(ko/en MessageSource, ADR-0002 가 유지한 계약) — 번역을 마치지
     //   않은 화면은 영어를 골랐어도 한국어로 그리므로 한국어를 싣는다. 브라우저 요청만 싣는다(서버 렌더의 요청은 기본 한국어다). 헤더 이름은
     //   대소문자를 가리지 않는다 — 호출부가 소문자로 이미 실었으면 덮지 않는다.
     if (typeof window !== 'undefined' && !hasHeader(config.headers, 'Accept-Language')) {
@@ -291,7 +286,7 @@ export function installAuthInterceptors(
         } else {
           finalReissueError = new Error('Token reissue failed');
         }
-        // [2026-10-24] 재발급을 기다리는 사이 로그아웃이나 추가 인증 등록(일반 세션을 폐기한다)으로 넘어갔거나, 그 등록 요청이 아직
+        // 재발급을 기다리는 사이 로그아웃이나 추가 인증 등록(일반 세션을 폐기한다)으로 넘어갔거나, 그 등록 요청이 아직
         //   진행 중이면 세션 만료가 아니다 — 그 화면을 지키고 만료 화면으로 보내지 않는다. 등록 시작 전에 나간 홈 조회가 401 을 받아
         //   등록 모달을 걷던 경합이다(run 40054825686). 등록 응답보다 재발급 실패가 먼저 끝나는 순서는 진행 중 표지가 막는다.
         const superseded = isSignedOut() || isSessionTransitionPending() || (originalRequest._authorizationEpoch !== undefined
@@ -309,7 +304,7 @@ export function installAuthInterceptors(
           const failure = authReissueResponseSchema.safeParse(response?.data);
           const isReplaced = response?.status === 401
             && failure.success && !failure.data.success && failure.data.code === 'SESSION_REPLACED';
-          // 세션은 이미 끝났다 — epoch 구독이 대기열을 비우기 전에 미전송 대기 일(결재 대기 승인)을 거두고 다시 로그인할 때 볼 안내를 남긴다(2026-11-25).
+          // 세션은 이미 끝났다 — epoch 구독이 대기열을 비우기 전에 미전송 대기 일(결재 대기 승인)을 거두고 다시 로그인할 때 볼 안내를 남긴다.
           runOnSessionLost();
           if ((response?.status === 401 || response?.status === 403)
             && failure.success && !failure.data.success && isTerminalReissueFailureCode(failure.data.code)) {
@@ -340,13 +335,8 @@ export function installAuthInterceptors(
     const cancelled = isCanceledRequest(error);
     
     /*
-     * [2026-08-26] 모든 실패를 전역 토스트로 올리면 **호출부가 이미 처리한 실패까지 화면을 가린다**.
-     * 실측 사례: 대시보드 배너의 첨부 이미지가 404 일 때 `AttachmentImage` 는 조용히 대체 표시로
-     * 넘어가는데, 이 인터셉터가 5초마다 `Request failed with status code 404` 토스트를 띄웠다 —
-     * 사용자가 할 수 있는 일이 없는 실패를 반복해서 알린 셈이다.
-     *
-     * 그래서 호출부가 `suppressErrorToast` 로 "이 실패는 내가 화면에서 처리한다"를 선언할 수 있게 한다.
-     * 기본값은 종전 그대로 토스트를 띄우는 쪽이라, 선언하지 않은 호출부의 동작은 바뀌지 않는다.
+     * 호출부가 이미 처리한 실패(예: 대체 표시로 넘어가는 첨부 이미지 404)까지 전역 토스트로 올리지 않도록
+     * `suppressErrorToast` 로 억제를 선언할 수 있게 한다. 기본값은 토스트 표시다.
      */
     const suppressToast = Boolean(
       options.suppressErrorToast
@@ -416,9 +406,8 @@ const client = {
   /**
    * Generated operation 경계가 공통 envelope를 직접 검증할 수 있도록 원문 body를 보존한다.
    *
-   * <p>[2026-11-25 품질 평가] React.cache 는 서버 컴포넌트 렌더 한 번 안에서 <b>같은 인자</b>로 부른 결과만 재사용한다 — 브라우저에서는
-   * 효과가 없고, 서버에서도 호출마다 새 config 객체를 넘기면(쿠키 전달 등) 재사용되지 않는다. 일반적인 요청 중복 제거로 기대하지 않는다
-   * (화면의 중복 조회는 React Query 키가 맡는다).
+   * <p>React.cache 는 서버 컴포넌트 렌더 한 번 안에서 같은 인자로 부른 결과만 재사용한다 — 브라우저에서는
+   * 효과가 없고, 서버에서도 호출마다 새 config 객체를 넘기면 재사용되지 않는다(화면 중복 조회는 React Query 키가 맡는다).
    */
   getRaw: cache(async (url: string, config?: AxiosRequestConfig): Promise<unknown> => {
     const res = await axiosInstance.get<unknown>(url, withGeneratedQuerySerializer(config));

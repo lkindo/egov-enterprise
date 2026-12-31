@@ -37,7 +37,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
   '/admin/notifications': [
     {
       id: 'notifications.stream', status: 'live', dataSource: 'notifications-api+websocket', actions: ['delete', 'mark-all-read', 'mark-read', 'navigate', 'paginate', 'refresh', 'server-search', 'tab-filter', 'view-list'],
-      // [2026-11-08] 진입 권한 NOTI_READ 의 기본 그룹에 ROLE_USER 가 있다 — 기본 설치에서 인증 사용자가 쓴다.
+      // 진입 권한 NOTI_READ 의 기본 그룹에 ROLE_USER 가 있다 — 기본 설치에서 인증 사용자가 쓴다.
       unsupportedVisibleActions: [], actorScope: 'AUTHENTICATED', visibleLabel: '알림 목록', primaryTask: true,
       evidenceLevel: 'E4', evidence: ['frontend/src/app/admin/notifications/__tests__/smart-notification-hub.test.tsx', 'frontend/src/app/admin/notifications/NotificationsClient.tsx', 'frontend/src/app/admin/notifications/smart-notification-hub.tsx', 'frontend/src/lib/hooks/use-notifications.ts', 'frontend/e2e/journeys/notifications.spec.ts'],
       roundtrips: [
@@ -62,10 +62,8 @@ const KNOWN_ROUTE_CAPABILITIES = {
       roundtrips: [{ spec: 'frontend/e2e/journeys/notifications.spec.ts', test: 'Notification: 관리자가 화면에서 보낸 알림이 수신자 알림함에 남는다', actions: ['send'] }],
       evidence: ['frontend/e2e/journeys/notifications.spec.ts', 'frontend/src/app/admin/notifications/NotificationDispatchDialog.tsx', 'frontend/src/app/admin/notifications/__tests__/NotificationDispatchDialog.test.tsx', 'frontend/src/services/foundation/system/NotificationAdminService.ts', 'api-server/src/main/java/nuri/api/controller/business/notification/NotificationAdminApiController.java', 'api-server/src/test/java/nuri/api/controller/business/notification/NotificationAdminApiControllerTest.java'],
     },
-    // [2026-11-08] notifications.health-metrics('98.2% / ACTIVE')는 화면에 없다(코드 검색 0건) — 원장과 함께 걷었다.
-    // [2026-09-23] notifications.dispatch-preview 는 데모 발송 뷰와 함께
-    //   걷었고 원장에서도 사라졌는데 이 동결 목록에만 남아 있었다. 종전에는 동결과 커밋본을
-    //   대조하지 않아 그 드리프트가 보이지 않았다 — 아래 프런트 라우트 검증이 이제 양방향으로 본다.
+    // notifications.health-metrics('98.2% / ACTIVE')는 화면에 없어 원장과 함께 걷었다.
+    // notifications.dispatch-preview 는 데모 발송 뷰와 함께 제거됐으며, 아래 프런트 라우트 검증이 동결과 커밋본을 양방향으로 대조한다.
   ],
   '/approvals': [
     { id: 'approvals.pending-history', status: 'live', dataSource: 'approvals-api', actions: ['add-reference', 'change-approver', 'confirm', 'create', 'filter', 'list', 're-notify', 'recall', 'refresh', 'reject', 'resubmit', 'save-draft', 'search', 'select-detail', 'supplement-answer', 'supplement-request'],
@@ -99,9 +97,8 @@ const KNOWN_ROUTE_CAPABILITIES = {
   ],
   '/approvals/draft': [
     {
-      // 2026-09-16(434c2111f) 부터 이 화면은 결재함과 같은 기안 창(ApprovalDraftDialog)을 연다 — 기안
-      //   권한이 있으면 들어오자마자 열리고 상신하면 결재함으로 간다. 격리 브라우저가 이 화면에서 임시저장·결재함 복귀·이어 쓰기·상신과
-      //   실제 결재 목록을 확인했다(2026-11-19).
+      // 이 화면은 결재함과 같은 기안 창(ApprovalDraftDialog)을 연다 — 기안 권한이 있으면 들어오자마자 열리고
+      //   상신하면 결재함으로 간다. 격리 브라우저에서 임시저장·결재함 복귀·이어 쓰기·상신과 실제 결재 목록을 확인했다(2026-11-19).
       id: 'draft.compose', status: 'live', dataSource: 'approvals-api', actions: ['create', 'back'],
       unsupportedVisibleActions: [], actorScope: 'AUTHENTICATED', visibleLabel: '새 결재 기안', primaryTask: true,
       evidenceLevel: 'E4', evidence: ['frontend/e2e/journeys/approvals.spec.ts', 'frontend/src/app/approvals/draft/ApprovalDraftHubClient.tsx', 'frontend/src/app/approvals/ApprovalDraftDialog.tsx', 'frontend/src/app/approvals/__tests__/ApprovalDraftHubClient.test.tsx', 'frontend/src/app/approvals/__tests__/ApprovalDraftDialog.test.tsx', 'frontend/src/services/business/user/approval/ApprovalUserService.ts'],
@@ -177,7 +174,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
       ],
     },
     {
-      // [2026-11-11] 게시글 탭은 게시판 기능 표지 안이라 게시판 없는 구성(core·survey·approval)에서는 BoardUserService 가 빠진다.
+      // 게시글 탭은 게시판 기능 표지 안이라 게시판 없는 구성(core·survey·approval)에서는 BoardUserService 가 빠진다.
       //   생성물 투영에서는 E4 및 빠진 증거가 있는 동결 화면이 기관 검토 행(route-capability-review)으로 되돌아간다.
       id: 'search.articles', status: 'live', dataSource: 'boards-search-api', actions: ['keyword-search', 'navigate'],
       unsupportedVisibleActions: [], actorScope: 'AUTHENTICATED', visibleLabel: '게시글 검색', primaryTask: false,
@@ -244,8 +241,6 @@ function aggregateDataSource(capabilities) {
 }
 
 /*
- * [2026-11-09] E4 를 기계로 확인한다. 종전에는 'E4' 라고 적기만 하면 됐고 무엇이 왕복 산출물인지 아무것도 보지 않았다.
- *
  * E4 는 기능의 roundtrips 가 가리키는 브라우저 업무 흐름 시험(frontend/e2e/journeys, full-suite 프로젝트)이 그 기능의 동작을
  * 모두 덮는다는 뜻이다. 시험은 네트워크를 가로채지 않아야 하고(실제 서버 왕복 — spec 이 불러오는 frontend/e2e 의 fixture·helper
  * 까지 본다), 그 파일에 실제 test('<제목>', …) 호출이 정확히 한 번 있어야 한다(토큰으로 센다 — 주석 처리한 시험, 문자열 속 글자,
@@ -259,13 +254,13 @@ const JOURNEY_SPEC_PREFIX = 'frontend/e2e/journeys/';
 const E2E_SOURCE_PREFIX = 'frontend/e2e/';
 // Playwright 의 네트워크 가로채기 — 어떤 객체에서든 이 이름의 멤버 호출이면 센다(page·context·browserContext·route 인자 모두).
 const NETWORK_STUB_MEMBERS = new Set(['route', 'routeFromHAR', 'routeWebSocket', 'fulfill']);
-// [2026-11-09] 리다이렉트 별칭은 의미가 목적지를 따른다 — 상태·출처·동작·이름을 목적지 화면 행에서 가져온다.
+// 리다이렉트 별칭은 의미가 목적지를 따른다 — 상태·출처·동작·이름을 목적지 화면 행에서 가져온다.
 export const REDIRECT_CAPABILITY_ID = 'redirect-destination';
 const REDIRECT_DERIVED_FIELDS = ['status', 'dataSource', 'supportedActions', 'visibleLabel'];
 const UNREADABLE_SOURCE = /^UNTERMINATED_/;
 
 /*
- * [2026-11-10 Codex 32차] 판정은 import 해석기와 같은 토큰 분석기(frontend-module-graph)로 한다 — 주석은 토큰이 되지 않고, 문자열·
+ * 판정은 import 해석기와 같은 토큰 분석기(frontend-module-graph)로 한다 — 주석은 토큰이 되지 않고, 문자열·
  * 템플릿·정규식은 하나의 토큰이다. TypeScript 를 쓰지 않는 것은 이 모듈이 frontend 를 설치하지 않은 곳에서도 적재되는 생성기 폐포에
  * 있기 때문이다(frontend-reachability-census 의 적재 경계 계약).
  */
@@ -525,7 +520,7 @@ export function validatePageAuthorizationBinding(proxySource, helperSource) {
   if (!proxy.includes(`import{canEnterRegisteredPage,loadPageAuthorization,requiresRegisteredPermission}from${literalToken('@/lib/auth/page-authorization')};`)) {
     errors.push('proxy must import the registered page authorization implementation');
   }
-  // [2026-11-08] /admin 전체와, /admin 밖이라도 기능권한이 등록된 화면(설문 응답 관리)을 같은 분기로 막는다.
+  // /admin 전체와, /admin 밖이라도 기능권한이 등록된 화면(설문 응답 관리)을 같은 분기로 막는다.
   const guardedBranch = `constnormalizedPath=pathname.toLowerCase();if(matchesPrefix(normalizedPath,${literalToken('/admin')})||requiresRegisteredPermission(pathname)){`
     + 'constauthorization=accessToken?awaitloadPageAuthorization(accessToken,userSubject,request.headers):null;'
     + 'if(!authorization||!canEnterRegisteredPage(pathname,authorization)){'
@@ -550,7 +545,7 @@ export function validatePageAuthorizationBinding(proxySource, helperSource) {
       + 'returnObject.entries(PAGE_PERMISSIONS).some(([route,required])=>{if(required.length===0)returnfalse;'
       + `constrouteSegments=route.replace(/\\/$/,${literalToken('')}).toLowerCase().split(${literalToken('/')});`
       + 'returnrouteSegments.length===segments.length&&routeSegments.every((segment,index)=>'
-      // [2026-11-26 PR-3b] 색인 접근 검사 뒤로 동적 마디는 `(segments[index] ?? '')` 로 읽는다 — 마디 수가 같음을 먼저 보므로 같은 판정이다.
+      // 색인 접근 검사 뒤로 동적 마디는 `(segments[index] ?? '')` 로 읽는다 — 마디 수가 같음을 먼저 보므로 같은 판정이다.
       + `/^\\[[^.[\\]]+\\]$/.test(segment)?(segments[index]??${literalToken('')}).length>0:segment===segments[index],);});}`)) {
     errors.push('page helper must gate every page with registered permissions, case-insensitively and never pages that only require sign-in');
   }
@@ -613,7 +608,7 @@ export function expectedShellAccess(route, proxyRules) {
   if (route === '/login') return 'public';
   const pages = proxyRules.pagePermissions ?? {};
   if (!matchesPrefix(route.toLowerCase(), '/admin')) {
-    // [2026-11-08] /admin 밖이라도 기능권한이 등록된 화면은 proxy 가 같은 분기로 막는다(requiresRegisteredPermission).
+    // /admin 밖이라도 기능권한이 등록된 화면은 proxy 가 같은 분기로 막는다(requiresRegisteredPermission).
     //   정확히 등록된 화면은 그 등록이 정한다 — 동적 형제의 권한이 인증만 요구하는 정적 화면을 게이트에 넣지 않는다.
     const exactRequired = pages[route.replace(/\/$/, '')];
     if (Array.isArray(exactRequired)) return exactRequired.length > 0 ? 'admin-system' : 'authenticated';
@@ -739,7 +734,7 @@ export function directProjectionProfiles(source, profileProjections) {
 const presetRecipe = (preset) => ({ schemaVersion: 1, project: { name: 'route-ledger' }, sourceRef: 'main', selection: { preset } });
 const projectionsByRoot = new Map();
 /**
- * 시작 구성마다 화면을 직접 지우는 경로(11단계 C5 — pack 대신 기능 소유). 원본 저장소에서는 카탈로그로 시작 구성을 풀어 생성기와 같은
+ * 시작 구성마다 화면을 직접 지우는 경로(기능 소유 기준). 원본 저장소에서는 카탈로그로 시작 구성을 풀어 생성기와 같은
  * 해석기가 계산한 화면 제외 경로(composition.frontend.removePaths)를 쓰고, 생성물에서는 거버넌스 투영이 남긴 구성 스냅숏 하나를 쓴다
  * — 생성물에는 원본 카탈로그를 적재할 원천이 없다. 생성물 판별은 매니페스트 v2 의 표지(presets.json 의 active)다. 표지가 구조와 맞지
  * 않거나, 생성물인데 구성 스냅숏이 표지와 다르면 실패한다.
@@ -953,13 +948,13 @@ function validateMenuSnapshot(snapshot, asOf, errors) {
   }
 }
 
-// 대소문자를 가리지 않는다 — 대소문자를 가리지 않는 디스크에서 `__TESTS__`·`.TEST.tsx` 로 시험 파일을 숨기지 못하게 한다(Codex 23차).
+// 대소문자를 가리지 않는다 — 대소문자를 가리지 않는 디스크에서 `__TESTS__`·`.TEST.tsx` 로 시험 파일을 숨기지 못하게 한다.
 // 폴더 조각과 파일 이름을 따로 본다 — 한 정규식의 갈래에 고정점을 섞으면 CodeQL 이 막는다(js/regex/missing-regexp-anchor).
 const TEST_DIRECTORY = /(?:^|\/)__tests__\//i;
 const TEST_FILE_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const isTestSource = (file) => TEST_DIRECTORY.test(file) || TEST_FILE_NAME.test(file);
 // 한 줄에 하나뿐인 기본 바인딩 import(`import Name from '지정자';`). 바인딩 없는 import·빈 `{}`·이름 import·한 줄 여러 import 는
-// 받지 않는다 — 판정할 수 없는 형태는 허용하지 않는 쪽이다(Codex 24차: `import  './x'` 처럼 공백만 늘린 부수효과 import).
+// 받지 않는다 — 판정할 수 없는 형태는 허용하지 않는 쪽이다(`import  './x'` 처럼 공백만 늘린 부수효과 import 포함).
 const DEFAULT_IMPORT_LINE = /^\s*import\s+([A-Za-z_$][\w$]*)\s+from\s+(['"])([^'"\r\n]+)\2\s*;?\s*$/;
 const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\r\n]*/g, '');
 
@@ -1003,12 +998,11 @@ export function pageLoadsModule(repoRoot, pageSource, target) {
  * 시연 역량이 시연 밖 구성이 싣는 화면에 있어도 되는가 — 화면은 여러 구성에 남고 시연 기능이 슬롯 기여로 패널만
  * 붙일 때뿐이다. 원본 저장소(모든 시작 구성의 투영을 아는 곳)에서 다음을 모두 만족해야 한다.
  * - 역량의 증거가 모두 정규 경로의, 시험이 아닌 frontend/src 파일이고, 시연은 싣지만 시연 밖의 어떤 시작 구성도 싣지 않는다(화면 제외
- *   경로로 계산한다). 공통 파일(허브 셸·배지)을 적으면 허용하지 않는다 — 표본이 공통 파일에 있으면 실제로 실린다(2026-11-08 허브 승인
- *   철회). `showcase/../../app/…` 처럼 시연 경로를 거쳐 공통 파일을 가리키는 표기도, 디스크의 이름과 대소문자가 다른 표기도 거부한다
- *   (Codex 22·23차).
+ *   경로로 계산한다). 공통 파일(허브 셸·배지)을 적으면 허용하지 않는다 — 표본이 공통 파일에 있으면 실제로 실린다.
+ *   `showcase/../../app/…` 처럼 시연 경로를 거쳐 공통 파일을 가리키는 표기도, 디스크의 이름과 대소문자가 다른 표기도 거부한다.
  * - 그 가운데 하나 이상이 슬롯 기여(src/extensions/<기능>/<슬롯>.ts)이고, 그 슬롯의 소비자를 이 화면의 page 가 기본 바인딩 import 로 직접 싣고
  *   JSX 로 그린다(pageLoadsModule).
- *   지워지는 시험 파일이나 다른 화면 슬롯의 기여만으로는 이 화면에 무엇이 붙는지 말하지 않는다(Codex 20차 반례).
+ *   지워지는 시험 파일이나 다른 화면 슬롯의 기여만으로는 이 화면에 무엇이 붙는지 말하지 않는다.
  * 생성물은 자기 구성 하나만 알아 판정할 수 없으므로 허용하지 않는다 — 생성물의 소유는 UNVERIFIED 라 이 가드에 걸리지도 않는다.
  */
 function demoContributionRemovedOutsideDemo(capability, entry, repository, nonDemoPresets) {
@@ -1233,15 +1227,8 @@ export function validateRouteCapabilities(manifest, repository) {
         }
       }
       /*
-       * [2026-09-23] 동결 목록과 커밋된 원장을 양방향으로 대조한다.
-       *
-       * 종전에 KNOWN_ROUTE_CAPABILITIES 는 baseline 을 '생성' 하기만 했고 커밋본과 비교되지 않았다.
-       * 그래서 기능을 배선하며 원장만 고치면 동결은 낡은 값을 그대로 들고 있었고, 반대로 동결만
-       * 고치면 아무 신호도 나지 않았다 — 다음 baseline 재생성이 고친 행을 되돌리는 경로다.
-       * 실제로 부재 관리 행이 배선(2026-09-07) 뒤에도 미연동으로 남아 있었다.
-       *
-       * 날짜는 비교하지 않는다. 생성기는 행마다 census 의 asOf 를 넣는데, 특정 행만 다시 확인한
-       * 날짜(lastVerifiedAt)는 그보다 뒤일 수 있고 그것은 드리프트가 아니라 더 정확한 사실이다.
+       * 동결 목록과 커밋된 원장을 양방향으로 대조해 한쪽만 고친 드리프트를 막는다.
+       * 날짜는 비교하지 않는다 — 생성기는 행마다 census 의 asOf 를 넣지만 특정 행의 재확인 날짜(lastVerifiedAt)는 그보다 뒤일 수 있다.
        */
       const frozen = KNOWN_ROUTE_CAPABILITIES[entry.route];
       if (frozen) {
@@ -1368,7 +1355,7 @@ export function validateRouteCapabilities(manifest, repository) {
   }
 
   /*
-   * [2026-11-09] 리다이렉트 별칭은 목적지를 따른다(의미는 목적지). 별칭 행의 상태·출처·동작·이름은 최종 목적지 화면 행과
+   * 리다이렉트 별칭은 목적지를 따른다(의미는 목적지). 별칭 행의 상태·출처·동작·이름은 최종 목적지 화면 행과
    * 같아야 하고, 기능은 목적지에서 만든 redirect-destination 하나다. 별칭이나 목적지가 그 필드를 아직 미확인으로 두면 대조하지 않는다 —
    * 생성물에서 목적지가 원본 증거를 잃어 미확인이 되면, 별칭은 다른 복사된 행처럼 원본 관찰을 그대로 들고 있다.
    * 목적지는 경로 단위로 푼다(쿼리·탭은 화면 행을 나누지 않는다).
@@ -1418,10 +1405,7 @@ export function validateRouteCapabilities(manifest, repository) {
     if (!actualByRoute.has(route)) errors.push(`manifest is missing filesystem route: ${route}`);
   }
   /*
-   * [2026-10-05] 동결 목록에서 원장 쪽으로도 대조한다. 위의 대조는 원장의 화면마다 동결 항목을 찾으므로,
-   * 원장에서 사라진 화면의 동결 항목은 아무것도 지키지 않으면서 신호 없이 남는다.
-   * 실제로 2026-09-08 걷은 마이페이지 화면의 항목이 한 달 가까이 남아 있었다.
-   *
+   * 동결 목록에서 원장 쪽으로도 대조해, 원장에서 사라진 화면의 낡은 동결 항목이 신호 없이 남지 않게 한다.
    * 원장에 없어도 되는 경우는 하나다 — 화면 파일도 없고, 어떤 시작 구성의 투영이 기능 제외 경로로
    * 그 화면을 걷는 경우(축소 구성에서 빠진 demo 화면)다. 모든 시작 구성이 남기는 화면이면
    * 투영으로 사라질 수 없으므로 동결 항목이 낡은 것이다.

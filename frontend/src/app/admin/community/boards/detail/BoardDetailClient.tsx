@@ -88,17 +88,15 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
   const { toast } = useToast();
   const confirm = useConfirm();
   const searchParams = useSearchParams();
-  // [2026-11-08] 주소의 게시판 ID 는 형식(영문·숫자·_·-, 1~40자)이 맞을 때만 쓴다 — 아니면 없는 것으로 본다. 다시 실을 때는 인코딩해
+  // 주소의 게시판 ID 는 형식(영문·숫자·_·-, 1~40자)이 맞을 때만 쓰고, 다시 실을 때는 인코딩한다.
   //   `&` 같은 구분자로 다른 쿼리 키를 끼우지 못하게 한다(URL 상태 소급 확인).
   const bbsId = normalizeRouteKey(searchParams.get('bbsId'));
-  // [2026-10-01] '목록으로' — 게시판 목록·지식 허브·커뮤니티·통합 검색에서 왔으면 뒤로 가 조건을 살리고,
+  // '목록으로' — 게시판 목록·지식 허브·커뮤니티·통합 검색에서 왔으면 뒤로 가 조건을 살리고,
   //   딥링크·새 탭이면 이 글의 게시판 목록으로 간다. 방문 기록 밖으로 나가는 router.back() 을 직접 부르지 않는다.
   const menu = useBoardMenu(bbsId);
   const returnToList = useReturnToList({ fallback: menu.list, origins: BOARD_LIST_ORIGINS });
   /*
-    [2026-10-26 ADR-0043 1차 OPS-01·UX-16] 삭제한 뒤의 복귀 — '목록으로' 와 같은 판정이다. 목록(운영 게시물 탭 포함)에서 왔으면 뒤로 가
-    그 목록의 조건·쪽을 살린다. 아니면 이 글의 게시판 목록으로 가되, 지운 글의 상세를 방문 기록에 남기지 않게 바꿔 끼운다(replace) —
-    종전에는 늘 조건 없는 이용자 목록으로 push 해서 운영 화면에서 지운 운영자가 작업 맥락을 잃었다.
+    [ADR-0043 OPS-01·UX-16] 삭제 뒤 복귀 — 목록에서 왔으면 뒤로 가 조건을 살리고, 아니면 replace 로 이 글의 상세를 기록에서 지운다.
   */
   const leaveAfterDelete = () => {
     const previous = previousRoute();
@@ -169,7 +167,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
       current => current === cachedArticle ? readFirstArticle?.() : undefined);
   }, [article, bbsId, cachedArticle, preferServerArticle, pstSn, queryClient, readFirstArticle]);
   const canEditBoard = canEditConfiguredBoard(user, masterInfo);
-  // [2026-10-23 ADR-0040 결정 1] 사용 안 함 게시판의 글은 조회 대행 권한자만 연다. 서버가 추천·댓글·새 평가를 모두 거부하므로
+  // [ADR-0040 결정 1] 사용 안 함 게시판의 글은 조회 대행 권한자만 연다. 서버가 추천·댓글·새 평가를 모두 거부하므로
   //   그 입력을 감추고 사유를 보인다. 메타를 모르면(조회 전·실패) 열린 것으로 두고 판정은 서버가 한다.
   const boardInUse = masterInfo?.inUse !== false;
   // 지운 글은 조회 대행 권한자(BOARD_READ_ALL)에게만 온다. 서버는 수정·삭제·해결 표시·추천을 '없는 글'로 거부하고 댓글·만족도도
@@ -219,8 +217,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
   const [activeAction, setActiveAction] = useState<'like' | 'delete' | 'solve' | `post:${string}` | null>(null);
 
   /*
-    [2026-09-25 DIP I3] Q&A 해결 표시. 해결 상태 컬럼과 목록의 배지는 있었지만 SOLVED 로 바꾸는 경로가 없어
-    답을 받은 질문도 계속 '접수' 로 남았다. 작성자·전체 수정 권한자에게만 보이며 서버가 다시 판정한다.
+    Q&A 해결 표시 — 작성자·전체 수정 권한자에게만 보이며 서버가 다시 판정한다.
   */
   const canMarkSolved = tmpltId === 'TMPLT_QNA' && article?.qnaSttsCd !== 'SOLVED' && canUpdateArticle;
   const handleMarkSolved = async () => {
@@ -243,13 +240,9 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
     }
   };
   /*
-    [2026-10-01] 이미 추천한 글(서버 판정 recommended)을 알아 409 를 미리 막는다.
-    [2026-10-23 ADR-0040 결정 6] 추천은 토글이다 — 내가 추천한 글에서 다시 누르면 추천을 거둔다(cancelLikePost). 이름은 '게시글 추천'
-    으로 두고 상태는 aria-pressed 로 전한다. 단추는 추천 권한(BOARD_LIKE)이 있을 때만 보인다. 게시판이 추천을 받지
-    않으면(rcmdtnUseYn 'N') 새 추천 단추 대신 수만 보이고, 이미 내가 추천한 글에는 거두는 단추를 남긴다 — 서버가 새 추천만 막고
-    취소는 받는다. 메타를 모르면 받는 쪽으로 두고 판정은 서버가 한다.
-    낙관 값은 그 값을 만든 글 응답에만 붙는다 — 글을 다시 읽으면(새 응답) 서버 값이 이긴다. 성공하면 서버가 돌려준 수를 쓰고,
-    실패하면 되돌린 뒤 글을 다시 읽는다(이미 추천함 409 처럼 서버 상태가 화면과 달랐을 수 있다).
+    [ADR-0040 결정 6] 추천은 토글이다(BOARD_LIKE 필요, 상태는 aria-pressed). 추천을 받지 않는 게시판에서는
+    새 추천 대신 수만 보이고 이미 추천한 글만 취소 단추를 남긴다. 낙관 값은 새 응답이 오면 서버 값으로 덮고,
+    실패하면 되돌린 뒤 다시 조회한다.
   */
   const canLike = canPermission(user, 'BOARD_LIKE');
   const acceptsLikes = masterInfo?.rcmdtnUseYn !== 'N';
@@ -349,8 +342,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
         if (openPostRef.current === deletingPost) leaveAfterDelete();
       } else {
         /*
-          [2026-10-26 ADR-0043 1차 UX-16] 실패 사유를 상태별로 말한다 — 권한이 없어진 것(403)과 글이 이미 없는 것(404)은 할 일이 다르다.
-          서버 액션이 상태를 싣지 않으면(종전 응답) 액션의 문장을 그대로 쓴다. 어느 쪽이든 글과 화면은 그대로다.
+          [ADR-0043 UX-16] 실패 사유를 상태별로 구분해 안내한다(403 권한 상실 vs 404 글 삭제됨).
         */
         const status = 'status' in res && typeof res.status === 'number' ? res.status : undefined;
         if (status === 403) {
@@ -454,10 +446,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
           <h1 className="text-xl font-bold leading-snug tracking-tight text-foreground">
             {article.pstTtl}
           </h1>
-          {/*
-            [결정 23·2026-10-23 ADR-0040 결정 3] 게시 종료일이 지났거나 시작일 전인 글 — 작성자·조회 대행 권한자에게만 온다. 상태는 서버
-            판정(postingStatus)을 그대로 쓴다. 제목(h1)의 이름은 바꾸지 않는다. [결정 5] 상단 고정도 서버 판정(pinned)만 그린다.
-          */}
+          {/* [ADR-0040 결정 3·5] 예약·게시 종료 글은 작성자와 BOARD_READ_ALL 보유자에게만 오며, 게시 상태·상단 고정 표지는 서버 판정(postingStatus·pinned)만 그린다. 제목(h1)은 바꾸지 않는다. */}
           <PinnedBadge pinned={article.pinned} endYmd={article.upendFixEndYmd} />
           <PostingStatusBadge status={article.postingStatus} startYmd={article.pstBgngYmd} />
           {!boardInUse && (
@@ -501,22 +490,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
               <History size={16} className="text-primary" aria-hidden="true" /> 수정 이력 <span className="tabular-nums">{revisions.length}</span>
             </Button>
           )}
-          {/*
-            [2026-08-28] '답글' 버튼 제거.
-
-            이 버튼은 등록 화면으로 parnts·replyYn 을 실어 보냈고, 등록 화면은 그 두 값을
-            그대로 요청 본문에 넣었다. 그런데 BoardSaveRequest 에는 두 필드가 없고
-            application.yml 이 fail-on-unknown-properties: true 라 **요청이 항상 400** 이었다.
-            사용자는 제목·본문을 다 쓰고 '등록' 을 눌러도 재시도 안내만 받았고, 몇 번을 눌러도
-            성공하지 않았다.
-
-            엔드포인트를 여는 대신 어포던스를 걷은 이유: **화면에 답글 계층 표현이 전혀 없다** —
-            목록·상세 어디도 답글을 원글 아래에 묶어 보이지 않는다(운영 게시물 목록이 upPstSn 을
-            읽는 것은 상단 고정 가능 여부 판정뿐이다). 엔드포인트만 열면
-            답글이 일반 글과 구분되지 않는 반쪽 기능이 된다. 남아 있던
-            서버 구현(BoardService.replyPost)도 걷었다 — 답글을 다시 두려면 계층 표현과 함께
-            설계부터 한다.
-          */}
+          {/* 답글 계층 표현과 서버 구현이 없으므로 답글 버튼을 두지 않는다(upPstSn 은 상단 고정 판정 전용). */}
           {showLikeToggle ? (
             <span className="inline-flex items-center gap-1.5">
               <Button
@@ -570,16 +544,8 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
             감사 P1-9: native confirm() → useConfirm(변형 destructive).
             본문에 대상 게시글 제목을 노출하고, 실패(res.success === false)도 삼키지 않고 토스트로 드러낸다.
           */}
-          {/*
-            [2026-07-27 결함 수정] 종전에는 `<form action={async (fd) => { await confirm(...) ... }}>` 였고,
-            그 구조에서는 **삭제가 전혀 동작하지 않았다.** React 19 의 form action 은 transition 으로
-            실행되는데, `confirm()` 이 일으키는 모달 open state 갱신이 그 transition 에 묶인다. 액션은
-            모달의 응답을 기다리고, 모달의 렌더는 액션이 끝나야 커밋되므로 서로를 막는 **교착**이 된다.
-            실측(프로덕션 빌드): 클릭 시 액션 진입 로그는 찍히는데 dialog 는 0개, 재클릭·requestSubmit
-            모두 동일. 콘솔 오류도 없어 "눌러도 아무 일이 없는" 증상으로만 드러났다.
-            → 확인을 transition 밖(onClick)에서 먼저 받고, 확정된 뒤에 서버 액션을 호출한다.
-              폼이 없어졌으므로 FormData 는 직접 구성한다(종전 hidden input 과 동일한 키).
-          */}
+          {/* React 19 form action 은 transition 으로 실행돼 그 안에서 confirm() 모달 상태 갱신을 기다리면 교착된다.
+              확인을 transition 밖(onClick)에서 먼저 받은 뒤 서버 액션을 호출한다. */}
           {canDeleteArticle && (
             <Button
               type="button"
@@ -614,7 +580,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
       {/* --- Meta Info Bar --- */}
       {/* 감사 P1-5: 'Integrity: Verified Node' 는 어떤 검증도 수행하지 않는 고정 문구라 카드 자체를 삭제하고,
           실제 응답 필드로 계산 가능한 3개만 남긴다. */}
-      {/* [2026-10-26 ADR-0043 1차 UX-16] 등록일은 'yyyy-MM-dd HH:mm' 이다(초는 뜻이 없다). 전송 원문('T')을 보이지 않는다. */}
+      {/* [ADR-0043 UX-16] 등록일은 'yyyy-MM-dd HH:mm' 형식이며 전송 원문('T')을 보이지 않는다. */}
       <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md border border-border bg-card px-3 py-2">
         <MetaItem icon={<User size={14} />} label="작성자" value={article.userNm || '-'} />
         <MetaItem icon={<Calendar size={14} />} label="등록일" value={formatPostedAt(article.crtDt)} />
@@ -712,7 +678,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
           initialComments={initialData.initialComments}
           totalComments={initialData.commentTotal}
           unavailable={initialData.commentsUnavailable}
-          // [2026-09-27 DIP B5 F9] 게시판 설정을 모르면(조회 전·실패) 입력을 보이고 판정은 서버가 한다.
+          // 게시판 설정을 모르면(조회 전·실패) 입력을 보이고 판정은 서버가 한다.
           acceptsNewComments={masterInfo?.ansYn !== 'N'}
           boardInUse={boardInUse}
         />
@@ -727,8 +693,8 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
 }
 
 /**
- * [2026-10-26 ADR-0043 1차 UX-16] 서버 일시 → 'yyyy-MM-dd HH:mm'. 게시글 일시는 서버가 Asia/Seoul 로 시간대 표기 없이 준다 — Date 로
- * 바꾸면 브라우저 시간대로 옮겨질 수 있어 문자열로만 자른다. 날짜만 오면 날짜만, 해석할 수 없으면 '-' 다(없는 시각을 지어내지 않는다).
+ * 서버 일시 → 'yyyy-MM-dd HH:mm'. Asia/Seoul 시간대 표기 없는 문자열이라 Date 로 바꾸면 브라우저 시간대로 옮겨질 수 있어
+ * 문자열로만 자른다. 날짜만 오면 날짜만, 해석할 수 없으면 '-' 다.
  */
 export function formatPostedAt(value?: string | null): string {
   const text = value?.trim() ?? '';

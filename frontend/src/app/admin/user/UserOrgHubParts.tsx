@@ -2,18 +2,9 @@
 
 /**
  * 사용자·조직 허브(UserOrgHubClient)의 표시 전용 부품.
- *
- * 쓰기 동작·잠금·확인 대화는 UserOrgHubClient 가 소유한다(폼 검증 census 의 소유자). 이 파일에는
- * 저장·삭제 호출을 두지 않는다 — 부품은 값을 그리고 콜백을 부를 뿐이다.
- *
- * [2026-09-20] 업무 화면 문법(docs/02-architecture/work-screen-grammar-catalog.md §3·§4)에 맞춰
- * 장식을 걷고 밀도 토큰으로 이행했다. 이 파일이 지키는 규칙은 셋이다.
- *   - 치수는 토큰에서 온다(--filter-pad·--font-size-body·--control-h-sm). 하드코딩 p-8·text-2xl 을
- *     두지 않는다. 그래야 data-density 축이 이 화면을 그대로 관통한다.
- *   - 색은 시맨틱 토큰만 쓴다. ⚠ `--warning-emphasis` 는 이 저장소에 **정의돼 있지 않다** —
- *     `text-warning-emphasis` 를 쓰면 Tailwind 가 클래스를 만들지 않아 색이 조용히 사라진다
- *     (퇴역한 네트워크 관리 화면이 처음 기록한 함정이다). 경고 상태는 배경 틴트로 말한다.
- *   - 반복 모션·회전·워터마크를 두지 않는다(카탈로그 §3 금지 목록).
+ * 쓰기 동작·잠금·확인 대화는 UserOrgHubClient 가 소유한다. 치수는 밀도 토큰(--filter-pad·--font-size-body·
+ * --control-h-sm)을 쓰고, 색은 시맨틱 토큰만 쓴다(`--warning-emphasis` 는 미정의라 배경 틴트로 말한다).
+ * 반복 모션·회전·워터마크를 두지 않는다(카탈로그 §3).
  */
 import React, { useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -145,11 +136,7 @@ export const SortableDeptNode = ({ node, isSelected, isTabStop, onClick, isOverl
 };
 
 /**
- * 마스터(좌측) 영역의 제목 있는 섹션.
- *
- * 종전에는 `compact=false` 분기가 `HubSectionCard`(96px 아이콘 박스 + 400px 블러 오브 + p-12)를
- * 렌더해 **업무 목록을 장식 카드로 감쌌다** — 카탈로그 §3 금지 목록 1행이다. 분기를 걷고
- * 업무형 한 가지 형태만 남긴다.
+ * 마스터(좌측) 영역의 제목 있는 섹션(업무형 단일 형태, 카탈로그 §3).
  */
 export function UserOrgMasterSection({
   title,
@@ -281,9 +268,8 @@ export function AbsenceStatusNotice({
 }
 
 /**
- * 사용자 상세의 접근 제어 안내. 권한 부여·회수는 권한 그룹 관리 화면이 소유한다.
- * [2026-10-01] 이 사람을 대상으로 연다 — 종전 '권한 설정 열기' 는 대상 없이 그룹 탭을 열어 탭을 바꾸고 같은 사람을
- * 다시 검색해야 했다. 들어갈 수 없는 화면의 버튼은 호출부가 빼서 넘긴다(라우트 게이트와 같은 판정).
+ * 사용자 상세의 접근 제어 안내. 권한 부여·회수는 권한 그룹 관리 화면이 소유하며, 이 사람을 대상으로 연다.
+ * 들어갈 수 없는 화면의 버튼은 호출부가 빼서 넘긴다(라우트 게이트와 같은 판정).
  */
 export function AccessControlLink({ onOpen, onOpenHistory, onOpenLoginLog, onRecoverMfa }: {
   onOpen?: () => void;
@@ -361,11 +347,7 @@ export function NavButton({ icon, label, active, onClick }: { icon: React.ReactN
 }
 
 /**
- * 조직 정책 탭 패널.
- *
- * 종전에는 이 탭이 사용자 목록을 그대로 재사용해, 정책 화면인 척하며 계정 목록을 보여줬다
- * (감사: 사용자/조직 > 부재관리·개인정보정책 D등급). 이 허브에는 정책 편집 기능이 없으므로
- * 실제 편집 화면으로 안내한다 — 없는 기능을 있는 것처럼 그리지 않는다.
+ * 조직 정책 탭 패널 — 이 허브에는 정책 편집 기능이 없으므로 실제 편집 화면으로 안내한다.
  */
 export function OrgPolicyPanel({ onNavigate }: { onNavigate: (href: string) => void }) {
   const { user } = useAuth();
@@ -499,7 +481,7 @@ export function departmentLabel(
   return name ? `${name} (${ognzId})` : ognzId;
 }
 
-/** [2026-09-26 DIP B5 F4] 사용자 목록 조건 — 빈 문자열은 조건 없음. 어휘 밖 값은 서버가 400 으로 거부한다. */
+/** 사용자 목록 조건 — 빈 문자열은 조건 없음. 어휘 밖 값은 서버가 400 으로 거부한다. */
 export type UserListFilters = { userSttsCd: string; ognzId: string; lckYn: string };
 export const EMPTY_USER_FILTERS: UserListFilters = { userSttsCd: '', ognzId: '', lckYn: '' };
 /** 부서 상세의 소속 인원 목록에 이름을 보이는 최대 인원. 나머지는 '외 N명' 으로 말한다. */
@@ -752,11 +734,7 @@ export function UserOrgDetailPanel({
 
   if (!selectedItem) {
     if (!isDeptTab) return null;
-    /* 미선택 안내. 종전에는 `p-20` + 점선 4px 테두리 + 96px 아이콘 상자 + 장식 아이콘
-       3개로 세로 400px 이상을 썼다 — 아무 정보도 없는 영역이다. 한 줄로 줄인다.
-       ⚠ role="status" 와 이 문구는 단위 테스트에 고정돼 있다.
-       USERS·ABSENCES 는 이 자리를 아예 비운다 — 안 고른 상태에서 화면 3분의 1을
-       빈 상자에 내주는 대신 목록이 전폭을 쓴다. */
+    /* 미선택 안내. role="status" 와 이 문구는 단위 테스트에 고정돼 있다. USERS·ABSENCES 는 목록 전폭을 쓴다. */
     return (
       <p
         role="status"

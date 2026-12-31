@@ -1,33 +1,10 @@
 'use client';
 
 /**
- * 게시판 표시 템플릿 7종.
- *
- * 게시판마다 `tmpltId` 로 고르는 표현이며, **각 템플릿의 구조적 정체성(대표글 강조·2열 카드·
- * 질문 상태·월 달력·아코디언·문서 행·표)은 제품 설계라 유지한다.** [2026-09-20] 업무 화면
- * 문법(docs/02-architecture/work-screen-grammar-catalog.md §3·§4)에 어긋나는 **장식만** 걷었다.
- *
- * 걷은 것과 이유
- *   - 진입 애니메이션(framer-motion `staggerChildren` + spring): 첫 글 도달을 지연시킨다(§3).
- *     목록이 20건이면 마지막 카드까지 2초가 걸렸다.
- *   - 한국어 라벨의 `uppercase tracking-[0.3~0.4em]`: §3 금지. 한국어에 대문자 변환은 효과가
- *     없고 넓은 자간만 남아 가로 공간을 먹는다.
- *   - 반투명 흰색 표면과 팔레트 리터럴(그라데이션·상태색) 하드코딩: 다크 모드에서 깨진다.
- *     ⚠ 색 가드는 **주석을 포함한 원문**을 세므로 여기에 그 클래스 이름을 적지 않는다.
- *   - 워터마크 아이콘(opacity-0.02~0.03), 블러 오브(`blur-[120px] animate-pulse`), 회전·확대 hover.
- *
- * 고친 사실 두 가지
- *   - 갤러리의 288px 이미지 영역은 **채울 데이터가 없었다** — `BoardPost` 에 썸네일 필드가 없어
- *     모든 글이 같은 아이콘과 그라데이션을 보여 주는 영구 플레이스홀더였다. 갤러리인 척하는 대신
- *     실제로 아는 사실(첨부 수)을 말한다.
- *   - 날짜가 `2026.09.20` 처럼 점 구분이었다. 시스템 표준은 `yyyy-MM-dd` 다.
- *
- * ⚠ e2e(03-board-community)가 각 글을 `a[href*="pstSn="]` + 제목 텍스트로 찾는다 — 제목을 감싸는
- *   `Link` 와 그 href 형태를 바꾸지 않는다.
- *
- * [2026-10-26 ADR-0043 1차 UX-02·03·14] 일곱 템플릿 모두 글 상태 표지(비밀글·상단 고정·예약·게시 종료)를 같은 묶음(PostStateBadges)
- *   으로 보인다. 종전에는 허브형·캘린더·FAQ 가 표지를 그리지 않았고, 나머지는 표지를 제목 링크 안(잘림 영역)에 넣어 긴 제목에서
- *   표지가 잘렸다. 표지는 링크 밖, 잘림 영역 밖에 둔다. 값은 서버 판정만 읽는다(날짜를 다시 계산하지 않는다).
+ * 게시판 표시 템플릿 7종 — 구조적 정체성은 유지하고 업무 화면 문법(카탈로그 §3·§4)을 따른다.
+ * - 날짜는 `yyyy-MM-dd` 표준이며 갤러리는 목록에 썸네일이 없어 첨부 수만 보인다.
+ * - e2e(03-board-community)가 `a[href*="pstSn="]` + 제목 텍스트로 찾으므로 제목 Link 와 href 형태를 보존한다.
+ * - 글 상태 표지(비밀글·상단 고정·예약·게시 종료)는 제목 링크·잘림 영역 밖의 `PostStateBadges` 로 그리고 서버 판정만 읽는다(ADR-0043).
  */
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -165,8 +142,7 @@ function PostMeta({ item }: { item: BoardPost }) {
 
 /**
  * 추천 버튼. 동기 잠금과 진행 표시는 호출부(BoardListClient)가 소유한다.
- * [2026-10-23 ADR-0040 결정 6] 추천이 닫혀 있으면(likesOpen 거짓) 단추 대신 쌓인 수만 보인다. 목록은 토글하지 않는다 — 추천 취소는
- * 상세 화면에서 한다.
+ * [ADR-0040 결정 6] 추천이 닫혀 있으면(likesOpen 거짓) 단추 대신 쌓인 수만 보인다(취소는 상세 화면에서).
  */
 function LikeButton({
   item,
@@ -183,7 +159,7 @@ function LikeButton({
     );
   }
   const pending = pendingLikePstSn === item.pstSn;
-  // [2026-10-01] 이미 추천한 글은 '추천함' 으로 보이고 다시 누르지 않는다(서버 판정 recommended).
+  // 이미 추천한 글은 '추천함' 으로 보이고 다시 누르지 않는다(서버 판정 recommended).
   const recommended = item.recommended === true;
   return (
     <Button
@@ -262,10 +238,7 @@ export const GalleryTemplate = ({ list, bbsId, querySearchWrd, handleLike, pendi
           <article key={item.pstSn} className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
             <div className="flex items-start justify-between gap-2">
               <Badge variant="secondary" className="shrink-0">갤러리</Badge>
-              {/*
-                ⚠ 종전에는 여기가 288px 높이의 이미지 자리였는데 목록 응답에 썸네일이 없어
-                  모든 글이 같은 아이콘을 보여 줬다. 아는 사실(첨부 수)만 말한다.
-              */}
+              {/* 목록 응답에 썸네일이 없어 첨부 수만 보인다. */}
               <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                 <Paperclip size={12} aria-hidden="true" />
                 {attachments > 0 ? <>첨부 <span className="tabular-nums">{attachments}</span></> : '첨부 없음'}
@@ -320,7 +293,7 @@ export const QnaTemplate = ({ list, bbsId, querySearchWrd, handleLike, pendingLi
                 <PostStateBadges item={item} />
               </h4>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                {/* [2026-10-26 ADR-0043 UX-15·16] 분류 이름은 상세와 같은 정본(qna-status)에서 읽는다 — 정의된 이름이 없는 코드는 내보이지 않는다. */}
+                {/* [ADR-0043 UX-15·16] 분류 이름은 정본(qna-status)에서 읽고, 미정의 코드는 내보이지 않는다. */}
                 <span>분류 {qnaCategoryLabel(item.qnaCatCd)}</span>
                 <span>
                   <HighlightText text={item.userNm} highlight={querySearchWrd} />
@@ -385,7 +358,7 @@ export const CalendarTemplate = ({ list, bbsId, currentViewDate, onPrevMonth, on
         </div>
       </div>
 
-      {/* [2026-09-26 DIP V6] 한 달 조회에 상한이 있다. 넘으면 일부만 보인다는 사실을 말한다 — 빈 칸이 '일정 없음' 으로 읽히지 않게. */}
+      {/* 한 달 조회 상한을 넘으면 일부만 보인다는 사실을 표시한다(빈 칸 오인 방지). */}
       {totalCount > list.length && (
         <p role="status" className="rounded-md border border-border bg-muted/40 px-[var(--filter-pad)] py-2 text-xs text-muted-foreground">
           이 달의 일정 {totalCount.toLocaleString()}건 중 {list.length.toLocaleString()}건만 표시합니다. 나머지는 목록 검색으로 확인하세요.
@@ -436,10 +409,7 @@ export const CalendarTemplate = ({ list, bbsId, currentViewDate, onPrevMonth, on
                 <div className="space-y-1">
                   {dayPosts.map((post) => (
                     <div key={post.pstSn}>
-                      {/*
-                        [2026-10-26 ADR-0043 UX-13] 칸 안의 날짜 숫자는 링크와 관계가 프로그램으로 이어지지 않아 화면낭독기는 제목만 읽었다.
-                        링크 이름 앞에 날짜를 붙인다('10월 26일: 제목') — 보이는 제목은 그대로라 이름이 화면 글자를 담는다(WCAG 2.5.3).
-                      */}
+                      {/* [ADR-0043 UX-13] 링크 이름 앞에 날짜를 붙여 화면낭독기가 날짜·제목 관계를 읽게 한다(WCAG 2.5.3). */}
                       <Link
                         href={detailHref(bbsId, post.pstSn)}
                         className="block truncate rounded bg-muted px-1.5 py-0.5 text-xs text-foreground hover:bg-primary hover:text-primary-foreground"
@@ -463,13 +433,7 @@ export const CalendarTemplate = ({ list, bbsId, currentViewDate, onPrevMonth, on
 };
 
 /**
- * FAQ 한 항목.
- *
- * 펼침은 조건부 렌더로 충분하다 — 종전의 height 애니메이션(0.4초)은 답을 읽기까지 그만큼
- * 늦추기만 했다.
- *
- * [2026-09-26 DIP V6] 답은 **펼칠 때 상세 API 로 받는다.** 목록 응답에는 본문(pstCn)이 없어 종전에는
- * 모든 답이 빈 칸이었다. 본문은 에디터 HTML 이라 게시글 상세와 같은 살균기를 거쳐 그린다.
+ * FAQ 한 항목. 목록 응답에는 본문(pstCn)이 없어 펼칠 때 상세 API 로 받으며, 에디터 HTML 은 살균기를 거쳐 그린다.
  */
 const FAQItem = ({ item, bbsId, querySearchWrd }: { item: BoardPost; bbsId: string; querySearchWrd: string }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -565,7 +529,7 @@ export const WikiTemplate = ({ list, bbsId, querySearchWrd }: TemplateProps) => 
                 <PostStateBadges item={item} />
               </h4>
             </div>
-            {/* [2026-09-26 DIP V6] 본문 미리보기 줄을 걷었다 — 목록 응답에 본문이 없어 늘 빈 줄이었다. 문서는 제목 링크로 연다. */}
+            {/* 목록 응답에 본문이 없어 미리보기 줄을 두지 않는다(문서는 제목 링크로 연다). */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span>
                 작성자 <HighlightText text={item.userNm} highlight={querySearchWrd} />
@@ -600,10 +564,7 @@ export const DefaultTemplate = ({ list, bbsId, querySearchWrd, handleLike, pendi
         <TableBody>
           {list.map((item, idx) => (
             <TableRow key={item.pstSn}>
-              {/*
-                [2026-10-26 ADR-0043 UX-15] 번호는 표시 순서로 센 수다. 상단 고정 글은 기본 정렬에서 맨 위에 오므로 가장 큰 번호를 받아
-                최신 글처럼 보였다 — 고정 글은 번호 대신 '고정' 이라고 쓴다(서버 판정 pinned 만 본다). 나머지 글의 번호는 그대로다.
-              */}
+              {/* [ADR-0043 UX-15] 상단 고정 글은 기본 정렬에서 맨 위에 오므로 표시 순서 번호 대신 '고정' 으로 표기한다(서버 판정 pinned). */}
               <TableCell className="text-center tabular-nums text-muted-foreground">
                 {item.pinned === true ? '고정' : totalCount - ((page - 1) * 10) - idx}
               </TableCell>

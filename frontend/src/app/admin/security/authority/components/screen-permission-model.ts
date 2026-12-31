@@ -9,28 +9,13 @@ import { SCREEN_REGISTRY, type ScreenRegistryEntry } from '@/types/generated-scr
 import { isBulkEntryFix, isOthersDataPermission, isProtectedPermission, operationKey, planBulkToggle, type BulkTogglePlan, type EntryFix } from './operation-permission-matrix-model';
 
 /**
- * '화면별 권한' 표(메뉴 트리 × 메뉴 표시·화면 진입·등록·수정·삭제·그 밖의 기능)의 순수 모델(2026-10-02, 관리 콘솔 UX 2단계 D4).
+ * '화면별 권한' 표(메뉴 트리 × 메뉴 표시·화면 진입·등록·수정·삭제·그 밖의 기능)의 순수 모델.
  *
- * 화면 표현과 떼어 둔다. 이 모듈은 선택 상태를 바꾸지 않는다 — 무엇을 바꿀지 계산할 뿐이고, 초안 반영과 저장은
- * 편집기가 소유한다(기능별 권한 표와 같은 초안 selection 을 쓴다).
- *
- * 인가 의미는 그대로다(H3). 메뉴 표시(NAVIGATION)와 기능권한(OPERATION)은 다른 권한이고, 이 표는 둘을 한 줄에
- * 나란히 보일 뿐 하나를 켜서 다른 하나를 켜지 않는다. 같은 기능권한이 여러 화면에 쓰이면 어느 줄에서 켜든 같은 권한이다.
- *
- * 화면 진입 칸은 라우트 게이트와 같은 등록 원장(registeredPageEntry·PAGE_PERMISSION_MODES)을 읽는다 — 별칭 경로도
- * 게이트가 보는 그대로다. 등록·수정·삭제·그 밖의 기능 칸은 화면 목록(generated-screen-registry)의 화면별 권한에서
- * 나눈다: 쓰기(write)·표시 판정(display) 권한 중 행위가 CREATE*·UPDATE*·DELETE* 인 것이 앞의 세 칸, 나머지가
- * '그 밖의 기능'이다. 현재 기능 목록에 없는 코드는 칸에 싣지 않는다 — 저장 본문(selectedGrants)에서 빠지므로
- * 켤 수 있는 것처럼 보이게 하지 않는다.
- *
- * 메뉴 줄이 어느 화면인지와 '메뉴에 없는 화면' 묶음은 화면 관리(/admin/system/programs)와 같은 공용 판정
- * (menu-screen-resolution)으로 정한다 — 메뉴 경로가 별칭이면 그 별칭이 넘기는 화면이고, 사용 안 함 메뉴만 가리키는 화면은
- * 메뉴에 없는 화면이다. 두 화면이 같은 화면에 다른 사실을 말하지 않게 한다.
- *
- * 영역·섹션 줄의 일괄 칸은 인가 의미가 다른 권한을 한 동작으로 묶지 않는다(H3): 보호 권한, 타인 자료 권한(행위가
- * …_ALL), 다른 화면에 들어가는 진입 권한은 일괄 선택에서 빠지고 화면 줄의 칸에서 따로 고른다. '수정' 한 번이 타인
- * 자료 수정을, '그 밖의 기능' 한 번이 다른 관리 화면 진입을 알리지 않고 주지 않게 한다. '화면 진입' 묶음 칸도 같다
- * (2026-10-05) — 보호·타인 자료 진입 권한이 필요한 화면은 묶음 칸에서 빠지고 화면 줄에서 직접 고른다(aggregateCell).
+ * 화면 표현과 떼어 둔다. 이 모듈은 선택 상태를 바꾸지 않고 무엇을 바꿀지 계산하며, 반영·저장은 편집기가 소유한다.
+ * 인가 의미는 그대로다(H3): 메뉴 표시(NAVIGATION)와 기능권한(OPERATION)은 다른 권한이라 하나를 켜서 다른 하나를 켜지 않는다.
+ * 화면 진입 칸은 라우트 게이트 등록 원장(registeredPageEntry·PAGE_PERMISSION_MODES)을 읽고, 기능 칸은 화면 목록
+ * (generated-screen-registry)에서 나눈다(현재 기능 목록에 없는 코드는 제외). 메뉴 매핑은 menu-screen-resolution 을 공유한다.
+ * 영역·섹션 줄의 일괄 칸은 보호 권한·타인 자료 권한(…_ALL)·다른 화면 진입 권한을 제외하고 화면 줄에서 따로 고르게 한다(aggregateCell).
  */
 
 export type ScreenColumnKey = 'navigation' | 'entry' | 'create' | 'update' | 'delete' | 'other';
@@ -281,10 +266,8 @@ export function preferredEntryCode(codes: readonly string[]): string | null {
 const isBulkEntryCode = (code: string): boolean => !isProtectedPermission(code) && !isOthersDataPermission(code);
 
 /**
- * 묶음 칸의 '화면 진입'으로 다룰 수 있는 화면인가(2026-10-05, H3 정합). ANY 는 일괄 대상 진입 권한이 하나라도 있어야 하고
- * (그중 조회를 먼저 권한다), ALL 은 모든 진입 권한이 일괄 대상이어야 한다 — 하나라도 보호·타인 자료 권한이면 묶음 칸으로는
- * 열 수도 닫을 수도 없으므로 화면 줄에서 사람이 고른다('직접 고르기'). 예: '모두 있어야 열림' 투표 관리(POLL_READ +
- * POLL_READ_ALL), 타인 댓글 관리(COMMENT_READ_ALL 하나).
+ * 묶음 칸의 '화면 진입'으로 다룰 수 있는 화면인가(H3 정합). ANY 는 일괄 대상 진입 권한이 하나라도 있어야 하고
+ * (조회 우선), ALL 은 모든 진입 권한이 일괄 대상이어야 한다 — 보호·타인 자료 권한이 섞이면 화면 줄에서 직접 고른다.
  */
 export function isBulkEntryScreen(entry: ScreenEntry): boolean {
   if (entry.state !== 'gated') return false;
@@ -306,15 +289,12 @@ export interface AggregateCell {
 
 /**
  * 묶음 줄(영역·섹션)의 칸 — 아래 화면 전체를 한 번에 켜고 끈다. 보호 권한은 빼고 칸마다 따로 고르게 한다(H3).
- * rows 는 다룰 줄이다 — 화면 검색 중이면 표가 검색 결과에 보이는 줄로 좁혀 넘긴다(보이지 않는 화면을 바꾸지 않는다).
- *  · 등록·수정·삭제·그 밖의 기능: 아래 화면들의 그 칸 일괄 코드(bulkCodes, 고유) — 보호 권한·타인 자료 권한·다른 화면의
- *    진입 권한은 빠진다. 모두 켜져 있으면 끄고, 아니면 켠다.
- *  · 화면 진입: 아래 화면 가운데 묶음 칸이 다룰 수 있는 화면(isBulkEntryScreen). 모두 들어갈 수 있으면 그 화면들의 일괄 대상
- *    진입 권한을 끄고, 아니면 들어갈 수 없는 화면마다 필요한 만큼만 더한다 — ANY 는 일괄 대상 후보 가운데 권하는 코드 하나
- *    (조회 우선), ALL 은 모두. 후보를 전부 더해 넘치게 주지 않는다. 보호·타인 자료 권한은 더하지도 끄지도 않는다 — 그런 권한이
- *    필요한 화면은 manual 로 세어 화면 줄에서 고르게 한다(2026-10-05 H3 정합: 종전에는 '모두 있어야 열림' 투표 관리의
- *    POLL_READ_ALL, 타인 댓글 관리의 COMMENT_READ_ALL 을 이 칸 한 번으로 더하고, 끌 때도 함께 껐다). 이미 들어갈 수 있는 화면에는
- *    더하지 않는다 — 타인 자료 권한으로 들어가는 화면에 본인 권한을 덧붙여 넓히지 않는다.
+ * rows 는 다룰 줄이다(화면 검색 중이면 보이는 줄만 넘긴다).
+ *  · 등록·수정·삭제·그 밖의 기능: 일괄 코드(bulkCodes, 고유) — 보호·타인 자료·다른 화면 진입 권한 제외. 모두 켜져 있으면 끄고 아니면 켠다.
+ *  · 화면 진입: isBulkEntryScreen 대상 화면만. 미충족 화면에 필요한 만큼만 추가하며 ANY 는 조회 우선 한 개, ALL 은 필요한 전부를 고른다.
+ *    보호·타인 자료 권한이 있어야만 진입할 수 있는 화면(isBulkEntryScreen 제외)은 더하지도 끄지도 않고 manual 로 세어 화면 줄에서
+ *    고르게 한다(H3 — 혼합 ANY 처럼 일괄 대상 코드가 있는 화면은 그 코드로 다루며 manual 에 세지 않는다).
+ *    이미 들어갈 수 있는 화면에는 더하지 않는다(타인 자료 권한 화면에 본인 권한을 덧붙여 넓히지 않음).
  *  · 추가가 막힌 그룹(공개 메뉴 그룹)은 끌 수만 있다.
  */
 export function aggregateCell(
@@ -433,7 +413,7 @@ export function visibleScreenRows(
   return model.rows.filter((row) => ancestorKeys(model, row.key).every((key) => expanded.has(key)));
 }
 
-/* ── 2026-10-05 '한 화면' 압축: 영역·섹션 줄의 메뉴 표시 일괄, 섹션 상태, 줄 거르기 ─────────────────────────────── */
+/* ── 영역·섹션 줄의 메뉴 표시 일괄, 섹션 상태, 줄 거르기 ────────────────────────────────────────── */
 
 /**
  * 줄과 그 아래 메뉴 줄의 메뉴 번호(앞선 순회 순서). '메뉴에 없는 화면' 줄은 메뉴가 아니라 빠진다.
@@ -446,12 +426,10 @@ export function navigationCodesUnder(model: ScreenPermissionModel, row: ScreenRo
 }
 
 /**
- * 영역·섹션 줄의 '메뉴 표시' 칸 — 그 아래 메뉴 전체를 켜고 끈다(시안 의미, 2026-10-05 사용자 승인). 메뉴 표시의 상하위 규칙은
- * 그대로 지킨다(편집기의 toggleNavigationPermission 과 같은 규칙):
- *  · 켤 때: codes(줄 자신과 보이는 하위 메뉴) 각각을 그 상위와 함께 켠다 — 상위가 빠진 하위(저장을 막는 상위 누락)가 생기지 않는다.
- *  · 끌 때: 줄 자신과 그 아래 **전체**를 끈다 — 검색·거르기로 보이지 않는 하위도 함께다. 상위가 꺼진 하위는 어차피 보이지 않고
- *    남겨 두면 상위 누락으로 저장이 막히므로, 화면 줄의 메뉴 표시를 끌 때와 같은 결과다.
- * 기능권한(OPERATION)은 건드리지 않는다 — 메뉴 표시와 기능권한은 다른 권한이다(H3).
+ * 영역·섹션 줄의 '메뉴 표시' 칸 — 그 아래 메뉴 전체를 켜고 끈다(toggleNavigationPermission 과 같은 상하위 규칙).
+ *  · 켤 때: codes 각각을 그 상위와 함께 켠다(상위 누락 방지).
+ *  · 끌 때: 줄 자신과 그 아래 전체를 끈다(검색·거르기로 숨은 하위 포함).
+ * 기능권한(OPERATION)은 건드리지 않는다(H3).
  */
 export function toggleNavigationSubtree(
   tree: NavigationPermissionTree,
@@ -506,10 +484,8 @@ export interface SectionStatus {
 }
 
 /**
- * 영역·섹션 줄의 상태 칸 — '보임 n/m · 경고 n' 과 그 섹션의 자동 가능한 진입 권한(시안 의미). rows 는 그 줄과 아래 줄이다
- * (검색·거르기 중이면 보이는 줄만 — 묶음 칸과 같은 범위). 섹션 단위 추가는 영역·섹션 줄의 묶음 칸과 같은 제외 규칙을 따른다
- * (2026-10-05 반박 리뷰 반영, H3): 후보가 여럿인 메뉴(choose)와, 정해진 권한에 보호 권한·타인 자료 권한(…_ALL)이 있는 메뉴는
- * 빠지고 manualMenus 로 센다 — 화면 줄의 '권한 추가'에서 사람이 고른다. 한 번의 클릭이 타인 자료 권한을 알리지 않고 주지 않게 한다.
+ * 영역·섹션 줄의 상태 칸 — '보임 n/m · 경고 n' 과 자동 가능한 진입 권한. rows 는 그 줄과 아래 줄이다(거르기 중엔 보이는 줄만).
+ * 후보가 여럿인 메뉴(choose)와 보호·타인 자료(…_ALL) 진입 권한이 있는 메뉴는 빼고 manualMenus 로 센다(H3).
  */
 export function sectionStatus(
   rows: readonly ScreenRow[],

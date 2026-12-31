@@ -22,23 +22,11 @@ import { StatsHubFallback } from './StatsHubFallback';
 import { StatsHubNavigationProvider, SummaryStat } from './StatsHubParts';
 
 /**
- * 통계 셸 — 통계 개요(/admin/stats)와 하위 화면(/admin/stats/user·screen 과 기능이 넘기는 탭)을 같은 내비게이션 아래 A7 현황 화면
- * (ReportPage: 조회 조건 → 요약 → 차트 → 원본 표)으로 그린다.
- *
- * [2026-10-20] 하위 화면을 A7 셸로 옮겼다. 종전에는 셸 없이 직접 조립했고 장식(기울인 아이콘 상자, 올라가는 카드, 굵기 900 의 축 글자,
- * 밑줄 접두 라벨)과 모든 탭에 걸친 요약 카드·옆 카드가 있었다. 이제 요약은 그 탭이 그리는 계열의 것이고(기간 합계·일 평균·가장 많은 날),
- * 차트와 원본 표가 같은 조회 조건을 따른다. '통계 개요' 탭은 종전에 내비게이션 없는 다른 화면으로 떨어져 되돌아갈 길이 끊겼다 — 이제
- * 개요 라우트도 이 셸이 같은 내비게이션과 함께 그린다 — 서버가 그린 요약 화면(AdminStatsClient)을 받아 그 둘레에 내비게이션을 둔다
- * (StatsHubNavigationProvider). 셸은 요약 화면을 import 하지 않는다 — 요약 칸(overview-card)의 귀속이 하위 화면에 번지지 않게.
+ * 통계 셸 — 통계 개요(/admin/stats)와 하위 화면을 같은 내비게이션 아래 A7 ReportPage 로 그린다.
+ * 셸은 개요 화면(AdminStatsClient)을 import 하지 않아 overview-card 귀속이 하위 화면에 번지지 않게 한다.
  */
 
-/**
- * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭 하나만 읽는다.
- *
- * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
- * 빠뜨리면 이동 시 조용히 사라진다.
- */
+/** 이 라우트가 URL 에 싣는 쿼리 키 전수(`tab`). 새 파라미터는 이 목록에 함께 추가해야 한다. */
 const HUB_PARAM_KEYS = ['tab'] as const;
 
 /** 한 번에 묻는 기간의 상한(시작·종료일 포함). 서버(ReportStatsService.MAX_PERIOD_DAYS)와 같은 값이다 — 넘으면 서버가 400 이다. */
@@ -54,10 +42,7 @@ const TABLE_PAGE_SIZE = 10;
  * 통계는 탭이 곧 라우트다(`/admin/stats/*` 메뉴). 따라서 탭 전환은 로컬 state 가 아니라 그 라우트로의 `router.push`
  * 로 처리해야 공유·새로고침·뒤로가기가 복원되고 사이드바 메뉴 활성 표시도 유지된다.
  *
- * [허브 분해 H4] 기능 탭은 그 기능의 stats-panels 기여다 — 셸은 기능 탭의 이름도 서비스도 모른다. 기능이 빠진 구성에서는 기여 파일이
- * 함께 지워져 그 탭만 사라진다. order 로 기여와 합쳐 내비게이션 순서를 정한다. 전용 라우트가 없는 기능 탭(body)은 현재 경로의
- * `?tab=<id>` 쿼리로 연다(없는 라우트를 만들어 메뉴 SSOT 를 흔들지 않기 위함 — 감사 §6 D-6). [2026-10-20] `?tab=` 은 그 본문 탭만
- * 고른다 — 라우트가 있는 탭은 그 라우트가 고른다(주소와 화면·메뉴 활성이 갈리지 않게).
+ * 기능 탭은 stats-panels 기여다 — 전용 라우트가 없는 본문 탭만 현재 경로의 `?tab=<id>` 로 연다.
  */
 type CoreStatsTab = 'DASHBOARD' | 'USER_STATS' | 'SYSTEM_STATS';
 
@@ -75,8 +60,7 @@ const CORE_TABS: readonly {
 ];
 
 /**
- * 사용자 활동의 계열 — 요청 구분(ProcessTypeCode 의 HTTP 메서드 매핑). 서버가 같은 질의에서 네 계열을 함께 낸다(UserActivityStats).
- * 종전에는 질의가 조회 수까지 가져오고도 등록 수 하나만 실었다(OCI 실측 조회 5,720 · 등록 31) — 이제 화면이 계열을 고른다.
+ * 사용자 활동의 계열 — 요청 구분(ProcessTypeCode HTTP 메서드 매핑, UserActivityStats 4계열).
  */
 const USER_SERIES = [
   { key: 'inqCnt', label: '조회 요청', method: 'GET·HEAD' },
@@ -107,17 +91,8 @@ function userSeriesMeta(key: UserSeriesKey) {
 const isHubPanel = isStatsHubTab;
 
 /*
- * 미수집 판정. 셸 탭은 모두 값을 쓰는 쪽이 있다 — 미수집 여부는 기능 탭의 기여가 밝힌다(uninstrumented).
- *
- * 값이 있는 셸 탭은 둘이다.
- *   - SYSTEM_STATS → loginLog. LogService 가 실제로 기록한다.
- *   - USER_STATS   → [2026-09-25] UserActivityLogAggregator 가 인증 사용자의 API 요청을 tb_user_log 에 일자별로 적재한다.
- *     [2026-10-20] 조회·등록·수정·삭제 네 계열을 낸다.
- *   ⚠ "지금 그 표에 행이 있는가" 가 아니라 "쓰는 쪽이 있는가" 가 이 판정의 기준이다. 운영 DB 가 비어 있는 것은 '미수집' 이 아니라
- *     '아직 기록이 없음' 이고, 서버가 그 날을 0 으로 채운다.
- *
- * 미수집 탭에서 '선택한 기간에 집계된 통계가 없습니다' 라고 하면 **기간을 바꾸면 나온다는 뜻**이 되어, 사용자가 기간만 계속 바꾸게
- * 만든다. 수집 자체가 없다는 사실을 그대로 말하고, 요약 값도 0 이 아니라 '미수집' 이다(측정하지 않은 값을 0 으로 말하지 않는다).
+ * 미수집 판정 기준은 "행 유무" 가 아니라 "쓰는 쪽 존재 여부" 다(SYSTEM_STATS: LogService, USER_STATS: UserActivityLogAggregator).
+ * 미수집 탭은 0 대신 '미수집' 을 표시해 측정되지 않은 값을 0 으로 오인하지 않게 한다.
  */
 const UNINSTRUMENTED_MESSAGE = '이 지표는 아직 수집되지 않습니다. 기간을 바꿔도 결과는 달라지지 않습니다.';
 const PERIOD_EMPTY_MESSAGE = '선택한 기간에 집계된 통계가 없습니다.';
@@ -190,10 +165,7 @@ export default function IntelligenceHubClient({
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
 
-  /*
-   * [2026-09-26 DIP B5 F6] 집계 기간. 양쪽을 다 고른 올바른 기간만 보낸다 — 한쪽만 고르거나 역순이거나 366일을 넘으면 기본값을
-   * 집계하고 그 이유를 말한다. '전체' 프리셋은 두지 않는다(비우면 전체가 아니라 기본값이다).
-   */
+  /* 집계 기간. 양쪽을 다 고른 올바른 기간(366일 이내)만 보낸다. */
   const [period, setPeriod] = React.useState<PeriodValue>(EMPTY_PERIOD);
   const periodTooLong = !!period.from && !!period.to && !periodProblem(period) && periodDays(period) > MAX_PERIOD_DAYS;
   const appliedRange = period.from && period.to && !periodProblem(period) && !periodTooLong
@@ -203,7 +175,7 @@ export default function IntelligenceHubClient({
 
   // --- Data Fetching ---
   // ⚠ 여기서 호출하는 경로는 StatisticsApiController 에 실제로 매핑된 것만 사용한다(/user, /connect — 기능 탭은 기여의 로더).
-  // [2026-10-20] 요약이 탭마다 그 탭의 계열이 되어, 조회도 그 탭이 열렸을 때만 한다(종전의 모든 탭 요약 카드는 걷었다).
+  // 조회도 해당 탭이 열렸을 때만 수행한다.
   const userQuery = useQuery({
     queryKey: ['admin-stats-user', appliedRange],
     queryFn: () => statsAdminService.getUserStats(appliedRange),

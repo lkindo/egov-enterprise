@@ -76,22 +76,17 @@ export function Header({
   const menuAuthorization = useMenuAuthorizationScope();
   // 라우트 게이트와 같은 판정(DIP B4 P1).
   const canReadMenus = canOpenPage(user, '/admin/system/menus');
-  // 셸 링크·머리글 위젯 슬롯(슬롯 단계 PR-6). 주체는 위 useAuth 의 사용자다 — useSlotEntries(useOptionalAuth)를 쓰지 않는 것은
+  // 셸 링크·머리글 위젯 슬롯. 머리글 시험이 useAuth 만 대역하므로 useOptionalAuth 대신 위 사용자 상태를 쓴다.
   //   머리글 시험들이 AuthContext 를 useAuth 만으로 대역하기 때문이다. 공급자 안에서는 같은 주체·같은 판정(visibleEntries)이다.
   const headerShellLinks = useMemo(() => visibleEntries(user, shellLinks, isHeaderShellLink), [user]);
   const visibleHeaderWidgets = useMemo(() => visibleEntries(user, headerWidgets), [user]);
   const { isSidebarOpen, toggleSidebar, activeMenuNo, setActiveMenuNo } = useLayout();
   // 지금 주소가 메뉴 트리 안인지(HeaderSearchParamSync 가 정한다). null 은 아직 판정 전이고, 안일 때만 경로 있는 영역에 현재 위치 표지를 둔다.
   const [locationInMenu, setLocationInMenu] = useState<boolean | null>(null);
-  // [2026-10-05] 넓은 화면의 사이드바 접힘(이 브라우저에 기억). 서랍형(lg 미만)의 열림 상태와는 별개다. 접고 펴는 단추는
+  // 넓은 화면의 사이드바 접힘 상태(서랍형 lg 미만과 별개). 토글은 사이드바 경계선 아이콘 하나가 맡는다.
   //   사이드바 경계선의 원형 아이콘 하나다(sidebar-edge-toggle.tsx) — 머리글은 '메뉴 보기'가 펼 때만 읽는다.
   const { collapsed: isSidebarCollapsed } = useSidebarCollapsed();
-  /*
-    [2026-09-08] 본인 비밀번호 변경. 서버(PUT /users/me/password)와 userService.changePassword 는
-    있었는데 호출부가 0 이었다 — 2026-09-05 결정이 관리자 초기화만 열었고, 정작 사용자가 자기
-    비밀번호를 바꿀 경로는 어디에도 없었다. 계정 메뉴에 두는 이유는 새 라우트·URL 상태를 만들지
-    않기 위해서다.
-  */
+  /* 본인 비밀번호 변경 — 새 라우트·URL 상태 없이 계정 메뉴에서 연다. */
   const { toast } = useToast();
   const [isAccountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -113,12 +108,7 @@ export function Header({
     return () => window.removeEventListener(ACCOUNT_MFA_OPEN_EVENT, open);
   }, []);
   const [isPasswordPending, setPasswordPending] = useState(false);
-  /*
-    [2026-09-08] 내 프로필 수정. `PUT /users/me` 와 userService.updateMe 도 호출부가 0 이었다 —
-    사용자는 전화번호 한 칸을 고치려 해도 관리자에게 부탁해야 했다. 현재 값을 먼저 읽어 폼을
-    채운 뒤 여는 이유는, 빈 폼을 먼저 보여 주면 사용자가 그 상태를 '내 정보가 비어 있다' 로
-    읽고 지움 의도로 저장할 수 있기 때문이다(서버 계약상 빈 문자열은 실제로 지움이다).
-  */
+  /* 내 프로필 수정 — 서버 계약상 빈 문자열이 지움이라 현재 값을 먼저 읽어 채운 뒤 연다. */
   const [profileInitial, setProfileInitial] = useState<UserDto | null>(null);
   const [isProfilePending, setProfilePending] = useState(false);
   // 저장 요청 자체의 재진입 잠금. state 는 리렌더 뒤에야 반영되므로 같은 틱의 두 번째 제출을
@@ -216,14 +206,13 @@ export function Header({
   const MyAttachments = usageChunk.Component;
 
   // 서버 prefetch 가 비어 있으면(토큰 부재·백엔드 장애) 클라이언트가 직접 조회해 GNB 를 복구한다.
-  // 기존에는 서버가 준 값을 그대로 쓰기만 해(const menus = resolvedMenus) 복구 수단이 전혀 없었다.
   // Sidebar 와 동일한 queryKey 를 사용하므로 캐시를 공유하며 중복 요청은 발생하지 않는다.
   const { data: assignedMenus = NO_MENUS } = useQuery({
     ...headMenuQuery(menuAuthorization.scope),
     initialData: menuAuthorization.acceptsInitialMenus && resolvedMenus.length > 0 ? resolvedMenus : undefined,
     enabled: menuAuthorization.authenticated,
   });
-  // [2026-10-01] 배정된 영역 가운데 열 수 있는 메뉴가 남은 것만 보인다(openableMenus 주석). 사이드바와 같은 판정이다.
+  // 배정된 영역 가운데 열 수 있는 메뉴가 남은 것만 보인다(사이드바와 같은 판정).
   const menus = useMemo(() => openableMenus(assignedMenus, user), [assignedMenus, user]);
 
   const handleLogout = () => void navigate(async (originalRouter) => {
@@ -319,7 +308,7 @@ export function Header({
                   aria-pressed={canBrowseChildren ? isActive : undefined}
                   onClick={canBrowseChildren ? () => {
                     setActiveMenuNo(menu.menuNo);
-                    // [2026-10-05] 이 단추는 사이드바의 하위 메뉴만 바꾼다 — 사이드바가 접혀 있으면 눌러도 보이는 변화가 없는
+                    // 이 단추는 사이드바 하위 메뉴만 바꾸므로 접혀 있으면 함께 편다(G10). 경로가 있는 Link 는 유지한다.
                     //   죽은 단추가 되므로 함께 편다(G10). 경로가 있는 영역(Link)은 화면으로 이동하므로 접힘을 그대로 둔다.
                     if (isSidebarCollapsed) setSidebarCollapsed(false);
                   } : undefined}
@@ -334,9 +323,7 @@ export function Header({
         </div>
 
         <div className="flex items-center gap-1 md:gap-2">
-          {/* [2026-10-01] 즐겨찾기·최근 방문이 있는 명령 센터의 보이는 입구 — 종전에는 Ctrl+K 로만 열렸다.
-              좁은 화면(md 미만)에서는 숨긴다 — 320px 에서 헤더가 40px 넘쳐 화면이 가로로 밀렸다(WCAG 1.4.10).
-              그 폭에서는 사이드바 즐겨찾기 묶음과 통합 검색이 같은 길을 준다. */}
+          {/* 명령 센터(Ctrl+K) 입구 — 320px 가로 넘침 방지를 위해 md 미만에서는 숨긴다(WCAG 1.4.10). */}
           <div className="inline-flex items-center md:gap-0.5 md:rounded-[var(--radius-hub-item)] md:border md:border-border md:bg-muted/60 md:p-0.5">
             <Button
               type="button"
@@ -388,8 +375,7 @@ export function Header({
 
           {visibleHeaderWidgets.map(({ id, Component }) => <Component key={id} />)}
 
-          {/* [2026-11-26 ADR-0063] 보이는 로케일 선택기 — 언어 이름은 그 언어로 적는다. 머리글에 자리가 있는 넓은 화면(lg 이상)만 여기에 두고,
-              그보다 좁으면 사이드바 서랍에 둔다(768px 에서 머리글이 가로로 넘쳤다 — 반응형 셸 E2E). */}
+          {/* [ADR-0063] 로케일 선택기 — 768px 넘침 방지를 위해 넓은 화면(lg 이상)만 여기에 두고 좁으면 사이드바 서랍에 둔다. */}
           <LocaleSwitcher className="hidden lg:inline-flex" />
 
           <div className="flex items-center gap-2 pl-2 md:pl-3 border-l ml-1 md:ml-2">
@@ -416,8 +402,7 @@ export function Header({
                       <ChevronDown size={14} aria-hidden="true" className="text-muted-foreground hidden sm:block" />
                     </Button>
                   </PopoverTrigger>
-                  {/* Radix 팝오버 내용은 role="dialog" 다 — 이름이 없으면 화면낭독기가 무엇이 열렸는지 말하지 못한다(axe aria-dialog-name,
-                      2026-10-28 컴포넌트 axe 가 처음 잡았다. E2E 감사는 메뉴를 닫은 채 돌아 보지 못했다). */}
+                  {/* Radix 팝오버(role="dialog") 접근 이름(axe aria-dialog-name). */}
                   <PopoverContent className="w-56 p-2 mt-1" align="end" aria-label={t('accountMenuDialog')}>
                     <div className="px-3 py-2 border-b mb-1">
                       <p lang={contentLang(user.name)} className="text-sm font-bold">{user.name}</p>
@@ -474,7 +459,7 @@ export function Header({
                           <Link2 size={14} aria-hidden="true" /> {t('manageSso')}
                         </Button>
                       )}
-                      {/* [2026-10-01] 온보딩은 저절로 열리지 않는다 — 여기서 언제든 다시 본다. */}
+                      {/* 온보딩은 저절로 열리지 않으며 여기서 언제든 다시 본다. */}
                       <Button variant="ghost" aria-label={t('userGuide')} className="w-full justify-start text-sm gap-2 font-medium" onClick={requestOnboarding}>
                         <CircleDot size={14} aria-hidden="true" /> {t('userGuide')}
                       </Button>

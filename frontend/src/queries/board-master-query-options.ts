@@ -18,12 +18,12 @@ export interface BoardOperationPostParams {
   page: number;
   size: number;
   searchWrd?: string;
-  /** [2026-10-26 ADR-0043 1차] 검색 구분 — '0' 제목·'1' 본문·'2' 작성자 표시 이름. 검색어가 있을 때만 싣고, 비우면 제목이다. */
+  /** [ADR-0043] 검색 구분 — '0' 제목·'1' 본문·'2' 작성자 표시 이름. 검색어가 있을 때만 싣고, 비우면 제목이다. */
   searchCnd?: '0' | '1' | '2';
   postingStatus?: BoardPostingStatus;
-  /** [2026-10-23 ADR-0040 결정 5] true 면 지금 고정 중인 글, false 면 그 밖의 글이다. 비우면 전체다. */
+  /** [ADR-0040 결정 5] true 면 지금 고정 중인 글, false 면 그 밖의 글이다. 비우면 전체다. */
   pinned?: boolean;
-  /** [2026-10-26 ADR-0043 1차] Q&A 해결 상태 — 미해결(OPEN)·해결됨(SOLVED). 비우면 전체다. */
+  /** [ADR-0043] Q&A 해결 상태 — 미해결(OPEN)·해결됨(SOLVED). 비우면 전체다. */
   qnaStatus?: 'OPEN' | 'SOLVED';
 }
 
@@ -87,7 +87,7 @@ export const boardMasterQueryOptions = {
     enabled: bbsId.length > 0,
   }),
   /*
-    [2026-10-23 ADR-0040 결정 1·D-1] 운영 목록은 새 경로 없이 이용자 목록 API 를 쓴다 — 조회 대행 권한(BOARD_READ_ALL)이면 서버가
+    [ADR-0040 결정 1·D-1] 운영 목록은 이용자 목록 API 를 쓴다 — 조회 대행 권한(BOARD_READ_ALL)이면 서버가
     사용 안 함 게시판과 예약·종료 글까지 연다. 빈 조건은 보내지 않는다(빈 값과 '조건 없음' 을 섞지 않는다).
   */
   operationPosts: (bbsId: string, params: BoardOperationPostParams) => queryOptions({

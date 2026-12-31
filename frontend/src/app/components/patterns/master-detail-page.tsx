@@ -67,23 +67,15 @@ export interface MasterDetailPageProps {
    */
   masterSize?: 'default' | 'wide';
   /**
-   * [2026-10-05] 업무면 fill 셸(카탈로그 §4 'fill 셸'). true 이면 넓고 높은 화면(globals.css 의 `work-fill` 변형 —
-   * 폭 lg 이상 · 높이 600px 이상 · screen)에서 셸 루트가 화면에 맞는 높이(`--work-fill-height`)의 세로 flex 가 되고,
-   * 마스터·상세 작업 영역이 남은 높이를 채운다(70vh 대신). 페이지는 스크롤하지 않고 마스터·상세 칸이 각자 스크롤한다.
-   * 그 조건 밖에서는 기본(false)과 같은 배치·높이이고, 인쇄에서는 높이 제한 없이 펼친다. 기본값은 false — 다른 화면과
-   * 시각 회귀 기준선을 바꾸지 않는다. 쓰는 화면은 셸 아래에 다른 블록·하단 여백(pb-*)을 두지 않는다.
-   * 창이 낮아 작업 영역이 바닥값(A2 는 22rem — 아래 WORK_FILL_LAYOUT_CLASS)보다 작아지면 셸이 늘어나 페이지가 스크롤한다
-   * (푸터를 덮지 않는다 — work-fill.ts). 조건 안에서는 머리·칸 여백도 줄인다(WORK_FILL_PANE_* — 칸 도구는 줄바꿈하지 않는다).
-   * 루트는 `data-work-fill` 표지를 달아, 같은 조건에서 화면 아래 푸터를 숨기고 그 몫(5rem)만큼 셸을 늘린다(globals.css).
+   * 업무면 fill 셸(카탈로그 §4 'fill 셸'). `work-fill` 조건에서 남은 높이를 채우고, 인쇄 시 펼친다.
+   * 바닥값(22rem) 아래에서는 셸이 늘어나 페이지가 스크롤하며, 루트의 `data-work-fill` 이 푸터를 숨긴다.
    */
   fill?: boolean;
   /**
-   * [2026-10-05] fill 셸에서 마스터 칸이 직계 자식에게 남은 높이를 넘긴다(칸이 세로 flex 가 된다). 칸 안에 표·권한 상자처럼
-   * 자기 스크롤 영역을 가진 내용을 둘 때 쓴다 — 직계 자식은 `WORK_FILL_REGION_CLASS`(중간 고리)이거나 fill 스크롤 상자여야
-   * 한다. 칸의 스크롤은 그대로 두어 사슬이 끊겨도 칸이 스크롤한다. `fill` 이 false 면 아무 일도 하지 않는다.
+   * fill 셸에서 마스터 칸이 직계 자식에게 남은 높이를 넘긴다(`fill` 이 false 면 아무 일도 하지 않는다).
    */
   masterFillChild?: boolean;
-  /** [2026-10-05] masterFillChild 와 같다 — 상세 칸. */
+  /** masterFillChild 와 같다 — 상세 칸. */
   detailFillChild?: boolean;
   showBreadcrumb?: boolean;
   breadcrumbItems?: { label: string; href?: string }[];
@@ -93,27 +85,12 @@ export interface MasterDetailPageProps {
 const MASTER_ITEM_SELECTOR = '[data-a2-master-item]:not([disabled])';
 
 /**
- * fill 셸에서 마스터·상세 작업 영역이 남은 높이를 받는다 — 기본의 `lg:h-[min(70vh,48rem)]`·`min-h-[32rem]` 을 work-fill 조건
- * 안에서만 덮는다(조건 밖은 기본과 같다). 남은 높이·안전판은 공용 작업 영역 클래스가 정하고(WORK_FILL_CONTENT_CLASS), 여기서는
- * 기본 높이를 풀고 바닥값을 A2 에 맞게 올린다. 인쇄에서는 높이를 풀어 두 칸을 펼친다.
- *
- * [2026-10-05 리뷰 반영] 바닥값은 공용 12rem 이 아니라 22rem 이다. A2 의 두 칸은 머리(제목·도구)와 칸 여백을 먼저 쓰므로
- * 12rem 이면 마스터가 머리만 남고 목록이 한 줄도 보이지 않았다(Chromium 실측: 1366×768 사이드바 펼침에서 메뉴 보드 0줄).
- * 이보다 낮은 창에서는 셸이 늘어나 페이지가 스크롤한다. fill 화면은 푸터를 숨기고 푸터 몫이 0 이므로(globals.css) 늘어난 몫이
- * 아래 패딩 자리를 넘으면 곧 페이지 스크롤이 된다 — 대신 같은 창에서 셸이 5rem 더 높아 이 바닥값에 닿는 창 높이가 그만큼 낮다.
+ * fill 셸 작업 영역 — 바닥값을 22rem 으로 둬 낮은 창에서도 마스터 목록이 가리지 않게 한다(인쇄 시 펼침).
  */
 const WORK_FILL_LAYOUT_CLASS = 'work-fill:h-auto work-fill:min-h-[22rem] print:h-auto';
 
 /**
- * [2026-10-05 리뷰 반영] fill 셸의 머리와 칸 여백 — 조건 안에서만 줄인다(조건 밖은 기본과 같다).
- * - 쌓는 간격 16px → 12px, 페이지 설명은 제목과 같은 줄(들어가지 않으면 다음 줄로 내린다).
- * - 칸 머리: 위아래 8px·좌우 12px(기본 `--filter-pad` 32px 가 칸마다 위아래 64px 를 썼다). 칸 제목 옆에 칸 설명을 둔다.
- * - 칸 도구 줄은 줄바꿈하지 않는다 — 제목 옆에 들어가면 제목 옆, 아니면 제목 아래 한 줄이다. 들어가는지는 도구의 최소 폭으로
- *   정해지므로(도구가 고정 폭을 쓰는 것은 소비 화면 몫이다) 상태에 따라 오르내리지 않는다.
- * - 칸 내용: 12px.
- * - 넓은 마스터('wide')의 상세 칸은 18~22rem 이다 — 칸 여백이 줄어 상세 내용 폭은 기본(26rem − 64px)과 거의 같고, 남는 폭은
- *   작업 대상인 마스터가 받는다.
- * 모두 `work-fill:` 변형이다(조건 밖·인쇄의 기본 배치를 바꾸지 않는다 — work-fill-shell-contract 와 같은 규칙).
+ * fill 셸 머리·칸 여백(`work-fill:` 변형 한정 — 조건 밖·인쇄의 기본 배치는 유지한다).
  */
 const WORK_FILL_STACK_CLASS = 'work-fill:space-y-3';
 const WORK_FILL_TITLE_ROW_CLASS = 'work-fill:flex work-fill:flex-wrap work-fill:items-baseline work-fill:gap-x-3';
@@ -125,13 +102,7 @@ const WORK_FILL_PANE_BODY_CLASS = 'work-fill:p-3';
 const WORK_FILL_WIDE_TRACK_CLASS = 'work-fill:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]';
 
 /**
- * [2026-09-26 DIP C8] 좁은 화면에서는 상세가 목록 아래에 쌓인다. 항목을 누르면 상세로 스크롤하고 포커스를 옮긴다 —
- * 종전에는 선택만 바뀌어 사용자가 상세가 바뀌었는지 모른 채 목록에 머물렀다. 방향키로 넘길 때는 옮기지 않는다
- * (목록을 훑는 중이다). 항목 안의 다른 조작(삭제·끌기 손잡이 등)은 선택이 아니다.
- *
- * 쌓였는지는 너비 질의가 아니라 **실제 배치**로 판정한다 — 상세의 위쪽이 누른 항목의 아래쪽보다 아래에 있으면
- * 쌓인 것이다. 렌더 결과를 너비로 가르지 않는다는 반응형 규칙(ADR-0006)과 같은 방향이다. 배치 정보가 없으면
- * (크기 0) 아무것도 하지 않는다.
+ * 좁은 화면(실제 배치로 상세가 아래에 쌓인 경우, ADR-0006)에서 항목 클릭 시 상세로 스크롤하고 포커스를 옮긴다.
  */
 function revealDetailAfterSelect(event: React.MouseEvent<HTMLElement>, detail: () => HTMLElement | null | undefined) {
   const target = event.target as HTMLElement;
@@ -315,10 +286,7 @@ export function MasterDetailPage({
   const detailContentRef = useRef<HTMLDivElement>(null);
   const arrowSelectingRef = useRef(false);
   /*
-   * [2026-11-16] 상세 영역이 넘쳐 스크롤이 생기면 키보드로도 닿아야 스크롤할 수 있다(WCAG 2.1.1, axe scrollable-region-focusable —
-   *   공통코드 관리에서 항목을 고른 상태 감사가 처음 찾았다). 상세 안에 키보드로 갈 곳이 없는 표·설명만 있으면 tabindex -1 인 이 영역은
-   *   탭으로 닿지 않았다. 늘 탭 정지점을 두면 넘치지 않는 화면에도 쓸모없는 단계가 생기므로, 넘칠 때만 0 으로 둔다.
-   *   크기 변화(ResizeObserver)와 내용 변화(MutationObserver)에서 다시 잰다 — 관찰 콜백에서만 상태를 바꾼다.
+   * 상세 영역이 넘쳐 스크롤이 생길 때만 tabIndex 0 으로 둬 키보드 스크롤을 보장한다(WCAG 2.1.1, scrollable-region-focusable).
    */
   const [detailOverflows, setDetailOverflows] = useState(false);
   useEffect(() => {

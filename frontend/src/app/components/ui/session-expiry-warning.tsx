@@ -107,7 +107,7 @@ export function SessionExpiryWarning() {
 
     // [판정 기준] "내 요청이 성공했는가"가 아니라 "세션이 실제로 연장됐는가"를 본다.
     //
-    // 백엔드는 재발급 때 리프레시 토큰을 **회전**시킨다(같은 토큰 재사용은 401 — 2026-08-27 실측).
+    // 백엔드는 재발급 때 리프레시 토큰을 회전시킨다(같은 토큰 재사용은 401 — 2026-08-27 실측).
     // 그래서 axios 인터셉터의 자동 재발급과 이 버튼이 겹치면 늦게 도착한 쪽만 401 이 되는데,
     // 그 시점의 세션은 이미 연장돼 있다. 요청 성공 여부로 판정하면 **멀쩡한 세션을 두고
     // "다시 시도"만 반복하는 팝업**에 사용자가 갇힌다(실제 신고 증상).
@@ -132,7 +132,7 @@ export function SessionExpiryWarning() {
     );
   }, [getTokenExpiry, updateExtendFailure]);
 
-  // 시간이 다 돼 끊긴 경우(expired)와 다른 로그인에 밀린 경우(replaced), 사용자가 '로그아웃' 을 누른 경우를 나눈다(2026-10-01 결정 17) — 직접 로그아웃한
+  // 시간이 다 돼 끊긴 경우(expired)와 다른 로그인에 밀린 경우(replaced), 사용자가 '로그아웃' 을 누른 경우를 나눈다 — 직접 로그아웃한
   // 사람에게 '세션이 만료되었습니다' 를 말하지 않는다. 대체된 세션은 서버 세션을 지우지 않고 이 브라우저 쿠키·상태만 정리한다.
   const handleLogout = useCallback(async (reason: 'expired' | 'replaced' | 'manual' = 'expired') => {
     if (loggingOutRef.current) return;
@@ -144,7 +144,7 @@ export function SessionExpiryWarning() {
       : `/login?expired=${reason === 'replaced' ? 'replaced' : 'true'}&redirect=${encodeURIComponent(loginReturnPath(window.location.pathname, window.location.search))}`;
   }, [logout]);
 
-  // ⚠ [2026-09-22] 객체 참조가 아니라 **안정 키**로 비교한다. 렌더 중 파생 패턴은 조건이
+  // 객체 참조가 아니라 **안정 키**로 비교한다. 렌더 중 파생 패턴은 조건이
   //   매 렌더 성립하면 무한 렌더로 죽는데(`Too many re-renders`), `user` 를 참조로 비교하면
   //   provider 가 값을 메모하지 않는 순간 그 경로가 열린다 — 계약 6건이 실제로 그렇게 죽었다.
   //   종전 useEffect 는 새 객체여도 한 번 더 돌 뿐이라 치명적이지 않았고, 이 취약성은
@@ -274,12 +274,8 @@ export function SessionExpiryWarning() {
               <Shield className="size-4 shrink-0 text-foreground" aria-hidden="true" />
               <span className="text-[length:var(--font-size-body)] font-medium text-foreground">{headerBadge}</span>
             </div>
-            {/* [2026-09-20] 닫기(X) 버튼을 걷었다 — 죽은 어포던스였다.
-                누르면 setShowWarning(false) 로 닫히지만, showWarning 이 만료 감시 effect 의
-                의존성이라 effect 가 즉시 다시 돌고 checkExpiry 의 `!showWarning` 분기가
-                그 자리에서 true 로 되돌린다(깜빡임 1회 뒤 그대로 열린 상태).
-                이 화면의 의도는 위 handleExtendSession 주석이 적은 대로 "닫히지 않는 경고" 다.
-                사용자가 실제로 할 수 있는 일은 아래의 세션 연장과 로그아웃 두 가지다. */}
+            {/* 닫기(X) 버튼은 두지 않는다 — showWarning 이 만료 감시 effect 의존성이라 닫아도 즉시 다시 열린다.
+                사용자가 할 수 있는 일은 세션 연장과 로그아웃 두 가지다. */}
           </div>
 
           {/* 본문 */}

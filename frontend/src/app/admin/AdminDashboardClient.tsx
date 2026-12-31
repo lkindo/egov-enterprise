@@ -44,8 +44,7 @@ import { ADMIN_DASHBOARD_QUERY_KEYS, SYSTEM_LOG_ROUTE } from './admin-dashboard-
 // 발생일자는 'yyyyMMdd'(varchar 8)이고 시각 정보는 없다. 표시는 공용 관문(toDisplayYmd)이 yyyy-MM-dd 로 바꾼다.
 
 /*
- * [2026-09-30] 조회의 실패는 이 화면이 화면 안 경고(role="alert")와 '다시 시도' 로 알린다. 전역 실패 토스트까지
- * 켜 두면 같은 실패가 두 번 보이고, 60초 주기 조회가 실패할 때마다 토스트가 다시 떴다.
+ * 조회 실패는 화면 안 경고(role="alert")와 '다시 시도' 로 알리므로 전역 실패 토스트를 끈다.
  */
 const QUIET = { suppressErrorToast: true } as const;
 
@@ -76,17 +75,11 @@ const SIGNAL_VIEW: Record<OperationalSignalKind, { title: string; description: s
 };
 
 /**
- * 관리자 홈(/admin).
- *
- * [2026-10-20] ① 보는 사람에게 권한이 있는 조회만 부르고, 권한이 없는 카드는 그리지 않는다 — 종전에는 관리자 홈 권한
- * (DASHBOARD_ADMIN_READ)만 있으면 사용자·권한·시스템 로그 조회를 무조건 불러, 그 권한이 없는 묶음(감사 담당 log-audit-viewer 의
- * 사용자·권한 조회)에 카드가 '조회 실패' 로 보이고 경고까지 떴다('권한으로 보인다' 원칙). 노출일 뿐 인가는 서버가
- * 한다(H3). ② 이름을 원천에 맞춘다 — 그 목록은 시스템 로그(tb_sys_log, 4xx 이상 실패 요청)이지 보안 감사가 아니다. 카드 링크는
- * 리다이렉트 스텁(/admin/system/audit) 대신 실제 시스템 로그 화면이다. ③ 운영 신호(실패한 후속 작업·잠긴 계정·오늘 실패 요청)를
- * 서버 요약 하나로 보인다(관측 시각 함께).
+ * 관리자 홈(/admin) — 보는 사람에게 권한이 있는 조회만 부르고 권한 없는 카드는 그리지 않는다(노출 판정이며 서버 인가는 그대로다, H3).
+ * 실패 요청 목록은 시스템 로그(tb_sys_log, 4xx 이상)이며 운영 신호 요약을 함께 보인다.
  */
 export default function AdminDashboardClient() {
-  // [2026-09-26 DIP B4 P1] 링크는 라우트 게이트와 같은 판정으로만 보인다. 대시보드 권한만 가진 사람에게
+  // 링크는 라우트 게이트와 같은 판정으로만 보인다.
   //   사용자·권한·시스템 로그 화면으로 가는 길을 보이면 누르는 순간 홈으로 튕긴다.
   const { user } = useAuth();
   const canOpenUsers = canOpenPage(user, '/admin/user/manage');
@@ -178,10 +171,7 @@ export default function AdminDashboardClient() {
   }, [isAuditError, isUsersError, isAuthorsError, isSignalsError, refetchAudit, refetchUsers, refetchAuthors, refetchSignals]);
 
   /**
-   * 실패 요청 기록 매핑.
-   * ⚠ 종전에는 `histCn`/`histId`/`occrrncDe`/`sysNm` 등 계약에 없는 필드를 읽어(전량 undefined)
-   *   전 카드가 'System Activity' + 고정 일시로 렌더됐다. 계약 SSOT 는 generated-api 의 `SysLogDto`
-   *   (sysLogSn/dmndId/srvcNm/methodNm/prcsSeCd/prcsTm/dmndUserId/rqesterIp/ocrnYmd)다.
+   * 실패 요청 기록 매핑. 계약 SSOT 는 generated-api 의 `SysLogDto` 다.
    */
   const recentLogs: UIAuditLog[] = React.useMemo(() => {
     const list: AuditLog[] = auditData?.list ?? [];
@@ -401,10 +391,8 @@ function DashboardStatCard({
   link?: string;
   description: string;
 }) {
-  // [2026-09-22] blue 만 `hub-*` 토큰을 쓰고 나머지는 raw 리터럴이던 내부 불일치를 통일했다.
-  //   ⚠ status 토큰(success·warning·destructive)으로는 바꾸지 않는다 — 이 색은 상태가 아니라
-  //   분류 표식이다(등록 사용자·권한 그룹·실패 요청 로그·운영 신호). 매핑하면 "권한 그룹 = 성공",
-  //   "실패 요청 = 오류" 라는 없는 의미를 화면이 주장하게 된다.
+  // status 토큰(success·warning·destructive)으로는 바꾸지 않는다 — 이 색은 상태가 아니라
+  //   분류 표식이다(등록 사용자·권한 그룹·실패 요청 로그·운영 신호). 매핑하면 없는 상태 의미를 주장하게 된다.
   const colorMap: Record<string, string> = {
     blue: "text-hub-blue bg-hub-blue/10",
     emerald: "text-hub-emerald bg-hub-emerald/10",
@@ -414,8 +402,7 @@ function DashboardStatCard({
 
   const body = (
     <>
-      {/* [2026-09-22] 카드 안의 카드(아이콘 상자 border-2·shadow-inner)와 5% 불투명 워터마크
-          아이콘을 걷고 여백을 밀도 계약에 맞췄다 — 실측 약 250px 였다(카탈로그 §A1·§4). */}
+      {/* 카드 안의 장식과 워터마크 없이 밀도 계약(카탈로그 §A1·§4)에 맞춘다. */}
       <div className="flex items-center justify-between mb-4">
         <div className={cn("p-2 rounded-md", colorMap[color])} aria-hidden="true">
           {icon}

@@ -7,22 +7,16 @@ import type { ApprovalTab } from '@/queries/approval-query-options';
 import { getTodayYmd } from '@/lib/date/today-ymd';
 
 /*
- * 결재 허브의 상수와 순수 판정(2026-10-18 허브 분해 때 ApprovalHubClient 에서 옮겼다 — 값·문구·판정 그대로).
- * 탭 이름(TAB_LABELS)과 결재 의견 스키마는 계약이 허브 파일에서 읽으므로 허브에 남는다.
+ * 결재 허브의 상수와 순수 판정. 탭 이름(TAB_LABELS)과 결재 의견 스키마는 계약이 허브 파일에서 읽으므로 허브에 남는다.
  */
 
 export const EMPTY_APPROVALS: InformalSanctionDto[] = [];
 export const NO_QUEUED: number[] = [];
 
-/**
- * 마스터 목록 페이지 크기.
- *
- * [2026-09-05] 종전에는 `{ page: 0, size: 50 }` 한 페이지만 받고 페이저가 없어 51번째 문서부터
- * 화면에서 도달할 수 없었다. 페이지 상태는 URL 에 싣지 않는다(승인된 URL-state 부류가 아니다).
- */
+/** 마스터 목록 페이지 크기. 페이지 상태는 URL 에 싣지 않는다. */
 export const PAGE_SIZE = 20;
 
-/** 문서 상태 조건(2026-09-26 DIP B5 F4) — 대기 탭에서는 쓰지 않는다. */
+/** 문서 상태 조건 — 대기 탭에서는 쓰지 않는다. */
 export const STATUS_FILTER_OPTIONS: ReadonlyArray<{ value: '' | SanctionStatusCode; label: string }> = [
   { value: '', label: '전체 상태' },
   { value: 'A', label: '대기 중' },
@@ -46,8 +40,7 @@ export const EMPTY_MESSAGES: Record<ApprovalTab, string> = {
 export type ApprovalPendingAction = SanctionStatusCode | 'CANCEL' | 'ASK' | 'BULK' | 'REVISE';
 
 /**
- * 알림이 여는 주소(2026-10-03 D1). 탭과 문서 번호만 읽고 그 밖의 값은 버린다. 이 화면이 URL 에 쓰는 것은 연 링크를
- * 지우는 일뿐이다(링크 효과 참고) — 상태 값은 싣지 않는다. 탭 해석(linkedTab)은 approval-tabs.ts 에 있다.
+ * 알림이 여는 주소 — 탭과 문서 번호만 읽고 그 밖의 값은 버린다. 탭 해석(linkedTab)은 approval-tabs.ts 에 있다.
  */
 export function linkedDocument(value: string | null): string | null {
   return value && /^[1-9]\d{0,17}$/.test(value) ? value : null;
@@ -84,10 +77,7 @@ function calendarDaysBetween(from: string, to: string): number {
 }
 
 /**
- * 지금 차례인 사람과 그 단계가 시작된 뒤 지난 날(진행 중인 문서만).
- *
- * [2026-10-03] '오늘 차례가 됨' 은 한국 달력 날짜로 판정한다 — 재알림의 '하루' 와 같은 기준이다. 종전에는 경과
- * 24시간으로 세어 어제 저녁 차례가 된 문서를 오늘 아침에도 '오늘' 이라고 했다.
+ * 지금 차례인 사람과 그 단계가 시작된 뒤 지난 날(진행 중인 문서만, 한국 달력 날짜 기준).
  */
 export function currentTurn(item: InformalSanctionDto, now: number) {
   if (item.aprvYn !== SANCTION_STATUS.REQUESTED) return null;

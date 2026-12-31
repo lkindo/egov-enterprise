@@ -43,9 +43,8 @@ const STANDALONE_PARAM_KEYS = ['tab'] as const;
 const DEFAULT_PAGE_SIZE = 10;
 
 /*
- * [2026-10-20] 빈 상태는 왜 비었는지 말한다(GAP-CODE-001). 이 제품에는 기관 코드 원장과 수신 내역에 행을 쓰는 경로가 없다 —
- * 연계 수신·가져오기·직접 등록이 모두 없고, 행은 데이터베이스에 직접 넣어야 들어온다. '수신 처리'는 이미 있는 수신 건의 처리
- * 상태만 바꾼다. 종전 '등록된 기관 코드가 없습니다' 는 어디서 등록하는지 찾게 했다.
+ * 빈 상태 안내(GAP-CODE-001) — 이 제품에는 기관 코드 원장·수신 내역에 행을 쓰는 경로가 없어 DB 직접 적재가 필요하다.
+ * '수신 처리'는 기존 수신 건의 처리 상태만 바꾼다.
  */
 export const INSTITUTION_EMPTY_MESSAGE =
   '등록된 기관 코드가 없습니다. 이 제품에는 기관 코드를 받아 오거나 등록하는 기능이 없어, 데이터베이스에 직접 넣어야 들어옵니다.';
@@ -226,20 +225,8 @@ export default function InstitutionCodeClient({
       : RECEPTION_EMPTY_MESSAGE;
 
   /**
-   * 수신 내역을 '처리 완료'로 표시한다.
-   *
-   * [2026-08-28] 종전 문구는 '기관코드 원장에 반영합니다' 였다. **서버는 원장을 건드리지
-   * 않는다** — `InstitutionCodeService.updateInstitutionCodeRecptn` 은 수신 로그 행의
-   * `procSe` 만 완료로 바꾼다. 원장(`tb_inst_cd`)에 쓰는 경로는 애플리케이션에 없다 — 원장 행은
-   * DB 직접 적재로만 들어온다(2026-10-07 배선된 적 없던 원장 쓰기 메서드를 걷었다).
-   *
-   * 그래서 이 버튼은 "반영했다"고 말하면서 원장을 그대로 두고 대기 신호만 지웠다 — 400 으로
-   * 큰 소리를 내며 실패하던 것이 **조용한 성공**으로 바뀐 형태다. 실제 동작(수신 건을 처리
-   * 완료로 표시)을 그대로 말하고, 원장 반영이 이 화면의 일이 아니라는 사실을 함께 밝힌다.
-   *
-   * 원장 반영 자체를 구현하지 않은 이유는 `chgSeCd`(변경구분) 의 값 도메인이 저장소 어디에도
-   * 확정돼 있지 않기 때문이다 — 이 화면은 1/2/3 으로, 백엔드 테스트는 "I" 로 쓴다. 근거 없이
-   * 해석하면 코어 데이터를 잘못 덮어쓴다(GAP-CODE-001).
+   * 수신 내역을 '처리 완료'로 표시한다. `InstitutionCodeService.updateInstitutionCodeRecptn` 은 원장(`tb_inst_cd`)을
+   * 건드리지 않고 수신 로그의 `procSe` 만 바꾼다(`chgSeCd` 값 도메인 미확정 — GAP-CODE-001).
    */
   const handleProcess = async (item: InstitutionCodeRecptn) => {
     // 확인 창도 잠금 안에 둔다 — 같은 틱에 두 번 눌러도 확인 창과 요청이 한 번만 나간다.
@@ -255,8 +242,7 @@ export default function InstitutionCodeClient({
       if (!ok) return;
 
       try {
-        // 서버는 @RequestBody 를 요구한다. 종전에는 본문 없이 쿼리스트링으로 보내
-        // 400(Required request body is missing)이 되어 이 버튼이 항상 실패했다.
+        // 서버는 @RequestBody 를 요구한다(본문 없이 쿼리스트링으로 보내면 400).
         // 완료 구분값(procSe)은 서버가 정한다 — 클라이언트가 상태를 정하지 않는다.
         await codeAdminService.processInstitutionCodeRecptn({
           ocrnYmd: item.ocrnYmd,
@@ -354,11 +340,7 @@ export default function InstitutionCodeClient({
           '2': { label: '수정', color: 'border-warning/40 bg-warning/15 text-foreground', icon: <RefreshCw size={12} aria-hidden="true" /> },
           '3': { label: '정제', color: 'border-destructive/40 bg-destructive/10 text-foreground', icon: <ShieldCheck size={12} aria-hidden="true" /> }
         };
-        /*
-          종전에는 알 수 없는 값을 전부 `typeMap['1']`(신규)로 떨어뜨렸다. `chgSeCd` 의 값
-          도메인은 저장소 어디에도 확정돼 있지 않아(이 화면은 1/2/3, 백엔드 테스트는 "I"),
-          그 폴백은 근거 없는 값을 실측값처럼 보이게 만든다. 모르는 값은 원문 그대로 보여 준다.
-        */
+        /* `chgSeCd` 값 도메인이 미확정이라 모르는 값은 원문 그대로 보여 준다. */
         const config = typeMap[item.chgSeCd];
         if (!config) {
           return (

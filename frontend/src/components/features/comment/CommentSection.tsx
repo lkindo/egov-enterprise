@@ -30,7 +30,7 @@ interface CommentSectionProps {
   /** 서버가 센 전체 댓글 수. 상세 화면은 첫 100개만 받으므로 불러온 수와 다를 수 있다. */
   totalComments?: number;
   /**
-   * 게시판이 새 댓글을 받는가(2026-09-27 DIP B5 F9 — 게시판 설정 ansYn). 거짓이면 입력란 대신 사유를 보인다.
+   * 게시판이 새 댓글을 받는가(게시판 설정 ansYn). 거짓이면 입력란 대신 사유를 보인다.
    * 이미 달린 댓글은 그대로 보이고 작성자가 고치거나 지울 수 있다(서버도 새 댓글만 막는다).
    */
   acceptsNewComments?: boolean;
@@ -109,7 +109,7 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
     loaded,
     (state, action) => {
       switch (action.type) {
-        // [2026-09-26 DIP C7] 서버는 댓글을 등록순으로 준다. 새 댓글을 맨 앞에 두면 새로고침 뒤 맨 뒤로 튄다.
+        // 서버는 댓글을 등록순으로 준다. 새 댓글을 맨 앞에 두면 새로고침 뒤 맨 뒤로 튄다.
         case 'add':
           return [...state, action.payload];
         case 'delete':
@@ -199,7 +199,7 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
     
     startTransition(async () => {
       // Add optimistic comment
-      // [2026-08-12 수정] 식별자 필드는 `id` 가 아니라 `ansSn` 이다(CommentVO).
+      // 식별자 필드는 `id` 가 아니라 `ansSn` 이다(CommentVO).
       //   `id` 로 넣으면 낙관적 행의 `ansSn` 이 undefined 가 되어 ① 리스트 key 가 undefined 이고
       //   ② `editingId === comment.ansSn` 이 `undefined === undefined` 로 **참**이 되어
       //   엉뚱하게 편집 폼이 열린다. 임시 ID 라도 실어야 행이 자기 정체성을 갖는다.
@@ -384,13 +384,8 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
                             </div>
                           </div>
                         </div>
-                        {/*
-                          [2026-08-12 수정] 서버 미확정(낙관적) 행에는 수정·삭제를 노출하지 않는다.
-                          그 행에는 서버가 채번한 ID 가 없어 수정·삭제 요청 자체가 성립하지 않고,
-                          설령 편집 폼을 열어도 revalidate 로 확정 행이 도착하는 순간
-                          `editingId` 가 새 `ansSn` 과 어긋나 **폼이 조용히 접히며 입력이 유실된다.**
-                          (카드가 이미 opacity/grayscale 로 미확정임을 알리고 있었는데, 동작만 막지 않고 있었다.)
-                        */}
+                        {/* 서버 미확정(낙관적) 행에는 채번된 ID 가 없어 수정·삭제 요청이 성립하지 않고,
+                          revalidate 시 editingId 가 어긋나 입력이 유실되므로 동작을 노출하지 않는다. */}
                         {boardInUse && !comment.isOptimistic && (canManageComment(comment, 'UPDATE') || canManageComment(comment, 'DELETE')) && (
                         <div className="flex shrink-0 items-center gap-1">
                           {editingId === comment.ansSn && canManageComment(comment, 'UPDATE') ? (

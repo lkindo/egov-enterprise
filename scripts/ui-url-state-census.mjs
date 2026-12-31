@@ -346,18 +346,15 @@ function expressionTarget(tokens) {
 /**
  * `onSubmit` 핸들러가 **네이티브 제출을 확실히 막는가**.
  *
- * ⚠ [2026-09-05] `onSubmit` 이 있다는 사실만으로는 부족하다 — 핸들러가 `preventDefault` 를
- *   부르지 않으면 브라우저는 그대로 GET 제출을 하고 **폼 필드가 전부 주소창에 실린다.**
- *   그래서 두 가지 중 하나가 토큰에서 보일 때만 참으로 판정한다.
+ * `onSubmit` 만으로는 부족하다 — 핸들러가 `preventDefault` 를 부르지 않으면 브라우저는 GET 제출을
+ * 하고 폼 필드가 주소창에 실린다. 다음 두 경우에만 참으로 판정한다.
  *
  *   1. 핸들러 안에 `preventDefault` 가 직접 있다 — 인라인 화살표 함수의 지배적 관용구다
  *   2. `handleSubmit(...)` 로 감싸져 있다 — react-hook-form 의 `handleSubmit` 은 자기 안에서
  *      항상 `preventDefault` 를 호출한다(라이브러리 계약). `form.handleSubmit(onSubmit)` ·
  *      `handleSubmit(onSubmit)` 두 형태를 인정한다.
  *
- * 그 밖에는 **판정하지 않는다**(null 반환). 이름만 넘긴 핸들러(`onSubmit={submitCompose}`)는
- * 그 함수 정의를 따라가야 하는데, 이 스캐너는 파일 하나를 토큰으로만 훑으므로 따라갈 수 없다.
- * 모르는 것을 안전하다고 말하지 않는다.
+ * 그 밖에는 **판정하지 않는다**(null 반환). 모르는 것을 안전하다고 말하지 않는다.
  */
 function submitInterception(tokens, allTokens) {
   const values = tokens.map((token) => token.value);
@@ -366,11 +363,8 @@ function submitInterception(tokens, allTokens) {
   if (handleSubmitIndex !== -1 && values[handleSubmitIndex + 1] === '(') return 'react-hook-form-handle-submit';
 
   /*
-    [2026-09-05] 이름만 넘긴 핸들러(`onSubmit={submitCompose}`)를 **같은 파일 안에서만** 따라간다.
-
-    실측: 미판정 폼 27개 중 20개가 이 형태이고 정의가 같은 파일에 있다. 남은 7개는 대부분
-    **prop 으로 받은 핸들러**(`onSearch`·`onSubmit`)라 정의가 이 파일에 없다 — 그것들은
-    판정하지 않는다. 파일을 넘어가 추적하지 않는 것이 이 스캐너의 경계다.
+    이름만 넘긴 핸들러(`onSubmit={submitCompose}`)는 **같은 파일 안에서만** 따라간다.
+    prop 으로 받은 핸들러처럼 정의가 이 파일에 없으면 판정하지 않는다(파일 경계 밖은 추적하지 않는다).
   */
   if (values.length !== 1 || !/^[A-Za-z_$][\w$]*$/u.test(values[0]) || !allTokens) return null;
   const name = values[0];
@@ -587,12 +581,9 @@ export function scanUrlStateSource(source, options = {}) {
   const records = [];
   const urlParamVariables = new Set(['searchParams']);
   /*
-   * [2026-09-23] allowlist 재조립(pickAllowedParams(searchParams, KEYS))을 이름으로 읽는다.
-   *
-   * 이 분기가 없으면 두 가지를 동시에 잃는다 — 빌더 record 가 키를 모르는 <computed> 가 되고,
-   * 그 변수의 뒤따르는 .set('tab', ...) 이 URLSearchParams 로 인식되지 않아 이름 있는
-   * query-producer record 가 통째로 사라진다. 즉 copy-all 을 걷어내면 수치는 줄지만 census 는
-   * 눈을 잃는다. 여기서 상수를 해석해 이름을 되살린다 — 해석 실패는 통과가 아니라 ambiguous 다.
+   * allowlist 재조립(pickAllowedParams(searchParams, KEYS))을 이름으로 읽는다.
+   * 이 분기가 없으면 빌더 record 가 `<computed>` 가 되고 뒤따르는 `.set(...)` 도 URLSearchParams 로
+   * 인식되지 않아 query-producer record 가 사라진다. 해석 실패는 통과가 아니라 ambiguous 다.
    */
   const allowlistConstants = new Map();
   for (let scan = 0; scan < tokens.length - 4; scan += 1) {
@@ -817,17 +808,9 @@ export function scanUrlStateSource(source, options = {}) {
         cursor += 1;
       }
       /*
-        [2026-09-05] 가로채기가 **증명된** 폼을 따로 판정한다.
-
-        종전에는 `method` 만 보고 명시적 GET 이 아니면 전부 `implicit-or-computed-method` 로
-        묶었다. 그런데 실측상 이 저장소의 `<form>` 51개 중 50개가 `onSubmit` 을 갖고 있고,
-        그중 대다수가 `preventDefault` 또는 react-hook-form 의 `handleSubmit` 으로 네이티브
-        제출을 확실히 막는다. 그 폼들은 **주소창에 아무것도 싣지 않는다** — 그런데도 46건이
-        "검토 필요" 로 남아 정작 판정이 필요한 record 를 가리고 있었다.
-
-        ⚠ 명시적 `method="get"` 은 가로채기 여부와 무관하게 종전 판정을 유지한다. 그 폼은
-          제출이 뚫리면 필드를 URL 에 싣겠다고 **스스로 선언**한 것이므로, 핸들러가 막고 있다는
-          사실이 그 선언을 지우지 않는다.
+        가로채기가 증명된 폼은 따로 판정한다.
+        명시적 `method="get"` 은 제출이 뚫리면 필드를 URL 에 싣겠다고 선언한 것이므로 가로채기 여부와 무관하게
+        기존 판정을 유지한다.
       */
       const intercepted = method !== 'get' && interception !== null;
       if (method === null || method === 'get' || method === '<computed>') records.push(makeRecord(context, {
@@ -1464,12 +1447,8 @@ export function hasNoClassifiableUrlState(record) {
   if ((record?.stateItems ?? []).length > 0) return false;
 
   /*
-    [2026-09-05] 제출이 가로채인 폼은 주소창에 아무것도 싣지 않는다. 이 record 는 이동 타깃이
-    없으므로(폼은 navigate 하지 않는다) 아래 targetCandidate 조건으로는 영원히 통과하지 못한다.
-
-    판정 근거는 detector 가 `submitInterception` 으로 **증명한** 것뿐이다 —
-    `preventDefault` 직접 호출 또는 react-hook-form `handleSubmit` 래핑. 이름만 넘긴 핸들러는
-    판정하지 않으므로 여기 오지 않는다.
+    제출이 가로채인 폼은 주소창에 아무것도 싣지 않으며 이동 타깃이 없으므로 targetCandidate 조건으로 판정하지 않는다.
+    근거는 `submitInterception` 이 증명한 것(`preventDefault` 직접 호출 또는 react-hook-form `handleSubmit` 래핑)뿐이다.
   */
   if (record?.kind === 'form-producer' && record?.operation === 'intercepted-submit') return true;
 

@@ -61,13 +61,7 @@ import type { InitialDataPrincipal } from '@/lib/auth/initial-data-principal';
 import { useUnsavedCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
 
-/**
- * 이 라우트가 URL 에 싣는 쿼리 키 전수. 페이지 하나만 읽는다.
- *
- * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
- * 빠뜨리면 이동 시 조용히 사라진다.
- */
+/** 이 라우트가 URL 에 싣는 쿼리 키 전수(`page`). 새 파라미터는 이 목록에 함께 추가해야 한다. */
 const LIST_PARAM_KEYS = ['page'] as const;
 
 const smsValidationLabels: Record<string, string> = {
@@ -148,8 +142,7 @@ export default function SmsAdminClient({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  // [2026-10-01] 작성 버튼은 발송 권한으로 보인다. 이 화면은 조회 권한(SMS_READ)만으로 들어올 수 있어, 종전에는
-  //   메시지를 다 쓴 뒤에야 403 을 만났다. 표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
+  // 작성 버튼은 발송 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로다, H3).
   const { user } = useAuth();
   const canSendSms = canPermission(user, 'SMS_SEND');
   // 서버는 발신자가 아닌 사람에게 발신 번호를 가리고 본문을 비워 보낸다 — 첫 목록은 그것을 계산한 계정의 것이다. 지금 사용자와
@@ -160,9 +153,9 @@ export default function SmsAdminClient({
   const [isSending, setIsSending] = useState(false);
   const [disableInitialData, setDisableInitialData] = useState(false);
   const sendPendingRef = useRef(false);
-  // [2026-09-27 DIP B5 F5] 부서 단위 일괄 선택 — 조직·사용자 조회 권한이 있을 때만 피커에 부서 탭이 생긴다.
+  // 부서 단위 일괄 선택 — 조직·사용자 조회 권한이 있을 때만 피커에 부서 탭이 생긴다.
   const departmentSource = useRecipientDepartmentSource();
-  // [2026-10-11 슬롯 단계 PR-4·PR-5] 주소록 출처는 주소록 기능의 슬롯 기여에서 받는다 — 주소록이 빠진 구성이나 ADBK_READ 가 없는 사용자에게는 없다.
+  // 주소록 출처는 주소록 기능의 슬롯 기여에서 받는다 — 주소록이 빠진 구성이나 ADBK_READ 가 없는 사용자에게는 없다.
   const addressBook = useRecipientAddressBook('sms');
   const [isSendOpen, setIsSendOpen] = useState(false);
   /** 수신자 찾기·직접 추가로 모은 수신자. 수신 번호 입력란의 값은 제출 시점에 여기에 합쳐진다. */
@@ -223,14 +216,7 @@ export default function SmsAdminClient({
   const totalCount = data?.total ?? 0;
 
   /**
-   * 이 배포에서 문자가 실제로 전달될 수 있는가.
-   *
-   * [2026-09-02] 종전에는 미연동 배너가 **하드코딩**이었다. 저장소 안의 sender 구현체를 읽는
-   * 계약이 이를 지켰지만, 이 저장소는 재사용 base 라 <b>파생 제품이 자기 게이트웨이를 붙이면</b>
-   * 화면이 반대로 거짓말한다(연결됐는데 "연동되어 있지 않다"). 그래서 사실을 서버에서 받는다.
-   *
-   * ⚠ 판정할 수 없으면 <b>경고하는 쪽</b>으로 기운다 — 조회 실패·로딩 중에 배너를 감추면
-   * 관리자가 전달을 기대하게 된다. 확인되지 않은 안심보다 불필요한 경고가 낫다.
+   * 이 배포에서 문자가 실제로 전달될 수 있는지 서버에서 받는다. 판정 불가(로딩·실패) 시에는 경고 배너를 띄우는 쪽으로 기운다.
    */
   const { data: deliveryStatus } = useQuery({
     queryKey: smsKeys.deliveryStatus,
@@ -318,8 +304,7 @@ export default function SmsAdminClient({
     setIsSending(true);
     try {
       // 백엔드 SmsDto 는 최상위 rcptnTelno 를 받지 않는다 — 수신자는 recipients 배열로 전달해야
-      // SmsService 가 수신자 행을 만들고 비동기 발송을 기동한다. 종전에는 top-level 로 보내
-      // ignoreUnknown 에 의해 조용히 버려졌고, 수신자 0명인 발송 이력만 남았다.
+      // SmsService 가 수신자 행을 만들고 비동기 발송을 기동한다(top-level 로 보내면 ignoreUnknown 으로 버려진다).
       // 사용자 수신자는 esntlId 만 싣고 서버가 휴대전화 번호를 해석한다.
       await smsAdminService.sendSms({
         sndngTelno: senderLocked ? defaultSenderTelno : values.sndngTelno,
@@ -374,7 +359,7 @@ export default function SmsAdminClient({
     setIsSendOpen(open);
   };
 
-  // [2026-10-01] 폼에 입력이 있으면 Esc·배경·X 닫기 전에 확인한다(StandardModal 과 같은 보호).
+  // 폼에 입력이 있으면 Esc·배경·X 닫기 전에 확인한다(StandardModal 과 같은 보호).
   const unsavedGuard = useUnsavedCloseGuard({ isOpen: isSendOpen, onClose: () => handleSendOpenChange(false) });
 
   const columns: Column<SmsDto>[] = [
@@ -414,7 +399,7 @@ export default function SmsAdminClient({
     {
       header: '전달 결과',
       className: 'w-44',
-      // [2026-10-01] 목록 조회가 발송 건마다 결과별 수를 싣는다 — 실패한 건을 한 번에 찾고, 수신자별 결과는 버튼으로 연다.
+      // 목록 조회가 발송 건마다 결과별 수를 싣는다 — 수신자별 결과는 버튼으로 연다.
       accessor: (item: SmsDto) => (
         <div className="flex flex-col items-start gap-1">
         {item.recptnCnt != null && (
@@ -497,11 +482,8 @@ export default function SmsAdminClient({
         }
         filter={
           /*
-            [2026-08-29] 라벨을 '발신번호 · 내용' 에서 실제 검색 축으로 고친다.
-            서버가 번호로 거르는 축은 **수신**전화번호(rcptnTelno)이고 발신번호로 거르는
-            경로는 없다. 한 번에 한 축만 보낼 수 있으므로 축을 고르게 한다 — 두 축을 한
-            키워드로 OR 하려면 서버 술어를 바꿔야 하고, 그건 이 수정의 범위 밖이다.
-            [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용한다(카탈로그 G2). 검색 시 1페이지로 되돌린다(감사 P1-8).
+            서버가 번호로 거르는 축은 수신전화번호(rcptnTelno)뿐이라 한 번에 한 축만 보낸다.
+            검색어는 `조회`/Enter 로 적용하고(카탈로그 G2) 검색 시 1페이지로 되돌린다.
           */
           <KeywordFilter
             label="문자 발송 이력 검색어"
@@ -541,21 +523,8 @@ export default function SmsAdminClient({
         }
       >
         {/*
-          [2026-08-28] 게이트웨이 미연동을 **보내기 전에** 고지한다.
-
-          전송 구현체는 두 프로필 모두 무조건 실패를 돌려준다 —
-          LoggingSmsSender(@Profile("!prod"))·UnavailableSmsSender(@Profile("prod")) 가
-          각각 return false 다. 즉 이 화면에서 누르는 발송은 **100% 실패가 확정**돼 있다.
-          그런데 화면은 아무 사전 고지 없이 작성·발송을 유도했고, 관리자는 인증 문자를 다 쓴
-          뒤에야 결과를 뒤져 실패를 알게 됐다.
-
-          이 문구는 위 두 구현체와 양방향으로 결속돼 있다(sms-gateway-disclosure 계약) —
-          실제 게이트웨이 sender 가 생기면 계약이 red 가 되어 이 배너를 걷어내게 한다.
-
-          [2026-09-02] 나아가 **런타임 사실**에 결속했다. 저장소 계약은 이 저장소 안의 구현만
-          보므로, 파생 제품이 자기 게이트웨이를 붙이면 배너가 반대로 거짓말한다. 이제 서버가
-          알려 주는 deliveryConfigured 가 false 일 때만 띄운다(판정 불가 시에는 띄운다 —
-          확인되지 않은 안심보다 불필요한 경고가 낫다).
+          런타임 게이트웨이 미연동 고지 — 서버가 돌려주는 deliveryConfigured 가 false 일 때(또는 판정 불가 시) 띄운다.
+          sms-gateway-disclosure 계약이 sender 구현체와 결속한다.
         */}
         {!deliveryConfigured ? (
           <div
@@ -839,13 +808,8 @@ export default function SmsAdminClient({
 
           <DialogFooter>
             {/*
-              [2026-08-28] 성공 경로에도 새로고침을 둔다.
-
-              전달은 비동기다(SmsAsyncProcessor 가 재시도 3회 뒤 결과를 쓴다). 그런데 전역
-              staleTime 이 60초·refetchOnWindowFocus 가 false 라, 발송 직후 이 창을 열면
-              '대기 중'이 뜨고 **그 뒤 60초 동안은 닫았다 다시 열어도 재조회되지 않는다** —
-              토스트가 시키는 대로 결과를 보러 와도 실제 '전달 실패'를 볼 수 없었다.
-              종전에는 '다시 시도' 가 오류 분기 전용이라 이 경로에 새로고침이 아예 없었다.
+              전달은 비동기(재시도 3회)인데 전역 staleTime 이 60초·refetchOnWindowFocus 가 false 라,
+              성공 경로에도 결과 새로고침을 둔다.
             */}
             <Button
               type="button"

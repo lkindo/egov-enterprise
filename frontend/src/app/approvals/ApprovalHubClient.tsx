@@ -76,8 +76,8 @@ const TAB_LABELS: Record<ApprovalTab, string> = {
 type Navigate = ReturnType<typeof useUnsavedChanges>;
 
 /**
- * 결재 허브의 대기열 — 탭·페이지·조회 조건·고른 문서, 알림 링크, 목록·상세 질의(2026-10-18 허브 분해 때 허브 안에서 나눴다 —
- * 상태·질의·판정 그대로). 탭·조건·페이지를 옮기는 일은 작성 중 의견 확인(navigate)을 거치고 처리 결정을 비운다(resetDecision).
+ * 결재 허브의 대기열 — 탭·페이지·조회 조건·고른 문서, 알림 링크, 목록·상세 질의.
+ * 탭·조건·페이지를 옮기는 일은 작성 중 의견 확인(navigate)을 거치고 처리 결정을 비운다(resetDecision).
  */
 function useApprovalQueue({
   queryClient,
@@ -110,11 +110,11 @@ function useApprovalQueue({
   const docParam = linkedDocument(searchParams?.get('doc') ?? null);
   const [activeTab, setActiveTab] = useState<ApprovalTab>(tabParam ?? 'PENDING');
   const [page, setPage] = useState(1);
-  // [2026-09-26 DIP B5 F4] 제목·요청일 기간·문서 상태로 좁힌다. 조건은 서버가 적용한다.
+  // 제목·요청일 기간·문서 상태로 좁힌다. 조건은 서버가 적용한다.
   const [keyword, setKeyword] = useState('');
   const [period, setPeriod] = useState<PeriodValue>(EMPTY_PERIOD);
   const [statusFilter, setStatusFilter] = useState<'' | SanctionStatusCode>('');
-  // [Wave 4 GAP-UI-001] 결재번호 정렬 — 서버가 목록 전체를 정렬한다(결재번호만 받는다). 비우면 최신 결재번호 순이다.
+  // [GAP-UI-001] 결재번호 정렬 — 서버가 목록 전체를 정렬한다(결재번호만 받는다). 비우면 최신 결재번호 순이다.
   const [sortDir, setSortDir] = useState<'' | 'asc' | 'desc'>('');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(docParam);
   // 알림으로 연 문서. 목록의 현재 페이지에 없어도 상세를 연다.
@@ -190,15 +190,10 @@ function useApprovalQueue({
   const list = canReadApprovals ? (approvalData?.list || EMPTY_APPROVALS) : EMPTY_APPROVALS;
   const isEmptyRefreshing = Boolean(isPlaceholderData && isFetching && list.length === 0);
   const effectivePendingTotal = canReadApprovals ? pendingTotal : undefined;
-  /*
-    [2026-08-29] '총 N건' 이 전체가 아니라 **불러온 한 페이지의 길이**였다. 서버 응답에는 전체
-    건수가 이미 들어 있다(PageResponse.total). [2026-09-05] 페이저를 붙여 나머지 페이지에도
-    도달할 수 있게 했다.
-  */
+  /* 전체 건수는 페이지 길이가 아니라 서버 응답의 PageResponse.total 을 사용한다. */
   const total = canReadApprovals ? (approvalData?.total ?? list.length) : 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  // [2026-09-26 DIP C4] 마지막 페이지의 마지막 문서를 처리하면 그 페이지가 빈다. 한 페이지로 줄면 페이저도
-  //   사라져 빈 대기함에 갇혔다 — 목록을 다시 읽은 뒤 마지막 페이지로 되돌린다.
+  // 마지막 페이지의 마지막 문서를 처리해 빈 페이지가 되면 목록을 다시 읽은 뒤 마지막 페이지로 되돌린다.
   usePageClamp({
     page,
     totalPages,
@@ -283,18 +278,9 @@ function useApprovalQueue({
 }
 
 /**
- * 결재 허브 — A2(마스터-디테일) archetype.
- *
- * 정본 스펙: docs/02-architecture/work-screen-grammar-catalog.md §5 A2.
- *
- * 이 화면의 과업은 **왼쪽에서 문서를 고르고 오른쪽에서 결재선·의견을 보고 처리**하는 마스터-디테일이다.
- *
- * [2026-10-03 결재 동선 개선] 세 동선을 다시 짰다.
- * - 처리: 의견 칸 바로 옆에 승인·반려·보완 요청을 둔다. 단건 승인은 확인 대화상자 대신 10초 동안 되돌릴 수
- *   있다(useApprovalUndoQueue). 반려는 되돌릴 수 없어 확인을 거친다. 여러 건은 고른 뒤 한 번 확인하고
- *   보낸다(업무 구분별로 한꺼번에 고를 수 있다). 키보드만으로 처리하는 집중 모드가 있다.
- * - 추적: 목록이 지금 차례인 사람과 기다린 날을 보이고, 기안자는 재알림·결재자 바꾸기·보완 답변을 상세에서 한다.
- * - 진입: 알림 링크(`?tab=…&doc=…`)가 그 문서를 바로 연다.
+ * 결재 허브 — A2(마스터-디테일) archetype(docs/02-architecture/work-screen-grammar-catalog.md §5 A2).
+ * - 처리: 단건 승인은 10초 되돌리기 대기열(useApprovalUndoQueue), 반려는 확인 대화상자, 일괄 처리·키보드 집중 모드 지원.
+ * - 추적·진입: 현재 결재자와 대기 일수 표시, 재알림·결재자 변경·보완 답변, 알림 링크(`?tab=…&doc=…`) 직행.
  */
 export default function ApprovalHubClient() {
   const statusFilterId = useId();
@@ -427,8 +413,7 @@ export default function ApprovalHubClient() {
   });
   const hasListedDocument = list.some(item => sanctionKey(item) === selectedKey) || (selectedKey !== '' && selectedKey === linkedId);
   const selectedQueued = selectedItem?.ifmlAtrzSn !== undefined && (queued.includes(selectedItem.ifmlAtrzSn) || committingIds.includes(selectedItem.ifmlAtrzSn));
-  // [2026-10-01] 서버 힌트는 참여 조건과 기능 권한을 함께 본다. 화면도 같은 권한으로 한 번 더 가린다 — 권한이 방금
-  //   회수돼 캐시된 상세가 낡았더라도 버튼이 남지 않는다. 표시 판정일 뿐이며 서버 인가는 그대로다.
+  // 서버 힌트와 별개로 화면도 기능 권한으로 가린다(캐시된 상세가 낡아도 회수된 버튼이 남지 않게). 표시 판정이며 서버 인가는 그대로다.
   const detailFresh = !needsActionReview && !detailQuery.isError && !detailQuery.isFetching;
   const canDecide = Boolean(detailQuery.data?.canApprove) && canApprovePermission && hasListedDocument && detailFresh;
   const canAsk = canDecide && Boolean(detailQuery.data?.canRequestSupplement);
@@ -548,11 +533,7 @@ export default function ApprovalHubClient() {
             onToggleFocusMode={toggleFocusMode}
           />
           )}
-          {/*
-            [2026-09-05] 종전에는 `/approvals/draft` 로 가는 링크였다. 그 화면은 하드코딩 양식 목업이라
-            상신을 저장하지 않았고(demo-isolated 승인), demo 밖 프로필에서는 사라진 라우트였다.
-            상신은 같은 화면의 다이얼로그가 실제 API 로 수행한다 — 페이지 이동이 없으므로 button 이다.
-          */}
+          {/* 상신은 이 화면의 다이얼로그가 실제 API 로 수행하므로 링크 대신 button 이다. */}
           {canDraft && (
           <Button type="button" disabled={isActionPending} onClick={() => {
             const originAuthScopeKey = liveAuthRef.current.authScopeKey;
@@ -774,8 +755,7 @@ export default function ApprovalHubClient() {
               <label htmlFor="reject-reason" className="text-[length:var(--font-size-body)] font-semibold text-foreground">
                 결재 의견 (반려·보완 요청 시 필수)
               </label>
-              {/* 서버가 공백 사유를 거부하므로 반려에는 필수다. 종전에는 입력란 자체가 없어
-                  반려 요청이 서버에 닿아도 실패했고, 기안자는 반려 이유를 볼 수 없었다. */}
+              {/* 서버가 공백 사유를 거부하므로 반려는 사유가 필수다. */}
               <p id="reject-reason-help" className="text-xs text-muted-foreground">
                 승인 의견은 선택입니다. 반려하면 문서 전체가 종료되고, 보완 요청은 문서를 진행 중으로 둔 채 기안자에게 묻습니다. 입력한 의견은 문서 이력에 남습니다.
               </p>

@@ -20,11 +20,7 @@ import {
  * - `PENDING`   — 결재자 본인에게 온 대기 건(`/approvals/pending`)
  * - `SUBMITTED` — 내가 올린 결재(신청자 기준, `/approvals/my`)
  * - `PROCESSED` — 결재자 본인이 승인·반려한 건(`/approvals/processed`)
- * - `REFERENCED` — 내가 참조자로 지정된 건(`/approvals/referenced`, 2026-10-04 D4). 읽기만 하며 모든 상태가 남는다
- *
- * [2026-09-05] 종전 탭 `HISTORY` 는 라벨이 '결재 처리 이력' 이면서 `/approvals/my`(신청자 기준)를
- * 불렀다 — 결재자가 처리한 문서는 어디에서도 다시 볼 수 없었고, 신청자는 자기 신청서를 엉뚱한 이름의
- * 탭에서 찾아야 했다. 탭 이름을 실제 질의 축에 맞추고 처리한 결재를 별도 탭으로 분리한다.
+ * - `REFERENCED` — 내가 참조자로 지정된 건(`/approvals/referenced`). 읽기만 하며 모든 상태가 남는다
  */
 export type ApprovalTab = 'PENDING' | 'SUBMITTED' | 'PROCESSED' | 'REFERENCED';
 
@@ -36,7 +32,7 @@ export interface ApprovalListParams {
   toYmd?: string;
   /** 대기 탭에서는 쓰지 않는다(대기함은 늘 대기 문서다). 참조된 결재 탭에서는 문서의 지금 상태다. */
   status?: SanctionStatusCode;
-  /** [Wave 4 GAP-UI-001] 결재번호 정렬 방향. 비우면 서버 기본(최신 결재번호 순)이다. 서버는 결재번호 정렬만 받는다. */
+  /** [GAP-UI-001] 결재번호 정렬 방향. 비우면 서버 기본(최신 결재번호 순)이다. 서버는 결재번호 정렬만 받는다. */
   sortDir?: 'asc' | 'desc';
 }
 
@@ -95,7 +91,7 @@ export interface ApprovalTemporarySaveInput {
 }
 
 function listByTab(tab: ApprovalTab, listParams: ApprovalListParams) {
-  // [Wave 4] 정렬 방향은 서버 계약(sortBy=ifmlAtrzSn·sortDir)으로 옮기고, 비우면 정렬을 보내지 않는다.
+  // 정렬 방향은 서버 계약(sortBy=ifmlAtrzSn·sortDir)으로 옮기고, 비우면 정렬을 보내지 않는다.
   const { sortDir, ...rest } = listParams;
   const params = sortDir ? { ...rest, sortBy: 'ifmlAtrzSn' as const, sortDir } : rest;
   switch (tab) {
@@ -206,8 +202,7 @@ export const approvalMutationOptions = {
     },
   }),
   /**
-   * 기안 상신. 성공하면 목록 factory key 만 무효화한다(업무 구분 캐시는 그대로).
-   * [2026-10-03 D3] 이어 쓴 임시저장은 서버가 상신과 함께 지우므로 임시저장 목록도 다시 읽는다.
+   * 기안 상신. 성공하면 목록 factory key·결재선 제안·임시저장 목록 키를 무효화한다(업무 구분 캐시는 유지).
    */
   create: (queryClient: QueryClient) => mutationOptions({
     mutationFn: async ({ request, temporaryDraft }: ApprovalCreateInput) => {

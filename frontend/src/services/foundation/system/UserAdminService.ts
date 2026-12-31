@@ -36,7 +36,7 @@ type UserResponse = Omit<
 /** 사용자 일괄 등록 파일의 행 검사 결과. */
 export type UserBulkCheckRow = components['schemas']['UserBulkCheckRow'];
 type UserBulkItem = Pick<components['schemas']['UserDto'], 'userId' | 'userNm' | 'ognzId' | 'emplNo' | 'ofcpsNm' | 'emlAddr' | 'mblTelno' | 'officeTelno'> & { pswd: string };
-/** 관리자 사용자 목록의 한 행(2026-10-19) — 휴대전화·이메일은 가린 값이며 원문은 상세(UserDto)에서만 온다. */
+/** 관리자 사용자 목록의 한 행 — 휴대전화·이메일은 가린 값이며 원문은 상세(UserDto)에서만 온다. */
 type UserListItemResponse = components['schemas']['UserListItemDto'];
 
 /** 목록 인자를 생성 query 로 옮긴다. `page`(1부터)·`size` 는 서버 이름·기준 그대로다(ADR-0036). */
@@ -81,17 +81,13 @@ function toUserManage(item: UserResponse & Pick<UserListItemResponse, 'lastLogin
     'emplNo',
     'gndrCd',
     'brthYmd',
-    // [2026-09-20] 목록 projection(UserRepositoryImpl 10필드)이 실제로 내려주는데 여기 whitelist 에
-    //   없어 버려지던 세 필드. 서버가 보낸 값을 화면이 못 쓰는 상태였고, 그래서 사용자 목록이
-    //   이름·ID 두 열만 그릴 수 있었다. 값을 합성하는 것이 아니라 오던 것을 보존하는 것이다.
+    // 목록 projection(UserRepositoryImpl)이 내려주는 필드다. whitelist 에서 빠지면 화면이 값을 잃는다.
     'ofcpsNm',
     'officeTelno',
     'crtDt',
-    // [2026-09-26 DIP B5 F4] 서버(UserDto)가 목록·상세에 싣는 로그인 잠금 여부. whitelist 에 없어 버려져,
-    //   상세의 '로그인 잠금 해제' 버튼(B4g)이 잠긴 계정에서도 보이지 않았다 — 화면 테스트는 서비스를 목으로
-    //   막아 lckYn 을 직접 넣었으므로 이 손실을 보지 못했다.
+    // 서버(UserDto)가 목록·상세에 싣는 로그인 잠금 여부(상세 '로그인 잠금 해제' 버튼 노출 기준).
     'lckYn',
-    // [2026-10-01 결정 18] 상세 조회만 싣는 비밀번호 변경 필요·추가 인증 사용 여부.
+    // 상세 조회만 싣는 비밀번호 변경 필요·추가 인증 사용 여부.
     'passwordChangeRequired',
     'mfaEnabled',
     // 목록 행만 싣는 마지막 로그인 시각.
@@ -168,7 +164,7 @@ class UserAdminService extends ApiService {
   }
 
   /**
-   * 부서 소속 수신자(2026-09-27 DIP B5 F5) — 한 부서의 사용 중 계정인 직속 인원. 식별자·성명·부서명·부재만 온다(연락처 없음).
+   * 부서 소속 수신자 — 한 부서의 사용 중 계정인 직속 인원. 식별자·성명·부서명·부재만 온다(연락처 없음).
    * 최대 200명이며 넘으면 `truncated` 가 참이다.
    */
   async getDepartmentRecipients(ognzId: string, config?: AxiosRequestConfig) {

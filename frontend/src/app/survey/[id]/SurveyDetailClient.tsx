@@ -38,22 +38,8 @@ function sameQuestion(a: SurveyQuestion, b: SurveyQuestion): boolean {
 }
 
 /**
- * 설문 응답 화면.
- *
- * <p><b>⚠ 종전에는 라우트 파라미터를 아예 쓰지 않았다.</b> `/survey/[id]` 인데 컴포넌트는
- * 구 문자열 설문 ID 쿼리를 읽었고 `page.tsx` 도 {@code params} 를 넘기지 않았다.
- * 이제 경로 세그먼트를 그대로 받아 쓴다.
- *
- * 설문 목록에서 상세로 들어온 사용자가 응답할 수 있는지는 이 화면에서 권한과 설문 상태로 판단한다.
- *
- * <p>필요한 것은 전부 이미 있었다 — 문항 조회 `GET /api/v1/surveys/{srvySn}/questions` 와
- * 제출 `POST /api/v1/surveys/{srvySn}/responses` 가 일반 사용자에게 열려 있고(지금은
- * 기능 권한 SURVEY_READ·SURVEY_SUBMIT, 기본 배정상 ROLE_USER 포함), 서버가 문항·항목 소속 검증과
- * 중복 제출 차단까지 수행한다. 프런트 서비스의
- * 제출 경로만 존재하지 않는 `/respond` 를 가리키고 있었고 호출부가 0건이라 아무도 몰랐다.
- *
- * <p>통계는 응답 아래에 그대로 남긴다 — 이미 응답한 사용자와 결과를 보러 온 사용자가 같은
- * 경로로 들어오기 때문이다.
+ * 설문 응답 화면(`/survey/[id]`). 문항 조회·제출(SURVEY_READ·SURVEY_SUBMIT)은 서버가 문항·항목 소속과 중복 제출을
+ * 검증한다. 이미 응답한 사용자와 결과 확인 사용자가 같은 경로로 들어오므로 통계를 응답 아래에 함께 둔다.
  */
 export default function SurveyDetailClient({
   srvySn,
@@ -107,11 +93,7 @@ export default function SurveyDetailClient({
     initialData: serverInitial.initialData(initialQuestions),
   });
 
-  /*
-   * [2026-09-05] 설문 자체(제목·기간)를 함께 읽는다. 종전에는 제목 대신 일련번호를 보여 줬고,
-   * 기간을 보지 않아 종료된 설문에도 제출 버튼이 열려 있었다 — 서버도 기간을 검사하지 않아
-   * 응답이 실제로 저장됐다. 판정 규칙은 서버(SurveyResultService.assertWithinPeriod)와 같다.
-   */
+  /* 설문 메타(제목·기간)를 함께 읽어 서버(SurveyResultService.assertWithinPeriod)와 같은 기간 판정을 적용한다. */
   const {
     data: survey,
     isLoading: isSurveyLoading,
@@ -126,7 +108,7 @@ export default function SurveyDetailClient({
   const surveyStatus = survey ? getSurveyStatus(survey, today) : null;
   const availability = survey ? describeSurveyAvailability(survey, today) : null;
   const isOpen = surveyStatus === 'active';
-  // [2026-09-26 DIP V8] 화면을 열 때 이미 응답했는지 안다 — 다 고르고 제출해야 비로소 거부되지 않게.
+  // 화면을 열 때 이미 응답했는지 확인해 제출 전 거부 상태를 바로 알린다.
   const alreadyResponded = survey?.responded === true;
   const answered = isSubmitted || alreadyResponded;
   const queryClient = useQueryClient();
@@ -135,8 +117,7 @@ export default function SurveyDetailClient({
   const [draftQuestions, setDraftQuestions] = useState<SurveyQuestion[]>();
   const questionList = draftQuestions ?? questions ?? [];
   const srvyVersion = questionList[0]?.srvyVersion;
-  // [2026-09-26 DIP B4 P6, D4] 전 문항 응답이 필수다 — 고를 선택지가 있는 문항에 모두 답해야 제출할 수 있다(서버도 400).
-  //   종전에는 한 문항만 골라도 제출돼 통계의 문항별 응답 수가 설문 응답 수와 어긋났다.
+  // 전 문항 응답이 필수다 — 고를 선택지가 있는 문항에 모두 답해야 제출할 수 있다(서버도 400).
   const answerableQuestions = questionList.filter((question) => (question.items ?? []).length > 0);
   // 주관식은 글을 적어야 답한 것이다 — 빈 답은 서버도 400 이다.
   const isFreeText = (question: SurveyQuestion) => question.qstnTypeCd === FREE_TEXT_QUESTION_TYPE;
