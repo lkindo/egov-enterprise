@@ -115,7 +115,7 @@ export function ApprovalDocumentView({
       )}
       {detail && (
         <ApprovalCollaborationPanel
-          key={`${authScopeKey ?? ''}-${selectedKey}-${detail.atrzCycl ?? ''}`}
+          key={`collaboration-${authScopeKey ?? ''}-${selectedKey}-${detail.atrzCycl ?? ''}`}
           document={detail}
           canWrite={canWrite}
           disabled={collaborationDisabled}
@@ -136,7 +136,7 @@ export function ApprovalDocumentView({
       </section>
       {detail && (
         <ApprovalReferencePanel
-          key={`${authScopeKey ?? ''}-${selectedKey}-${detail.atrzCycl ?? ''}`}
+          key={`references-${authScopeKey ?? ''}-${selectedKey}-${detail.atrzCycl ?? ''}`}
           document={detail}
           disabled={referenceDisabled}
         />
