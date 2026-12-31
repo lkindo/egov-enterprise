@@ -246,7 +246,7 @@ LLM은 후보 생성에 쓸 수 있지만 결과는 제안이다. 컬럼명·코
 | Q3 | LLM 후보 생성 허용 범위 | 금지 / 로컬 모델만 / 기관 승인 후 외부 허용(컬럼명·코멘트만, 값 금지) |
 | Q4 | 의미 불명 데이터 아카이브 | 대상 DB 별도 스키마 vs 외부 덤프 보관, 보존 기한 |
 | Q5 | 1:N·N:1 DSL | `MappingSpec` 확장 vs 사전 staging view(소스 측 읽기 전용) 활용 |
-| Q6 | 도메인에 맞지 않는 행의 기본 처리 | 해당 테이블 적재 중단(현행 fail-closed와 일관) vs 승인된 예외 목록으로 격리하고 나머지 진행 — (정정 2026-10-13: 당시 적재기는 fail-closed 가 아니었다. 변환에 실패한 행을 건너뛰고 나머지를 커밋했다. L1 이 행 변환 실패를 fail-closed 로 바꿨고, 쓰기 단계 오류는 아직 행 단위로 격리된다 — [GAP-ETL-001](../../.agent/memory/known-gaps.md).) |
+| Q6 | 도메인에 맞지 않는 행의 기본 처리 | 해당 테이블 적재 중단(현행 fail-closed와 일관) vs 승인된 예외 목록으로 격리하고 나머지 진행 — (정정 2026-10-13: 당시 적재기는 fail-closed 가 아니었다. 변환에 실패한 행을 건너뛰고 나머지를 커밋했다. L1 이 행 변환 실패를 fail-closed 로 바꿨고, 2026-10-14 쓰기 단계 오류도 `EtlChunkWriter` chunk 전체 롤백(fail-closed)으로 전환 완료 — [GAP-ETL-001](operational-decisions-history.md#gap-etl-001), [복구 런북](../04-operations/migration-recovery-runbook.md).) |
 | Q7 | `app-scan`이 지원할 레거시 스택과 소스 제공 형식 | 예: 전자정부프레임워크(Spring)·MyBatis/iBATIS·JSP를 1차 범위로 두고 그 밖은 `PARTIAL`. 소스는 저장소 vs 아카이브 파일, 빌드 산출물만 있는 경우 처리 |
 
 ## 10. 비목표

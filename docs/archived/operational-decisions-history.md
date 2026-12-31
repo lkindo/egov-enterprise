@@ -34,6 +34,8 @@
 |---|---|---|---|---|---|---|
 | DEC-OPS-012 | accepted | UI quality baseline 의 새 authoritative run(r13)과 수동 접근성 48건 수집을 보류하고, r12 를 현재 자동 증거로 유지한 채 UI 개선 작업을 재개한다. r12 를 `measured` 로 승격하지 않는다. | 측정 인프라가 4,000줄을 넘긴 반면 사용자에게 보이는 개선은 소규모에 머물렀고, r4~r12 재실행의 상당수가 runner 자체 결함 수정이었다. r13 이 필요한 유일한 사유는 실행 시점 protocol hash 부재라는 메타데이터 한 축이며, 수동 48건 중 NVDA 8건은 외부 평가자·환경이 없으면 닫히지 않아 완벽 기준이 진척을 무기한 인질로 잡는다. 보류는 증거를 만들지 않으므로 UA-06 이후 게이트는 계속 잠긴 채 두고, r12 의 `unmeasured` 판정도 그대로 유지한다. | [사용자 런북 §8](../04-operations/ui-ux-modernization-user-action-runbook.md), [ADR-0005](../02-architecture/decisions/ADR-0005-ui-quality-durable-evidence.md), [durability 계약](../../scripts/ui-quality-evidence-durability-contract.test.mjs) | 2026-08-22 | - |
 
+> 후속 상태: UA-05의 실행 보류는 2026-12-15 r13 결합 요약 발행으로 종료했다. r12의 미측정 판정과 후속 승인 경계는 유지하며, 현재 상태는 [사용자 런북 §8](../04-operations/ui-ux-modernization-user-action-runbook.md#8-ua-05--수동-접근성-평가-48건)을 따른다.
+
 ## DEC-OPS-013
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
@@ -397,7 +399,7 @@
 
 ### GAP-REPRO-001
 
-`GAP-REPRO-001`(재사용 DB 번들 seed 의 행 순서)은 2026-10-16 종료했다. 데이터 seed 는 덤프 직전에 표를 기본 키 순서로 다시 쓴다([덤프 함수](../../scripts/reusable-db-postgres.mjs), 계약은 [DB 생성 시험](../../scripts/project-composer-db.test.mjs)). 실제 생성기로 core 두 번·collaboration 한 번을 만들어 비교했다. 수정 전에는 같은 구성을 두 번 만들면 해시가 같았지만, 내용이 같은 표준 메타 seed 가 core 와 collaboration 에서 달랐다. 덤프 직전 작업 DB 의 물리 행 순서가 구성마다 달랐기 때문이다. 수정 뒤에는 세 번 모두 표준 메타 seed 해시가 같고, 스키마 기준선 해시는 수정 전과 같다.
+`GAP-REPRO-001`(재사용 DB 번들 seed 행 순서)은 2026-10-16 종료했다. 데이터 seed 는 덤프 직전에 기본 키 순서로 다시 써 같은 구성의 표준 메타 seed 해시를 일치시킨다([덤프 함수](../../scripts/reusable-db-postgres.mjs), [DB 생성 시험](../../scripts/project-composer-db.test.mjs)).
 
 ### GAP-FE-002
 
@@ -413,7 +415,7 @@
 
 ### GAP-BASE-003
 
-`GAP-BASE-003`(결재 구성의 결재 통합 시험 소실)은 2026-10-13 종료했다([DEC-OPS-303](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-303)). 알림 행을 보는 시험 하나를 결재·알림이 함께 소유하는 `ApprovalReferenceNotificationIntegrationTest` 로 옮기고, `ApprovalWorkflowIntegrationTest` 의 나머지 13건은 알림 타입 없이 알림 리스너를 무력화해 '공통 기반 + 결재' 생성물에 남는다. 같은 날 로컬 `base:verify --profile approval`(소스 커밋 f6dfd5c80, multi-module)의 생성물 스키마 검증에서 이 클래스 13건이 실패 0으로 돌았고, 새 시험은 그 생성물에 없다. 종전 행이 적은 'T2' 는 부정확했다 — 이 시험은 생성물 검증(T1)의 `schemaValidationTest` 가 돌리고 일반 `test` 는 그 태그를 뺀다.
+`GAP-BASE-003`(결재 구성의 결재 통합 시험 소실)은 2026-10-13 종료했다([DEC-OPS-303](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-303)). 알림 검증 1건은 `ApprovalReferenceNotificationIntegrationTest` 로 분리하고, `ApprovalWorkflowIntegrationTest` 나머지 13건은 알림 리스너 없이 결재 생성물에 남아 `schemaValidationTest`(T1)에서 검증된다.
 
 ### GAP-ETL-001
 
@@ -473,7 +475,7 @@ GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Wo
 
 ### GAP-FE-003
 
-`GAP-FE-003`(스트리밍 공개와 하이드레이션)은 2026-10-22 종료했다([DEC-OPS-377](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-377)). 첫 화면 직후 공급자 값 변경 셋(같은 사용자 재조회의 새 객체·실시간 연결·머리글의 현재 메뉴)을 없애 공개를 기다리던 경계를 브라우저가 다시 그리지 않게 했고, 그로 드러난 사이드바의 늦은 하이드레이션 불일치(빠른 이동 뒤 React #418)는 머리글·사이드바를 셸과 함께 보내 닫았다. 회귀는 공급자 단위 시험 셋과 셸 접근성 계약이 막고, 하이드레이션 전 입력은 E2E 공용 대기(`waitForHydration`)가 다룬다. 공개를 늦춰 경합을 재현한 시험과 trace 분석은 PR #959 에 있다.
+`GAP-FE-003`(스트리밍 공개와 하이드레이션)은 2026-10-22 종료했다([DEC-OPS-377](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-377)). 첫 화면 직후 공급자 값 변경과 사이드바 늦은 하이드레이션 불일치를 없애고, 회귀는 공급자 단위 시험·셸 접근성 계약·E2E 공용 대기(`waitForHydration`)로 막는다(상세 trace 분석은 PR #959).
 
 ### GAP-BOARD-003
 
@@ -481,7 +483,7 @@ GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Wo
 
 ### GAP-MIG-003
 
-`GAP-MIG-003`(독립 이관 제품의 원본 Git 이력 의존)은 2026-10-29 수정했다. [제품 계약](../../scripts/migration-product-contract.test.mjs)은 export를 원본 밖의 새 Git 저장소로 옮기고 원본 커밋이 없음을 확인한 뒤 내부 계약을 실제 실행한다. 생성 전 원본의 커밋 존재·조상 관계 검사는 유지하고, 생성 제품은 검증 기록·profile digest·생성 계약의 결속을 대조한다. 원본의 Git 부재·없는 커밋·비조상·얕은 이력과 생성물의 profile/lock 누락·변조·동시 변조가 실패하는 회귀 시험을 포함한다. 이 기록은 외부 발행자 인증을 뜻하지 않는다. 검증 경계와 기관 갱신 책임은 [독립 도입 가이드](../03-guides/governance-review-lifecycle.md#4-독립-migration-tool-도입)에 둔다.
+`GAP-MIG-003`(독립 이관 제품의 원본 Git 이력 의존)은 2026-10-29 수정했다. [제품 계약](../../scripts/migration-product-contract.test.mjs)이 원본 커밋이 없는 새 저장소에서 내부 계약을 실행하고, 생성 제품의 검증 기록·profile digest·생성 계약 결속 및 위조·누락 거부를 확인한다(검증 경계와 기관 갱신 책임은 [독립 도입 가이드](../03-guides/governance-review-lifecycle.md#4-독립-migration-tool-도입)).
 
 ### GAP-COMPOSE-003
 
@@ -499,11 +501,11 @@ GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Wo
 
 ### GAP-REQ-001
 
-`GAP-REQ-001`(예전 빌드 검수 CSV 재반영이 이후 기록된 인수조건 판정을 덮어쓰던 결함)은 2026-11-11 종료했다([DEC-OPS-415](#dec-ops-415) ④). [검수 CSV 도구](../../scripts/export-deliverables-workspace.mjs)가 내보낼 때 현재 판정 상태의 해시(`uatBaseDecisionHash`)를 14번째 필수 열로 함께 적고(구 13열 CSV 는 머리글 단계에서 거부), 반영할 때 행의 CSV 판정이 현재 판정과 다르면 이 해시가 현재 판정 해시와 어긋날 때 거부한다. 의도한 재판정 덮어쓰기는 해당 반영 실행 전체에서 차단을 푸는 CLI `--allow-decision-overwrite` 또는 작업공간 API `allowDecisionOverwrite: true` 로만 허용하며, 누적 이력(`uatRecords`) 보존은 그대로다. 회귀·거부 경로는 [CSV 계약 시험](../../scripts/export-deliverables-workspace.test.mjs)과 [작업공간 엔진 시험](../../tools/requirements-workspace/engine.test.mjs)이 고정한다.
+`GAP-REQ-001`(예전 빌드 검수 CSV 재반영 시 판정 덮어쓰기)은 2026-11-11 종료했다([DEC-OPS-415](#dec-ops-415) ④). [검수 CSV 도구](../../scripts/export-deliverables-workspace.mjs)가 14번째 필수 열 `uatBaseDecisionHash` 를 검증해 불일치·구 13열 입력을 거부하며, 의도한 덮어쓰기만 `--allow-decision-overwrite`(`allowDecisionOverwrite: true`)로 허용한다([CSV 계약 시험](../../scripts/export-deliverables-workspace.test.mjs), [작업공간 엔진 시험](../../tools/requirements-workspace/engine.test.mjs)).
 
 ### GAP-AUTH-004
 
-`GAP-AUTH-004`(권한 배정 버전 계산이 `tb_authrt_chg_hstry` 를 인덱스 없는 `scrty_dcsn_trgt_id` 열로 순차 스캔하던 문제)는 2026-11-12 종료했다([DEC-OPS-416](#dec-ops-416) ①). [V2_149](../../api-server/src/main/resources/db/migration/V2_149__add_missing_entity_versions_and_auth_history_index.sql) 가 `tb_authrt_chg_hstry (scrty_dcsn_trgt_id, authrt_chg_hstry_sn)` 복합 인덱스(`ix_tb_authrt_chg_hstry_scrty_dcsn_trgt_id`)를 추가했고, [스키마 통합 시험](../../api-server/src/test/java/nuri/api/schema/OptimisticVersionColumnsMigrationIntegrationTest.java)이 격리 PostgreSQL 에서 `EXPLAIN (FORMAT JSON)` 으로 해당 인덱스가 실제 사용자별 변경 이력 조회 계획에 쓰이는 것을 검증한다.
+`GAP-AUTH-004`(권한 배정 버전 계산의 순차 스캔)는 2026-11-12 종료했다([DEC-OPS-416](#dec-ops-416) ①). [V2_149](../../api-server/src/main/resources/db/migration/V2_149__add_missing_entity_versions_and_auth_history_index.sql) 가 `ix_tb_authrt_chg_hstry_scrty_dcsn_trgt_id` 복합 인덱스를 추가했고, [스키마 통합 시험](../../api-server/src/test/java/nuri/api/schema/OptimisticVersionColumnsMigrationIntegrationTest.java)이 격리 PostgreSQL `EXPLAIN` 으로 사용을 검증한다.
 
 ### GAP-CMTY-001
 
@@ -511,11 +513,11 @@ GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Wo
 
 ### GAP-SEC-007
 
-`GAP-SEC-007`(원본 Git 이력에 커밋됐던 비밀의 폐기·회전 확인 대기)은 2026-11-23 종료했다. 같은 날 저장소 소유자가 직접 확인했다. 폐기·회전을 확인한 자산: 외부 DB(Supabase) 접속 정보, E2E 프로필에 리터럴로 있던 다른 원격 DB 계정, 파일 암호화 키. E2E 프로필의 토큰 서명 비밀은 소유자가 자신의 환경에서 폐기를 확인했고, 저장소의 [e2e 프로필 설정](../../api-server/src/main/resources/application-e2e.yml)에는 같은 값이 `JWT_SECRET` 미지정 시의 기본값으로 남아 있다 — 소유자가 시험 전용 공개 값으로 두기로 했다(CI 와 격리 E2E 실행기는 실행마다 다른 키를 주입해 이 기본값을 쓰지 않는다). 조사 대상 둘의 소유자 판정: E2E 인증 상태 파일(`frontend/playwright/.auth/`)은 그 서명 비밀로 만든 시험 계정의 토큰이라 무효화할 것이 남지 않았고, DB 덤프 파일은 시험·시드 데이터였다. 근거 위치는 2026-07-11 커밋 `71c4332fd`(주 설정·`globals.properties` 의 리터럴 값을 걷고 E2E 프로필의 값은 환경변수의 기본값으로 바꿨다 — 그 DB 기본값은 지금 없고 서명 기본값만 남았다), [주간 이력 감사](../../.github/workflows/secret-scan-history.yml)의 규칙·파일 단위 집계, 소유자의 2026-11-23 확인이다. 비밀 값·접속 주소·키 값은 기록하지 않는다. 남은 경계는 [공용 활성 gap](../../.agent/memory/known-gaps.md)에 둔다 — 이력에서 지우는 것은 회전이 아니고, e2e 프로필은 격리 시험에만 쓰며, 채택 환경의 자격 회전은 기관 `crypto-lifecycle` 통제의 몫이다.
+`GAP-SEC-007`(원본 Git 이력에 커밋됐던 비밀의 폐기·회전 확인 대기)은 2026-11-23 종료했다. 같은 날 저장소 소유자가 직접 확인했다. 폐기·회전을 확인한 자산: 외부 DB(Supabase) 접속 정보, E2E 프로필에 리터럴로 있던 다른 원격 DB 계정, 파일 암호화 키. E2E 프로필의 토큰 서명 비밀은 소유자가 자신의 환경에서 폐기를 확인했고, 저장소의 [e2e 프로필 설정](../../api-server/src/main/resources/application-e2e.yml)에는 같은 값이 `JWT_SECRET` 미지정 시의 기본값으로 남아 있다 — 소유자가 시험 전용 공개 값으로 두기로 했다(CI 와 격리 E2E 실행기는 실행마다 다른 키를 주입해 이 기본값을 쓰지 않는다). 조사 대상 둘의 소유자 판정: E2E 인증 상태 파일(`frontend/playwright/.auth/`)은 그 서명 비밀로 만든 시험 계정의 토큰이라 무효화할 것이 남지 않았고, DB 덤프 파일은 시험·시드 데이터였다. 근거 위치는 2026-07-11 커밋 `71c4332fd`(주 설정·`globals.properties` 의 리터럴 값을 걷고 E2E 프로필의 값은 환경변수의 기본값으로 바꿨다 — 그 DB 기본값은 지금 없고 서명 기본값만 남았다), [주간 이력 감사](../../.github/workflows/secret-scan-history.yml)의 규칙·파일 단위 집계, 소유자의 2026-11-23 확인이다. 비밀 값·접속 주소·키 값은 기록하지 않는다. 남은 경계는 [공용 활성 gap](../../.agent/memory/known-gaps.md)에 둔다 — 이력에서 지우는 것은 회전이 아니고, e2e 프로필은 격리 시험에만 쓰며, 채택 환경의 자격 회전은 기관 `crypto-lifecycle` 통제의 몫이다. 현재 ES256 서명 체계와 `JWT_SECRET` 제거 상태는 [ADR-0060](../02-architecture/decisions/ADR-0060-asymmetric-jwt-signing.md)과 [키 교체 런북](../04-operations/crypto-key-rotation.md)을 정본으로 따른다.
 
 ### GAP-BOARD-004
 
-`GAP-BOARD-004`(게시글·답글 작성자 이름의 "익명" 대체가 저장되지 않는 문제)는 2026-11-23 종료했다. 실제 PostgreSQL 스키마와 Spring 트랜잭션으로 재현한 두 경우 모두 대체 이름은 저장되지 않았다 — 사용자 표에 없는 작성자는 작성자 FK(`fk_tb_bbs_item_tb_user_info`) 위반으로 INSERT 가 거부됐고, 주민번호 암호문 손상으로 이름 조회가 실패한 경우는 참여 트랜잭션이 rollback-only 가 되어 커밋이 `UnexpectedRollbackException` 으로 끝났다. 다른 종류의 조회 실패가 어느 단계에서 끝나는지는 재현하지 않았다. gap 행이 미조회도 커밋 단계에서 실패한다고 적은 것은 코드만 읽은 추정이었고 틀렸다. 동작하지 않는 대체 분기를 걷어, 작성자가 없으면 `USER_NOT_FOUND`(404·U001)로, 조회가 실패하면 원래 예외로 등록이 실패하고 행을 남기지 않는다([작성자 이름 조회](../../business-app/src/main/java/nuri/business/service/board/BoardService.java), [재현·회귀 시험](../../api-server/src/test/java/nuri/api/schema/BoardOperationsPostgresIntegrationTest.java)). 미조회는 인증 뒤 계정이 삭제된 요청에서 도달한다 — 인증 전에 없던 계정은 인증 단계에서 막힌다. 등록 연산 둘(`POST /api/v1/boards/posts`, 첨부 등록)의 OpenAPI 에 그 404 와 코드(B001·C007·U001)를 선언하고 [문서 계약 시험](../../api-server/src/test/java/nuri/openapi/BoardOpenApiDocumentationTest.java)으로 묶었다. rollback 규칙·전파 속성·스키마는 바꾸지 않았다. 남은 경계는 없다.
+`GAP-BOARD-004`(작성자 이름의 "익명" 대체)는 2026-11-23 종료했다. 동작하지 않던 대체 분기를 걷어 작성자 부재는 `USER_NOT_FOUND`(404·U001), 조회 실패는 원래 예외로 실패한다([작성자 이름 조회](../../business-app/src/main/java/nuri/business/service/board/BoardService.java), [회귀 시험](../../api-server/src/test/java/nuri/api/schema/BoardOperationsPostgresIntegrationTest.java), [문서 계약 시험](../../api-server/src/test/java/nuri/openapi/BoardOpenApiDocumentationTest.java)).
 
 
 ### GAP-JWT-001
@@ -532,7 +534,7 @@ GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Wo
 
 ### GAP-COMPOSE-005
 
-`GAP-COMPOSE-005`(V1_0 기준선 번들 생성물의 수동 격리 도구가 구성과 맞지 않던 문제)는 2026-12-16 종료했다. 생성물의 readiness·릴리스 스모크·UIQ 기동·격리 E2E·`docker-compose.authz-e2e.yml` 은 리허설을 켜지 않고, 게시판·설문·홍보가 빠진 구성에서 e2e 기존 데이터 정리를 끄며, 격리 E2E 전역 정리는 구성에 있는 기능의 데이터만 지우고 단일 모듈 배치를 따른다(core·demo 실측). UIQ 실행기는 생성기가 구성에 남긴 시나리오만 측정 목록으로 받아([UIQ 실행 계획](../../frontend/scripts/ui-quality-baseline-core.mjs)의 측정 목록 한 줄을 투영한다) 모집단·봉인 수를 그 수로 정하고, 기동 전 계약은 잠금 파일의 투영 해시에 묶인 범위만 잰다. [보조 접근성 도구](../04-operations/ui-quality-assisted-accessibility.md)도 같은 목록을 쓴다. [UIQ 빌드](../../scripts/ui-quality-baseline-build.mjs)는 생성물 커밋에 `business-app/src/main` 이 있을 때만 그 경로를 아카이브에 싣는다(원본은 늘 싣는다). UIQ 기준선 전체 실행은 demo(멀티·단일 모듈, 상태 96·성능 48), core(시나리오 5개, 상태 54·성능 30, 봉인 165파일), collaboration(시나리오 7개, 상태 78·성능 42, 봉인 235파일) 생성물에서 빌드부터 봉인까지 무효 0으로 통과했다. 원본은 시나리오 8개·봉인 282파일 그대로다. 남은 경계는 없다.
+`GAP-COMPOSE-005`(V1_0 기준선 생성물의 수동 격리 도구 불일치)는 2026-12-16 종료했다. 생성물의 격리 도구와 전역 정리가 구성·배치에 맞춰 동작하고, UIQ 실행기·[보조 접근성 도구](../04-operations/ui-quality-assisted-accessibility.md)·[UIQ 빌드](../../scripts/ui-quality-baseline-build.mjs)가 투영된 시나리오 목록([UIQ 실행 계획](../../frontend/scripts/ui-quality-baseline-core.mjs))과 `business-app` 유무를 따른다.
 
 ## DEC-OPS-436
 

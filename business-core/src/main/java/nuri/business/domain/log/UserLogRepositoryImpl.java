@@ -80,6 +80,17 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "조회 가능한 페이지 범위를 초과했습니다.");
         }
 
+        String namePattern = (searchWrd != null && !searchWrd.isEmpty())
+                ? "%" + LikePatterns.literal(searchWrd) + "%"
+                : null;
+        String compactFrom = null;
+        String compactTo = null;
+        if (searchBgnDe != null && !searchBgnDe.isEmpty() && searchEndDe != null && !searchEndDe.isEmpty()) {
+            LogSearchPeriod.requireOrdered(searchBgnDe, searchEndDe);
+            compactFrom = LogSearchPeriod.toCompact(searchBgnDe, "searchKeywordFrom");
+            compactTo = LogSearchPeriod.toCompact(searchEndDe, "searchKeywordTo");
+        }
+
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<UserLog> cq = cb.createQuery(UserLog.class);
         Root<UserLog> root = cq.from(UserLog.class);
@@ -90,18 +101,15 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         List<Predicate> predicates = new ArrayList<>();
 
         // 사용자명 검색 조건
-        if (searchWrd != null && !searchWrd.isEmpty()) {
+        if (namePattern != null) {
             @SuppressWarnings("unchecked")
             Join<UserLog, User> userJoin = (Join<UserLog, User>) userFetch;
-            predicates.add(cb.like(userJoin.get("userNm"), "%" + LikePatterns.literal(searchWrd) + "%", LikePatterns.ESCAPE));
+            predicates.add(cb.like(userJoin.get("userNm"), namePattern, LikePatterns.ESCAPE));
         }
 
         // 발생일자 범위 조건
-        if (searchBgnDe != null && !searchBgnDe.isEmpty() && searchEndDe != null && !searchEndDe.isEmpty()) {
-            LogSearchPeriod.requireOrdered(searchBgnDe, searchEndDe);
-            predicates.add(cb.between(root.get("ocrnYmd"),
-                    LogSearchPeriod.toCompact(searchBgnDe, "searchKeywordFrom"),
-                    LogSearchPeriod.toCompact(searchEndDe, "searchKeywordTo")));
+        if (compactFrom != null) {
+            predicates.add(cb.between(root.get("ocrnYmd"), compactFrom, compactTo));
         }
 
         cq.where(predicates.toArray(new Predicate[0]));
@@ -126,14 +134,12 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         Root<UserLog> countRoot = countCq.from(UserLog.class);
 
         List<Predicate> countPredicates = new ArrayList<>();
-        if (searchWrd != null && !searchWrd.isEmpty()) {
+        if (namePattern != null) {
             Join<UserLog, User> countUserJoin = countRoot.join("vnUserMaster", JoinType.LEFT);
-            countPredicates.add(cb.like(countUserJoin.get("userNm"), "%" + LikePatterns.literal(searchWrd) + "%", LikePatterns.ESCAPE));
+            countPredicates.add(cb.like(countUserJoin.get("userNm"), namePattern, LikePatterns.ESCAPE));
         }
-        if (searchBgnDe != null && !searchBgnDe.isEmpty() && searchEndDe != null && !searchEndDe.isEmpty()) {
-            countPredicates.add(cb.between(countRoot.get("ocrnYmd"),
-                    LogSearchPeriod.toCompact(searchBgnDe, "searchKeywordFrom"),
-                    LogSearchPeriod.toCompact(searchEndDe, "searchKeywordTo")));
+        if (compactFrom != null) {
+            countPredicates.add(cb.between(countRoot.get("ocrnYmd"), compactFrom, compactTo));
         }
 
         countCq.where(countPredicates.toArray(new Predicate[0]));

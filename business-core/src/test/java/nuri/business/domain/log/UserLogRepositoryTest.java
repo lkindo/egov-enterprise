@@ -88,6 +88,25 @@ class UserLogRepositoryTest extends PersistenceTestSupport {
     }
 
     @Test
+    @DisplayName("사용자 로그 검색 - 와일드카드 이름과 날짜 범위를 함께 주면 본문과 총건수가 일치하고 기간 밖 행은 제외된다")
+    void searchUserLogsCombinesLiteralWildcardNameAndDateRangeConsistently() {
+        entityManager.persist(User.builder().esntlId("ESNTL_21").userId("user21").userNm("박%민").pswd("password").build());
+        entityManager.persist(User.builder().esntlId("ESNTL_22").userId("user22").userNm("박하민").pswd("password").build());
+        userLogRepository.save(UserLog.builder().ocrnYmd("20260410").dmndUserId("ESNTL_21").srvcNm("InRange")
+                .mthdNm("m").crtCnt(1).build());
+        userLogRepository.save(UserLog.builder().ocrnYmd("20260510").dmndUserId("ESNTL_21").srvcNm("OutOfRange")
+                .mthdNm("m").crtCnt(1).build());
+        userLogRepository.save(UserLog.builder().ocrnYmd("20260410").dmndUserId("ESNTL_22").srvcNm("WildcardOther")
+                .mthdNm("m").crtCnt(1).build());
+        entityManager.flush();
+        entityManager.clear();
+
+        Page<UserLog> result = userLogRepository.searchUserLogs("박%민", "2026-04-01", "2026-04-30", PageRequest.of(0, 10));
+        assertThat(result.getContent()).extracting(UserLog::getSrvcNm).containsExactly("InRange");
+        assertThat(result.getTotalElements()).isEqualTo(result.getContent().size());
+    }
+
+    @Test
     @DisplayName("사용자 로그 검색 - 모든 조건이 null일 때")
     void searchUserLogs_NullConditions() {
         // given

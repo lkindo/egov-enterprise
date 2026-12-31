@@ -653,45 +653,13 @@ retained/removed Java 소스·FQCN 집합을 실제 산출물과 정확히 대�
 시작 구성 matrix를 포함한 required CI 통과가 필요하다. 위 날짜의 실측은 단일모듈
 출력의 검증 결과를 포함하지 않는다. 기관의 운영·업무 승인은 별도다.
 
-아래 수치는 **2026-09-12의 역사적 진단**이며 현재 허용되는 실패 수가 아니다.
-
-| 프로필 | 제거 java | harnessTest | 성격 |
-|---|---|---|---|
-| `demo` | 0 | 당시 수정 후 green | 생성기와 하네스 메타 계약의 드리프트 수정 |
-| `collaboration` | 238 | 당시 일부 red | 축소 제품 ↔ 동결 census 불일치 |
-| `core` | 435 | 73건 중 19건 red | 위와 같음 |
-
-당시 실패는 세 부류였다.
-
-1. **anti-vacuity 플로어가 축소 제품 규모보다 높다** — 요청 컨트롤러 30 < 하한 40, `@Entity` 0 < 20,
-   재생 테이블 35 < 50, 핸들러 153 < 250 등. 플로어는 "스캔이 조용히 붕괴하면 실패" 장치이므로
-   현재 생성기는 승인된 소유권과 실제 모집단을 먼저 대조한다.
-2. **exact 동결 census 가 제거된 타입을 지목한다** — Entity 74→31, PK 동결 목록의 `BoardMaster`,
-   `@Transactional(readOnly)` 동결 목록의 `BoardService`, BaseSearchDto 28→26 등이었다.
-3. **횡단 게이트가 제거된 도메인 소스를 필수로 읽는다** — 첨부 assignment census 가 `BoardService`
-   소스를, springdoc 동기화 게이트가 cascade 로 제거된 `OpenApiDocumentationTest` 를 요구한다.
-   대상 소유권과 검증 실행 경로를 함께 수정해야 하는 문제다.
-
-2026-09-14의 이번 프로필 검증 확장 **이전** 재측정(횡단 게이트 원장 이행 후, 실제 생성기 투영): core 는 java 432개가 제거되고 harnessTest 90건 중
-19건 red 다 — 되살린 횡단 게이트 3종(개인정보 3·입력 계약 10·결합 4건)은 core·collaboration 투영본에서 모두 통과했고
-red 수는 그대로다(남은 red 는 위 세 부류). `demo` 는 90건 전부 green 이다.
+과거 프로필별 하네스 진단 수치는 Git 이력에 보존한다. 생성기 투영 시 하네스 정합은 ① anti-vacuity 플로어와 축소 제품 규모 대조, ② exact 동결 census의 제거 타입 정리, ③ 횡단 게이트의 대상 소유권 및 실행 경로 정합(원장 태그·투영 기준) 세 원칙으로 맞춘다.
 
 ### 4.2 생성물의 일반 테스트
 
-산출물 검증은 하네스·스키마 검증과 프런트 `tsc`·lint·build 만 돌리고 일반 테스트(`./gradlew test`)와 vitest 는 돌리지 않는다.
-2026-10-10 main(`9b402a822`)에서 만든 생성물에서 처음 돌린 결과, 투영 뒤에도 남은 검사가 처음부터 붉었다(설계서 D6).
+산출물 검증은 하네스·스키마 검증과 프런트 `tsc`·lint·build 만 돌리고 일반 테스트(`./gradlew test`)와 vitest 는 돌리지 않는다. 초기 생성물 일반 테스트의 실패 집계와 수리 경위는 [GAP-BASE-002 종료 기록](../archived/operational-decisions-history.md#gap-base-002) 및 Git 이력에 보존한다.
 
-| 프로필 | 백엔드 `test` | 프런트 vitest |
-|---|---|---|
-| `core` | 3,064건 중 7건 | 781개 파일 2,572건 중 47개 파일 145건 |
-| `collaboration` | 3,788건 중 2건 | 938개 파일 3,146건 중 40개 파일 102건 |
-
-표의 파일 열은 vitest `numTotalTestSuites` 로 센 값으로 보인다(2026-10-13 T2 의 core 는 파일 312·suite 841 — T2 판정기는 둘을 나눠 적는다).
-2026-10-13 T2 첫 실행(main `52527499a`)은 시작 구성 두 레이아웃과 단독 폐포 21개(27잡)를 돌았다. 모든 잡이 생성·산출물 검증을 통과했고
-25잡이 일반 테스트에서 붉었다(vitest 93건·JUnit 4건). core 생성물은 vitest 312개 파일(suite 841) 2,673건, 전체 구성은 백엔드 4,800건·vitest
-4,518건이다. 원인과 수리는 아래와 같다(GAP-BASE-002, 2026-10-16 종료).
-
-백엔드 9건은 이렇게 닫았다. 기능 단언은 기능 타입을 참조하는 클래스로 옮겨 기능과 함께 빠지게 하고,
+백엔드 기능 단언은 기능 타입을 참조하는 클래스로 옮겨 기능과 함께 빠지게 하고,
 생성기가 지운 ErrorCode 가 소유한 메시지 키를 번들에서 걷고 메시지 번들 계약의 하한을 지운 코드·참조 수만큼 내린다(lock `java.prunedMessageKeys`·`java.messageContractFloors`). 원본 하한은 그대로라 여유 폭이 원본과 같다. 런타임 문서를 세는 자격증명 검사의 하한은 core 아래로 둔다.
 Bean Validation 키(`message = "{키}"`)도 지운 스캔 대상 소스만 참조했고 남는 소스·ErrorCode·handler 키 어느 것도 읽지 않으면 걷는다(lock `java.prunedValidationMessageKeys`, 2026-10-29 — 게시판 DTO 만 쓰는 `validation.pattern` 이 게시판 없는 생성물에서 고아 키로 붉었다). 원본에서 이미 고아인 키는 계속 붉다. 투영한 core 트리의 고아·빠진 키는 `scripts/reusable-source-messages.test.mjs` 가 PR 시점에 본다.
 프런트 계약은 생성기가 남기는 투영 원장(`reusable-projection-ledger.json`, lock `projectionLedger`)으로 투영이 지운 기능 파일을 거른다.
@@ -706,7 +674,7 @@ Bean Validation 키(`message = "{키}"`)도 지운 스캔 대상 소스만 참�
 마커 블록으로 걷히거나 다른 기능이 넘기는 화면 부분은 그 블록과 함께 빠지는 같은 기능 파일로 거른다(마커 블록 자체는 원장에 남지 않는다).
 권한 코드(생성물마다 원장에서 다시 만들고 원장에 없는 코드는 늘 거부한다)·화면 목록 라우트·기능 소유 API 경로·다른 기능의 마커 블록 문장을 예시로 쓰는 시험도 같은 방식으로 거른다 —
 core 규약은 core 예시로 바꾸고, 기능 단언은 그 기능과 함께 빠지는 시험 디렉터리로 옮기며, 마커 블록 문장은 그 기능 소유 파일로 갈라 기능이 없을 때는 부재를 단언한다(2026-10-29 T2 수리).
-2026-10-10 core 실제 생성물의 vitest 는 801개(파일이 아니라 `numTotalTestSuites` 로 센 suite 수로 보인다 — 위 표 아래 설명) 2,575건이 모두 통과한다. 수리 뒤 T2 예약 실행 연속 두 번이 모든 구성의 두 레이아웃에서 녹색이었다(2026-10-16, [GAP-BASE-002 종료](../../.agent/memory/known-gaps.md)).
+수리 뒤 T2 검증 결과는 [GAP-BASE-002 종료 기록](../archived/operational-decisions-history.md#gap-base-002)에 둔다.
 
 다시 재려면 `npm run base:verify -- --profile <프로필>` 로 만든 생성물을 **짧은 경로로 복사**한 뒤(`node_modules`·`build` 제외) 그 안에서
 Gradle 시험과 `pnpm -C frontend install --frozen-lockfile`·`pnpm -C frontend exec vitest run` 을 차례로 돌린다. Gradle 시험은 레이아웃마다 다르다.
