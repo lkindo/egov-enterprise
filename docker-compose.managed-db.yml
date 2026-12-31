@@ -20,6 +20,6 @@ services:
     depends_on: !reset {}
     environment:
       # 운영 오버레이가 이미 필수로 요구한다. 여기서는 관리형 DB 전용 안내만 덧붙인다.
-      DB_URL: ${DB_URL:?관리형 DB 의 DB_URL 이 필요합니다 (jdbc:postgresql://<host>:<port>/<db>?sslmode=verify-full&sslrootcert=/app/certs/db/<file>)}
+      DB_URL: ${DB_URL:?관리형 DB 의 DB_URL 이 필요합니다 (jdbc:postgresql://<host>:<port>/<db>?sslmode=verify-full&sslrootcert=/app/certs/db/<file>&connectTimeout=5&socketTimeout=60)}
     volumes:
       - ${DB_SSL_CA_DIR:?관리형 DB 의 CA 인증서 디렉터리(DB_SSL_CA_DIR)가 필요합니다}:/app/certs/db:ro

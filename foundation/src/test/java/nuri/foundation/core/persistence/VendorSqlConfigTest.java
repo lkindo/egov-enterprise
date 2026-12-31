@@ -18,6 +18,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.datasource.IsolationLevelDataSourceAdapter;
+import org.springframework.mock.env.MockEnvironment;
 
 class VendorSqlConfigTest {
 
@@ -131,12 +132,65 @@ class VendorSqlConfigTest {
         new ApplicationContextRunner().withUserConfiguration(VendorSqlConfig.class)
                 .withPropertyValues("app.database.vendor=" + vendor)
                 .run(context -> {
+                    assertThat(context.containsBean("postgresqlConnectionTimeouts")).isEqualTo("postgresql".equals(vendor));
                     assertThat(context.containsBean("oracleIsolationMapping")).isEqualTo("oracle".equals(vendor));
                     assertThat(context.containsBean("sqlServerIsolationMapping")).isEqualTo("mssql".equals(vendor));
                     assertThat(context.containsBean("mariadbReadCommitted")).isEqualTo("mariadb".equals(vendor));
                     assertThat(context.containsBean("mysqlReadCommitted")).isEqualTo("mysql".equals(vendor));
                     assertThat(context.containsBean("cubridConnections")).isEqualTo("cubrid".equals(vendor));
                 });
+    }
+
+    @Test
+    @DisplayName("PostgreSQL 기본값: URL/속성에 미지정이면 connectTimeout=5, socketTimeout=60 을 채우고 명시 값·비PostgreSQL URL 은 유지한다")
+    void postgresqlAppliesBoundedSocketAndConnectTimeoutDefaults() {
+        BeanPostProcessor processor = VendorSqlConfig.postgresqlConnectionTimeouts(new MockEnvironment());
+        try (HikariDataSource bare = new HikariDataSource()) {
+            bare.setJdbcUrl("jdbc:postgresql://db:5432/egovdb");
+            processor.postProcessAfterInitialization(bare, "dataSource");
+            assertThat(bare.getDataSourceProperties().getProperty("connectTimeout")).isEqualTo("5");
+            assertThat(bare.getDataSourceProperties().getProperty("socketTimeout")).isEqualTo("60");
+        }
+        try (HikariDataSource explicitUrl = new HikariDataSource()) {
+            explicitUrl.setJdbcUrl("jdbc:postgresql://db:5432/egovdb?connectTimeout=3&socketTimeout=45");
+            processor.postProcessAfterInitialization(explicitUrl, "dataSource");
+            assertThat(explicitUrl.getDataSourceProperties().getProperty("connectTimeout")).isNull();
+            assertThat(explicitUrl.getDataSourceProperties().getProperty("socketTimeout")).isNull();
+        }
+        try (HikariDataSource explicitProp = new HikariDataSource()) {
+            explicitProp.setJdbcUrl("jdbc:postgresql://db:5432/egovdb");
+            explicitProp.addDataSourceProperty("connectTimeout", "7");
+            explicitProp.addDataSourceProperty("socketTimeout", "90");
+            processor.postProcessAfterInitialization(explicitProp, "dataSource");
+            assertThat(explicitProp.getDataSourceProperties().getProperty("connectTimeout")).isEqualTo("7");
+            assertThat(explicitProp.getDataSourceProperties().getProperty("socketTimeout")).isEqualTo("90");
+        }
+        try (HikariDataSource h2 = new HikariDataSource()) {
+            h2.setJdbcUrl("jdbc:h2:mem:pg_timeout_skip;DB_CLOSE_DELAY=-1");
+            processor.postProcessAfterInitialization(h2, "dataSource");
+            assertThat(h2.getDataSourceProperties().getProperty("connectTimeout")).isNull();
+            assertThat(h2.getDataSourceProperties().getProperty("socketTimeout")).isNull();
+        }
+        MockEnvironment highQueryEnv = new MockEnvironment()
+                .withProperty("spring.jpa.properties.jakarta.persistence.query.timeout", "90000");
+        try (HikariDataSource scaled = new HikariDataSource()) {
+            scaled.setJdbcUrl("jdbc:postgresql://db:5432/egovdb");
+            VendorSqlConfig.postgresqlConnectionTimeouts(highQueryEnv).postProcessAfterInitialization(scaled, "dataSource");
+            assertThat(scaled.getDataSourceProperties().getProperty("socketTimeout")).isEqualTo("105");
+        }
+        MockEnvironment disabledQueryEnv = new MockEnvironment()
+                .withProperty("spring.jpa.properties.jakarta.persistence.query.timeout", "0");
+        try (HikariDataSource floor = new HikariDataSource()) {
+            floor.setJdbcUrl("jdbc:postgresql://db:5432/egovdb");
+            VendorSqlConfig.postgresqlConnectionTimeouts(disabledQueryEnv).postProcessAfterInitialization(floor, "dataSource");
+            assertThat(floor.getDataSourceProperties().getProperty("socketTimeout")).isEqualTo("60");
+        }
+        try (HikariDataSource wrongCase = new HikariDataSource()) {
+            wrongCase.setJdbcUrl("jdbc:postgresql://db:5432/egovdb?connecttimeout=3&sockettimeout=45");
+            processor.postProcessAfterInitialization(wrongCase, "dataSource");
+            assertThat(wrongCase.getDataSourceProperties().getProperty("connectTimeout")).isEqualTo("5");
+            assertThat(wrongCase.getDataSourceProperties().getProperty("socketTimeout")).isEqualTo("60");
+        }
     }
 
     @Test

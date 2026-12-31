@@ -73,6 +73,7 @@ class SmsAsyncProcessorTest {
     @Test void missingNoticeOwnerDoesNotRestartExhaustedJob() {
         doThrow(new IllegalStateException()).when(events).publishEvent(any(NotificationRequestedEvent.class));
         var handler = new SmsExhaustionNoticeWorkHandler(processor, meters);
+        assertThat(handler.maximumConcurrentExecutions()).isEqualTo(1);
         var work = SmsExhaustionNoticeWorkHandler.work(new SmsDeliveryWorkHandler.Intent(1L, "SENDER-1"));
         assertThatThrownBy(() -> handler.execute(work)).isInstanceOf(IllegalStateException.class);
         verify(events).publishEvent(any(NotificationRequestedEvent.class));

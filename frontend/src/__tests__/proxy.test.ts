@@ -674,4 +674,27 @@ describe('ADR-0060 ES256 비대칭 서명 검증(2차 배포 뒤)', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('상관 ID(traceparent·X-Request-Id)를 API 프록시·BFF·문서 경로에 전파하고 불량 값은 교체한다', async () => {
+    const validTrace = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+    const apiRes = await proxy(new NextRequestCtor('http://localhost:3001/api/v1/boards', {
+      headers: { traceparent: validTrace, 'x-request-id': 'edge-req-12345' },
+    }));
+    expect(apiRes.headers.get('X-Request-Id')).toBe('edge-req-12345');
+    expect(apiRes.headers.get('x-middleware-request-traceparent')).toBe(validTrace);
+    expect(apiRes.headers.get('x-middleware-request-x-request-id')).toBe('edge-req-12345');
+
+    const bffRes = await proxy(new NextRequestCtor('http://localhost:3001/api/auth/login', {
+      method: 'POST',
+      headers: { traceparent: '00-00000000000000000000000000000000-b7ad6b7169203331-01', 'x-request-id': 'bad id!' },
+    }));
+    const generatedId = bffRes.headers.get('X-Request-Id') ?? '';
+    expect(generatedId).toMatch(/^[0-9a-f]{32}$/);
+    expect(bffRes.headers.get('x-middleware-request-traceparent')).toMatch(
+      new RegExp(`^00-${generatedId}-[0-9a-f]{16}-0[01]$`),
+    );
+
+    const docRes = await proxy(requestWith(signToken({ sub: SUBJECT, exp: futureExp() })));
+    expect(docRes.headers.get('X-Request-Id')).toMatch(/^[0-9a-f]{32}$/);
+  });
 });

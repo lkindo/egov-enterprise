@@ -90,3 +90,35 @@ test('a comment that only mentions the helper does not satisfy a route', () => {
   const files = mutate(route, '...forwardedClientIpHeaders(request.headers),', '// ...forwardedClientIpHeaders(request.headers),');
   assert.ok(evaluateEdgeTrustBoundary(files).some((error) => error.includes(route)));
 });
+
+test('edge safe logging, correlation headers, and scoped timeout regressions are red', () => {
+  const T = PATHS.edgeTemplate;
+  const cases = [
+    ['log format leaks raw $request', mutate(T, '"$request_method $uri $server_protocol"', '"$request_method $uri $request $server_protocol"'), /edge_safe/],
+    ['log format leaks $args', mutate(T, '"$request_method $uri $server_protocol"', '"$request_method $uri?$args $server_protocol"'), /edge_safe/],
+    ['log format leaks raw $http_referer', mutate(T, '"$edge_log_referer"', '"$http_referer"'), /edge_safe/],
+    ['log format leaks braced ${request_uri}', mutate(T, '"$request_method $uri $server_protocol"', '"$request_method $uri ${request_uri} $server_protocol"'), /edge_safe/],
+    ['log format leaks mixed-case $http_Referer', mutate(T, '"$edge_log_referer"', '"$http_Referer"'), /edge_safe/],
+    ['duplicate case-variant log_format EDGE_SAFE added', mutate(T, 'log_format edge_safe', "log_format EDGE_SAFE '$request_uri';\nlog_format edge_safe"), /edge_safe/],
+    ['referer map returns raw $http_referer', mutate(T, '    "~^([^?#]+)"     $1;', '    "~^([^?#]+)"     $http_referer;'), /Referer 정제 map/],
+    ['referer map prepends permissive rule before sanitizer', mutate(T, '    "~^([^?#]+)"     $1;', '    "~^(https://.+)" $1;\n    "~^([^?#]+)"     $1;'), /Referer 정제 map/],
+    ['log format drops $upstream_response_time', mutate(T, 'urt="$upstream_response_time"', 'urt="-"'), /edge_safe/],
+    ['access_log stops using edge_safe', mutate(T, 'access_log /var/log/nginx/access.log edge_safe;', 'access_log /var/log/nginx/access.log main;'), /edge_safe/],
+    ['extra main access_log added', mutate(T, 'access_log /var/log/nginx/access.log edge_safe;', 'access_log /var/log/nginx/access.log edge_safe;\n    access_log /var/log/nginx/raw.log main;'), /edge_safe 외 접근 로그/],
+    ['same-line extra access_log added', mutate(T, 'access_log /var/log/nginx/access.log edge_safe;', 'access_log /var/log/nginx/access.log edge_safe; access_log /dev/stdout combined;'), /edge_safe 외 접근 로그/],
+    ['server-level access_log off disables logging', mutate(T, 'access_log /var/log/nginx/access.log edge_safe;', 'access_log /var/log/nginx/access.log edge_safe;\n    access_log off;'), /edge_safe 외 접근 로그/],
+    ['edge drops X-Request-Id forwarding', mutate(T, 'proxy_set_header X-Request-Id $request_id;', ''), /상관 ID|중복/],
+    ['edge drops traceparent forwarding', mutate(T, 'proxy_set_header traceparent "00-$edge_trace_id-$edge_span_id-$edge_trace_flags";', ''), /상관 ID|중복/],
+    ['edge drops proxy_hide_header X-Request-Id', mutate(T, 'proxy_hide_header X-Request-Id;', ''), /중복/],
+    ['edge restores global 300s read timeout', mutate(T, 'proxy_read_timeout 60s;', 'proxy_read_timeout 300s;'), /기본 proxy_read_timeout/],
+    ['location / overrides proxy_set_header and breaks inheritance', { ...repository, [T]: repository[T].replace(/(location \/ \{\r?\n)/, '$1        proxy_set_header X-Custom 1;\n') }, /location\(\/\).*상속을 끊습니다/],
+    ['location / overrides 300s read timeout', { ...repository, [T]: repository[T].replace(/(location \/ \{\r?\n)/, '$1        proxy_read_timeout 300s;\n') }, /기본 location\(\/\)/],
+    ['upload location drops 300s timeout', { ...repository, [T]: repository[T].replace(/(proxy_request_buffering off;\r?\n)\s*proxy_send_timeout 300s;\r?\n\s*proxy_read_timeout 300s;/, '$1') }, /멀티파트 업로드 location/],
+    ['websocket location drops 300s timeout', { ...repository, [T]: repository[T].replace(/(location ~ \^\/ws\(\?:\/\|\$\) \{\r?\n)\s*proxy_send_timeout 300s;\r?\n\s*proxy_read_timeout 300s;/, '$1') }, /WebSocket location/],
+    ['websocket location path drifts to /ws2', mutate(T, 'location ~ ^/ws(?:/|$) {', 'location ~ ^/ws2(?:/|$) {'), /WebSocket location/],
+  ];
+  for (const [name, files, expected] of cases) {
+    const errors = evaluateEdgeTrustBoundary(files);
+    assert.ok(errors.some((error) => expected.test(error)), `${name} was not detected: ${JSON.stringify(errors)}`);
+  }
+});

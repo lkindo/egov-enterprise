@@ -10,6 +10,7 @@ import {
   isTerminalReissueFailureCode,
 } from '@/lib/auth/auth-reissue-contract';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
+import { forwardedTraceHeaders } from '@/lib/api/forwarded-trace-headers';
 import {
   advanceAuthorizationRequestEpoch,
   assertCurrentAuthorizationRequest,
@@ -196,8 +197,12 @@ export function installAuthInterceptors(
       // 요청 범위 밖(빌드 타임)이면 headers() 가 실패하므로 토큰 처리와 분리해 조용히 건너뛴다.
       try {
         const { headers } = await import('next/headers');
+        const incomingHeaders = await headers();
         for (const [name, value] of Object.entries(forwardedClientIpHeaders(await headers()))) {
           if (!config.headers[name]) config.headers[name] = value;
+        }
+        for (const [name, value] of Object.entries(forwardedTraceHeaders(incomingHeaders))) {
+          if (!hasHeader(config.headers, name)) config.headers[name] = value;
         }
       } catch {
         // 요청 범위 밖 — 넘길 사용자 IP 가 없다.

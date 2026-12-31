@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
+import { forwardedTraceHeaders } from '@/lib/api/forwarded-trace-headers';
 import { canForwardSession, isSameRequestAuthority } from './request-origin';
 
 /** 일반 프록시·서버 액션의 본문 상한(MiB). 멀티파트 업로드는 전용 스트리밍 Route Handler 를 거친다(GAP-FE-002). */
@@ -181,6 +182,10 @@ export async function proxyStreamingMultipartUpload(
   if (accept) upstreamHeaders.set('Accept', accept);
   const acceptLanguage = request.headers.get('accept-language');
   if (acceptLanguage) upstreamHeaders.set('Accept-Language', acceptLanguage);
+  const traceHeaders = forwardedTraceHeaders(request.headers);
+  for (const [key, value] of Object.entries(traceHeaders)) {
+    upstreamHeaders.set(key, value);
+  }
   for (const [key, value] of Object.entries(forwardedClientIpHeaders(request.headers))) {
     upstreamHeaders.set(key, value);
   }
@@ -208,6 +213,9 @@ export async function proxyStreamingMultipartUpload(
     const responseHeaders = new Headers();
     const responseContentType = upstreamResponse.headers.get('content-type');
     if (responseContentType) responseHeaders.set('Content-Type', responseContentType);
+    const traceId = upstreamResponse.headers.get('x-trace-id');
+    if (traceId) responseHeaders.set('X-Trace-Id', traceId);
+    if (traceHeaders['X-Request-Id']) responseHeaders.set('X-Request-Id', traceHeaders['X-Request-Id']);
     responseHeaders.set('Cache-Control', 'no-store');
 
     return new NextResponse(upstreamResponse.body, {

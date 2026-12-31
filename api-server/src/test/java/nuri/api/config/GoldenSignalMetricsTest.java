@@ -137,6 +137,13 @@ class GoldenSignalMetricsTest {
     }
 
     @Test
+    @DisplayName("application.yml 은 liveness/readiness 프로브를 활성화하고 health 상세 노출은 when_authorized 로 유지한다")
+    void healthProbesEnabledWithoutOpeningAnonymousDetails() throws Exception {
+        assertThat(mainYamlProperty("management.endpoint.health.probes.enabled")).isEqualTo("true");
+        assertThat(mainYamlProperty("management.endpoint.health.show-details")).isEqualTo("when_authorized");
+    }
+
+    @Test
     @DisplayName("application.yml 의 유한 SLO 분포 설정이 http_server_requests_seconds_bucket 을 고정 버킷으로 노출한다")
     void httpServerLatencyBucketsBindFromApplicationSlo() throws Exception {
         String percentilesHistogram = mainYamlProperty("management.metrics.distribution.percentiles-histogram.http.server.requests");
