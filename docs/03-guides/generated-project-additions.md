@@ -114,6 +114,48 @@ node scripts/adopter-project.mjs verify
 
 DB 테이블·엔티티·API·화면·권한은 생성하지 않는다. 원본 인증과 환경 승인 상태는 바뀌지 않는다.
 
+#### 저장소를 연결하기 전에 경비 신청 시험하기
+
+위 명령을 실행한 멀티모듈 생성 프로젝트에서 `addedSources`에 세 파일이 있는지 확인한다. JDK 25로 아래 코드를 `build/ExpenseClaimCheck.java`에 저장한다. 저장소 대신 메모리 목록을 사용하므로 계정이나 DB가 필요 없다.
+
+```java
+import java.util.ArrayList;
+import local.expenseclaimdomain.ExpenseClaimDraft;
+import local.expenseclaimdomain.ExpenseClaimService;
+
+class ExpenseClaimCheck {
+    public static void main(String[] args) {
+        var saved = new ArrayList<ExpenseClaimDraft>();
+        var service = new ExpenseClaimService(draft -> {
+            saved.add(draft);
+            return draft;
+        });
+        var result = service.create("  출장비  ");
+        if (!result.title().equals("출장비") || !saved.equals(java.util.List.of(result))) {
+            throw new AssertionError("제목을 정리한 초안 한 건을 저장해야 합니다.");
+        }
+        for (String invalid : new String[] { null, "  " }) {
+            try {
+                service.create(invalid);
+                throw new AssertionError("제목이 없는 신청을 받았습니다.");
+            } catch (IllegalArgumentException expected) {
+                if (saved.size() != 1) throw new AssertionError("거부한 신청이 저장됐습니다.");
+            }
+        }
+        System.out.println("PASS");
+    }
+}
+```
+
+생성 프로젝트 루트에서 실행한다. 컴파일이 실패하면 이전에 만든 클래스로 시험하지 않도록 중단한다.
+
+```sh
+javac -d build/expense-check business-app/src/main/java/local/expenseclaimdomain/ExpenseClaimDraft.java business-app/src/main/java/local/expenseclaimdomain/ExpenseClaimRepository.java business-app/src/main/java/local/expenseclaimdomain/ExpenseClaimService.java
+java -cp build/expense-check build/ExpenseClaimCheck.java
+```
+
+`PASS`는 제목 검증과 저장 호출만 확인한다. 다음에는 업무 규칙을 초안에 추가하고 같은 예제에 거부할 입력을 넣어 확인한다. 새 저장소 구현 클래스를 직접 추가하면 [Java 파일 추가](#결속-해제-후-java-파일-추가) 절차로 등록한다. 영속화와 본인 조회는 [단계별 승인 범위와 검증](#단계별-승인-범위와-검증)을 따른다.
+
 ### 새 업무 패키지 가져오기
 
 원본 결속을 해제한 뒤 저장소 밖에서 패키지마다 폴더를 하나씩 준비한다. 한 폴더의 Java 파일은 같은 패키지를 선언해야 한다. `--from`을 여러 번 주면 서로 다른 패키지를 한 번에 등록한다. 아래 예는 `local.forms`와 `local.rules`를 함께 추가한다.

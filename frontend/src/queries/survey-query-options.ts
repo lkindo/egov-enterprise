@@ -1,4 +1,5 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { todayStorageYmd } from '@/lib/format-date';
 import { surveyParticipationService } from '@/services/foundation/survey/SurveyParticipationService';
 import { homeKeys } from '@/queries/home-keys';
 import { surveyKeys } from '@/queries/survey-keys';
@@ -9,10 +10,11 @@ export function surveyListOptions(
   keyword = '',
   status: 'ALL' | 'ACTIVE' | 'SCHEDULED' | 'CLOSED' | 'DRAFT' = 'ALL',
   responded?: boolean,
+  today = todayStorageYmd(),
 ) {
   const trimmed = keyword.trim();
   return queryOptions({
-    queryKey: surveyKeys.list(page, size, trimmed, status, responded),
+    queryKey: surveyKeys.list(page, size, trimmed, status, responded, today),
     queryFn: ({ signal }) => surveyParticipationService.getSurveys(
       {
         page,

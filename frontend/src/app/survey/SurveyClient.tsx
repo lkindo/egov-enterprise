@@ -71,16 +71,16 @@ export default function SurveyClient() {
     ? listState.pageSize
     : DEFAULT_PAGE_SIZE;
 
-  const surveyQuery = useQuery(surveyListOptions(page, pageSize, keyword, status, respondedFilter));
+  const today = useSurveyToday();
+  const surveyQuery = useQuery(surveyListOptions(page, pageSize, keyword, status, respondedFilter, today));
   const { data, isPending, isFetching, isPlaceholderData, isError, error, refetch } = surveyQuery;
   const isClamping = useQueryPageClamp({
     query: surveyQuery,
     page,
     size: pageSize,
-    keyForPage: (targetPage) => surveyKeys.list(targetPage, pageSize, keyword.trim(), status, respondedFilter),
+    keyForPage: (targetPage) => surveyKeys.list(targetPage, pageSize, keyword.trim(), status, respondedFilter, today),
     onPageChange: setPage,
   });
-  const today = useSurveyToday();
   const rows = data?.list ?? [];
 
   const handleResetAll = () => {

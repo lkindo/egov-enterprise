@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, RefreshCcw } from 'lucide-react';
-import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
+import { pollListKeys, pollStatusDay, surveyKeys } from '@/queries/survey-keys';
 import { Button } from '@/components/ui/button';
 import { SurveyFormDialog } from './SurveyFormDialog';
 import { getPollList } from '@/services/business/user/poll/PollUserService';
@@ -15,7 +15,7 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { toDisplayYmd } from '@/lib/format-date';
-import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
+import { useSurveyToday } from '@/app/survey/use-survey-today';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { getPollStatus, POLL_STATUS_LABEL } from '@/lib/poll-status';
@@ -59,7 +59,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
     : { onRowClick: undefined };
   const canCreatePoll = canManagePoll(user, 'POLL_CREATE');
   const [createOpen, setCreateOpen] = useState(false);
-  const todayYmd = useTodayStorageYmd();
+  const todayYmd = useSurveyToday();
 
   const [listState, updateListState] = useSessionListState('survey-manage', MANAGE_DEFAULTS);
   const [page, setPage] = useState(1);
@@ -69,12 +69,13 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
   const keyword = listState.keyword;
   const status: PollStatusFilter = VALID_STATUSES.has(listState.status) ? (listState.status as PollStatusFilter) : 'ALL';
   const statusParam = status === 'ALL' ? undefined : status;
+  const statusDay = pollStatusDay(status, todayYmd);
   const pageSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(listState.size)
     ? listState.size
     : DEFAULT_PAGE_SIZE;
 
   const pollQuery = useQuery({
-    queryKey: [...surveyKeys.adminPollsRoot, page, keyword, pageSize, status] as const,
+    queryKey: [...surveyKeys.adminPollsRoot, page, keyword, pageSize, status, ...statusDay] as const,
     // 여론조사(유형 001·002)만 — 온라인 투표는 투표 관리 화면이 소유한다.
     queryFn: () => getPollList({ page, size: pageSize, searchKeyword: keyword, kind: 'SATISFACTION', status: statusParam }),
   });
@@ -83,7 +84,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
     query: pollQuery,
     page,
     size: pageSize,
-    keyForPage: (targetPage) => [...surveyKeys.adminPollsRoot, targetPage, keyword, pageSize, status] as const,
+    keyForPage: (targetPage) => [...surveyKeys.adminPollsRoot, targetPage, keyword, pageSize, status, ...statusDay] as const,
     onPageChange: setPage,
   });
 
