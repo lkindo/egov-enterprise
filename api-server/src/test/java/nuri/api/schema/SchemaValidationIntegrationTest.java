@@ -305,6 +305,29 @@ class SchemaValidationIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("일정 소유구분코드 CHECK 제약이 존재하는 경우 검증 완료 상태로 있다")
+    void scheduleOwnershipCheckConstraintIsValidatedWhenTableExists() throws SQLException {
+        try (Connection conn = dataSource.getConnection(); Statement st = conn.createStatement()) {
+            boolean tableExists;
+            try (ResultSet rs = st.executeQuery("SELECT to_regclass('tb_schdl_info') IS NOT NULL")) {
+                rs.next();
+                tableExists = rs.getBoolean(1);
+            }
+            if (!tableExists) {
+                return;
+            }
+            try (ResultSet rs = st.executeQuery("""
+                    SELECT convalidated FROM pg_constraint
+                     WHERE conname = 'ck_tb_schdl_info_psn_se_cd'
+                       AND conrelid = 'tb_schdl_info'::regclass
+                    """)) {
+                assertThat(rs.next()).as("tb_schdl_info 에 ck_tb_schdl_info_psn_se_cd 제약이 있어야 한다").isTrue();
+                assertThat(rs.getBoolean(1)).as("ck_tb_schdl_info_psn_se_cd 는 검증 완료 상태여야 한다").isTrue();
+            }
+        }
+    }
+
     private static void assertPartialUniqueIfTableExists(Statement st, String tableName, String indexName,
                                                          String expectedKeyFragment, String expectedPredicate)
             throws SQLException {

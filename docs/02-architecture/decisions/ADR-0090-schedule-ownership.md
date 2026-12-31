@@ -22,6 +22,6 @@
 
 ## 배포와 복구
 
-[추가 마이그레이션](../../../api-server/src/main/resources/db/migration/V2_196__add_schedule_ownership.sql)은 NULL 허용 열 하나를 추가한다. 기존 행과 구버전의 등록은 NULL 그대로 개인 주관이므로 변환 배치와 열 제거가 없다. 짧은 배타 잠금이 필요하다. 5초 안에 잠금을 얻지 못하면 중단하고 잠금 원인을 해소한 뒤 다시 적용한다.
+[추가 마이그레이션](../../../api-server/src/main/resources/db/migration/V2_196__add_schedule_ownership.sql)은 NULL 허용 열 하나를 추가한다. 기존 행과 구버전의 등록은 NULL 그대로 개인 주관이므로 변환 배치와 열 제거가 없다. 짧은 배타 잠금이 필요하다. 5초 안에 잠금을 얻지 못하면 중단하고 잠금 원인을 해소한 뒤 다시 적용한다. 후속 [제약 추가](../../../api-server/src/main/resources/db/migration/V2_198__add_schedule_psn_se_cd_check.sql)(`NOT VALID`)와 [검증](../../../api-server/src/main/resources/db/migration/V2_199__validate_schedule_psn_se_cd_check.sql)(별도 트랜잭션 `VALIDATE CONSTRAINT`, 읽기·쓰기 비차단)으로 `ck_tb_schdl_info_psn_se_cd`(`NULL` 또는 `'1'`·`'2'`·`'3'`)를 DB 계층에서 강제한다. 제약만 되돌릴 때는 `V2_199` 적용 뒤에만 `ALTER TABLE tb_schdl_info DROP CONSTRAINT IF EXISTS ck_tb_schdl_info_psn_se_cd`를 사용한다(`V2_199` 실패 상태라면 오염 행을 정리하고 `V2_199`를 재실행한다. 다시 추가할 때는 새 마이그레이션으로 한다).
 
 별도 승인된 배포에서 열을 먼저 추가하고, 구버전 API와 예약 실행을 모두 교체한 뒤 공식 일정 등록을 개방한다. 구버전은 공식 일정도 개인 주관으로 취급한다. 첫 공식 일정 등록 전에는 열을 보존한 채 앱을 되돌릴 수 있다. 등록 후에는 구버전으로 되돌리지 않고 접근과 알림을 제한한 뒤 수정 버전을 배포한다. 배포 뒤에는 공식 일정의 주관·공유 범위 일치, 기존 공유 일정의 개인 주관 유지, 인사 이동 뒤 열람과 알림 대상을 확인한다.
