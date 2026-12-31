@@ -1,17 +1,29 @@
 package nuri.api.schema;
 
+import com.zaxxer.hikari.HikariDataSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.stream.Stream;
+import nuri.api.config.FlywayConnectionConfig;
 import nuri.foundation.core.exception.GlobalExceptionHandler;
+import nuri.foundation.core.persistence.VendorSqlConfig;
+import org.flywaydb.core.internal.jdbc.DriverDataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -251,6 +263,42 @@ class DatabaseExceptionTranslationIntegrationTest extends SharedPostgresMigratio
                     && VendorTestSql.vendor() != VendorTestSql.Vendor.CUBRID;
             assertEquals(1, jdbc.queryForObject(dual ? "SELECT 1 FROM DUAL" : "SELECT 1", Integer.class));
         }
+    }
+
+    /**
+     * 앱의 연결 풀에 걸린 소켓 읽기 제한이 기동 때의 스키마 이관을 끊으면 안 된다. 이관이 쓴 연결을 앱이 다시 쓸 때는 제한이 돌아와 있어야
+     * 한다. 다른 벤더의 연결에는 이 제한이 없다.
+     */
+    @Test
+    void migrationOutlivesTheSocketTimeoutThatStillBoundsTheApplication(@TempDir Path migrations) throws Exception {
+        if (VendorTestSql.vendorRun()) {
+            return;
+        }
+        Files.writeString(migrations.resolve("V1__wait_longer_than_the_socket_timeout.sql"), "SELECT pg_sleep(2);");
+        DriverDataSource database = (DriverDataSource) flyway(null).getConfiguration().getDataSource();
+        new ApplicationContextRunner()
+                // 개발 PC 의 SPRING_FLYWAY_* 를 물려받으면 이관이 다른 DB 로 가거나 돌지 않는다.
+                .withInitializer(context -> context.getEnvironment().getPropertySources()
+                        .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
+                .withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class, FlywayAutoConfiguration.class))
+                .withUserConfiguration(VendorSqlConfig.class, FlywayConnectionConfig.class)
+                .withPropertyValues("spring.datasource.url=" + database.getUrl(), "spring.datasource.username=" + database.getUser(),
+                        "spring.datasource.password=" + database.getPassword(), "spring.datasource.hikari.maximum-pool-size=2",
+                        "spring.datasource.hikari.data-source-properties.socketTimeout=1",
+                        "spring.flyway.locations=filesystem:" + migrations.toString().replace('\\', '/'))
+                .run(context -> {
+                    assertNull(context.getStartupFailure());
+                    try (Connection isolated = openConnection()) {
+                        assertEquals(1, jdbc(isolated).queryForObject(
+                                "SELECT count(*) FROM flyway_schema_history WHERE version = '1' AND success", Integer.class));
+                    }
+                    // 풀의 연결을 모두 꺼내면 이관이 쓴 연결이 반드시 들어 있다.
+                    HikariDataSource pool = context.getBean(HikariDataSource.class);
+                    try (Connection first = pool.getConnection(); Connection second = pool.getConnection()) {
+                        assertEquals(1_000, first.getNetworkTimeout());
+                        assertEquals(1_000, second.getNetworkTimeout());
+                    }
+                });
     }
 
     @Test
