@@ -216,7 +216,7 @@ final class BoardPolicySupport {
         return requestedStart != null && !requestedStart.equals(normalizeYmd(storedStart));
     }
 
-    /** 버전이 비어 있는 옛 게시글의 안내. tb_bbs_item.version 은 NOT NULL 이 아니다(보정·전환은 별도 승인 대상, 설계서 §7 B1). */
+    /** NOT NULL 전환을 마치지 않은 환경에서 버전이 비어 있는 옛 게시글의 안내. */
     static final String UNVERSIONED_POST_MESSAGE = "버전 정보가 없는 옛 글이라 고칠 수 없습니다. 관리자에게 데이터 보정을 요청해 주세요.";
 
     /**
