@@ -362,10 +362,8 @@ class HelpKnowledgeRetrieverTest {
                 assertThat(entry.content()).contains("새 비밀번호");
             });
         }
-        for (String question : List.of("비밀번호 바꾸는 법", "내 이메일 고치려면")) {
-            assertThat(retriever.retrieve(question, "/", true)).as("관리자가 묻는 제 계정: %s", question)
-                    .first().extracting(HelpKnowledgeEntry::sourceId).asString().startsWith("manual:core/user-login-account-security.md#");
-        }
+        assertThat(retriever.retrieve("비밀번호 바꾸는 법", "/", true)).as("관리자가 묻는 제 비밀번호")
+                .first().extracting(HelpKnowledgeEntry::sourceId).asString().startsWith("manual:core/user-login-account-security.md#");
         assertThat(retriever.retrieve("비밀번호 초기화해 주는 방법", "/", true))
                 .first().extracting(HelpKnowledgeEntry::sourceId).asString().startsWith("manual:core/admin-user-department-manage.md#");
         assertThat(retriever.retrieve("비밀번호 잊어버렸어요", "/my-info", false))

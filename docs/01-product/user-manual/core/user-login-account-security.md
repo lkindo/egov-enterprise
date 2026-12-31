@@ -7,8 +7,6 @@ routes:
   - /login
 keywords:
   - 전화번호
-  - 이메일 변경
-  - 이메일 수정
   - 프로필
   - OTP
   - 2단계 인증
