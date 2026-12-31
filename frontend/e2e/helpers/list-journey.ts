@@ -67,8 +67,8 @@ async function search(l: Locator, s: string) {
  * abcde 가 되어 거부되므로, 낱말 앞뒤 허용 글자 수를 넘기는 고정 글자를 뒤에 붙인다.
  */
 const randomPassword = () => 'T9!a' + randomBytes(7).toString('hex') + 'Zk#m';
-async function createUser(adminApi: APIRequestContext, t: string) {
-  const id = 'rv' + t;
+async function createUser(adminApi: APIRequestContext, t: string, idPrefix: 'rv' | 'a0' = 'rv') {
+  const id = idPrefix + t;
   await writeData(adminApi, users, {
     userId: id,
     userNm: '실측' + t.slice(-6),
