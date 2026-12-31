@@ -512,6 +512,7 @@ export default function NoteHubClient() {
       <TabPanel id={NOTE_TABPANEL_ID} aria-labelledby={noteTabId(tab)}>
         <StandardDataTable
           accessibleLabel={tab === 'received' ? '받은 쪽지 목록' : '보낸 쪽지 목록'}
+          keyField="noteSn"
           columns={columns}
           data={notes}
           loading={loading || recovering}
