@@ -5,10 +5,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -172,6 +175,128 @@ class ScheduleBigintMigrationIntegrationTest extends SharedPostgresMigrationTest
         }
     }
 
+    @Test
+    @DisplayName("V2_198 은 NOT VALID 로 소유구분코드 CHECK 를 스테이징하고 V2_199 는 기존 행 검증 및 멱등 재실행을 통과한다")
+    void v2198AndV2199AddAndValidateScheduleOwnershipCheck() throws Exception {
+        resetPublicSchema();
+        try {
+            AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.197")));
+
+            try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+                statement.executeUpdate("""
+                        INSERT INTO tb_schdl_info(schdl_nm, schdl_se_cd, psn_se_cd)
+                        VALUES ('기존 미지정', '2', NULL),
+                               ('기존 개인', '2', '1'),
+                               ('기존 부서', '1', '2'),
+                               ('기존 전사', '3', '3')
+                        """);
+            }
+
+            flyway(MigrationVersion.fromVersion("2.198")).migrate();
+            try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+                assertThat(constraintValidated(statement, "tb_schdl_info", "ck_tb_schdl_info_psn_se_cd")).isFalse();
+
+                statement.executeUpdate("""
+                        INSERT INTO tb_schdl_info(schdl_nm, schdl_se_cd, psn_se_cd)
+                        VALUES ('신규 미지정', '2', NULL),
+                               ('신규 개인', '2', '1'),
+                               ('신규 부서', '1', '2'),
+                               ('신규 전사', '3', '3')
+                        """);
+                for (String invalid : new String[]{"0", "4", "9", "", " "}) {
+                    assertCheckViolation(statement,
+                            "INSERT INTO tb_schdl_info(schdl_nm, psn_se_cd) VALUES ('잘못된 소유', '%s')".formatted(invalid),
+                            "ck_tb_schdl_info_psn_se_cd");
+                }
+                assertCheckViolation(statement,
+                        "UPDATE tb_schdl_info SET psn_se_cd = '9' WHERE schdl_nm = '기존 개인'",
+                        "ck_tb_schdl_info_psn_se_cd");
+            }
+
+            flyway(MigrationVersion.fromVersion("2.199")).migrate();
+            String v2199 = resource("/db/migration/V2_199__validate_schedule_psn_se_cd_check.sql");
+            try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+                assertThat(constraintValidated(statement, "tb_schdl_info", "ck_tb_schdl_info_psn_se_cd")).isTrue();
+                try (ResultSet rows = statement.executeQuery("SELECT count(*) FROM tb_schdl_info")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getLong(1)).isEqualTo(8L);
+                }
+                for (String invalid : new String[]{"0", "4", ""}) {
+                    assertCheckViolation(statement,
+                            "INSERT INTO tb_schdl_info(schdl_nm, psn_se_cd) VALUES ('검증후 잘못된 소유', '%s')".formatted(invalid),
+                            "ck_tb_schdl_info_psn_se_cd");
+                }
+                // 멱등 재실행: 이미 검증된 제약은 오류 없이 건너뛴다.
+                statement.execute(v2199);
+                assertThat(constraintValidated(statement, "tb_schdl_info", "ck_tb_schdl_info_psn_se_cd")).isTrue();
+            }
+        } finally {
+            resetPublicSchema();
+        }
+    }
+
+    @Test
+    @DisplayName("V2_198 은 기존 오염 행이 있어도 신규 위반을 즉시 차단하고 V2_199 는 오염 행·누락 제약에서 실패한다")
+    void v2198StagesNotValidAndV2199FailsClosedOnCorruptOrMissingConstraint() throws Exception {
+        resetPublicSchema();
+        try {
+            AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.197")));
+
+            try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+                statement.executeUpdate(
+                        "INSERT INTO tb_schdl_info(schdl_nm, schdl_se_cd, psn_se_cd) VALUES ('오염 레거시', '2', '9')");
+            }
+
+            flyway(MigrationVersion.fromVersion("2.198")).migrate();
+            String v2199 = resource("/db/migration/V2_199__validate_schedule_psn_se_cd_check.sql");
+            try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+                assertThat(constraintValidated(statement, "tb_schdl_info", "ck_tb_schdl_info_psn_se_cd")).isFalse();
+                assertCheckViolation(statement,
+                        "INSERT INTO tb_schdl_info(schdl_nm, psn_se_cd) VALUES ('신규 오염', '4')",
+                        "ck_tb_schdl_info_psn_se_cd");
+                assertCheckViolation(statement,
+                        "INSERT INTO tb_schdl_info(schdl_nm, psn_se_cd) VALUES ('신규 빈값', '')",
+                        "ck_tb_schdl_info_psn_se_cd");
+                // PostgreSQL 의 NOT VALID 제약은 기존 행의 다른 컬럼 UPDATE 시에도 행 전체를 검사한다.
+                assertCheckViolation(statement,
+                        "UPDATE tb_schdl_info SET schdl_nm = '제목만 수정' WHERE psn_se_cd = '9'",
+                        "ck_tb_schdl_info_psn_se_cd");
+
+                connection.setAutoCommit(false);
+                try {
+                    assertThatThrownBy(() -> statement.execute(v2199))
+                            .isInstanceOfSatisfying(SQLException.class, error -> {
+                                assertThat(error.getSQLState()).isEqualTo("23514");
+                                assertThat(error.getMessage()).contains("ck_tb_schdl_info_psn_se_cd");
+                            });
+                } finally {
+                    connection.rollback();
+                    connection.setAutoCommit(true);
+                }
+
+                statement.executeUpdate("UPDATE tb_schdl_info SET psn_se_cd = '1' WHERE psn_se_cd = '9'");
+
+                connection.setAutoCommit(false);
+                try {
+                    statement.execute("ALTER TABLE tb_schdl_info DROP CONSTRAINT ck_tb_schdl_info_psn_se_cd");
+                    assertThatThrownBy(() -> statement.execute(v2199))
+                            .hasMessageContaining("스테이징 CHECK 제약")
+                            .hasMessageContaining("ck_tb_schdl_info_psn_se_cd");
+                } finally {
+                    connection.rollback();
+                    connection.setAutoCommit(true);
+                }
+            }
+
+            flyway(MigrationVersion.fromVersion("2.199")).migrate();
+            try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
+                assertThat(constraintValidated(statement, "tb_schdl_info", "ck_tb_schdl_info_psn_se_cd")).isTrue();
+            }
+        } finally {
+            resetPublicSchema();
+        }
+    }
+
     private void resetPublicSchema() throws SQLException {
         try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
             connection.setAutoCommit(true);
@@ -184,6 +309,20 @@ class ScheduleBigintMigrationIntegrationTest extends SharedPostgresMigrationTest
         assertThatThrownBy(() -> statement.executeUpdate(sql))
                 .isInstanceOfSatisfying(SQLException.class,
                         error -> assertThat(error.getSQLState()).isEqualTo("23514"));
+    }
+
+    private static void assertCheckViolation(Statement statement, String sql, String expectedConstraint) {
+        assertThatThrownBy(() -> statement.executeUpdate(sql))
+                .isInstanceOfSatisfying(SQLException.class, error -> {
+                    assertThat(error.getSQLState()).isEqualTo("23514");
+                    assertThat(error.getMessage()).contains(expectedConstraint);
+                });
+    }
+
+    private static String resource(String path) throws IOException {
+        try (var stream = Objects.requireNonNull(ScheduleBigintMigrationIntegrationTest.class.getResourceAsStream(path), path)) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     private static boolean constraintValidated(Statement statement, String tableName, String constraintName)
