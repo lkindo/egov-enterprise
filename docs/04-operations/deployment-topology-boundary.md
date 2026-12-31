@@ -36,7 +36,9 @@
 node scripts/heavy-run-queue.mjs run --kind gradle -- ./gradlew :api-server:schemaValidationTest --tests '*JdbcUserRateLimitStoreIntegrationTest'
 ```
 
-이 시험은 한 JVM에서 같은 연결 풀을 쓴다. 다중 호스트 전환 전에는 각 API 노드에서 같은 저장소 설정과 대상 DB를 사용하는지 확인하고, 실제 전송을 차단한 시험 환경에서 두 노드의 예약 성공 건수를 합산한다. API 전역 제한과 대시보드 접속 수는 별도로 확인한다.
+위 비교는 한 JVM에서 같은 연결 풀을 쓴다. 같은 시험 클래스의 `sharesEachChannelQuotaAcrossIndependentConnectionPools`는 두 번째 연결 풀과 트랜잭션 관리자를 열어 같은 PostgreSQL에 접속한다. 같은 사용자의 메일·문자·매뉴얼 AI 채팅을 차례로 시험하며 앞 채널의 예약을 남겨 둔다. 각 채널에서 8건 중 5건이 성공하고 3건이 거절돼야 한다.
+
+다중 호스트 전환 전에는 각 API 노드의 저장소 설정과 대상 DB가 일치하는지 확인하고, 실제 전송을 차단한 시험 환경에서 두 노드의 예약 성공 건수를 합산한다. API 전역 제한과 [대시보드 접속 수](observability-baseline.md#다중-노드-접속-수와-발송-한도-확인)는 별도로 확인한다.
 
 ## 3. 한 설문의 동시 제출 상한
 

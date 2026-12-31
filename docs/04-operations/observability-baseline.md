@@ -34,6 +34,8 @@ Golden Signals의 `Connected Sessions and Dispatch Quota Storage` 패널은 `ego
 - `nuri_dashboard_sessions`는 애플리케이션별로 인증된 소켓 연결 수를 합산한다. 한 사람이 여러 탭을 열면 여러 연결로 센다. 화면의 실시간 값은 접속한 서버 범위로 유지한다.
 - `nuri_dispatch_quota_jdbc`의 애플리케이션별 최솟값이 0이면 내장 JDBC 저장소를 쓰지 않는 노드가 있다. 1이면 해당 애플리케이션의 모든 수집 대상이 내장 JDBC를 쓴다. 메일·문자·매뉴얼 AI 채팅 한도를 공유하려면 [배포 조건](deployment-topology-boundary.md)에 따라 모든 노드에 `USER_RATE_LIMIT_STORE=database`를 적용하고 같은 PostgreSQL 원장을 가리키는지 별도로 확인한다. 이 값으로 API 전역 요청 한도의 공유 여부를 판단할 수 없다.
 
+2026-12-31에 [패널의 두 쿼리](../../config/observability/grafana/dashboards/egov-golden-signals.json)를 `promtool test rules`로 검증했다. 합성 노드 둘의 접속 수 2·3건은 5건, 두 노드가 모두 0건일 때는 0건으로 표시됐다. 한 노드만 메모리 저장소이면 JDBC 최솟값은 0이었다. 한 노드의 수집 실패 시 두 결과가 모두 사라졌고, 수집에 성공한 노드에서 지표 하나만 누락하면 해당 결과만 사라졌다. 실제 배포 대상 목록과 DB 연결은 위 절차로 따로 대조한다.
+
 ## 2. JSON 로그 켜기
 
 수집기(Filebeat·Fluent Bit·Loki 등)를 붙일 때 API 의 프로파일에 `json-logs` 를 더한다. 서버 overlay 에 둔다.
