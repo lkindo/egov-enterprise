@@ -43,28 +43,30 @@ export function BannerSlider() {
   const rotating = banners.length > 1 && !rotationStopped && !hovered;
 
   useEffect(() => {
+    const controller = new AbortController();
     const fetchBanners = async () => {
       try {
-        const data = await bannerService.getReflectedBanners();
+        const data = await bannerService.getReflectedBanners({ signal: controller.signal });
+        if (controller.signal.aborted) return;
         setBanners(data || []);
       } catch (error: unknown) {
+        if (controller.signal.aborted) return;
         // [2026-09-16] 취소는 실패가 아니다 — 인증 상태가 바뀌어 이전 요청 결과를 버린 것이다.
         //   콘솔 오류로 남기면 e2e 오류 감지기가 진짜 오류와 섞어 세고, 재시도로 통과해도 flaky 가 된다.
         //   [2026-11-16] 세션이 끝나 로그인 화면으로 넘어가는 중의 거절도 같다(isSessionExpiredRejection).
         if (!isCanceledRequest(error) && !isSessionExpiredRejection(error)) {
           const err = error as { response?: { status?: number } };
-          if (err.response?.status === 403) {
-            console.warn('>>> [BannerSlider] Access denied (403). Banners will not be displayed for this user.');
-          } else {
+          if (err.response?.status !== 403) {
             logErrorSafely('>>> [BannerSlider] Failed to fetch banners:', error);
           }
         }
         setBanners([]);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
-    fetchBanners();
+    void fetchBanners();
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {

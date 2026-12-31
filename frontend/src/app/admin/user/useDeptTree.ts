@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   KeyboardSensor,
   PointerSensor,
@@ -15,6 +15,7 @@ import {
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { deptAdminService, Department } from '@/services/foundation/system/DeptAdminService';
 import { userOrgKeys } from '@/queries/user-org-keys';
+import { keepCachedPreviousData } from '@/lib/query/list-query-defaults';
 import { flattenDeptTree, listToDeptTree, getDeptProjection, reparentFlattened, shiftFlattened, FlattenedDept } from './departments/treeUtils';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { INDENTATION_WIDTH } from './UserOrgHubParts';
@@ -37,6 +38,7 @@ export function useDeptTree({
   /** 드래그를 시작한 부서를 선택 상태로 만든다(선택은 허브가 소유한다). */
   onDragSelect: (ognzId: string) => void;
 }) {
+  const queryClient = useQueryClient();
   const {
     data: deptsData, isLoading: isDeptsLoading, isError: isDeptsError, error: deptsError, refetch: refetchDepts,
     isPlaceholderData: isDeptsPlaceholder,
@@ -56,7 +58,7 @@ export function useDeptTree({
         교체되고 저장하지 않은 드래그 편집도 함께 사라진다. 검색어가 없는 최초 로드의 승격은 전역 규칙에 맡긴다.
       throwOnError 에 undefined 를 넘기면 전역 기본값을 덮으므로 조건부로만 지정한다.
     */
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) => keepCachedPreviousData(queryClient, previous, previousQuery),
     ...(deptKeyword ? { throwOnError: false } : {}),
   });
 

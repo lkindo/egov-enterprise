@@ -183,7 +183,7 @@ const groups = [
 ];
 const details = [
   { cdId: 'GRP1', dtlCd: 'ACTIVE', dtlCdNm: '활성', dtlCdExpln: '정상 사용', useYn: 'Y' },
-  { cdId: 'GRP1', dtlCd: 'STOP', dtlCdNm: '중지', dtlCdExpln: '', useYn: 'N' },
+  { cdId: 'GRP1', dtlCd: 'STOP', dtlCdNm: '중지', dtlCdExpln: '', useYn: 'N', version: 0 },
 ];
 
 function renderClient(
@@ -518,7 +518,7 @@ describe('CommonCodeClient', () => {
     })));
 
     fireEvent.click(screen.getByRole('button', { name: '중지 코드 삭제' }));
-    await waitFor(() => expect(mocks.deleteDetail).toHaveBeenCalledWith(null, { cdId: 'GRP1', dtlCd: 'STOP' }));
+    await waitFor(() => expect(mocks.deleteDetail).toHaveBeenCalledWith(null, { cdId: 'GRP1', dtlCd: 'STOP', version: 0 }));
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('중지') }));
   });
 

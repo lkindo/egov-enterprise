@@ -66,7 +66,7 @@ vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.to
 
 const boxes = [
   { deptTaskBoxSn: 1, deptTaskBoxNm: '기획', deptId: 'D1', deptNm: '기획부', sortOrdr: 1, version: 3 },
-  { deptTaskBoxSn: 2, deptTaskBoxNm: '인사', deptId: undefined, sortOrdr: undefined },
+  { deptTaskBoxSn: 2, deptTaskBoxNm: '인사', deptId: undefined, sortOrdr: undefined, version: 5 },
 ];
 
 function renderDialog(onClose = vi.fn()) {
@@ -285,20 +285,23 @@ describe('DeptJobBoxManageDialog', () => {
   it('삭제는 확인 뒤 한 번만 부르고 pending 동안 disabled·aria-busy 이며, 실패(산하 업무 409)는 토스트로 드러내고 행을 남긴다', async () => {
     let rejectDelete: (reason?: unknown) => void = () => undefined;
     mocks.deleteDeptJobBox.mockImplementation(() => new Promise<void>((_resolve, reject) => { rejectDelete = reject; }));
-    renderDialog();
+    const { client } = renderDialog();
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const list = await screen.findByRole('list', { name: '업무함 목록' });
     const deleteButton = within(list).getByRole('button', { name: '기획 삭제' });
     fireEvent.dblClick(deleteButton);
     fireEvent.click(deleteButton);
 
     await waitFor(() => expect(mocks.deleteDeptJobBox).toHaveBeenCalledTimes(1));
-    expect(mocks.deleteDeptJobBox).toHaveBeenCalledWith(1);
+    expect(mocks.deleteDeptJobBox).toHaveBeenCalledWith(1, 3);
     expect(deleteButton).toBeDisabled();
     expect(deleteButton).toHaveAttribute('aria-busy', 'true');
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: '업무함 삭제', variant: 'destructive' }));
 
     await act(async () => rejectDelete({ response: { status: 409, data: { message: '업무가 남아 있어 삭제할 수 없습니다.' } } }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dept-job-boxes'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['work-jobs'] });
     expect(within(list).getByText('기획')).toBeInTheDocument();
     await waitFor(() => expect(within(list).getByRole('button', { name: '기획 삭제' })).not.toBeDisabled());
     expect(within(list).getByRole('button', { name: '기획 삭제' })).toHaveAttribute('aria-busy', 'false');
@@ -310,7 +313,7 @@ describe('DeptJobBoxManageDialog', () => {
     const list = await screen.findByRole('list', { name: '업무함 목록' });
     await user.click(within(list).getByRole('button', { name: '인사 삭제' }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('업무함을 삭제했습니다.', 'success'));
-    expect(mocks.deleteDeptJobBox).toHaveBeenCalledWith(2);
+    expect(mocks.deleteDeptJobBox).toHaveBeenCalledWith(2, 5);
     await waitFor(() => expect(mocks.getDeptJobBoxes).toHaveBeenCalledTimes(2));
   });
 
@@ -331,9 +334,10 @@ describe('DeptJobBoxManageDialog', () => {
       deptId: 'D1',
       deptNm: '기획부',
       sortOrdr: idx + 1,
+      version: idx + 1,
     }));
     const page2Boxes = [
-      { deptTaskBoxSn: 11, deptTaskBoxNm: '마지막함', deptId: 'D1', deptNm: '기획부', sortOrdr: 11 },
+      { deptTaskBoxSn: 11, deptTaskBoxNm: '마지막함', deptId: 'D1', deptNm: '기획부', sortOrdr: 11, version: 9 },
     ];
     mocks.getDeptJobBoxes.mockImplementation(({ page }: { page?: number }) => Promise.resolve(
       page === 2
@@ -350,7 +354,7 @@ describe('DeptJobBoxManageDialog', () => {
     expect(within(page2List).getByText('마지막함')).toBeInTheDocument();
 
     await user.click(within(page2List).getByRole('button', { name: '마지막함 삭제' }));
-    await waitFor(() => expect(mocks.deleteDeptJobBox).toHaveBeenCalledWith(11));
+    await waitFor(() => expect(mocks.deleteDeptJobBox).toHaveBeenCalledWith(11, 9));
     await waitFor(() => expect(mocks.getDeptJobBoxes).toHaveBeenLastCalledWith(
       { page: 1, size: 10 },
       expect.objectContaining({ signal: expect.any(AbortSignal), suppressErrorToast: true }),

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { failure, meeting, todo } from '@/components/business/meeting/__tests__/meeting-fixture';
 import { announceNotificationsChanged } from '@/lib/notifications/notification-sync';
+import { deptJobKeys } from '@/queries/dept-job-keys';
 import type * as MeetingServiceModule from '@/services/business/meeting/meetingService';
 import MeetingDetailClient from '../[id]/MeetingDetailClient';
 import MeetingsClient from '../MeetingsClient';
@@ -35,7 +36,7 @@ vi.mock('@/services/business/meeting/meetingService', async (load) => ({ ...awai
 const ROW = { mtgSn: 7, mtgNm: '주간 회의', mtgYmd: '20261228', mtgBgngHm: '1000', mtgEndHm: '1100', mtgSttsCd: 'CFMTN', authorNm: '김서기', mine: false, attendees: 3, acknowledged: 1 };
 const TODO = { ...todo(), mtgSn: 7, mtgNm: '주간 회의', cfmtnCycl: 2 };
 const page = (list: object[]) => ({ list, total: list.length });
-const show = (ui: ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+const show = (ui: ReactElement, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const CONFIRMED = { mtgSttsCd: 'CFMTN' as const, cfmtnCycl: 2, cfmtnDt: '2026-12-28T11:10:00' };
 
@@ -164,7 +165,9 @@ describe('회의록 상세', () => {
     ] }));
     let reject!: (reason: unknown) => void;
     mocks.createDeptJob.mockReturnValueOnce(new Promise<number>((_, refuse) => { reject = refuse; }));
-    show(<MeetingDetailClient mtgSn={7} />);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    show(<MeetingDetailClient mtgSn={7} />, queryClient);
     const make = await screen.findByRole('button', { name: '견적 받기 업무로 만들기' });
     act(() => { fireEvent.click(make); fireEvent.click(make); });
     await waitFor(() => expect(mocks.createDeptJob).toHaveBeenCalledWith(7, 11, 2));
@@ -174,9 +177,15 @@ describe('회의록 상세', () => {
     await act(async () => reject(failure(409, { message: '담당자가 부서 업무를 쓸 수 없는 사람입니다.' })));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('담당자가 부서 업무를 쓸 수 없는 사람입니다.', 'error'));
     expect(mocks.createDeptJob).toHaveBeenCalledTimes(1);
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: deptJobKeys.jobsRoot });
     expect(screen.getAllByRole('button', { name: /업무로 만들기/ }).map((button) => button.textContent)).toEqual(['견적 받기 업무로 만들기', '간식 준비 업무로 만들기']);
     expect(screen.getByText(/부서 업무로 진행/)).toBeInTheDocument();
     expect(screen.getByText(/업무가 지워졌습니다/)).toBeInTheDocument();
+
+    mocks.createDeptJob.mockResolvedValueOnce(99);
+    fireEvent.click(screen.getByRole('button', { name: '간식 준비 업무로 만들기' }));
+    await waitFor(() => expect(mocks.createDeptJob).toHaveBeenCalledWith(7, 14, 2));
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: deptJobKeys.jobsRoot }));
   });
 
   it('첨부는 번호를 받은 사람에게만 열어 주고, 나머지에게는 있다는 것만 말한다', async () => {

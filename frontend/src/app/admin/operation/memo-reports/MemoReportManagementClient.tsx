@@ -19,7 +19,7 @@ import { StandardModal } from '@/app/components/ui/standard-modal';
 import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { isConflictError, keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { isConflictError, keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { fileService } from '@/services/foundation/file/FileService';
@@ -639,7 +639,7 @@ export default function MemoReportManagementClient() {
     enabled: (activeTab !== 'ALL' || isAdmin) && !awaitingPageReset,
     // 쪽·검색어를 바꾸는 동안은 이전 목록을 두되, 다른 탭의 행·건수를 이 탭의 것처럼 보이지 않게 한다.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === activeTab ? keepPreviousPageData(previous) : undefined,
+      previousQuery?.queryKey[1] === activeTab ? keepCachedPreviousPageData(queryClient, previous, previousQuery) : undefined,
   });
   const { data: reportsData, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = reportsQuery;
   const recovering = useQueryPageClamp({

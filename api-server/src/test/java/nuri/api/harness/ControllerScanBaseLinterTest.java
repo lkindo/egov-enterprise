@@ -24,9 +24,9 @@ import static org.junit.jupiter.api.Assertions.fail;
  *
  * <p>[문제] 이 저장소의 컨트롤러 계열 하네스 린터들은 패키지 상수
  * {@code "nuri.api.controller"} 를 스캔 베이스로 쓴다. 그런데 api-server 의 프로덕션 소스는
- * {@code nuri} 아래에 <b>패키지 루트가 여러 개</b>로 갈라져 있다(2026-08-16 실측:
- * {@code nuri.api} 81파일 · {@code nuri.config} 6파일 · {@code nuri.apiserver} 2파일).
- * 즉 누군가 {@code nuri.config} 나 {@code nuri.apiserver} 아래에 컨트롤러를 새로 만들면
+ * {@code nuri} 아래에 <b>패키지 루트가 여러 개</b>로 갈라져 있다({@code nuri.api} · {@code nuri.config};
+ * 이전 {@code nuri.apiserver} 는 {@code nuri.api.config} 로 통합됐다).
+ * 즉 누군가 {@code nuri.config} 등 스캔 베이스 밖에 컨트롤러를 새로 만들면
  * <b>그 컨트롤러는 컨트롤러 린터들의 시야 밖에서 조용히 살아간다</b> —
  * 인가 애노테이션 검사·핸들러 배선 검사·springdoc 선언 동기화 검사가 전부 그 파일을 보지 못한다.
  *
@@ -69,13 +69,12 @@ class ControllerScanBaseLinterTest {
             Pattern.compile("^\\s*package\\s+([A-Za-z_$][\\w$.]*)\\s*;", Pattern.MULTILINE);
 
     /**
-     * [동결 2026-08-16] api-server 프로덕션 소스의 {@code nuri} 직속 패키지 루트 census.
-     * <p>{@code api}=81파일 · {@code config}=6파일 · {@code apiserver}=2파일.
+     * [동결] api-server 프로덕션 소스의 {@code nuri} 직속 패키지 루트 census.
+     * <p>{@code nuri.apiserver} 는 {@code nuri.api.config} 로 통합해 {@code api}·{@code config} 두 루트만 남긴다.
      * <p>래칫의 정상 방향은 <b>감소</b>(루트 통합)다. 줄였다면 이 목록도 함께 줄일 것.
      */
     private static final Set<String> FROZEN_PACKAGE_ROOTS = new TreeSet<>(Set.of(
             "api",
-            "apiserver",
             "config"
     ));
 

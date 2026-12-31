@@ -41,7 +41,7 @@ public class PolicyApiController {
         // 목록 조회(getPolicies)와 동일한 필드명(plcyTypeCd/plcyTtl/plcyCn)으로 응답한다.
         PolicyService.Policy result = policyService.getPolicy(type)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
-                        "등록된 정책이 없습니다: " + type));
+                        "등록된 정책이 없습니다."));
 
         return ResponseEntity.ok(ApiResponse.success(result));
     }
@@ -71,6 +71,7 @@ public class PolicyApiController {
     }
 
     @Operation(summary = "시스템 정책 신규 등록", description = "기존 정책 쓰기 권한으로 새 유형을 등록한다. 기존 유형은 덮어쓰지 않으며 공개 범위는 변경하지 않는다.")
+    @nuri.api.support.ConflictResponse("동일 유형의 정책이 이미 등록된 경우(C008)")
     @nuri.foundation.core.annotation.SensitiveOperation("시스템 정책 등록")
     @PostMapping("/{type}")
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)

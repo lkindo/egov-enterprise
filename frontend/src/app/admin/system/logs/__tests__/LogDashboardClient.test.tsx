@@ -57,6 +57,7 @@ vi.mock('@/app/components/patterns/full-result-export', () => ({
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ getQueryCache: () => ({ get: () => undefined }) }),
   useQuery: (options: unknown) => {
     dashboardHarness.latestQueryOptions = options;
     return {

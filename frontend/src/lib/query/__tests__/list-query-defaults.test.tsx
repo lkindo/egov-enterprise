@@ -6,6 +6,8 @@ import {
   createAppQueryClient,
   getHttpStatus,
   isPageShaped,
+  keepCachedPreviousData,
+  keepCachedPreviousPageData,
   keepPreviousPageData,
   shouldPromoteQueryError,
   shouldRetryQuery,
@@ -38,6 +40,17 @@ describe('list-query-defaults 판정', () => {
     expect(keepPreviousPageData(previous)).toBe(previous);
     expect(keepPreviousPageData([{ id: 1 }])).toBeUndefined();
     expect(keepPreviousPageData({ id: 1, name: '이전 상세' })).toBeUndefined();
+  });
+
+  it('keepCachedPreviousData 는 캐시에 남은 같은 조회일 때만 배열형·단건 이전 데이터를 유지한다', () => {
+    const client = createAppQueryClient();
+    const cache = client.getQueryCache();
+    const query = cache.build(client, { queryKey: ['dept-tree', ''] });
+    const rows = [{ id: 'D1' }];
+    expect(keepCachedPreviousData(client, rows, query)).toBe(rows);
+    expect(keepCachedPreviousPageData(client, rows, query)).toBeUndefined();
+    cache.remove(query);
+    expect(keepCachedPreviousData(client, rows, query)).toBeUndefined();
   });
 
   it('상태 코드는 response.status 를 먼저 보고, 없으면 평탄화된 status·statusCode 를 본다', () => {

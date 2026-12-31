@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import jakarta.validation.Validation;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import nuri.business.core.bulk.BulkProblem;
 import nuri.business.core.bulk.BulkRow;
@@ -138,6 +139,8 @@ class UserBulkRegistrationTest {
     @DisplayName("해시를 모두 계산한 뒤 잠그고, 임시 비밀번호로 저장하고, 등록한 사람을 원장에 한 번 남긴다")
     void registersAll() {
         given(deptManageRepository.existsById("HR")).willReturn(true);
+        given(deptManageRepository.findByIdForUpdate("HR"))
+                .willReturn(Optional.of(DeptManage.builder().ognzId("HR").ognzNm("인사팀").build()));
 
         assertThat(users.registerUsers(List.of(dto("kim01", "HR"), dto("lee01", null)))).isEqualTo(2);
 

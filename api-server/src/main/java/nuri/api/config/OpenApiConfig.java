@@ -1,4 +1,4 @@
-package nuri.apiserver.config;
+package nuri.api.config;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -25,9 +25,8 @@ import nuri.api.support.SortableBy;
 import nuri.business.security.annotation.LoginUser;
 import nuri.business.security.authorization.PermissionPolicy;
 import nuri.foundation.security.service.CustomUserDetails;
+import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
 import org.springdoc.core.customizers.GlobalOperationCustomizer;
-import org.springdoc.core.customizers.OpenApiCustomizer;
-import org.springdoc.core.customizers.OperationCustomizer;
 import org.springdoc.core.models.GroupedOpenApi;
 import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -70,7 +69,7 @@ public class OpenApiConfig {
      * (H4 — 의미가 다른 호출부를 같은 방식으로 쓸어담지 않는다.)
      */
     @Bean
-    public OperationCustomizer jsonEnvelopeProducesCustomizer() {
+    public GlobalOperationCustomizer jsonEnvelopeProducesCustomizer() {
         return (operation, handlerMethod) -> {
             ApiResponses responses = operation.getResponses();
             if (responses == null) {
@@ -86,7 +85,7 @@ public class OpenApiConfig {
      * 선언했으면 그쪽을 둔다. 본문은 다른 오류 응답과 같은 표준 봉투다.
      */
     @Bean
-    public OperationCustomizer conflictResponseCustomizer() {
+    public GlobalOperationCustomizer conflictResponseCustomizer() {
         return (operation, handlerMethod) -> {
             nuri.api.support.ConflictResponse conflict = handlerMethod.getMethodAnnotation(nuri.api.support.ConflictResponse.class);
             ApiResponses responses = operation.getResponses();
@@ -226,13 +225,12 @@ public class OpenApiConfig {
      * <p>{@code OperationCustomizer} 가 아니라 {@code OpenApiCustomizer} 인 이유: 401/404 판정에
      * <b>경로 문자열</b>이 필요한데, {@code Operation} 객체는 자신이 어느 경로에 속하는지 모른다.
      *
-     * <p>적용 범위: 이 customizer 와 {@code jsonEnvelopeProducesCustomizer} 는 기본 문서({@code /v3/api-docs} — 커밋하는
-     * {@code api-docs.json} 계약 정본)에 걸린다. {@code GroupedOpenApi} 그룹 문서(Swagger UI 탐색용)는 Global* customizer 가
-     * 아니면 받지 않으므로 오류 응답·{@code security: []} 표기가 없다({@code paginationParameterCustomizer} 는 Global* 라 그룹
-     * 문서에도 걸린다). 그룹 문서까지 맞추려면 이 두 customizer 를 함께 Global* 로 옮긴다.
+     * <p>적용 범위: 모든 customizer 를 {@code Global*} 로 등록해 기본 문서({@code /v3/api-docs} — 커밋하는
+     * {@code api-docs.json} 계약 정본)와 {@code GroupedOpenApi} 그룹 문서({@code /v3/api-docs/{group}})가
+     * 동일한 오류 응답·{@code security: []}·409·응답 봉투 produces·다중 경로 operationId 규칙을 공유한다.
      */
     @Bean
-    public OpenApiCustomizer commonErrorResponsesCustomizer(PermissionPolicy permissionPolicy) {
+    public GlobalOpenApiCustomizer commonErrorResponsesCustomizer(PermissionPolicy permissionPolicy) {
         return openApi -> {
             if (openApi.getPaths() == null) {
                 return;
@@ -301,7 +299,7 @@ public class OpenApiConfig {
      * {@code 이름_n} 을 이미 쓰는지는 보지 않는다. 웹 서버 없이 띄우는 프로필에는 요청 매핑 빈이 없으므로 있을 때만 쓴다.
      */
     @Bean
-    public org.springdoc.core.customizers.OpenApiCustomizer multiPathOperationIdCustomizer(
+    public GlobalOpenApiCustomizer multiPathOperationIdCustomizer(
             @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
             org.springframework.beans.factory.ObjectProvider<
                     org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping> handlerMappings) {
@@ -324,15 +322,20 @@ public class OpenApiConfig {
                                         .map(item -> item.readOperationsMap()
                                                 .get(io.swagger.v3.oas.models.PathItem.HttpMethod.valueOf(method.name())))
                                         .orElse(null)))
-                        .filter(java.util.Objects::nonNull)
                         .toList();
                 // 이미 번호가 붙어 왔어도 가장 짧은 이름이 원래 이름이다(getSurvey < getSurvey_1).
-                String base = operations.stream().map(io.swagger.v3.oas.models.Operation::getOperationId)
+                // 그룹 문서에서 앞선 경로가 빠져도 전체 선언 경로의 인덱스로 번호를 매겨 기본 문서와 operationId 를 맞춘다.
+                String base = operations.stream()
+                        .filter(java.util.Objects::nonNull)
+                        .map(io.swagger.v3.oas.models.Operation::getOperationId)
                         .filter(java.util.Objects::nonNull)
                         .min(java.util.Comparator.comparingInt(String::length).thenComparing(java.util.Comparator.naturalOrder()))
                         .orElse(null);
                 for (int i = 0; base != null && i < operations.size(); i++) {
-                    operations.get(i).setOperationId(i == 0 ? base : base + "_" + i);
+                    var operation = operations.get(i);
+                    if (operation != null) {
+                        operation.setOperationId(i == 0 ? base : base + "_" + i);
+                    }
                 }
             });
         };

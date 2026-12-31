@@ -270,7 +270,7 @@ public class UserService extends BaseAbstractService {
          */
         public DepartmentRecipientsDto getDepartmentRecipients(String ognzId) {
                 if (ognzId == null || ognzId.isBlank() || !deptManageRepository.existsById(ognzId)) {
-                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서를 찾을 수 없습니다: " + ognzId);
+                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서를 찾을 수 없습니다.");
                 }
                 // 상한보다 하나 더 읽어 넘쳤는지 판정한다 — 총 건수를 세지 않는다.
                 List<UserSearchDto> rows = userRepository.findActiveDepartmentMembers(ognzId, DEPARTMENT_RECIPIENT_MAX + 1);
@@ -899,9 +899,10 @@ public class UserService extends BaseAbstractService {
         public void moveUsersToDept(@NonNull List<String> userIds, @NonNull String ognzId) {
                 authorizationAdministration.lockAndAuthorize("USER_DEPT");
                 SecurityUtil.assertPermission("USER_DEPT");
-                assertDepartmentExists(ognzId);
                 List<User> users = findAllByLoginIdOrThrow(userIds);
                 refreshAllForUpdate(users);
+                // DocumentBoxAdminService 와 같은 사용자 → 부서 순으로 잠가 교착을 막는다.
+                assertDepartmentExists(ognzId);
                 String normalizedOgnzId = blankToNull(ognzId);
                 users.forEach(user -> user.updateOrgnztId(normalizedOgnzId));
                 userRepository.saveAll(users);
@@ -962,9 +963,8 @@ public class UserService extends BaseAbstractService {
                 if (ognzId == null || ognzId.isBlank()) {
                         return; // 소속 없음
                 }
-                if (!deptManageRepository.existsById(ognzId)) {
-                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
-                                        "부서를 찾을 수 없습니다: " + ognzId);
+                if (deptManageRepository.findByIdForUpdate(ognzId).isEmpty()) {
+                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서를 찾을 수 없습니다.");
                 }
         }
 

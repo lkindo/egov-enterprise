@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Plus, Eye,
   ChevronRight, MessageSquare,
@@ -31,7 +31,7 @@ import { communityKeys } from '@/queries/community-keys';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { failureMessage } from '@/lib/safe-error-log';
-import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 
 const DEFAULT_BBS_ID = NOTICE_BOARD_ID; // 공지사항 기본값
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
@@ -60,6 +60,7 @@ type CommunityOrderBy = 'date' | 'views' | 'comments';
 function CommunityBoardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const canCreatePost = canPermission(user, 'BOARD_CREATE');
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -137,7 +138,7 @@ function CommunityBoardContent() {
         && previousQuery?.queryKey[rootLen + 3] === orderBy
         && previousQuery?.queryKey[rootLen + 4] === pinnedOnly
         && previousQuery?.queryKey[rootLen + 6] === pageSize
-        ? keepPreviousPageData(previous)
+        ? keepCachedPreviousPageData(queryClient, previous, previousQuery)
         : undefined;
     },
   });

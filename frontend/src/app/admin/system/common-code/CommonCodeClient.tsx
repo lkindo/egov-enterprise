@@ -185,6 +185,12 @@ export default function CommonCodeClient({
   /** [P1-9] 확인 본문에 대상 식별자(코드·명칭)를 노출해 오삭제를 막는다. */
   const handleDeleteDetail = async (detail: CmmnDetailCode) => {
     if (!selectedGroup || isModalOpen || isDetailFormPending || detailDeletePendingRef.current) return;
+    const { version } = detail;
+    if (version == null) {
+      toast('상세 코드 정보를 다시 불러옵니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.', 'error');
+      await queryClient.invalidateQueries({ queryKey: commonCodeKeys.detailCodes(selectedGroup.cdId) });
+      return;
+    }
     detailDeletePendingRef.current = true;
     const targetGroup = selectedGroup;
     const targetGroupId = targetGroup.cdId;
@@ -203,12 +209,15 @@ export default function CommonCodeClient({
 
       if (!ok) return;
 
-      const res = await deleteCodeDetail(null, { cdId: targetGroupId, dtlCd: detail.dtlCd });
+      const res = await deleteCodeDetail(null, { cdId: targetGroupId, dtlCd: detail.dtlCd, version });
       if (res.success) {
         toast(res.message, 'success');
         await queryClient.invalidateQueries({ queryKey: commonCodeKeys.detailCodes(targetGroupId) });
       } else {
         toast(res.message, 'error');
+        if (res.conflict) {
+          await queryClient.invalidateQueries({ queryKey: commonCodeKeys.detailCodes(targetGroupId) });
+        }
       }
     } catch {
       toast('네트워크 오류가 발생했습니다.', 'error');

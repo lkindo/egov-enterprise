@@ -70,11 +70,10 @@ public class CommonCode extends BaseEntity implements Serializable {
         this.useYn = useYn == null ? "Y" : useYn;
     }
 
-    public void update(@NonNull String dtlCdNm, String dtlCdExpln, String useYn, String lastUpdusrId) {
+    public void update(@NonNull String dtlCdNm, String dtlCdExpln, String useYn) {
         this.dtlCdNm = Objects.requireNonNull(dtlCdNm);
         this.dtlCdExpln = dtlCdExpln;
         this.useYn = useYn;
-        this.lastMdfrId = lastUpdusrId;
     }
 
     public void delete() {

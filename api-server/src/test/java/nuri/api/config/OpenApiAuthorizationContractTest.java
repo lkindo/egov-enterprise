@@ -1,4 +1,4 @@
-package nuri.apiserver.config;
+package nuri.api.config;
 
 import java.util.List;
 import io.swagger.v3.oas.models.OpenAPI;

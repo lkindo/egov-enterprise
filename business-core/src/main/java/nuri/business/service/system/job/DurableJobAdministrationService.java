@@ -80,7 +80,7 @@ public class DurableJobAdministrationService {
         }
         String normalized = status.trim().toUpperCase(Locale.ROOT);
         if (!STATUSES.contains(normalized)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "알 수 없는 처리 상태입니다: " + status);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "알 수 없는 처리 상태입니다.");
         }
         return normalized;
     }
@@ -93,7 +93,7 @@ public class DurableJobAdministrationService {
         boolean registeredHandler = handlers != null
                 && handlers.stream().anyMatch(handler -> normalized.equals(handler.type()));
         if (!KNOWN_TYPES.contains(normalized) && !registeredHandler) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "알 수 없는 작업 유형입니다: " + type);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "알 수 없는 작업 유형입니다.");
         }
         return normalized;
     }

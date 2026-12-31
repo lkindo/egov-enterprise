@@ -191,8 +191,8 @@ test.describe('공통코드 변경 이력과 사용처', () => {
         } finally {
             // 열린 화면의 데이터를 먼저 지우지 않는다 — 화면을 떠난 뒤 정리한다.
             await page.goto('/');
-            const removedGroup = await adminRequest.delete(`/api/v1/admin/system/codes/cmmn/${cdId}`);
-            const removedClassification = await adminRequest.delete(`/api/v1/admin/system/codes/cl/${clsfCd}`);
+            const removedGroup = await deleteOwnedVersionedFixture(adminRequest, `/api/v1/admin/system/codes/cmmn/${cdId}`);
+            const removedClassification = await deleteOwnedVersionedFixture(adminRequest, `/api/v1/admin/system/codes/cl/${clsfCd}`);
             expect(removedGroup.status(), '여정 전용 그룹 정리').toBe(200);
             expect(removedClassification.status(), '여정 전용 분류 정리').toBe(200);
         }

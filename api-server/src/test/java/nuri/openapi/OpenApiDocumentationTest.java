@@ -152,6 +152,30 @@ class OpenApiDocumentationTest {
         "post /api/v1/admin/operation/files", "uploadFiles_3"));
   }
 
+  @Test
+  @DisplayName("GroupedOpenApi(/v3/api-docs/all, /v3/api-docs/admin)도 전역 사용자화로 공통 오류 응답·PUBLIC security: []·operationId 번호를 공유한다")
+  void groupedApiDocsShareGlobalCustomizers() throws Exception {
+    var groupSpec = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs/all"))
+        .andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+    var login = groupSpec.path("paths").path("/api/v1/auth/login").path("post");
+    assertThat(login.path("security").isArray() && login.path("security").isEmpty()).isTrue();
+    assertThat(login.path("responses").has("400")).isTrue();
+    assertThat(login.path("responses").has("500")).isTrue();
+    assertThat(login.path("responses").has("401")).isFalse();
+    var me = groupSpec.path("paths").path("/api/v1/auth/me").path("get");
+    assertThat(me.path("responses").has("401")).isTrue();
+    assertThat(me.path("responses").has("403")).isTrue();
+
+    var adminSpec = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs/admin"))
+        .andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+    assertOperationIds(adminSpec, java.util.Map.of(
+        "post /api/v1/admin/system/files", "uploadFiles_1",
+        "post /api/v1/admin/content/files", "uploadFiles_2",
+        "post /api/v1/admin/operation/files", "uploadFiles_3"));
+  }
+
   /** {@code "메서드 경로" → operationId}. 기능과 함께 빠지는 컨트롤러(설문 등)는 그 기능의 문서 시험에서 쓴다. */
   static void assertOperationIds(tools.jackson.databind.JsonNode spec, java.util.Map<String, String> expected) {
     expected.forEach((operation, operationId) -> {

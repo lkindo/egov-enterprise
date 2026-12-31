@@ -91,6 +91,7 @@ class DeptManageServiceImplTest {
     void insertDeptManage() {
         DeptManageDto dto = DeptManageDto.builder().ognzId("OR_01").ognzNm("New").build();
         deptManageService.insertDeptManage(dto);
+        verify(deptManageRepository).findParentLinksForUpdate();
         verify(deptManageRepository).save(any(DeptManage.class));
     }
 

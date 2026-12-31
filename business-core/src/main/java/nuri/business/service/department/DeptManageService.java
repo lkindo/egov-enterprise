@@ -57,12 +57,26 @@ public class DeptManageService {
     @Transactional
     public String insertDeptManage(DeptManageDto dto) {
         SecurityUtil.assertPermission("DEPT_CREATE");
+        // 행 잠금(ORDER BY ognz_id FOR NO KEY UPDATE) 아래서 채번 충돌·상위 존재·계층 깊이를 검증해
+        // updateDeptHierarchy·deleteDeptManage 와의 동시성 경합과 데드락을 막는다.
+        Map<String, String> parents = new LinkedHashMap<>();
+        deptManageRepository.findParentLinksForUpdate().forEach(link ->
+                parents.put(link.getOgnzId(), blankToNull(link.getUpOgnzId())));
         // PK 는 서버가 채번한다(등록 폼은 이 값을 수집하지 않는다). 기존 데이터 컨벤션(ORGNZT_...)을 잇고,
         //   'ORGNZT_'(7) + 13 = 20자(컬럼 상한).
-        String ognzId = IdGenerationUtil.generateUniqueId("ORGNZT_", 13, deptManageRepository::existsById);
-        validateParent(ognzId, dto.getUpOgnzId());
-
+        String ognzId = IdGenerationUtil.generateUniqueId("ORGNZT_", 13, parents::containsKey);
         String upOgnzId = blankToNull(dto.getUpOgnzId());
+        if (upOgnzId != null) {
+            if (upOgnzId.equals(ognzId)) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "자기 자신을 상위 부서로 지정할 수 없습니다.");
+            }
+            if (!parents.containsKey(upOgnzId)) {
+                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "상위 부서가 존재하지 않습니다.");
+            }
+            parents.put(ognzId, upOgnzId);
+            validateParentPath(ognzId, parents);
+        }
+
         DeptManage entity = DeptManage.builder()
                 .ognzId(ognzId)
                 .ognzNm(dto.getOgnzNm())
@@ -172,7 +186,7 @@ public class DeptManageService {
         //   배정과 삭제가 서로의 검사를 비켜 고아 업무함을 남기지 못한다(배정이 먼저면 아래 업무함 수가 그것을 센다).
         // 없는 부서는 조용히 성공하지 않고 404 다.
         DeptManage dept = deptManageRepository.findByIdForUpdate(ognzId).orElseThrow(() -> new BusinessException(
-                CommonErrorCode.RESOURCE_NOT_FOUND, "부서를 찾을 수 없습니다: " + ognzId));
+                CommonErrorCode.RESOURCE_NOT_FOUND, "부서를 찾을 수 없습니다."));
         EntityVersions.assertCurrent(version, dept.getVersion());
 
         // 소속 사용자·하위 부서가 남아 있으면 409 로 막고 사용자가 먼저 정리하게 한다. V2_102 의 FK(tb_user_info.ognz_id·
@@ -208,30 +222,5 @@ public class DeptManageService {
      */
     private static String blankToNull(String value) {
         return (value == null || value.isBlank()) ? null : value;
-    }
-
-    /** 자기 자신을 상위로 두거나(자기참조) 자기 후손을 상위로 두는(순환) 구조를 차단한다. */
-    private void validateParent(String ognzId, String upOgnzId) {
-        if (upOgnzId == null || upOgnzId.isBlank()) {
-            return; // 최상위(루트)
-        }
-        if (upOgnzId.equals(ognzId)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "자기 자신을 상위 부서로 지정할 수 없습니다.");
-        }
-        if (!deptManageRepository.existsById(upOgnzId)) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "상위 부서가 존재하지 않습니다.");
-        }
-        // 조상 사슬을 거슬러 올라가며 자기 자신이 나오면 순환이다. 깊이는 데이터 이상 시의 무한루프 방지용 상한.
-        String cursor = upOgnzId;
-        Set<String> visited = new HashSet<>();
-        for (int depth = 0; cursor != null && depth < MAX_HIERARCHY_DEPTH; depth++) {
-            if (cursor.equals(ognzId) || !visited.add(cursor)) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "순환 참조가 발생하는 상위 부서입니다.");
-            }
-            cursor = deptManageRepository.findById(cursor).map(d -> d.getUpOgnzId()).orElse(null);
-        }
-        if (cursor != null) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "허용된 부서 계층 깊이를 초과합니다.");
-        }
     }
 }

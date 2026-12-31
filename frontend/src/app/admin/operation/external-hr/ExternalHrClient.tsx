@@ -23,7 +23,7 @@ import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { summarizeError } from '@/lib/safe-error-log';
-import { isConflictError, keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { isConflictError, keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -423,7 +423,7 @@ export default function ExternalHrClient({
     }),
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey?.[previousQuery.queryKey.length - 1] === authPrincipalKey
-        ? keepPreviousPageData(previous)
+        ? keepCachedPreviousPageData(queryClient, previous, previousQuery)
         : undefined,
     // SSR 프리페치 결과는 조회 권한과 주체가 일치하고, 검색어·행사 필터 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)일 때만 초기값으로 쓴다.
     // 서버 프리페치가 실패했으면 initialPage 가 null 이므로 클라이언트가 다시 조회하고 실패를 노출한다.

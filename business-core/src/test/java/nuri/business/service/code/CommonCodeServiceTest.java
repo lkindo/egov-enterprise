@@ -264,9 +264,10 @@ class CommonCodeServiceTest {
     @DisplayName("[DIP B5 F11] 그룹 삭제(사용 안 함)는 한 번만 남는다 — 이미 쓰지 않는 그룹을 다시 지우면 남기지 않는다")
     void groupDeleteRecordsOnlyWhenUseChanges() {
         CommonCodeGroup group = CommonCodeGroup.builder().cdId("GRP1").cdIdNm("그룹").clsfCd("CL1").useYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(group, "version", 0);
         given(commonCodeGroupRepository.findById("GRP1")).willReturn(Optional.of(group));
 
-        commonCodeService.deleteCmmnCode(CmmnCodeDto.builder().cdId("GRP1").build());
+        commonCodeService.deleteCmmnCode(CmmnCodeDto.builder().cdId("GRP1").version(0).build());
         CommonCodeChange change = savedChange();
         assertEquals("CODE", change.getChgTrgtTypeCd());
         assertEquals("REMOVE", change.getChgTypeCd());
@@ -275,7 +276,7 @@ class CommonCodeServiceTest {
         assertEquals("사용: N", change.getChgAftrCn());
 
         org.mockito.Mockito.clearInvocations(changeRepository);
-        commonCodeService.deleteCmmnCode(CmmnCodeDto.builder().cdId("GRP1").build());
+        commonCodeService.deleteCmmnCode(CmmnCodeDto.builder().cdId("GRP1").version(0).build());
         verify(changeRepository, never()).save(any());
     }
 
@@ -323,18 +324,51 @@ class CommonCodeServiceTest {
         given(commonCodeCategoryRepository.findById("CL1")).willReturn(Optional.of(entity));
 
         commonCodeService.updateCmmnClCode(dto);
-        verify(entity).update(eq("Update"), any(), any(), any());
+        verify(entity).update(eq("Update"), any(), any());
     }
 
     @Test
     @DisplayName("공통분류코드 삭제")
     void deleteCmmnClCodeTest() {
-        CmmnClCodeDto dto = CmmnClCodeDto.builder().clsfCd("CL1").build();
+        CmmnClCodeDto dto = CmmnClCodeDto.builder().clsfCd("CL1").version(0).build();
         CommonCodeCategory entity = mock(CommonCodeCategory.class);
+        given(entity.getVersion()).willReturn(0);
         given(commonCodeCategoryRepository.findById("CL1")).willReturn(Optional.of(entity));
 
         commonCodeService.deleteCmmnClCode(dto);
         verify(entity).delete();
+    }
+
+    @Test
+    @DisplayName("공통코드 3계층 삭제 — 버전 누락은 400, 낡은 버전은 409 로 거부한다")
+    void deleteRejectsMissingOrStaleVersion() {
+        CommonCodeCategory category = mock(CommonCodeCategory.class);
+        CommonCodeGroup group = mock(CommonCodeGroup.class);
+        CommonCode detail = mock(CommonCode.class);
+        given(category.getVersion()).willReturn(3);
+        given(group.getVersion()).willReturn(3);
+        given(detail.getVersion()).willReturn(3);
+        given(commonCodeCategoryRepository.findById("CL1")).willReturn(Optional.of(category));
+        given(commonCodeGroupRepository.findById("GRP1")).willReturn(Optional.of(group));
+        given(commonCodeRepository.findById(new CommonCodeId("GRP1", "CD1"))).willReturn(Optional.of(detail));
+
+        for (org.junit.jupiter.api.function.Executable call : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> commonCodeService.deleteCmmnClCode(CmmnClCodeDto.builder().clsfCd("CL1").build()),
+                () -> commonCodeService.deleteCmmnCode(CmmnCodeDto.builder().cdId("GRP1").build()),
+                () -> commonCodeService.deleteCmmnDetailCode(CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("CD1").build()))) {
+            assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+                    assertThrows(BusinessException.class, call).getErrorCode());
+        }
+        for (org.junit.jupiter.api.function.Executable call : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> commonCodeService.deleteCmmnClCode(CmmnClCodeDto.builder().clsfCd("CL1").version(2).build()),
+                () -> commonCodeService.deleteCmmnCode(CmmnCodeDto.builder().cdId("GRP1").version(2).build()),
+                () -> commonCodeService.deleteCmmnDetailCode(CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("CD1").version(2).build()))) {
+            assertEquals(nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION,
+                    assertThrows(BusinessException.class, call).getErrorCode());
+        }
+        verify(category, never()).delete();
+        verify(group, never()).delete();
+        verify(detail, never()).delete();
     }
 
     @Test
@@ -402,14 +436,15 @@ class CommonCodeServiceTest {
         given(commonCodeGroupRepository.findById("GRP1")).willReturn(Optional.of(entity));
 
         commonCodeService.updateCmmnCode(dto);
-        verify(entity).update(eq("Update"), any(), any(), any());
+        verify(entity).update(eq("Update"), any(), any());
     }
 
     @Test
     @DisplayName("공통코드 삭제")
     void deleteCmmnCodeTest() {
-        CmmnCodeDto dto = CmmnCodeDto.builder().cdId("GRP1").build();
+        CmmnCodeDto dto = CmmnCodeDto.builder().cdId("GRP1").version(0).build();
         CommonCodeGroup entity = mock(CommonCodeGroup.class);
+        given(entity.getVersion()).willReturn(0);
         given(commonCodeGroupRepository.findById("GRP1")).willReturn(Optional.of(entity));
 
         commonCodeService.deleteCmmnCode(dto);
@@ -525,9 +560,9 @@ class CommonCodeServiceTest {
         assertThrows(IllegalArgumentException.class, () -> commonCodeService.updateCmmnDetailCode(
                 CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("CD1").dtlCdNm("  ").version(0).build()));
 
-        verify(category, never()).update(any(), any(), any(), any());
-        verify(group, never()).update(any(), any(), any(), any());
-        verify(detailCode, never()).update(any(), any(), any(), any());
+        verify(category, never()).update(any(), any(), any());
+        verify(group, never()).update(any(), any(), any());
+        verify(detailCode, never()).update(any(), any(), any());
         verify(changeRepository, never()).save(any());
     }
 
@@ -540,14 +575,15 @@ class CommonCodeServiceTest {
         given(commonCodeRepository.findById(id)).willReturn(Optional.of(entity));
 
         commonCodeService.updateCmmnDetailCode(dto);
-        verify(entity).update(eq("Update"), any(), any(), any());
+        verify(entity).update(eq("Update"), any(), any());
     }
 
     @Test
     @DisplayName("공통상세코드 삭제")
     void deleteCmmnDetailCodeTest() {
-        CmmnDetailCodeDto dto = CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("CD1").build();
+        CmmnDetailCodeDto dto = CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("CD1").version(0).build();
         CommonCode entity = mock(CommonCode.class);
+        given(entity.getVersion()).willReturn(0);
         CommonCodeId id = new CommonCodeId("GRP1", "CD1");
         given(commonCodeRepository.findById(id)).willReturn(Optional.of(entity));
 
@@ -867,9 +903,9 @@ class CommonCodeServiceTest {
         for (BusinessException error : List.of(categoryError, groupError, detailError)) {
             assertEquals(nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION, error.getErrorCode());
         }
-        verify(category, never()).update(any(), any(), any(), any());
-        verify(group, never()).update(any(), any(), any(), any());
-        verify(detail, never()).update(any(), any(), any(), any());
+        verify(category, never()).update(any(), any(), any());
+        verify(group, never()).update(any(), any(), any());
+        verify(detail, never()).update(any(), any(), any());
         verify(changeRepository, never()).save(any());
     }
 
@@ -883,7 +919,21 @@ class CommonCodeServiceTest {
                 CmmnCodeDto.builder().cdId("GRP1").cdIdNm("버전 없음").build()));
 
         assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, error.getErrorCode());
-        verify(group, never()).update(any(), any(), any(), any());
+        verify(group, never()).update(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("수정 시 요청 DTO의 lastMdfrId 를 무시하고 기존 감사 컬럼을 덮어쓰지 않는다")
+    void updateDoesNotOverwriteLastMdfrIdFromRequestDto() {
+        CommonCodeCategory category = CommonCodeCategory.builder().clsfCd("CL1").clsfCdNm("기존").clsfCdExpln("설명").useYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(category, "version", 0);
+        org.springframework.test.util.ReflectionTestUtils.setField(category, "lastMdfrId", "original-admin");
+        given(commonCodeCategoryRepository.findById("CL1")).willReturn(Optional.of(category));
+
+        commonCodeService.updateCmmnClCode(CmmnClCodeDto.builder()
+                .clsfCd("CL1").clsfCdNm("기존").clsfCdExpln("설명").useYn("Y").lastMdfrId("spoofed").version(0).build());
+
+        assertEquals("original-admin", category.getLastMdfrId());
     }
 
     @Test

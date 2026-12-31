@@ -207,7 +207,8 @@ class UserServiceTest {
             given(passwordEncoder.encode(anyString())).willReturn("encodedPassword");
             // 소속 부서는 실재해야 저장된다(2026-09-17) — tb_user_info.ognz_id 에 물리 FK 가 없어
             //   종전에는 존재하지 않는 부서도 그대로 저장됐다.
-            given(deptManageRepository.existsById("ORGNZT_0000000000001")).willReturn(true);
+            given(deptManageRepository.findByIdForUpdate("ORGNZT_0000000000001"))
+                    .willReturn(Optional.of(mock(nuri.business.domain.user.entity.DeptManage.class)));
 
             // 등록 폼(UserManageForm, create 모드)이 실제로 보내는 필드 집합이다.
             userService.registerUser(UserDto.builder()
@@ -829,10 +830,14 @@ class UserServiceTest {
             User user = mock(User.class);
             given(user.getEsntlId()).willReturn("USR_DEPT_1");
             given(userRepository.findByUserIdIn(List.of("user1"))).willReturn(List.of(user));
-            given(deptManageRepository.existsById("DEPT1")).willReturn(true);
+            given(deptManageRepository.findByIdForUpdate("DEPT1"))
+                    .willReturn(Optional.of(mock(nuri.business.domain.user.entity.DeptManage.class)));
 
             userService.moveUsersToDept(List.of("user1"), "DEPT1");
             verify(authorizationAdministration).lockAndAuthorize("USER_DEPT");
+            org.mockito.InOrder lockOrder = org.mockito.Mockito.inOrder(userRepository, deptManageRepository);
+            lockOrder.verify(userRepository).refreshForUpdate(user);
+            lockOrder.verify(deptManageRepository).findByIdForUpdate("DEPT1");
             verify(user).updateOrgnztId("DEPT1");
             verify(userRepository).saveAll(List.of(user));
             verify(sensitiveAudit).recordMutation("ADMIN_DEPT_MOVE", "USR_DEPT_1");
@@ -1069,7 +1074,7 @@ class UserServiceTest {
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
             given(userRepository.findByUserId("newuser")).willReturn(Optional.empty());
             given(passwordEncoder.encode(anyString())).willReturn("encodedPassword");
-            given(deptManageRepository.existsById("GHOST_DEPT")).willReturn(false);
+            given(deptManageRepository.findByIdForUpdate("GHOST_DEPT")).willReturn(Optional.empty());
 
             // (가) 등록 — 없는 부서는 거부한다.
             var register = UserDto.builder().userId("newuser").pswd("ValidPass123!").userNm("홍길동")
@@ -1079,9 +1084,12 @@ class UserServiceTest {
             assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, rejected.getErrorCode());
             verify(userRepository, never()).saveAndFlush(org.mockito.ArgumentMatchers.any());
 
-            // (나) 일괄 이동 — 사용자 조회조차 시작하지 않는다.
-            assertThrows(BusinessException.class,
+            // (나) 일괄 이동 — 사용자 → 부서 순으로 잠근 뒤 없는 부서는 RESOURCE_NOT_FOUND 로 거부한다.
+            User moveTarget = mock(User.class);
+            given(userRepository.findByUserIdIn(List.of("user1"))).willReturn(List.of(moveTarget));
+            BusinessException moveRejected = assertThrows(BusinessException.class,
                     () -> userService.moveUsersToDept(List.of("user1"), "GHOST_DEPT"));
+            assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, moveRejected.getErrorCode());
             verify(userRepository, never()).saveAll(org.mockito.ArgumentMatchers.anyList());
 
             // (다) 대조군 — 기존 고아 소속을 그대로 왕복시키는 수정은 막지 않는다.
@@ -1101,7 +1109,8 @@ class UserServiceTest {
         try (var mockedSecurity = mockStatic(nuri.business.security.util.SecurityUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
-            given(deptManageRepository.existsById("DEPT_NEW")).willReturn(true);
+            given(deptManageRepository.findByIdForUpdate("DEPT_NEW"))
+                    .willReturn(Optional.of(mock(nuri.business.domain.user.entity.DeptManage.class)));
             // 부서 변경 권한 판정을 한 번만 스텁하고(스텁 호출도 호출로 세므로 기록을 비운다) 거부 여부는 깃발로 바꾼다.
             BusinessException denied = new BusinessException(nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED);
             java.util.concurrent.atomic.AtomicBoolean deny = new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -1225,12 +1234,11 @@ class UserServiceTest {
                 () -> userService.updateUsersStatus(oversized, "P"));
         assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, statusError.getErrorCode());
 
-        given(deptManageRepository.existsById("DEPT1")).willReturn(true);
         BusinessException deptError = assertThrows(BusinessException.class,
                 () -> userService.moveUsersToDept(oversized, "DEPT1"));
         assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, deptError.getErrorCode());
 
-        verifyNoInteractions(userRepository);
+        verifyNoInteractions(userRepository, deptManageRepository);
     }
 
     /** 가입은 잠금 뒤 현재 권한을 다시 본다(서비스 가드) — 컨트롤러를 지나지 않는 시험도 권한을 쥐어야 한다. */

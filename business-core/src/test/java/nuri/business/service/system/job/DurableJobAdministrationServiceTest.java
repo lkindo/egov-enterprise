@@ -82,8 +82,10 @@ class DurableJobAdministrationServiceTest {
     @DisplayName("어휘 밖의 상태는 조용히 0건으로 두지 않고 400 으로 거부한다")
     void rejectsUnknownStatus() {
         assertThatThrownBy(() -> service.getJobs(0, 20, "DONE"))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        error -> assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE));
+                .isInstanceOfSatisfying(BusinessException.class, error -> {
+                    assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+                    assertThat(error.getMessage()).doesNotContain("DONE");
+                });
 
         verifyNoInteractions(repository);
     }
@@ -105,8 +107,10 @@ class DurableJobAdministrationServiceTest {
     @DisplayName("어휘 밖의 작업 유형은 400 으로 거부한다")
     void rejectsUnknownType() {
         assertThatThrownBy(() -> service.getJobs(0, 20, null, "UNKNOWN_JOB"))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        error -> assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE));
+                .isInstanceOfSatisfying(BusinessException.class, error -> {
+                    assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+                    assertThat(error.getMessage()).doesNotContain("UNKNOWN_JOB");
+                });
 
         verifyNoInteractions(repository);
     }
