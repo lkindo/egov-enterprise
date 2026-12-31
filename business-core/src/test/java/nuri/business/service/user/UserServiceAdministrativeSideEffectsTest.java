@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -281,7 +282,8 @@ class UserServiceAdministrativeSideEffectsTest {
     @DisplayName("일괄 부서 이동은 부서 권한을 잠근 채 재확인하고 바뀐 소속을 저장한다")
     void bulkDepartmentMoveRechecksAuthorityAndSaves() {
         User first = lockedUser("first", "USR_1");
-        given(deptManageRepository.existsById("ORG_1")).willReturn(true);
+        given(deptManageRepository.findByIdForUpdate("ORG_1"))
+                .willReturn(Optional.of(mock(nuri.business.domain.user.entity.DeptManage.class)));
         given(userRepository.findByUserIdIn(List.of("first"))).willReturn(List.of(first));
 
         userService.moveUsersToDept(List.of("first"), "ORG_1");

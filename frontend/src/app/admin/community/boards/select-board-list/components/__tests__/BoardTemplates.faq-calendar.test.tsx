@@ -183,4 +183,20 @@ describe('캘린더 템플릿', () => {
     render(<CalendarTemplate {...props} totalCount={1} list={list} />);
     expect(screen.queryByRole('region', { name: '달력 스크롤 영역' })).toBeNull();
   });
+
+  it('UTC 경계 시각은 KST 날짜로 변환하고 날짜 전용 문자열은 하루 밀리지 않게 유지한다', () => {
+    render(
+      <CalendarTemplate
+        {...props}
+        totalCount={2}
+        list={[
+          { pstSn: 1, pstTtl: '야간 점검', evntDt: '2026-09-14T16:00:00Z' } as never,
+          { pstSn: 2, pstTtl: '월초 행사', evntDt: '2026-09-01' } as never,
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: '9월 15일: 야간 점검' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '9월 1일: 월초 행사' })).toBeInTheDocument();
+  });
 });

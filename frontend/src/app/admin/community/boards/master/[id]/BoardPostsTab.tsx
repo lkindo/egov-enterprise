@@ -2,12 +2,13 @@
 
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { CalendarClock, CalendarX, History, Loader2, MessageSquare, Pin, PinOff, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FilterSelect } from '@/app/components/patterns/filter-select';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
@@ -163,7 +164,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
   // (페이지 크기 결속 census, ADR-0043 1차 OPS-08①·OPS-02).
   const posts = useQuery({
     ...boardMasterQueryOptions.operationPosts(bbsId, { page, size, ...listFilters }),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) => keepCachedPreviousPageData(queryClient, previous, previousQuery),
   });
   const isClamping = useQueryPageClamp({
     query: posts,

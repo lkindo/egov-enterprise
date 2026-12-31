@@ -500,7 +500,7 @@ export interface paths {
         post?: never;
         /**
          * 부서 업무함 삭제
-         * @description 부서 업무함을 삭제합니다.
+         * @description 부서 업무함을 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteDeptJobBox"];
         options?: never;
@@ -1211,7 +1211,10 @@ export interface paths {
         /** 상세코드 수정 */
         put: operations["updateDetailCode"];
         post?: never;
-        /** 상세코드 삭제 */
+        /**
+         * 상세코드 삭제
+         * @description 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
+         */
         delete: operations["deleteDetailCode"];
         options?: never;
         head?: never;
@@ -1230,7 +1233,10 @@ export interface paths {
         /** 공통코드 수정 */
         put: operations["updateCmmnCode"];
         post?: never;
-        /** 공통코드 삭제 */
+        /**
+         * 공통코드 삭제
+         * @description 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
+         */
         delete: operations["deleteCmmnCode"];
         options?: never;
         head?: never;
@@ -1269,7 +1275,10 @@ export interface paths {
         /** 분류코드 수정 */
         put: operations["updateClCode"];
         post?: never;
-        /** 분류코드 삭제 */
+        /**
+         * 분류코드 삭제
+         * @description 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
+         */
         delete: operations["deleteClCode"];
         options?: never;
         head?: never;
@@ -1803,7 +1812,7 @@ export interface paths {
         };
         /**
          * 일정 목록 조회
-         * @description 사용자가 담당자인 일정 목록을 페이징하여 조회합니다.
+         * @description 로그인 사용자가 담당하는 개인 주관 일정을 페이지별로 조회합니다. 부서·전사 공식 일정은 담당자여도 제외합니다.
          */
         get: operations["getScheduleList"];
         put?: never;
@@ -9443,9 +9452,9 @@ export interface components {
              */
             useYn: "Y" | "N";
             /** @description 최초등록자 ID */
-            frstRgtrId?: string;
+            readonly frstRgtrId?: string;
             /** @description 최종수정자 ID */
-            lastMdfrId?: string;
+            readonly lastMdfrId?: string;
             /**
              * Format: int32
              * @description 낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.
@@ -9470,9 +9479,9 @@ export interface components {
              */
             useYn: "Y" | "N";
             /** @description 최초등록자 ID */
-            frstRgtrId?: string;
+            readonly frstRgtrId?: string;
             /** @description 최종수정자 ID */
-            lastMdfrId?: string;
+            readonly lastMdfrId?: string;
             /**
              * Format: int32
              * @description 낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.
@@ -9507,9 +9516,9 @@ export interface components {
              */
             useYn: "Y" | "N";
             /** @description 최초등록자 ID */
-            frstRgtrId?: string;
+            readonly frstRgtrId?: string;
             /** @description 최종수정자 ID */
-            lastMdfrId?: string;
+            readonly lastMdfrId?: string;
             /**
              * Format: int32
              * @description 낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.
@@ -22538,7 +22547,10 @@ export interface operations {
     };
     deleteDeptJobBox: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 deptTaskBoxSn: number;
@@ -22585,6 +22597,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 소속 업무가 남아 있거나 다른 요청이 먼저 변경한 경우(C014/C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26451,6 +26472,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 동일 유형의 정책이 이미 등록된 경우(C008) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -27750,7 +27780,10 @@ export interface operations {
     };
     deleteDetailCode: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 codeId: string;
@@ -27798,6 +27831,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 다른 요청이 먼저 변경한 경우(C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27965,7 +28007,10 @@ export interface operations {
     };
     deleteCmmnCode: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 codeId: string;
@@ -28012,6 +28057,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 다른 요청이 먼저 변경한 경우(C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28248,7 +28302,10 @@ export interface operations {
     };
     deleteClCode: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 clCode: string;
@@ -28295,6 +28352,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 다른 요청이 먼저 변경한 경우(C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39268,6 +39334,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 이미 등록된 상세 코드인 경우(CD01) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -39387,6 +39462,15 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 이미 등록된 공통 코드 ID인 경우(CD01) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39520,6 +39604,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 이미 등록된 분류 코드인 경우(CD01) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -39643,6 +39736,15 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 이미 등록된 행정 코드인 경우(CD01) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -43221,6 +43323,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
+            /** @description 다른 요청이 먼저 변경한 경우(C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
                 headers: {
@@ -43285,6 +43396,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 다른 요청이 먼저 변경한 경우(C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -55493,6 +55613,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 동시 변경으로 첨부 정리가 충돌한 경우(C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

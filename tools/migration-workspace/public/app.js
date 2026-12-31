@@ -677,7 +677,7 @@ function openLoad(operation = 'commit') {
   $('commit-title').textContent = commit ? '이 대상에 실제 적재를 요청할까요?' : '현재 계획으로 리허설을 요청할까요?';
   $('commit-description').textContent = commit ? '대상 DB의 업무 데이터와 이관 제어 기록이 변경될 수 있습니다. 아래 정보와 승인 조건을 확인하세요.' : '기존 CLI의 dry-run 계약으로 실행합니다. 원천 읽기와 대상 연결이 필요하며, adapter와 원천 freeze 조건을 확인해야 합니다.';
   $('load-submit').textContent = commit ? '실제 적재 요청' : '리허설 요청';
-  $('load-adapter').value = { postgresql: 'postgresql-pg-catalog', oracle: 'oracle-catalog', mysql: 'mysql-catalog', mariadb: 'mariadb-catalog', sqlserver: 'sqlserver-catalog' }[state.profiles?.source?.vendor] ?? '';
+  $('load-adapter').value = { postgresql: 'postgresql-pg-catalog', oracle: 'oracle-catalog', mysql: 'mysql-catalog', mariadb: 'mariadb-catalog', sqlserver: 'sqlserver-catalog', cubrid: 'cubrid-catalog', tibero: 'tibero-catalog' }[state.profiles?.source?.vendor] ?? '';
   $('load-driver-hash').required = state.profiles?.source?.vendor !== 'postgresql';
   feedback('commit-feedback', '');
   const plan = artifacts().find(item => item.kind === 'plan');

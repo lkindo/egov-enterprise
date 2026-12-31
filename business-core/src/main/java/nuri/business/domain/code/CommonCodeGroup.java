@@ -64,11 +64,10 @@ public class CommonCodeGroup extends BaseEntity implements Serializable {
         this.useYn = useYn == null ? "Y" : useYn;
     }
 
-    public void update(@NonNull String cdIdNm, String cdIdExpln, String useYn, String lastUpdusrId) {
+    public void update(@NonNull String cdIdNm, String cdIdExpln, String useYn) {
         this.cdIdNm = Objects.requireNonNull(cdIdNm);
         this.cdIdExpln = cdIdExpln;
         this.useYn = useYn;
-        this.lastMdfrId = lastUpdusrId;
     }
 
     /**

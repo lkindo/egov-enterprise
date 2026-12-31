@@ -57,11 +57,10 @@ public class CommonCodeCategory extends BaseEntity {
         return new CommonCodeCategory(clsfCd, clsfCdNm, clsfCdExpln, useYn);
     }
 
-    public void update(String clsfCdNm, String clsfCdExpln, String useYn, String lastUpdusrId) {
+    public void update(String clsfCdNm, String clsfCdExpln, String useYn) {
         this.clsfCdNm = clsfCdNm;
         this.clsfCdExpln = clsfCdExpln;
         this.useYn = useYn;
-        this.lastMdfrId = lastUpdusrId;
     }
 
     public void delete() {

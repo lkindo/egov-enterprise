@@ -61,11 +61,13 @@ describe('예약 창', () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(mocks.create).toHaveBeenCalledWith({ rsrcSn: 1, rsvtNm: '예산 회의', rsvtBgngDt: '2026-12-24T09:00:00', rsvtEndDt: '2026-12-24T10:00:00' });
     expect(save).toBeDisabled();
+    expect(field(/사용 목적/).closest('fieldset')).toBeDisabled();
     const reads = mocks.getTimetable.mock.calls.length;
     await act(async () => reject(TAKEN));
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('그 시간에는 다른 예약이 있습니다.', 'error'));
     await waitFor(() => expect(mocks.getTimetable.mock.calls.length).toBeGreaterThan(reads));
+    expect(field(/사용 목적/).closest('fieldset')).toBeEnabled();
     expect(field(/사용 목적/)).toHaveValue('  예산 회의 ');
     expect(onClose).not.toHaveBeenCalled();
     expect(mocks.create).toHaveBeenCalledTimes(1);
@@ -264,5 +266,19 @@ describe('예약 창', () => {
 
     expect(await screen.findByText('취소되었거나 볼 수 없는 예약입니다.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '변경' })).not.toBeInTheDocument();
+  });
+
+  it('예약 창이 열린 뒤 저장 권한이 없어지면 직접 제출해도 요청을 보내지 않는다', async () => {
+    const view = show(<ReservationFormDialog initial={{ rsrcSn: 1, period: PERIOD }} onClose={vi.fn()} />);
+    await screen.findByRole('option', { name: '[회의실] 대회의실' });
+    fireEvent.change(field(/사용 목적/), { target: { value: '권한 회수 시험' } });
+    mocks.permissions = ['RSVT_READ'];
+    view.rerender(<QueryClientProvider client={client}><ReservationFormDialog initial={{ rsrcSn: 1, period: PERIOD }} onClose={vi.fn()} /></QueryClientProvider>);
+
+    const save = screen.getByRole('button', { name: '예약하기' });
+    expect(save).toBeDisabled();
+    fireEvent.submit(document.getElementById('reservation-form')!);
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });

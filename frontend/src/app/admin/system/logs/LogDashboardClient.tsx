@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState, use } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemLogAdminService } from '@/services/foundation/system/SystemLogAdminService';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
@@ -36,7 +36,7 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
-import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { loginMethodLabel } from '@/lib/login-method-label';
 import { toDisplayYmd, toSeoulDisplayDateTime } from '@/lib/format-date';
 import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
@@ -102,6 +102,7 @@ export default function LogDashboardClient({
   systemLogsPromise: Promise<InitialSystemLogs>;
 }) {
   const initialSystemLogs = use(systemLogsPromise);
+  const queryClient = useQueryClient();
   const { user, loading: permissionPending } = useAuth();
   // 분류마다 반출 권한이 따로다(서버의 export operation 과 같은 권한). 화면 등록부가 읽도록 권한 코드를 리터럴로 적는다.
   const canExportByCategory: Record<LogCategoryId, boolean> = {
@@ -211,7 +212,7 @@ export default function LogDashboardClient({
         : undefined,
     // 쪽·검색어·기간을 바꾸는 동안은 이전 목록을 두되, 다른 분류의 행을 이 분류의 열로 그리지 않는다(상세도 이 분류로 열린다).
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === activeCategory ? keepPreviousPageData(previous) : undefined,
+      previousQuery?.queryKey[1] === activeCategory ? keepCachedPreviousPageData(queryClient, previous, previousQuery) : undefined,
   });
   // 읽을 수 없는 분류에서는 관찰자가 쥔 직전 자료·서버 초기값을 표·총 건수·반출 건수에 쓰지 않는다.
   const data = readableCategory === null ? undefined : queriedData;

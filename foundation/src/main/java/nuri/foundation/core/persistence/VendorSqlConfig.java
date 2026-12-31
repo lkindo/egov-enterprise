@@ -2,12 +2,14 @@ package nuri.foundation.core.persistence;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
+import java.util.Properties;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.datasource.IsolationLevelDataSourceAdapter;
 
 /** {@code app.database.vendor} 로 SQL 구현을 고른다. 모르는 값은 기본값으로 넘기지 않고 기동을 멈춘다(ADR-0047). */
@@ -20,6 +22,12 @@ public class VendorSqlConfig {
     private static final String MYSQL = "mysql";
     private static final String MSSQL = "mssql";
     private static final String CUBRID = "cubrid";
+    static final int POSTGRES_DEFAULT_CONNECT_TIMEOUT_SECONDS = 5;
+    static final int POSTGRES_MIN_SOCKET_TIMEOUT_SECONDS = 60;
+    static final int POSTGRES_SOCKET_TIMEOUT_BUFFER_SECONDS = 15;
+    private static final long DEFAULT_QUERY_TIMEOUT_MS = 30_000L;
+    private static final String JPA_QUERY_TIMEOUT_KEY = "spring.jpa.properties.jakarta.persistence.query.timeout";
+    private static final String POSTGRES_URL_PREFIX = "jdbc:postgresql:";
 
     @Bean
     public VendorSqlDialect vendorSqlDialect(@Value("${app.database.vendor:postgresql}") String vendor) {
@@ -42,6 +50,86 @@ public class VendorSqlConfig {
             return new CubridSqlDialect();
         }
         throw new IllegalStateException("Unsupported app.database.vendor: " + vendor);
+    }
+
+    /**
+     * PostgreSQL JDBC 기본 connectTimeout/socketTimeout 보강.
+     *
+     * <p>Statement.setQueryTimeout 이 닿지 않는 경로(em.find·flush DML·반열림 소켓 블랙홀)에서도
+     * 커넥션과 요청 스레드가 무기한 묶이지 않도록 URL/속성에 미지정된 경우에만 안전한 드라이버 기본값을 채운다.
+     * 같은 풀을 쓰는 스키마 이관은 이보다 오래 걸릴 수 있어 api-server 의 FlywayConnectionConfig 가 그 연결에서만 푼다.
+     */
+    @Bean
+    @ConditionalOnProperty(name = "app.database.vendor", havingValue = POSTGRESQL, matchIfMissing = true)
+    static BeanPostProcessor postgresqlConnectionTimeouts(Environment environment) {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String beanName) {
+                if (!(bean instanceof HikariDataSource pool) || pool.isRunning()) {
+                    return bean;
+                }
+                String jdbcUrl = pool.getJdbcUrl();
+                if (jdbcUrl == null || !jdbcUrl.regionMatches(true, 0, POSTGRES_URL_PREFIX, 0, POSTGRES_URL_PREFIX.length())) {
+                    return bean;
+                }
+                Properties props = pool.getDataSourceProperties();
+                if (!hasJdbcParameter(jdbcUrl, "connectTimeout") && !hasDataSourceProperty(props, "connectTimeout")) {
+                    pool.addDataSourceProperty("connectTimeout", String.valueOf(POSTGRES_DEFAULT_CONNECT_TIMEOUT_SECONDS));
+                }
+                if (!hasJdbcParameter(jdbcUrl, "socketTimeout") && !hasDataSourceProperty(props, "socketTimeout")) {
+                    pool.addDataSourceProperty("socketTimeout", String.valueOf(resolvePostgresSocketTimeoutSeconds(environment)));
+                }
+                return pool;
+            }
+        };
+    }
+
+    private static int resolvePostgresSocketTimeoutSeconds(Environment environment) {
+        long queryTimeoutMs = DEFAULT_QUERY_TIMEOUT_MS;
+        String raw = environment == null ? null : environment.getProperty(JPA_QUERY_TIMEOUT_KEY);
+        if (raw != null && !raw.isBlank()) {
+            try {
+                queryTimeoutMs = Long.parseLong(raw.trim());
+            } catch (NumberFormatException ignored) {
+                queryTimeoutMs = DEFAULT_QUERY_TIMEOUT_MS;
+            }
+        }
+        if (queryTimeoutMs <= 0L) {
+            return POSTGRES_MIN_SOCKET_TIMEOUT_SECONDS;
+        }
+        long querySeconds = Math.ceilDiv(queryTimeoutMs, 1_000L);
+        long computed = querySeconds > Long.MAX_VALUE - POSTGRES_SOCKET_TIMEOUT_BUFFER_SECONDS
+                ? POSTGRES_MIN_SOCKET_TIMEOUT_SECONDS
+                : Math.max(POSTGRES_MIN_SOCKET_TIMEOUT_SECONDS, querySeconds + POSTGRES_SOCKET_TIMEOUT_BUFFER_SECONDS);
+        return (int) Math.min(Integer.MAX_VALUE, computed);
+    }
+
+    private static boolean hasJdbcParameter(String jdbcUrl, String name) {
+        int queryStart = jdbcUrl.indexOf('?');
+        if (queryStart < 0) {
+            return false;
+        }
+        String query = jdbcUrl.substring(queryStart + 1);
+        for (String pair : query.split("&")) {
+            int sep = pair.indexOf('=');
+            String key = sep < 0 ? pair : pair.substring(0, sep);
+            if (key.equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasDataSourceProperty(Properties props, String name) {
+        if (props == null) {
+            return false;
+        }
+        for (String key : props.stringPropertyNames()) {
+            if (key.equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

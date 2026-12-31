@@ -139,8 +139,10 @@ describe('CodeAdminService', () => {
     });
 
     it('deleteDetailCode should handle arguments', async () => {
-      await codeAdminService.deleteDetailCode('GRP01', 'DET01');
-      expect(transport.remove).toHaveBeenCalledWith('admin/system/codes/detail/GRP01/DET01', undefined);
+      await codeAdminService.deleteDetailCode('GRP01', 'DET01', 3);
+      expect(transport.remove).toHaveBeenCalledWith('admin/system/codes/detail/GRP01/DET01', expect.objectContaining({
+        params: expect.objectContaining({ version: 3 }),
+      }));
     });
   });
 });

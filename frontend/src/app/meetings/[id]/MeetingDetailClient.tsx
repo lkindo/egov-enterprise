@@ -22,6 +22,7 @@ import { useReturnToList } from '@/lib/navigation/use-return-to-list';
 import { subscribeNotificationsChanged } from '@/lib/notifications/notification-sync';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
+import { deptJobKeys } from '@/queries/dept-job-keys';
 import { meetingKeys, meetingService, refreshMeetings, type Meeting, type MeetingTodo } from '@/services/business/meeting/meetingService';
 
 const GONE: readonly (number | undefined)[] = [403, 404];
@@ -254,6 +255,7 @@ function TodoRow({ todo, meeting, canMakeJob }: { todo: MeetingTodo; meeting: Me
     })) return;
     try {
       await meetingService.createDeptJob(meeting.mtgSn, todo.mtgTodoSn, meeting.cfmtnCycl);
+      await queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
       toast('부서 업무로 만들었습니다.', 'success');
     } catch (error) {
       toast(failureMessage(error, '부서 업무로 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');

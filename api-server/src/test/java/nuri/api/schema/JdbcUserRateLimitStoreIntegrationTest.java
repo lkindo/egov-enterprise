@@ -3,6 +3,7 @@ package nuri.api.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.zaxxer.hikari.HikariDataSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -110,6 +112,30 @@ class JdbcUserRateLimitStoreIntegrationTest {
         for (int i = 0; i < nodes; i++) {
             stores[i] = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql, fixedClock);
         }
+        assertConcurrentQuota("mail", stores);
+    }
+
+    @Test
+    void sharesEachChannelQuotaAcrossIndependentConnectionPools() throws Exception {
+        var main = jdbcTemplate.getDataSource().unwrap(HikariDataSource.class);
+        try (var peer = new HikariDataSource()) {
+            peer.setJdbcUrl(main.getJdbcUrl());
+            peer.setUsername(main.getUsername());
+            peer.setPassword(main.getPassword());
+            peer.setMaximumPoolSize(4);
+            peer.setMinimumIdle(1);
+            var clock = Clock.fixed(Instant.parse("2026-12-03T12:00:00Z"), ServiceTime.ZONE);
+            var first = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql, clock);
+            var second = new JdbcUserRateLimitStore(new JdbcTemplate(peer),
+                    new DataSourceTransactionManager(peer), vendorSql, clock);
+            // 같은 사용자의 앞 채널 예약을 그대로 두어 채널 간 한도까지 합쳐지면 실패하게 한다.
+            for (String channel : java.util.List.of("mail", "sms", "help_chat")) {
+                assertConcurrentQuota(channel, first, second);
+            }
+        }
+    }
+
+    private void assertConcurrentQuota(String channel, JdbcUserRateLimitStore... stores) throws Exception {
         long windowNanos = Duration.ofHours(1).toNanos();
         int threads = 8;
         int limit = 5;
@@ -121,12 +147,12 @@ class JdbcUserRateLimitStoreIntegrationTest {
 
         try (var executor = Executors.newFixedThreadPool(threads)) {
             for (int i = 0; i < threads; i++) {
-                var store = stores[i % nodes];
+                var store = stores[i % stores.length];
                 executor.submit(() -> {
                     ready.countDown();
                     try {
                         start.await();
-                        ReserveResult result = store.tryReserve("mail", actorKey, 1, limit, windowNanos);
+                        ReserveResult result = store.tryReserve(channel, actorKey, 1, limit, windowNanos);
                         if (result.isReserved()) {
                             reserved.incrementAndGet();
                         } else if (result.rejectReason() == RejectReason.LIMIT_EXCEEDED) {
@@ -147,8 +173,8 @@ class JdbcUserRateLimitStoreIntegrationTest {
             assertThat(done.await(15, TimeUnit.SECONDS)).isTrue();
         }
 
-        assertThat(reserved.get()).isEqualTo(limit);
-        assertThat(rejected.get()).isEqualTo(threads - limit);
+        assertThat(reserved.get()).as("%s reserved", channel).isEqualTo(limit);
+        assertThat(rejected.get()).as("%s rejected", channel).isEqualTo(threads - limit);
     }
 
     @Test

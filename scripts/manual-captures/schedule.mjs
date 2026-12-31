@@ -60,12 +60,14 @@ async function seedScheduleData(apiUrl, credentials) {
       ...(atchFileSn ? { atchFileSn } : {}),
     },
   });
+  // 달력은 한 달만 보인다. 달 끝에 찍을 때는 앞선 날짜로 넣어 세 일정이 한 화면에 나오게 한다.
+  const workshopStart = kstYmd(2).slice(0, 6) === kstYmd(0).slice(0, 6) ? 1 : -2;
   await api.call('POST', '/schedules', {
     token: adminToken,
     body: {
       schdlNm: '전사 보안 교육 워크숍',
-      schdlBgngYmd: kstYmd(1),
-      schdlEndYmd: kstYmd(2),
+      schdlBgngYmd: kstYmd(workshopStart),
+      schdlEndYmd: kstYmd(workshopStart + 1),
       schdlPlcNm: '본관 강당',
       schdlCn: '전 직원 대상 정보보안 교육',
       schdlSeCd: '3',
@@ -100,7 +102,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       badges: [
         { num: '①', locator: userPage.getByRole('tablist', { name: '업무 영역 선택', exact: true }) },
         { num: '②', locator: userPage.getByRole('button', { name: '일정 등록', exact: true }), anchor: 'top-right' },
-        { num: '③', locator: userPage.getByRole('group', { name: '일정 구분', exact: true }) },
+        { num: '③', locator: userPage.getByRole('group', { name: '내 일정과 함께 보기', exact: true }) },
         { num: '④', locator: userPage.getByRole('grid').first() },
         { num: '⑤', locator: userPage.getByRole('table', { name: '일정 목록' }).first() },
       ],

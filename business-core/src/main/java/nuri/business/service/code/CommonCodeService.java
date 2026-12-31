@@ -191,8 +191,7 @@ public class CommonCodeService extends BaseAbstractService {
                 String bfrNm = entity.getClsfCdNm(), bfrExpln = entity.getClsfCdExpln(), bfrUse = entity.getUseYn();
                 entity.update(notBlank(dto.getClsfCdNm(), "dto.getClsfCdNm() 는 비어 있을 수 없습니다"),
                                 dto.getClsfCdExpln(),
-                                dto.getUseYn(),
-                                dto.getLastMdfrId());
+                                dto.getUseYn());
                 String items = changedItems(bfrNm, bfrExpln, bfrUse,
                                 entity.getClsfCdNm(), entity.getClsfCdExpln(), entity.getUseYn());
                 if (!items.isEmpty()) {
@@ -208,6 +207,7 @@ public class CommonCodeService extends BaseAbstractService {
 
                 // 없는 분류를 지우면 조용히 성공하지 않고 404 다.
                 CommonCodeCategory category = findCategory(dto.getClsfCd());
+                EntityVersions.assertCurrent(dto.getVersion(), category.getVersion());
                 String bfrUse = category.getUseYn();
                 category.delete();
                 if (!Objects.equals(bfrUse, category.getUseYn())) {
@@ -290,8 +290,7 @@ public class CommonCodeService extends BaseAbstractService {
                 String bfrNm = entity.getCdIdNm(), bfrExpln = entity.getCdIdExpln(), bfrUse = entity.getUseYn();
                 entity.update(notBlank(dto.getCdIdNm(), "dto.getCdIdNm() 는 비어 있을 수 없습니다"),
                                 dto.getCdIdExpln(),
-                                dto.getUseYn(),
-                                dto.getLastMdfrId());
+                                dto.getUseYn());
                 String items = changedItems(bfrNm, bfrExpln, bfrUse,
                                 entity.getCdIdNm(), entity.getCdIdExpln(), entity.getUseYn());
                 if (!items.isEmpty()) {
@@ -399,6 +398,7 @@ public class CommonCodeService extends BaseAbstractService {
 
                 // 없는 그룹을 지우면 조용히 성공하지 않고 404 다.
                 CommonCodeGroup group = findGroup(dto.getCdId());
+                EntityVersions.assertCurrent(dto.getVersion(), group.getVersion());
                 String bfrUse = group.getUseYn();
                 group.delete();
                 if (!Objects.equals(bfrUse, group.getUseYn())) {
@@ -490,8 +490,7 @@ public class CommonCodeService extends BaseAbstractService {
                 String bfrNm = entity.getDtlCdNm(), bfrExpln = entity.getDtlCdExpln(), bfrUse = entity.getUseYn();
                 entity.update(notBlank(dto.getDtlCdNm(), "dto.getDtlCdNm() 는 비어 있을 수 없습니다"),
                                 dto.getDtlCdExpln(),
-                                dto.getUseYn(),
-                                dto.getLastMdfrId());
+                                dto.getUseYn());
                 String items = changedItems(bfrNm, bfrExpln, bfrUse,
                                 entity.getDtlCdNm(), entity.getDtlCdExpln(), entity.getUseYn());
                 if (!items.isEmpty()) {
@@ -517,6 +516,7 @@ public class CommonCodeService extends BaseAbstractService {
 
                 // 없는 상세 코드를 지우면 조용히 성공하지 않고 404 다.
                 CommonCode code = findDetail(dto.getCdId(), dto.getDtlCd());
+                EntityVersions.assertCurrent(dto.getVersion(), code.getVersion());
                 String bfrUse = code.getUseYn();
                 code.delete();
                 if (!Objects.equals(bfrUse, code.getUseYn())) {

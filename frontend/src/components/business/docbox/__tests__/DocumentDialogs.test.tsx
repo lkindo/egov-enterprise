@@ -296,4 +296,19 @@ describe('문서함 관리', () => {
   it.each([['0', false], ['1', true], ['102400', true], ['102401', false], ['1.5', true], ['0.5', false], ['1.', false], ['-1', false]])('저장 한도 %s MB', (limitMb, accepted) => {
     expect(documentBoxSchema.shape.limitMb.safeParse(limitMb).success).toBe(accepted);
   });
+
+  it('서버 필드 오류 limSz 는 limitMb 입력칸 오류로 연결된다', async () => {
+    mocks.updateBox.mockRejectedValueOnce({
+      response: { status: 400, data: { errors: [{ field: 'limSz', message: '한도가 허용 범위를 벗어났습니다.' }] } },
+    });
+    show(<DocumentBoxFormDialog box={managedBox()} onClose={onClose} />);
+    fireEvent.click(button('수정 저장'));
+    expect(await screen.findAllByText('한도가 허용 범위를 벗어났습니다.')).not.toHaveLength(0);
+    expect(screen.getByRole('textbox', { name: /저장 한도/ })).toHaveAttribute('aria-invalid', 'true');
+
+    mocks.updateBox.mockRejectedValueOnce(Object.assign(new Error('직접 필드 한도 오류'), { field: 'limSz' }));
+    fireEvent.click(button('수정 저장'));
+    expect(await screen.findAllByText('직접 필드 한도 오류')).not.toHaveLength(0);
+    expect(screen.getByRole('textbox', { name: /저장 한도/ })).toHaveAttribute('aria-invalid', 'true');
+  });
 });

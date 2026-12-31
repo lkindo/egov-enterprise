@@ -17,8 +17,9 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
-import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { cn } from '@/lib/utils';
 import type { QustnrRespondInfo } from '@/types/business/survey';
 
@@ -67,7 +68,7 @@ export default function SurveyResponseClient() {
       ...(surveyFilter ? { srvySn: surveyFilter.srvySn } : {}),
     }),
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[previousQuery.queryKey.length - 1] === surveyFilterSn ? keepPreviousPageData(previous) : undefined,
+      previousQuery?.queryKey[previousQuery.queryKey.length - 1] === surveyFilterSn ? keepCachedPreviousPageData(queryClient, previous, previousQuery) : undefined,
     retry: false,
   });
   const { data, isPending, isError, refetch, isFetching, isPlaceholderData } = responseQuery;
@@ -211,7 +212,7 @@ export default function SurveyResponseClient() {
       header: '등록 일시',
       className: 'w-[180px]',
       accessor: (item) => (
-        <span className="font-mono text-sm tabular-nums text-muted-foreground">{item.crtDt}</span>
+        <span className="font-mono text-sm tabular-nums text-muted-foreground">{toSeoulDisplayDateTime(item.crtDt)}</span>
       ),
     },
     {

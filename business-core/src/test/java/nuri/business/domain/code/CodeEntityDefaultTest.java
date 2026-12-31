@@ -77,7 +77,7 @@ class CodeEntityDefaultTest {
         //   "명시적으로 NULL 로 되돌리기" 를 막는 것은 별개 결정이라 현행을 그대로 고정한다.
         //   (API 경계에서는 CmmnClCodeDto.useYn 의 @NotBlank 가 NULL 을 막는다.)
         CommonCodeCategory c = CommonCodeCategory.builder().clsfCd("C").clsfCdNm("이름").build();
-        c.update("바뀐이름", "설명", null, "tester");
+        c.update("바뀐이름", "설명", null);
         assertThat(c.getUseYn()).as("update 는 기본값을 적용하지 않는다").isNull();
     }
 

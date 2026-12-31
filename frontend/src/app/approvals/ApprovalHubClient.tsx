@@ -44,7 +44,7 @@ import {
   approvalQueryOptions,
   type ApprovalTab,
 } from '@/queries/approval-query-options';
-import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { canPermission } from '@/lib/auth/permissions';
 import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { linkedTab } from './approval-tabs';
@@ -172,7 +172,7 @@ function useApprovalQueue({
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[approvalKeys.lists().length] === activeTab
       && previousQuery?.queryKey[previousQuery.queryKey.length - 1] === authScopeKey
-        ? keepPreviousPageData(previous)
+        ? keepCachedPreviousPageData(queryClient, previous, previousQuery)
         : undefined,
   });
   // 대기 탭의 건수 배지 — 조건과 무관한 전체 대기 건수다. 처리하면 목록 무효화와 함께 다시 읽힌다.
@@ -180,7 +180,9 @@ function useApprovalQueue({
     ...approvalQueryOptions.list('PENDING', { page: 1, size: 1 }, authScopeKey),
     enabled: canReadApprovals,
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[previousQuery.queryKey.length - 1] === authScopeKey ? previous : undefined,
+      previousQuery?.queryKey[previousQuery.queryKey.length - 1] === authScopeKey
+        ? keepCachedPreviousPageData(queryClient, previous, previousQuery)
+        : undefined,
     select: (response) => response.total ?? 0,
   });
 

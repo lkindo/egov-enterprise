@@ -260,6 +260,7 @@ describe('streaming-multipart-proxy', () => {
       const boundary = '----EgovBoundary123';
       const bodyText = `--${boundary}\r\nContent-Disposition: form-data; name="files"; filename="a.txt"\r\nContent-Type: text/plain\r\n\r\nstreamed\r\n--${boundary}--\r\n`;
       const tracker = unreadStreamTracker([new TextEncoder().encode(bodyText)]);
+      const validTrace = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
       const request = makeRequest('/api/v1/files?probe=1', {
         headers: {
           host: 'localhost:3001',
@@ -267,6 +268,8 @@ describe('streaming-multipart-proxy', () => {
           cookie: 'accessToken=signed-jwt; XSRF-TOKEN=xsrf-123',
           'x-xsrf-token': 'xsrf-123',
           'x-forwarded-for': '203.0.113.10',
+          'x-request-id': 'edge-upload-01',
+          traceparent: validTrace,
           'accept-language': 'en',
           'content-type': `multipart/form-data; boundary=${boundary}`,
         },
@@ -275,12 +278,15 @@ describe('streaming-multipart-proxy', () => {
 
       const response = await postFiles(request);
       expect(response.status).toBe(201);
+      expect(response.headers.get('X-Request-Id')).toBe('edge-upload-01');
       expect(await response.json()).toEqual({ success: true, data: 777 });
       expect(received.method).toBe('POST');
       expect(received.url).toBe('/api/v1/files?probe=1');
       expect(received.headers?.authorization).toBe('Bearer signed-jwt');
       expect(received.headers?.['x-xsrf-token']).toBe('xsrf-123');
       expect(received.headers?.['x-forwarded-for']).toBe('203.0.113.10');
+      expect(received.headers?.['x-request-id']).toBe('edge-upload-01');
+      expect(received.headers?.traceparent).toBe(validTrace);
       expect(received.headers?.['accept-language']).toBe('en');
       expect(received.headers?.origin).toBeUndefined();
       expect(received.headers?.['content-type']).toBe(`multipart/form-data; boundary=${boundary}`);

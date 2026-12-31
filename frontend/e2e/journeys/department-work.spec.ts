@@ -124,7 +124,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             // 실패 중에도 이 테스트가 채번한 자원만 정리하고, 정리 실패를 숨기지 않는다.
             try {
                 if (boxSn > 0 && !boxDeleted) {
-                    const cleanupBox = await request.delete(`${BOX_API}/${boxSn}`, { headers: auth });
+                    const cleanupBox = await deleteOwnedVersionedFixture(request, `${BOX_API}/${boxSn}`, auth);
                     expect(cleanupBox.status(), '테스트 업무함 정리가 성공해야 한다').toBe(200);
                 }
             }

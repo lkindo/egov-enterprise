@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
@@ -105,7 +105,7 @@ export default function NoteHubClient() {
     },
     // 쪽·검색어를 바꾸는 동안은 이전 목록을 두되, 다른 쪽지함의 행을 이 쪽지함의 것처럼 보이지 않게 한다.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === tab ? keepPreviousPageData(previous) : undefined,
+      previousQuery?.queryKey[2] === tab ? keepCachedPreviousPageData(queryClient, previous, previousQuery) : undefined,
     retry: false,
   });
   const recovering = useQueryPageClamp({
@@ -512,6 +512,7 @@ export default function NoteHubClient() {
       <TabPanel id={NOTE_TABPANEL_ID} aria-labelledby={noteTabId(tab)}>
         <StandardDataTable
           accessibleLabel={tab === 'received' ? '받은 쪽지 목록' : '보낸 쪽지 목록'}
+          keyField="noteSn"
           columns={columns}
           data={notes}
           loading={loading || recovering}

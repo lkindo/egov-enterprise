@@ -206,6 +206,12 @@ function DeptJobBoxManageDialogContent({ onClose }: { onClose: () => void }) {
 
   const handleDelete = async (box: DeptJobBxVO) => {
     if (!canDelete) return;
+    const { version } = box;
+    if (version == null) {
+      toast('업무함 정보를 다시 불러옵니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.', 'error');
+      invalidate();
+      return;
+    }
     await deleteFlight.runFor(box.deptTaskBoxSn, async () => {
       try {
         const ok = await confirm({
@@ -215,7 +221,7 @@ function DeptJobBoxManageDialogContent({ onClose }: { onClose: () => void }) {
           variant: 'destructive',
         });
         if (!ok) return;
-        await deptJobUserService.deleteDeptJobBox(box.deptTaskBoxSn);
+        await deptJobUserService.deleteDeptJobBox(box.deptTaskBoxSn, version);
         toast('업무함을 삭제했습니다.', 'success');
         if (editing?.deptTaskBoxSn === box.deptTaskBoxSn) startCreate();
         if (page > 1 && boxes.length <= 1) {
@@ -223,6 +229,7 @@ function DeptJobBoxManageDialogContent({ onClose }: { onClose: () => void }) {
         }
         invalidate();
       } catch (error) {
+        if (isConflictError(error)) invalidate();
         toast(extractErrorMessage(error, '업무함 삭제에 실패했습니다.'), 'error');
       }
     });

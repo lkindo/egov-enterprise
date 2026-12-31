@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
 import { readBoundedJson, RequestBodyTooLargeError } from '@/lib/api/bounded-json-body';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
+import { forwardedTraceHeaders } from '@/lib/api/forwarded-trace-headers';
 import { parseGeneratedOperationRequest, parseGeneratedOperationResponse } from '@/lib/api/generated-operation';
 import { AUTH_JSON_BODY_MAX_BYTES, authUpstreamRequestConfig, forwardedLanguageHeaders } from '@/lib/auth/auth-request-policy';
 import { authenticationResponse, clearSessionCookies, expireRestrictedCookie, setRestrictedCookie } from '@/lib/auth/auth-session-response';
@@ -23,7 +24,7 @@ const refused = (status: number) => NextResponse.json({ success: false }, { stat
 function headers(request: NextRequest, authenticated: boolean) {
   const accessToken = request.cookies.get('accessToken')?.value;
   return {
-    'Content-Type': 'application/json', ...forwardedClientIpHeaders(request.headers), ...forwardedLanguageHeaders(request.headers),
+    'Content-Type': 'application/json', ...forwardedClientIpHeaders(request.headers), ...forwardedTraceHeaders(request.headers), ...forwardedLanguageHeaders(request.headers),
     ...(authenticated && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
   };
 }

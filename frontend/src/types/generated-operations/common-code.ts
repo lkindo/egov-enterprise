@@ -41,7 +41,7 @@ export const updateDetailCodeOperation = /*#__PURE__*/ (() => {
   requestSchema: CmmnDetailCodeDtoRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [],
+  requestForbiddenPaths: [["frstRgtrId"],["lastMdfrId"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -56,7 +56,7 @@ export const deleteDetailCodeOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: z.object({ "codeId": z.string(), "code": z.string() }).strict(),
-  querySchema: null,
+  querySchema: z.object({ "version": z.number().int().min(0) }).strict(),
   requestSchema: null,
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
@@ -98,7 +98,7 @@ export const updateCmmnCodeOperation = /*#__PURE__*/ (() => {
   requestSchema: CmmnCodeDtoRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [["usages"]],
+  requestForbiddenPaths: [["frstRgtrId"],["lastMdfrId"],["usages"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -113,7 +113,7 @@ export const deleteCmmnCodeOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: z.object({ "codeId": z.string() }).strict(),
-  querySchema: null,
+  querySchema: z.object({ "version": z.number().int().min(0) }).strict(),
   requestSchema: null,
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
@@ -174,7 +174,7 @@ export const updateClCodeOperation = /*#__PURE__*/ (() => {
   requestSchema: CmmnClCodeDtoRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [],
+  requestForbiddenPaths: [["frstRgtrId"],["lastMdfrId"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -189,7 +189,7 @@ export const deleteClCodeOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: z.object({ "clCode": z.string() }).strict(),
-  querySchema: null,
+  querySchema: z.object({ "version": z.number().int().min(0) }).strict(),
   requestSchema: null,
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
@@ -231,7 +231,7 @@ export const createDetailCodeOperation = /*#__PURE__*/ (() => {
   requestSchema: CmmnDetailCodeDtoRequestSchema.strict(),
   responseSchema: z.lazy(() => DetailCodeKeyResponseSchema),
   envelopeSchema: ApiResponseDetailCodeKeyResponseSchema,
-  requestForbiddenPaths: [],
+  requestForbiddenPaths: [["frstRgtrId"],["lastMdfrId"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -269,7 +269,7 @@ export const createCmmnCodeOperation = /*#__PURE__*/ (() => {
   requestSchema: CmmnCodeDtoRequestSchema.strict(),
   responseSchema: z.string(),
   envelopeSchema: ApiResponseStringResponseSchema,
-  requestForbiddenPaths: [["usages"]],
+  requestForbiddenPaths: [["frstRgtrId"],["lastMdfrId"],["usages"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -307,7 +307,7 @@ export const createClCodeOperation = /*#__PURE__*/ (() => {
   requestSchema: CmmnClCodeDtoRequestSchema.strict(),
   responseSchema: z.string(),
   envelopeSchema: ApiResponseStringResponseSchema,
-  requestForbiddenPaths: [],
+  requestForbiddenPaths: [["frstRgtrId"],["lastMdfrId"]],
   responseForbiddenPaths: [],
   });
 })();

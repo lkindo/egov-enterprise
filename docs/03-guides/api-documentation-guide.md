@@ -2,7 +2,7 @@
 
 본 프로젝트는 SpringDoc 으로 OpenAPI 3.1 API 문서를 자동 생성합니다.
 
-> 컨트롤러·DTO가 계약의 상류이며 [`OpenApiConfig.java`](../../api-server/src/main/java/nuri/apiserver/config/OpenApiConfig.java), `api-docs.json`, 생성 TypeScript/Zod가 이어진다. 그룹·경로·보안 스키마의 현재 값은 코드와 생성물을 확인하고, 이 문서의 목록만으로 현재 API 존재를 단정하지 않는다.
+> 컨트롤러·DTO가 계약의 상류이며 [`OpenApiConfig.java`](../../api-server/src/main/java/nuri/api/config/OpenApiConfig.java), `api-docs.json`, 생성 TypeScript/Zod가 이어진다. 그룹·경로·보안 스키마의 현재 값은 코드와 생성물을 확인하고, 이 문서의 목록만으로 현재 API 존재를 단정하지 않는다.
 
 ---
 
@@ -98,7 +98,7 @@ public record CommonCodeResponse(
 
 ### 3. JWT 인증 설정
 
-현재 `OpenApiConfig`의 `bearerAuth`는 HTTP bearer scheme이다. 전역 보안 요구는 `bearerAuth` 이고, 연산 바인딩에서 PUBLIC 인 연산만 `security: []` 로 전역 요구를 지운다(401·403 을 붙이지 않는 판정과 같다). 이 표기와 공통 오류 응답은 기본 문서(`/v3/api-docs` = `api-docs.json`)에 걸리고, Swagger UI 의 그룹 문서에는 없다. Swagger UI의 `Authorize`에는 raw JWT를 입력하고, 실제 요청의 `Authorization` 헤더가 `Bearer <token>`으로 구성되는지 UI의 request preview에서 확인한다. 토큰을 문서·로그·스크린샷에 남기지 않으며, scheme 또는 Swagger UI 버전이 바뀌면 현재 생성 스펙과 요청 헤더가 정본이다.
+현재 `OpenApiConfig`의 `bearerAuth`는 HTTP bearer scheme이다. 전역 보안 요구는 `bearerAuth` 이고, 연산 바인딩에서 PUBLIC 인 연산만 `security: []` 로 전역 요구를 지운다(401·403 을 붙이지 않는 판정과 같다). `OpenApiConfig`의 customizer 는 모두 `Global*` 로 등록돼 기본 문서(`/v3/api-docs` = `api-docs.json`)와 Swagger UI 그룹 문서(`/v3/api-docs/{group}`)에 동일하게 적용된다. Swagger UI의 `Authorize`에는 raw JWT를 입력하고, 실제 요청의 `Authorization` 헤더가 `Bearer <token>`으로 구성되는지 UI의 request preview에서 확인한다. 토큰을 문서·로그·스크린샷에 남기지 않으며, scheme 또는 Swagger UI 버전이 바뀌면 현재 생성 스펙과 요청 헤더가 정본이다.
 
 ---
 

@@ -103,9 +103,10 @@ class DeptJobUserService extends ApiService {
   /**
    * 부서 업무함 삭제
    */
-  async deleteDeptJobBox(deptTaskBoxSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deleteDeptJobBox(deptTaskBoxSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deleteDeptJobBoxOperation, {
       path: { deptTaskBoxSn },
+      query: { version },
       config,
     });
   }

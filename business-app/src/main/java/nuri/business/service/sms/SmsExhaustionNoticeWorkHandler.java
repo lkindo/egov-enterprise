@@ -25,6 +25,9 @@ public class SmsExhaustionNoticeWorkHandler implements DurableWorkHandler {
 
     @Override public String type() { return TYPE; }
 
+    /** 발송 핸들러(SmsDeliveryWorkHandler)와 동일하게 알림함 후속 처리를 1로 제한해 워커 풀 독점을 막는다. */
+    @Override public int maximumConcurrentExecutions() { return 1; }
+
     @Override public void execute(DurableWork work) {
         if (!TYPE.equals(work.type())) throw new IllegalArgumentException("Unexpected work type");
         var intent = JSON.readValue(work.payload(), SmsDeliveryWorkHandler.Intent.class);

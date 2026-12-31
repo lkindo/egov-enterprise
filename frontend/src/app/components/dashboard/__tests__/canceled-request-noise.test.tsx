@@ -98,4 +98,24 @@ describe('취소된 조회는 콘솔 오류가 아니다', () => {
     render(<BannerSlider />);
     await waitFor(() => expect(errorSpy).toHaveBeenCalledTimes(1));
   });
+
+  it('배너 조회가 403 이면 콘솔 오류·경고를 남기지 않고 언마운트 시 요청을 중단한다', async () => {
+    harness.banners.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { response: { status: 403, data: {} } }));
+    const first = render(<BannerSlider />);
+    await waitFor(() => expect(harness.banners).toHaveBeenCalledTimes(1));
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+    first.unmount();
+
+    let capturedSignal: AbortSignal | undefined;
+    harness.banners.mockImplementationOnce((config?: { signal?: AbortSignal }) => {
+      capturedSignal = config?.signal;
+      return new Promise(() => undefined);
+    });
+    const second = render(<BannerSlider />);
+    await waitFor(() => expect(harness.banners).toHaveBeenCalledTimes(2));
+    expect(capturedSignal?.aborted).toBe(false);
+    second.unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+  });
 });

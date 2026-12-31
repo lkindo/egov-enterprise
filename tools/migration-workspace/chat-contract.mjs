@@ -1,5 +1,5 @@
 /** Shared UI draft contract. This module has no network, DOM, storage, or execution access. */
-const vendors = ['postgresql', 'oracle', 'mysql', 'mariadb', 'sqlserver'];
+const vendors = ['postgresql', 'oracle', 'mysql', 'mariadb', 'sqlserver', 'cubrid', 'tibero'];
 const profileFields = [
   ['vendor', 'DBMS', 'select', false, vendors],
   ['host', '호스트', 'text', true], ['port', '포트', 'port', false],
@@ -74,7 +74,7 @@ const aliasGroups = [
 const labels = new RegExp(`(?:^|[\\s,;])(?:((?:source|target)[.-]|(?:원천|대상)\\s*(?:DB\\s*)?))?(${aliasGroups.map(([, source]) => `(?:${source})`).join('|')})(?:(?:은|는|이|가|을|를)\\s*|\\s*[:=]\\s*|\\s+)`, 'gi');
 const groupMatchers = aliasGroups.map(([name, source]) => [name, new RegExp(`^(?:${source})$`, 'i')]);
 const roleOf = value => /^(?:target|대상)/i.test(value) ? 'target' : 'source';
-const vendorOf = value => ({ postgres: 'postgresql', postgresql: 'postgresql', pg: 'postgresql', 포스트그레스: 'postgresql', 포스트그레: 'postgresql', oracle: 'oracle', 오라클: 'oracle', mysql: 'mysql', 마이sql: 'mysql', mariadb: 'mariadb', 마리아db: 'mariadb', sqlserver: 'sqlserver', mssql: 'sqlserver', 'sql server': 'sqlserver', 'microsoft sql server': 'sqlserver' })[value.toLowerCase()];
+const vendorOf = value => ({ postgres: 'postgresql', postgresql: 'postgresql', pg: 'postgresql', 포스트그레스: 'postgresql', 포스트그레: 'postgresql', oracle: 'oracle', 오라클: 'oracle', mysql: 'mysql', 마이sql: 'mysql', mariadb: 'mariadb', 마리아db: 'mariadb', sqlserver: 'sqlserver', mssql: 'sqlserver', 'sql server': 'sqlserver', 'microsoft sql server': 'sqlserver', cubrid: 'cubrid', 큐브리드: 'cubrid', tibero: 'tibero', 티베로: 'tibero' })[value.toLowerCase()];
 const localRisk = /(?:password|passwd|pwd|secret|token|api[\s_-]*key|비밀번호|패스워드|계정|접속|호스트|스키마|jdbc|Bearer|-----BEGIN)|\bsk-[\w-]+|\b(?:\d{1,3}\.){3}\d{1,3}\b|[A-Za-z]:[\\/]|\\\\|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\b\d{6}-[1-4]\d{6}\b|\b01[016789][- ]?\d{3,4}[- ]?\d{4}\b|(?:https?|jdbc):|(?:^|\s)\/[\w.-]+\//i;
 const unsupported = /(?:api[\s_-]*key|access[\s_-]*token|refresh[\s_-]*token|private[\s_-]*key|client[\s_-]*secret|jdbc(?:url)?|driverClass|__proto__|constructor|prototype|selector|javascript|shell|sql)\s*[:=]|(?:-----BEGIN|\bBearer\s|\bsk-[\w-]+)/i;
 // General screen chat is not a source-review channel. Obvious pasted material
@@ -165,7 +165,7 @@ export function parseChatDraft({ message, pending, values = {}, route } = {}) {
     entries = [{ name, value: normalize(name, cleanValue(text, name)), role: pending.fieldId.split('-')[0] }];
   }
   if (!entries.length && chosenRole) {
-    const vendor = [...text.matchAll(/PostgreSQL|Postgres|Oracle|오라클|MySQL|MariaDB|SQL\s*Server|MSSQL/gi)].map(match => vendorOf(match[0]));
+    const vendor = [...text.matchAll(/PostgreSQL|Postgres|Oracle|오라클|MySQL|MariaDB|SQL\s*Server|MSSQL|CUBRID|큐브리드|Tibero|티베로/gi)].map(match => vendorOf(match[0]));
     if (vendor.length === 1) entries = [{ name: 'vendor', value: vendor[0], role: chosenRole }];
     else if (/설정|연결|준비|시작|등록/.test(text)) return question(nextField(chosenRole, values) ?? `${chosenRole}-host`);
   }

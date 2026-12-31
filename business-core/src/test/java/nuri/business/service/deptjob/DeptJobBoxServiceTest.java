@@ -254,12 +254,29 @@ class DeptJobBoxServiceTest {
     @Test
     @DisplayName("부서함 삭제 - 산하 업무 없음")
     void deleteDeptJobBox() {
+        org.springframework.test.util.ReflectionTestUtils.setField(deptJobBox, "version", 0);
         lockedBox(1L, deptJobBox);
         when(deptJobRepository.existsByDeptTaskBoxSn(1L)).thenReturn(false);
 
-        deptJobBoxService.deleteDeptJobBox(1L);
+        deptJobBoxService.deleteDeptJobBox(1L, 0);
 
         verify(deptJobBoxRepository, times(1)).delete(deptJobBox);
+    }
+
+    @Test
+    @DisplayName("부서함 삭제 - 버전 누락은 400, 읽은 버전 불일치는 409 로 차단한다")
+    void deleteDeptJobBox_rejectsMissingOrStaleVersion() {
+        org.springframework.test.util.ReflectionTestUtils.setField(deptJobBox, "version", 3);
+        lockedBox(1L, deptJobBox);
+
+        BusinessException missing = assertThrows(BusinessException.class,
+                () -> deptJobBoxService.deleteDeptJobBox(1L, null));
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, missing.getErrorCode());
+
+        BusinessException stale = assertThrows(BusinessException.class,
+                () -> deptJobBoxService.deleteDeptJobBox(1L, 2));
+        assertEquals(CommonErrorCode.CONCURRENT_MODIFICATION, stale.getErrorCode());
+        verify(deptJobBoxRepository, never()).delete(any(DeptJobBox.class));
     }
 
     @Test
@@ -267,7 +284,7 @@ class DeptJobBoxServiceTest {
     void deleteDeptJobBox_missingBoxIsNotFound() {
         lockedBox(99L, null);
 
-        BusinessException ex = assertThrows(BusinessException.class, () -> deptJobBoxService.deleteDeptJobBox(99L));
+        BusinessException ex = assertThrows(BusinessException.class, () -> deptJobBoxService.deleteDeptJobBox(99L, 0));
 
         assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, ex.getErrorCode());
         verify(deptJobBoxRepository, never()).delete(any(DeptJobBox.class));
@@ -282,11 +299,12 @@ class DeptJobBoxServiceTest {
     @Test
     @DisplayName("부서함 삭제 - 산하 업무가 있으면 409(RESOURCE_IN_USE) 로 차단하고 삭제하지 않는다")
     void deleteDeptJobBox_conflictWhenTasksExist() {
+        org.springframework.test.util.ReflectionTestUtils.setField(deptJobBox, "version", 0);
         lockedBox(1L, deptJobBox);
         when(deptJobRepository.existsByDeptTaskBoxSn(1L)).thenReturn(true);
 
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> deptJobBoxService.deleteDeptJobBox(1L));
+                () -> deptJobBoxService.deleteDeptJobBox(1L, 0));
 
         assertEquals(CommonErrorCode.RESOURCE_IN_USE, ex.getErrorCode());
         verify(deptJobBoxRepository, never()).delete(any(DeptJobBox.class));
@@ -320,7 +338,7 @@ class DeptJobBoxServiceTest {
     void deleteDeptJobBox_deniedForNonAdmin() {
         setAuthorities("ROLE_USER");
 
-        assertThrows(BusinessException.class, () -> deptJobBoxService.deleteDeptJobBox(1L));
+        assertThrows(BusinessException.class, () -> deptJobBoxService.deleteDeptJobBox(1L, 0));
         verify(deptJobBoxRepository, never()).delete(any(DeptJobBox.class));
         verify(deptJobBoxRepository, never()).deleteById(anyLong());
     }

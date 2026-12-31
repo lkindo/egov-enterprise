@@ -98,6 +98,7 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
 
   const handleSubmit = async (values: ReservationFormValues) => {
+    if (!canSave) return;
     const body = {
       rsrcSn: values.rsrcSn,
       rsvtNm: values.rsvtNm,
@@ -152,7 +153,7 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
     >
       <Form {...form}>
         <form id="reservation-form" noValidate onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
-          <div className="space-y-[var(--form-gap)] text-left">
+          <fieldset disabled={pending} className="min-w-0 space-y-[var(--form-gap)] text-left">
             <FormErrorSummary labels={LABELS} onNavigate={form.focusError} />
             {started && <p className="text-xs text-muted-foreground">이미 시작한 예약입니다. 종료와 사용 목적만 바꿀 수 있습니다.</p>}
             <FormField
@@ -202,7 +203,7 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
                 </FormItem>
               )}
             />
-          </div>
+          </fieldset>
         </form>
       </Form>
     </StandardModal>

@@ -42,8 +42,10 @@ export const resourceFormSchema = ReservationResourceRequestSchema.omit({ versio
 type ResourceFormValues = z.infer<typeof resourceFormSchema>;
 
 function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResource; onClose: () => void }) {
+  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const canSave = canPermission(user, resource ? 'RSRC_UPDATE' : 'RSRC_CREATE');
   const defaultValues = useMemo<ResourceFormValues>(() => ({
     rsrcSeCd: resource?.rsrcSeCd === 'VHCL' ? 'VHCL' : 'ROOM',
     rsrcNm: resource?.rsrcNm ?? '',
@@ -57,6 +59,7 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
 
   const handleSubmit = async (values: ResourceFormValues) => {
+    if (!canSave) return;
     try {
       if (resource) await reservationService.updateResource(resource.rsrcSn, { ...values, version: resource.version });
       else await reservationService.createResource(values);
@@ -79,7 +82,7 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
       footer={(
         <>
           <Button type="button" variant="ghost" disabled={pending} onClick={requestClose}>취소</Button>
-          <Button type="submit" form="reservation-resource-form" disabled={pending} aria-busy={pending || undefined}>
+          <Button type="submit" form="reservation-resource-form" disabled={pending || !canSave} aria-busy={pending || undefined}>
             {pending ? '저장 중…' : resource ? '수정 저장' : '등록'}
           </Button>
         </>
@@ -87,7 +90,7 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
     >
       <Form {...form}>
         <form id="reservation-resource-form" noValidate onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
-          <div className="space-y-[var(--form-gap)] text-left">
+          <fieldset disabled={pending} className="min-w-0 space-y-[var(--form-gap)] text-left">
             <FormErrorSummary labels={LABELS} onNavigate={form.focusError} />
             <FormField control={form.control} name="rsrcSeCd" required render={({ field }) => (
               <FormItem>
@@ -151,7 +154,7 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
                 <FormMessage />
               </FormItem>
             )} />
-          </div>
+          </fieldset>
         </form>
       </Form>
     </StandardModal>

@@ -105,6 +105,18 @@ describe('SurveyResponseClient destructive boundary', () => {
     expect(mocks.deleteResponse).not.toHaveBeenCalled();
   });
 
+  it('등록 일시를 초까지의 한국 시각으로 보여 준다', async () => {
+    mocks.getResponses.mockResolvedValue({
+      list: [{ srvyRspnsSn: 7, srvySn: 201, srvyTtl: '만족도 조사', rspnsNm: '홍길동', rspdntAnsCn: '만족합니다.', crtDt: '2026-12-31T11:16:05.728193' }],
+      total: 1,
+      totalPage: 1,
+    });
+    renderSubject();
+
+    const row = (await screen.findByText('만족도 조사')).closest('tr')!;
+    expect(within(row).getByText('2026-12-31 11:16:05')).toBeVisible();
+  });
+
   it('행의 설문을 누르면 그 설문의 응답만 첫 쪽부터 다시 찾고, 전체 설문 보기로 되돌린다', async () => {
     const user = userEvent.setup();
     mocks.getResponses.mockResolvedValue({

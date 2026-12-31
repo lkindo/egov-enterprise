@@ -47,12 +47,43 @@ map $uri $edge_login_limited_body {
 
 limit_req_zone $edge_login_limit_key zone=edge_login:10m rate=${EDGE_LOGIN_REQUESTS_PER_MINUTE}r/m;
 
+# 쿼리스트링(OIDC code/state·검색어 PII)과 Referer 쿼리·조각을 제외한 운영 접근 로그 형식.
+map $http_referer $edge_log_referer {
+    default          "-";
+    "~^([^?#]+)"     $1;
+}
+
+# 엣지 접속마다 W3C traceparent·X-Request-Id를 새로 발급해 3-티어 로그를 잇는다(클라이언트 위조·로그 주입 차단).
+map $request_id $edge_trace_id {
+    default                             $request_id;
+    00000000000000000000000000000000    00000000000000000000000000000001;
+}
+
+map $request_id $edge_span_id {
+    default                  0000000000000001;
+    ~^0000000000000000       0000000000000001;
+    "~^([0-9a-f]{16})"       $1;
+}
+
+# trace_id 마지막 16진수가 0일 때만 sampled(01, 약 6.25%)로 표시해 전 요청 강제 샘플링을 막는다.
+map $request_id $edge_trace_flags {
+    default    00;
+    ~0$        01;
+}
+
+log_format edge_safe '$remote_addr - $remote_user [$time_local] '
+                     '"$request_method $uri $server_protocol" $status $body_bytes_sent '
+                     '"$edge_log_referer" "$http_user_agent" '
+                     'rt=$request_time urt="$upstream_response_time" '
+                     'req_id=$request_id trace_id=$edge_trace_id';
+
 server {
     listen 8080;
     server_name _;
 
     # [2026-11-25] 응답·오류 페이지에 nginx 버전을 싣지 않는다 — 알려진 취약 버전을 고르는 정찰 신호를 줄인다.
     server_tokens off;
+    access_log /var/log/nginx/access.log edge_safe;
 
     set_real_ip_from ${EDGE_TRUSTED_UPSTREAM};
     real_ip_header X-Forwarded-For;
@@ -76,7 +107,13 @@ server {
     # /ws 는 Next rewrite 를 거쳐 백엔드 STOMP 로 간다.
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;
-    proxy_read_timeout 300s;
+    proxy_set_header X-Request-Id $request_id;
+    proxy_set_header traceparent "00-$edge_trace_id-$edge_span_id-$edge_trace_flags";
+    proxy_hide_header X-Request-Id;
+    add_header X-Request-Id $request_id always;
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 60s;
+    proxy_read_timeout 60s;
 
     # compose 헬스체크 전용. 뒤 서비스의 준비 여부는 frontend 자신의 헬스체크가 판정한다.
     location = /__edge/health {
@@ -92,6 +129,7 @@ server {
         add_header X-Rate-Limit-Retry-After-Seconds 60 always;
         # edge 가 직접 만든 응답이라 Next 의 보안 헤더가 붙지 않는다 — 본문 형식 추측을 끈다(2026-11-25).
         add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Request-Id $request_id always;
         return 429 $edge_login_limited_body;
     }
 
@@ -99,6 +137,15 @@ server {
     location ~ ^/api/v1/(?:files|admin/(?:system|content|operation)/files|boards/[^/]+/posts(?:/[^/]+)?/with-files|documents(?:/[^/]+/versions)?/with-file)$ {
         client_max_body_size ${EDGE_CLIENT_MAX_BODY_SIZE};
         proxy_request_buffering off;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+        proxy_pass http://frontend:3000;
+    }
+
+    # WebSocket/SockJS(STOMP) 장시간 연결 전용 타임아웃.
+    location ~ ^/ws(?:/|$) {
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
         proxy_pass http://frontend:3000;
     }
 

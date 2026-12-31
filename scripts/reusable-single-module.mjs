@@ -133,12 +133,14 @@ bootJar { enabled = true; archiveFileName = 'app.jar' }
 jar { enabled = false }
 tasks.named('bootRun') { workingDir file('api-server'); if (!System.getenv('SERVER_ADDRESS')) { systemProperty 'server.address', '127.0.0.1' } }
 tasks.named('processResources') {
-    from(rootProject.file('docs/01-product/user-manual')) {
-        include '**/*.md', '**/shots/*.png'
-        exclude 'README.md'
-        into 'manual-knowledge'
-    }
     def helpChatController = file('api-server/src/main/java/nuri/api/controller/business/help/HelpChatApiController.java')
+    if (helpChatController.exists()) {
+        from(rootProject.file('docs/01-product/user-manual')) {
+            include '**/*.md', '**/shots/*.png'
+            exclude 'README.md'
+            into 'manual-knowledge'
+        }
+    }
     def manualKnowledgeDir = new File(destinationDir, 'manual-knowledge')
     doLast {
         if (helpChatController.exists()) {
