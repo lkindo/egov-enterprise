@@ -5,6 +5,9 @@ title: 템플릿 원장 관리 및 참조 삭제 차단
 order: 300
 routes:
   - /admin/community/templates
+keywords:
+  - 서식
+  - 양식
 ---
 
 ## 1. 업무 개요 및 적용 범위

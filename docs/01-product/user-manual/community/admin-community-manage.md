@@ -10,6 +10,9 @@ routes:
   - /admin/community/[id]
 tabs:
   - COMMUNITY
+keywords:
+  - 동호회
+  - 소모임
 ---
 
 ## 1. 업무 개요 및 적용 범위

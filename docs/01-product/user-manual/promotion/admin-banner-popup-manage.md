@@ -8,6 +8,10 @@ routes:
 tabs:
   - banner
   - popup
+keywords:
+  - 배너 등록
+  - 팝업 등록
+  - 광고
 ---
 
 ## 1. 업무 개요 및 적용 범위

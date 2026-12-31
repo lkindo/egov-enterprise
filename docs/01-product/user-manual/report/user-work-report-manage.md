@@ -5,6 +5,10 @@ title: 업무 보고 등록·보내기·수정·삭제
 order: 460
 routes:
   - /smart-toolkit/work-report
+keywords:
+  - 주간 보고
+  - 일일 보고
+  - 월간 보고
 ---
 
 ## 1. 업무 개요 및 적용 범위

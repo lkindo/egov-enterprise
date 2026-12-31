@@ -5,6 +5,10 @@ title: 알림 벨·드로어 및 알림 센터 조회·읽음·삭제·수신 �
 order: 380
 routes:
   - /admin/notifications
+keywords:
+  - 알람
+  - 푸시
+  - 알림 끄기
 ---
 
 ## 1. 업무 개요 및 적용 범위

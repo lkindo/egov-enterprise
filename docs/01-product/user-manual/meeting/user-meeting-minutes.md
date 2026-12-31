@@ -6,6 +6,8 @@ order: 454
 routes:
   - /meetings
   - /meetings/[id]
+keywords:
+  - 회의 결과
 ---
 
 ## 1. 업무 개요 및 적용 범위

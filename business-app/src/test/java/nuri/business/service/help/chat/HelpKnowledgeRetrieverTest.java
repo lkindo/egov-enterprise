@@ -264,6 +264,58 @@ class HelpKnowledgeRetrieverTest {
     }
 
     @Test
+    @DisplayName("원고에 적은 찾는 말로도 찾고, 답할 조각이 없으면 대상이 맞는 매뉴얼을 권하되 관리자 매뉴얼은 드러내지 않는다")
+    void findsByKeywordsAndSuggestsNearestManuals() {
+        HelpKnowledgeEntry community = named("community", "커뮤니티 가입", "user", "가입 단추를 누릅니다.", "동호회", "소모임");
+        HelpKnowledgeEntry admin = named("community-admin", "커뮤니티 관리", "admin", "폐쇄합니다.", "동호회");
+        HelpKnowledgeRetriever retriever = new HelpKnowledgeRetriever(List.of(() -> List.of(admin, community, USER_PASSWORD_DOC)));
+
+        assertThat(retriever.retrieve("동호회 들어가는 방법", "/", false)).containsExactly(community);
+
+        String unanswered = "동호회 회비 영수증";
+        assertThat(retriever.retrieve(unanswered, "/", true)).isEmpty();
+        assertThat(retriever.nearestManuals(unanswered, false, 3)).containsExactly(community);
+        assertThat(retriever.nearestManuals(unanswered, true, 3)).containsExactly(community, admin);
+        assertThat(retriever.nearestManuals(unanswered, true, 1)).containsExactly(community);
+        assertThat(retriever.nearestManuals("회비 영수증", true, 3)).isEmpty();
+        assertThat(retriever.nearestManuals("헬스장 가입", true, 3)).as("처음 나온 대상이 맞아야 한다").isEmpty();
+        assertThat(retriever.nearestManuals("바꾸는 방법", true, 3)).as("대상이 없는 질문").isEmpty();
+        assertThat(retriever.nearestManuals("단추 색깔", false, 3)).as("본문에만 있는 말로는 권하지 않는다").isEmpty();
+    }
+
+    @Test
+    @DisplayName("관리자에게도 똑같이 맞으면 사용자 매뉴얼을 먼저 보인다")
+    void prefersUserManualOnTie() {
+        HelpKnowledgeEntry admin = named("room-admin", "회의실 예약 관리", "admin", "회의실 예약 안내");
+        HelpKnowledgeEntry user = named("room-user", "회의실 예약 이용", "user", "회의실 예약 안내");
+        HelpKnowledgeRetriever retriever = new HelpKnowledgeRetriever(List.of(() -> List.of(admin, user)));
+
+        assertThat(retriever.retrieve("회의실 예약 방법", "/", true)).containsExactly(user, admin);
+        assertThat(retriever.retrieve("회의실 예약 관리", "/", true)).as("더 잘 맞으면 관리자 매뉴얼").first().isEqualTo(admin);
+    }
+
+    @Test
+    @DisplayName("다른 대상이 함께 있으면 한 글자 '글'은 관련 있는 글인지 판정하는 데 쓰지 않는다")
+    void treatsPostAsHintWhenAnotherTopicExists() {
+        HelpKnowledgeEntry wiki = named("wiki", "지식 허브(위키)", "user", "새 글을 쓰려면 글쓰기를 누릅니다.");
+        HelpKnowledgeEntry board = named("board", "게시글 작성", "user", "제목을 적습니다.");
+        HelpKnowledgeRetriever retriever = new HelpKnowledgeRetriever(List.of(() -> List.of(board, wiki, USER_PASSWORD_DOC)));
+
+        assertThat(retriever.retrieve("위키 글 쓰려면", "/", false)).containsExactly(wiki);
+        assertThat(retriever.retrieve("글 쓰려면", "/", false)).containsExactly(board);
+        assertThat(retriever.retrieve("글이 안 올라가요", "/", false)).containsExactly(board);
+
+        HelpKnowledgeEntry printing = named("printing", "결재 문서", "user", "결재 문서를 인쇄합니다.");
+        assertThat(new HelpKnowledgeRetriever(List.of(() -> List.of(board, printing))).retrieve("글 인쇄 방법", "/", false))
+                .as("뒤에 오는 말은 글의 종류가 아니다").isEmpty();
+    }
+
+    private static HelpKnowledgeEntry named(String id, String title, String audience, String content, String... keywords) {
+        return new HelpKnowledgeEntry("MANUAL", "manual:" + id + "#0", title, "절", content, audience, List.of(), "/help/manuals/" + id,
+                List.of(keywords));
+    }
+
+    @Test
     @DisplayName("실제 정적 매뉴얼 코퍼스에서 범위 외 질문은 차단하고 core·help 범위 내 질문은 1위로 찾는다")
     void separatesInScopeAndOutOfScopeQueriesOnRealManualCorpus() {
         StaticManualKnowledgeSource source = new StaticManualKnowledgeSource();
@@ -297,8 +349,9 @@ class HelpKnowledgeRetrieverTest {
         }
         assertThat(retriever.retrieve("비밀번호 잊어버렸어요", "/my-info", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
-        assertThat(HelpAnswerText.bestEntry(retriever.retrieve("비밀번호 잊어버렸어요", "/", false),
-                HelpKnowledgeRetriever.searchTerms("비밀번호 잊어버렸어요")).content()).contains("관리자에게 초기화를 요청해 주세요");
+        assertThat(answer(retriever, "비밀번호 잊어버렸어요")).contains("관리자에게 초기화를 요청해 주세요");
+        assertThat(answer(retriever, "OTP 등록 방법")).contains("QR 스캔");
+        assertThat(answer(retriever, "도움말 챗봇 사용법")).contains("매뉴얼 도우미 열기");
         assertThat(retriever.retrieve("로그인이 안 돼요", "/login", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("로그인");
         assertThat(retriever.retrieve("쪽지 보내는법", "/", false))
@@ -318,6 +371,11 @@ class HelpKnowledgeRetrieverTest {
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("도움말 센터");
         assertThat(retriever.retrieve("비밀번호변경", "/", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
+    }
+
+    private static String answer(HelpKnowledgeRetriever retriever, String question) {
+        List<List<String>> terms = HelpKnowledgeRetriever.searchTerms(question);
+        return HelpAnswerText.answer(HelpAnswerText.bestEntry(retriever.retrieve(question, "/", false), terms), "매뉴얼", terms);
     }
 
     @Test

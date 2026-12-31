@@ -103,7 +103,7 @@ class HelpChatServiceTest {
     }
 
     @Test
-    @DisplayName("검색 결과가 없으면 LLM을 호출하지 않고 OUT_OF_SCOPE로 응답한다")
+    @DisplayName("검색 결과가 없으면 LLM을 호출하지 않고 OUT_OF_SCOPE로 응답하며, 대상이 맞는 매뉴얼이 있으면 함께 권한다")
     void returnsOutOfScopeWithoutCallingLlm() {
         authenticate("USR_1", List.of(), List.of("ROLE_USER"));
 
@@ -111,6 +111,11 @@ class HelpChatServiceTest {
 
         assertThat(response.mode()).isEqualTo("OUT_OF_SCOPE");
         assertThat(response.citations()).isEmpty();
+
+        HelpChatResponse nearest = service.ask(new HelpChatRequest("비밀번호 영수증 재발급", null, null));
+        assertThat(nearest.mode()).isEqualTo("OUT_OF_SCOPE");
+        assertThat(nearest.answer()).startsWith("질문에 바로 답하는 내용은 찾지 못했습니다.");
+        assertThat(nearest.citations()).as("관리자 매뉴얼은 권하지 않는다").extracting(HelpChatCitation::title).containsExactly("비밀번호 변경");
         verifyNoInteractions(llmPort);
     }
 

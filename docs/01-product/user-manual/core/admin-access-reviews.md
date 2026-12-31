@@ -6,6 +6,9 @@ order: 125
 routes:
   - /admin/security/reviews
   - /admin/security/reviews/[id]
+keywords:
+  - 권한 검토
+  - 접근 권한 재확인
 ---
 
 ## 1. 업무 개요 및 적용 범위

@@ -5,6 +5,9 @@ title: 예약 자원(회의실·차량) 관리와 예약 담당자
 order: 457
 routes:
   - /admin/operation/resources
+keywords:
+  - 회의실 등록
+  - 차량 등록
 ---
 
 ## 1. 업무 개요 및 적용 범위

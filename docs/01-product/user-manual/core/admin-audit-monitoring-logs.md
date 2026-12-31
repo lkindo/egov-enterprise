@@ -17,6 +17,10 @@ tabs:
   - security
   - system
   - observability
+keywords:
+  - 접속 기록
+  - 장애
+  - 서버
 ---
 
 ## 1. 업무 개요 및 적용 범위

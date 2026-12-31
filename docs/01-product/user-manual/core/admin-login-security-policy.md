@@ -7,6 +7,11 @@ routes:
   - /admin/security/login-policy
   - /admin/system/policies
   - /admin/user/indvdl-info-policy
+keywords:
+  - 2단계 인증
+  - 접속 제한
+  - 개인정보 처리방침
+  - 약관
 ---
 
 ## 1. 업무 개요 및 적용 범위

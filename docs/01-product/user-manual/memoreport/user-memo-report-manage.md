@@ -5,6 +5,8 @@ title: 메모 보고 작성·수신 열람·지시사항 등록 및 잠금 관�
 order: 470
 routes:
   - /admin/operation/memo-reports
+keywords:
+  - 메모보고
 ---
 
 ## 1. 업무 개요 및 적용 범위

@@ -41,7 +41,8 @@ public final class ManualMarkdownChunker {
                         content,
                         document.audience(),
                         document.routes(),
-                        document.path() + "#" + chunk.anchor()));
+                        document.path() + "#" + chunk.anchor(),
+                        document.keywords()));
             }
         }
         return entries;

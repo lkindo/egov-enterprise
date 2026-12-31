@@ -13,7 +13,8 @@ import org.springframework.util.StringUtils;
  * <p>챗봇의 근거 링크와 매뉴얼 화면이 같은 절 위치({@link Section#anchor()})를 쓰도록 문서를 나누는 일은 여기서만 한다.
  */
 public record ManualDocument(
-        String id, String relativePath, String title, String audience, int order, List<String> routes, List<Section> sections) {
+        String id, String relativePath, String title, String audience, int order, List<String> routes, List<String> keywords,
+        List<Section> sections) {
 
     private static final String VIEW_PATH = "/help/manuals/";
     /** {@code order} 가 없는 원고의 순서. {@code scripts/manual-build.mjs} 와 같다. */
@@ -43,23 +44,24 @@ public record ManualDocument(
         String workflow = title;
         int order = DEFAULT_ORDER;
         List<String> routes = new ArrayList<>();
+        List<String> keywords = new ArrayList<>();
 
         Matcher frontmatter = FRONTMATTER_PATTERN.matcher(body);
         if (frontmatter.find()) {
             body = body.substring(frontmatter.end());
-            boolean inRoutes = false;
+            List<String> list = null;
             for (String line : frontmatter.group(1).split("\n")) {
                 String trimmed = line.trim();
-                if (inRoutes) {
+                if (list != null) {
                     if (trimmed.startsWith("- ")) {
-                        String route = stripQuotes(trimmed.substring(2).trim());
-                        if (!route.isBlank()) {
-                            routes.add(route);
+                        String item = stripQuotes(trimmed.substring(2).trim());
+                        if (!item.isBlank()) {
+                            list.add(item);
                         }
                         continue;
                     }
                     if (!trimmed.isEmpty()) {
-                        inRoutes = false;
+                        list = null;
                     }
                 }
                 if (trimmed.startsWith("audience:")) {
@@ -71,14 +73,16 @@ public record ManualDocument(
                 } else if (trimmed.matches("order: *\\d{1,6}")) {
                     order = Integer.parseInt(value(trimmed));
                 } else if (trimmed.equals("routes:")) {
-                    inRoutes = true;
+                    list = routes;
+                } else if (trimmed.equals("keywords:")) {
+                    list = keywords;
                 }
             }
         }
 
         body = SHOT_PATTERN.matcher(body).replaceAll("![$2](shot:$1)");
         body = HTML_COMMENT_PATTERN.matcher(body).replaceAll("");
-        return new ManualDocument(documentId(relativePath, workflow), relativePath, title, audience, order, List.copyOf(routes),
+        return new ManualDocument(documentId(relativePath, workflow), relativePath, title, audience, order, List.copyOf(routes), List.copyOf(keywords),
                 split(body, "## ", new Section("section-0", "개요", ""), "section-"));
     }
 

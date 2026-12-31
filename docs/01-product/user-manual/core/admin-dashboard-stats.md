@@ -8,6 +8,10 @@ routes:
   - /admin/stats
   - /admin/stats/user
   - /admin/stats/screen
+keywords:
+  - 대시보드
+  - 방문자
+  - 이용 현황
 ---
 
 ## 1. 업무 개요 및 적용 범위

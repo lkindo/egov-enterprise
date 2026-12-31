@@ -129,6 +129,19 @@ class ManualMarkdownChunkerTest {
     }
 
     @Test
+    @DisplayName("머리말의 찾는 말을 모든 조각에 싣고, 본문에는 넣지 않는다")
+    void carriesKeywordsFromFrontmatter() {
+        String markdown = "---\naudience: user\nroutes:\n  - /cop\nkeywords:\n  - 동호회\n  - '소모임'\ntitle: 커뮤니티\n---\n## 1. 개요\n가입합니다.\n\n## 2. 절차\n누릅니다.";
+
+        assertThat(ManualMarkdownChunker.chunk("community/user.md", markdown)).hasSize(2).allSatisfy(entry -> {
+            assertThat(entry.keywords()).containsExactly("동호회", "소모임");
+            assertThat(entry.routes()).containsExactly("/cop");
+            assertThat(entry.title()).isEqualTo("커뮤니티");
+            assertThat(entry.content()).doesNotContain("동호회");
+        });
+    }
+
+    @Test
     @DisplayName("긴 표는 줄 중간에서 끊지 않고, 나눈 조각마다 머리글을 되풀이한다")
     void splitsLongTablesByRowWithTheHeader() {
         String header = "| 증상 | 해결 방법 |\n|---|---|\n";
