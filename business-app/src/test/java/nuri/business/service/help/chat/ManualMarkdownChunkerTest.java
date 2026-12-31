@@ -129,6 +129,23 @@ class ManualMarkdownChunkerTest {
     }
 
     @Test
+    @DisplayName("긴 표는 줄 중간에서 끊지 않고, 나눈 조각마다 머리글을 되풀이한다")
+    void splitsLongTablesByRowWithTheHeader() {
+        String header = "| 증상 | 해결 방법 |\n|---|---|\n";
+        String rows = java.util.stream.IntStream.range(0, 40)
+                .mapToObj(index -> "| 증상 " + index + " | " + "다시 시도해 주세요. ".repeat(8) + "|")
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        List<HelpKnowledgeEntry> entries = ManualMarkdownChunker.chunk("core/table.md", "## 8. 문제 해결\n\n" + header + rows);
+
+        assertThat(entries).hasSizeGreaterThan(1).allSatisfy(entry -> {
+            assertThat(entry.content()).startsWith(header).endsWith("|").hasSizeLessThanOrEqualTo(ManualMarkdownChunker.MAX_CHUNK_CHARS);
+        });
+        assertThat(entries.stream().map(entry -> entry.content().substring(header.length()))
+                .collect(java.util.stream.Collectors.joining("\n"))).isEqualTo(rows);
+    }
+
+    @Test
     @DisplayName("h3 없는 초대형 문단과 정확히 1400자 경계 섹션을 손실 없이 분할한다")
     void splitsSingleHugeParagraphAndBoundaryLength() {
         String exact = "a".repeat(ManualMarkdownChunker.MAX_CHUNK_CHARS);

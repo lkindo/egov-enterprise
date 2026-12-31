@@ -1,8 +1,11 @@
 package nuri.business.service.help.chat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import nuri.foundation.core.help.HelpKnowledgeEntry;
 import nuri.foundation.core.help.HelpKnowledgeSource;
 import org.junit.jupiter.api.DisplayName;
@@ -203,6 +206,64 @@ class HelpKnowledgeRetrieverTest {
     }
 
     @Test
+    @DisplayName("한 매뉴얼의 조각끼리 점수가 같으면 절차 절을 먼저, 나머지는 번호의 글자순이 아니라 문서에 적힌 차례로 고른다")
+    void ordersTiedChunksByStepSectionThenDocumentOrder() {
+        List<HelpKnowledgeEntry> chunks = IntStream.range(0, 13)
+                .mapToObj(index -> chunk(index, index == 9 ? "5. 단계별 업무 수행" : "절 " + index, "안내"))
+                .toList();
+
+        assertThat(new HelpKnowledgeRetriever(List.of(() -> chunks)).retrieve("휴가 신청 방법", "/", false))
+                .extracting(HelpKnowledgeEntry::sourceId)
+                .containsExactly("manual:leave#9", "manual:leave#0", "manual:leave#1", "manual:leave#2", "manual:leave#3");
+    }
+
+    @Test
+    @DisplayName("가장 잘 맞은 매뉴얼의 절차 절은 점수에서 밀려도 근거에 넣고, 다른 매뉴얼의 절차 절로 채우지 않는다")
+    void keepsTheStepSectionOfTheBestManual() {
+        List<HelpKnowledgeEntry> chunks = new ArrayList<>(IntStream.range(0, 6)
+                .mapToObj(index -> chunk(index, "절 " + index, "휴가 신청 안내")).toList());
+        HelpKnowledgeEntry otherSteps = new HelpKnowledgeEntry("MANUAL", "manual:other#0", "휴가 신청 승인", "5. 단계별 업무 수행",
+                "안내", "user", List.of());
+        HelpKnowledgeRetriever withoutSteps = new HelpKnowledgeRetriever(List.of(
+                () -> Stream.concat(chunks.stream(), Stream.of(otherSteps)).toList()));
+        assertThat(withoutSteps.retrieve("휴가 신청", "/", false)).doesNotContain(otherSteps);
+
+        HelpKnowledgeEntry steps = chunk(6, "5. 단계별 업무 수행", "안내");
+        chunks.add(steps);
+        HelpKnowledgeRetriever withSteps = new HelpKnowledgeRetriever(List.of(() -> chunks));
+        assertThat(withSteps.retrieve("휴가 신청", "/", false)).hasSize(5).endsWith(steps);
+        assertThat(withSteps.retrieve("휴가 신청", "/", false, 1)).hasSize(1).doesNotContain(steps);
+    }
+
+    private static HelpKnowledgeEntry chunk(int index, String section, String content) {
+        return new HelpKnowledgeEntry("MANUAL", "manual:leave#" + index, "휴가 신청", section, content, "user", List.of());
+    }
+
+    @Test
+    @DisplayName("비슷한 말로 물어도 찾되, 동작의 말만 맞은 글은 관련 있는 글로 보지 않는다")
+    void matchesSynonymsWithoutTreatingActionsAsTopics() {
+        HelpKnowledgeEntry reservation = new HelpKnowledgeEntry("MANUAL", "manual:room#0", "회의실 예약", "절차",
+                "시간을 고르고 예약을 변경하거나 삭제합니다.", "user", List.of("/reservations"));
+        HelpKnowledgeRetriever retriever = new HelpKnowledgeRetriever(List.of(
+                () -> List.of(USER_PASSWORD_DOC, HELP_CENTER_DOC, reservation)));
+
+        for (String question : List.of("비밀번호 바꾸는 법", "비번 바꾸고 싶어요", "패스워드 변경하려면")) {
+            assertThat(retriever.retrieve(question, "/", false)).as(question).first().isEqualTo(USER_PASSWORD_DOC);
+        }
+        assertThat(retriever.retrieve("회의실 빌리는 방법", "/", false)).first().isEqualTo(reservation);
+
+        HelpKnowledgeEntry post = new HelpKnowledgeEntry("MANUAL", "manual:board#0", "게시글 작성", "절차", "제목을 적습니다.", "user", List.of());
+        assertThat(new HelpKnowledgeRetriever(List.of(() -> List.of(USER_PASSWORD_DOC, post))).retrieve("글 쓰는 방법", "/", false))
+                .as("한 글자로 부르는 말").containsExactly(post);
+
+        for (String unrelated : List.of("휴대폰 요금제 바꾸려면", "전구 바꾸는 법", "돈 빌리는 방법")) {
+            assertThat(retriever.retrieve(unrelated, "/", false)).as(unrelated).isEmpty();
+        }
+        assertThat(retriever.retrieve("지우는 방법", "/reservations", false)).as("지금 보고 있는 화면의 동작").containsExactly(reservation);
+        assertThat(retriever.retrieve("지우는 방법", "/my-info", false)).isEmpty();
+    }
+
+    @Test
     @DisplayName("실제 정적 매뉴얼 코퍼스에서 범위 외 질문은 차단하고 core·help 범위 내 질문은 1위로 찾는다")
     void separatesInScopeAndOutOfScopeQueriesOnRealManualCorpus() {
         StaticManualKnowledgeSource source = new StaticManualKnowledgeSource();
@@ -216,6 +277,7 @@ class HelpKnowledgeRetrieverTest {
                 "파이썬 설치 방법",
                 "해외여행 비행기 예약",
                 "카페 비밀번호 알려줘",
+                "휴대폰 요금제 바꾸려면",
                 "비밀연애")) {
             assertThat(retriever.retrieve(outOfScope, "/help", false))
                     .as("범위 외 질문 차단: %s", outOfScope)
@@ -226,8 +288,17 @@ class HelpKnowledgeRetrieverTest {
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
         assertThat(retriever.retrieve("비밀번호 변경 방법", "/help", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
+        for (String question : List.of("비밀번호 변경 방법", "비밀번호 바꾸는 법", "비번 바꾸고 싶어요")) {
+            assertThat(retriever.retrieve(question, "/", false)).as(question).anySatisfy(entry -> {
+                assertThat(entry.sourceId()).startsWith("manual:core/user-login-account-security.md#");
+                assertThat(entry.section()).contains("단계별 업무 수행");
+                assertThat(entry.content()).contains("새 비밀번호");
+            });
+        }
         assertThat(retriever.retrieve("비밀번호 잊어버렸어요", "/my-info", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
+        assertThat(HelpAnswerText.bestEntry(retriever.retrieve("비밀번호 잊어버렸어요", "/", false),
+                HelpKnowledgeRetriever.searchTerms("비밀번호 잊어버렸어요")).content()).contains("관리자에게 초기화를 요청해 주세요");
         assertThat(retriever.retrieve("로그인이 안 돼요", "/login", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("로그인");
         assertThat(retriever.retrieve("쪽지 보내는법", "/", false))

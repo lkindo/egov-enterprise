@@ -3,6 +3,8 @@ package nuri.business.service.help.chat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import nuri.business.service.help.chat.ManualDocument.Section;
 import nuri.foundation.core.help.HelpKnowledgeEntry;
 
@@ -87,10 +89,7 @@ public final class ManualMarkdownChunker {
                     chunks.add(part(section, current.toString()));
                     current.setLength(0);
                 }
-                for (int offset = 0; offset < piece.length(); offset += MAX_CHUNK_CHARS) {
-                    int end = Math.min(piece.length(), offset + MAX_CHUNK_CHARS);
-                    chunks.add(part(section, piece.substring(offset, end).trim()));
-                }
+                splitByLines(piece).forEach(lines -> chunks.add(part(section, lines)));
                 continue;
             }
             int projected = current.isEmpty() ? piece.length() : current.length() + 2 + piece.length();
@@ -107,6 +106,32 @@ public final class ManualMarkdownChunker {
             chunks.add(part(section, current.toString()));
         }
         return chunks;
+    }
+
+    /** 긴 표와 목록을 줄이 끝나는 곳에서 나눈다. 표는 조각만 읽어도 칸의 뜻을 알 수 있게 머리글을 되풀이한다. */
+    private static List<String> splitByLines(String piece) {
+        List<String> lines = piece.lines().toList();
+        boolean table = lines.size() > 2 && lines.get(0).startsWith("|") && lines.get(1).matches("[|\\s:-]+");
+        String header = table ? lines.get(0) + "\n" + lines.get(1) : "";
+        List<String> rows = table
+                ? lines.subList(2, lines.size())
+                : lines.stream().flatMap(ManualMarkdownChunker::cutLongLine).toList();
+        List<String> parts = new ArrayList<>();
+        String current = header;
+        for (String row : rows) {
+            if (current.length() > header.length() && current.length() + 1 + row.length() > MAX_CHUNK_CHARS) {
+                parts.add(current);
+                current = header;
+            }
+            current = current.isEmpty() ? row : current + "\n" + row;
+        }
+        parts.add(current);
+        return parts;
+    }
+
+    private static Stream<String> cutLongLine(String line) {
+        return IntStream.rangeClosed(0, Math.max(0, line.length() - 1) / MAX_CHUNK_CHARS)
+                .mapToObj(index -> line.substring(index * MAX_CHUNK_CHARS, Math.min(line.length(), (index + 1) * MAX_CHUNK_CHARS)));
     }
 
     private static Section part(Section section, String content) {
