@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked';
+import { Lexer, walkTokens, type MarkedToken, type Token, type Tokens } from 'marked';
 import type { HelpManualShot } from '@/services/business/user/help/HelpUserService';
 import { ManualShot } from './ManualShot';
 
@@ -15,6 +15,11 @@ function renderInline(tokens: Token[] | undefined): ReactNode[] {
         return <strong key={index}>{renderInline(token.tokens)}</strong>;
       case 'em':
         return <em key={index}>{renderInline(token.tokens)}</em>;
+      case 'del': {
+        // 물결표 하나는 취소선이 아니라 범위(1~4차, 5~6차)로 쓴 글자다.
+        const mark = token.raw.startsWith('~~') ? '' : '~';
+        return <Fragment key={index}>{mark}{renderInline(token.tokens)}{mark}</Fragment>;
+      }
       case 'codespan':
         return <code key={index} className="break-words rounded bg-muted px-1 font-sans">{token.text}</code>;
       case 'link':
@@ -70,7 +75,10 @@ function renderBlocks(tokens: Token[], context: ManualContext): ReactNode[] {
   return (tokens as MarkedToken[]).map((token, index) => {
     switch (token.type) {
       case 'space':
+      case 'hr':
         return null;
+      case 'heading':
+        return <p key={index} className="my-3 font-semibold">{renderInline(token.tokens)}</p>;
       case 'paragraph': {
         const picture = token.tokens[0] as MarkedToken | undefined;
         if (picture?.type === 'image') {
@@ -118,4 +126,13 @@ export function ManualInline({ markdown }: { markdown: string }) {
 /** 매뉴얼 본문을 화면 요소로 그린다. HTML 문자열을 거치지 않으므로 본문에 적힌 태그는 글자로 보인다. */
 export function ManualMarkdown({ markdown, ...context }: { markdown: string } & ManualContext) {
   return <>{renderBlocks(Lexer.lex(markdown), context)}</>;
+}
+
+/** 도우미의 답을 화면 요소로 그린다. 답에 든 링크는 열 권한이 있는지 모르므로 글자로만 두고, 이동은 근거 문서 목록에 맡긴다. */
+export function AnswerMarkdown({ markdown }: { markdown: string }) {
+  const tokens = Lexer.lex(markdown);
+  walkTokens(tokens, (token) => {
+    if (token.type === 'link' || token.type === 'image') token.type = 'text';
+  });
+  return <>{renderBlocks(tokens, { label: '답변', documentId: '', shots: [] })}</>;
 }

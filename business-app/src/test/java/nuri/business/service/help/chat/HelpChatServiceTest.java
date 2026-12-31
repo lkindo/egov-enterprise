@@ -2,6 +2,7 @@ package nuri.business.service.help.chat;
 
 import java.util.List;
 import java.util.Optional;
+import nuri.business.service.help.chat.dto.HelpChatCitation;
 import nuri.business.service.help.chat.dto.HelpChatRequest;
 import nuri.business.service.help.chat.dto.HelpChatResponse;
 import nuri.business.service.help.chat.dto.HelpChatTurnRequest;
@@ -130,6 +131,37 @@ class HelpChatServiceTest {
     }
 
     @Test
+    @DisplayName("AI 없이 답할 때는 질문과 맞는 절차만 골라 보이고, 근거 링크도 그 절을 연다")
+    void answersFromTheMatchingStepWithoutLlm() {
+        authenticate("USR_1", List.of(), List.of("ROLE_USER"));
+        HelpKnowledgeEntry overview = new HelpKnowledgeEntry("MANUAL", "m:1", "계정과 비밀번호", "1. 업무 개요 및 적용 범위",
+                "비밀번호를 바꾸는 절차를 설명합니다.", "user", List.of("/my-info"), "/help/manuals/account#section-1");
+        HelpKnowledgeEntry steps = new HelpKnowledgeEntry("MANUAL", "m:2", "계정과 비밀번호", "5. 단계별 업무 수행",
+                "1. **아이디**를 적습니다.\n2. **비밀번호 변경**에서 `새 비밀번호`를 적습니다.", "user", List.of("/my-info"), "/help/manuals/account#section-5");
+        HelpChatService manualService = new HelpChatService(
+                new HelpKnowledgeRetriever(List.of(() -> List.of(overview, steps))), llmPort, rateLimiter, true);
+
+        when(llmPort.isConfigured()).thenReturn(true);
+        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of("답"));
+        assertThat(manualService.ask(new HelpChatRequest("비밀번호 바꾸는 법", null, null)).citations())
+                .as("검색 점수는 개요가 높다").extracting(HelpChatCitation::documentPath).containsExactly("/help/manuals/account#section-1");
+
+        when(llmPort.isConfigured()).thenReturn(false);
+        HelpChatResponse response = manualService.ask(new HelpChatRequest("비밀번호 바꾸는 법", null, null));
+
+        assertThat(response.answer()).isEqualTo("""
+                **계정과 비밀번호** 매뉴얼에서 찾은 내용입니다.
+
+                **비밀번호 변경**에서 `새 비밀번호`를 적습니다.
+
+                전체 내용은 아래 근거 문서의 제목을 눌러 볼 수 있습니다.""");
+        assertThat(response.citations()).singleElement().satisfies(citation -> {
+            assertThat(citation.documentPath()).isEqualTo("/help/manuals/account#section-5");
+            assertThat(citation.excerpt()).isEqualTo("아이디를 적습니다. 비밀번호 변경에서 새 비밀번호를 적습니다.");
+        });
+    }
+
+    @Test
     @DisplayName("역할 문자열만 있고 명시 권한이 없으면 관리자 매뉴얼을 제외하며, 명시 권한이 있으면 포함한다")
     void allowAdminUsesExplicitPermissionsOnly() {
         when(llmPort.isConfigured()).thenReturn(false);
@@ -226,9 +258,9 @@ class HelpChatServiceTest {
                 new HelpKnowledgeEntry("MANUAL", "m:2", "공통 제목", "중복 절", "핵심검색어 중복 문서", "user", List.of("/help")),
                 new HelpKnowledgeEntry("HPCM", "h:1", "도움말 문서", "", noMatchLong, "user", List.of("/help")),
                 new HelpKnowledgeEntry("ONLINE_MANUAL", "o:1", "온라인 문서", "설치", "핵심검색어 온라인 " + "가".repeat(1500), "user", List.of("/guide/[id]")),
+                new HelpKnowledgeEntry("FAQ", "f:1", "FAQ 문서", "질문", "핵심검색어 FAQ " + "라".repeat(1500), "user", List.of("/faq")),
                 new HelpKnowledgeEntry("POLICY", "p:1", "정책 문서", "보안", "핵심검색어 정책 " + "나".repeat(1500), "user", List.of("/policy")),
-                new HelpKnowledgeEntry("UNKNOWN", "u:1", "기타 문서", "안내", "핵심검색어 기타 " + "다".repeat(1500), "user", List.of("/etc")),
-                new HelpKnowledgeEntry("FAQ", "f:1", "FAQ 문서", "질문", "핵심검색어 FAQ " + "라".repeat(1500), "user", List.of("/faq")));
+                new HelpKnowledgeEntry("UNKNOWN", "u:1", "기타 문서", "안내", "핵심검색어 기타 " + "다".repeat(1500), "user", List.of("/etc")));
 
         HelpChatService bigService = new HelpChatService(
                 new HelpKnowledgeRetriever(List.of(() -> docs)), llmPort, new HelpChatRateLimiter(10, new InMemoryUserRateLimitStore()), true);
@@ -247,8 +279,9 @@ class HelpChatServiceTest {
         HelpChatResponse llmResp = bigService.ask(new HelpChatRequest("핵심검색어", "/help", history));
         assertThat(llmResp.citations()).hasSize(3);
         assertThat(llmResp.citations().get(0).excerpt()).startsWith("…").endsWith("…");
-        assertThat(llmResp.citations().get(1).title()).isEqualTo("FAQ 문서");
-        assertThat(llmResp.citations().get(1).route()).isEqualTo("/faq");
+        assertThat(llmResp.citations().get(1).title()).isEqualTo("온라인 문서");
+        assertThat(llmResp.citations().get(1).route()).as("번호 자리가 있는 경로").isNull();
+        assertThat(llmResp.citations().get(2).route()).isEqualTo("/faq");
         assertThat(llmResp.citations().get(1).documentPath()).isNull();
 
         ArgumentCaptor<List<nuri.foundation.core.help.HelpChatLlmPort.ChatTurn>> historyCaptor = ArgumentCaptor.forClass(List.class);
@@ -269,9 +302,12 @@ class HelpChatServiceTest {
         HelpChatResponse fallbackResp = bigService.ask(new HelpChatRequest("핵심검색어", null, null));
         assertThat(fallbackResp.mode()).isEqualTo("RETRIEVAL_ONLY");
         assertThat(fallbackResp.answer())
-                .contains("1. FAQ 문서 (질문)")
-                .contains("2. 공통 제목 (첫째 절)")
-                .contains("관련 화면: /help");
+                .startsWith("**공통 제목** 매뉴얼에서 찾은 내용입니다.")
+                .contains("핵심검색어 안내 절차입니다.")
+                .doesNotContain("중복 문서")
+                .doesNotContain("FAQ 문서");
+        assertThat(fallbackResp.citations()).extracting(HelpChatCitation::title)
+                .as("다른 문서는 근거 링크로만 보인다").containsExactly("공통 제목", "온라인 문서", "FAQ 문서");
 
         // 본문 미일치 장문 발췌(0부터 절단) 및 빈 section·동적 경로([id]) 제외 검증
         HelpChatResponse noMatchResp = bigService.ask(new HelpChatRequest("도움말 문서", null, null));
@@ -279,7 +315,7 @@ class HelpChatServiceTest {
             assertThat(c.sourceType()).isEqualTo("HPCM");
             assertThat(c.excerpt()).doesNotStartWith("…").endsWith("…");
         });
-        assertThat(noMatchResp.answer()).contains("도움말 문서\n").doesNotContain("도움말 문서 ()");
+        assertThat(noMatchResp.answer()).startsWith("**도움말 문서** 도움말에서 찾은 내용입니다.");
 
         HelpChatResponse dynamicRouteResp = bigService.ask(new HelpChatRequest("온라인 문서", null, null));
         assertThat(dynamicRouteResp.citations()).anySatisfy(c -> {

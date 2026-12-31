@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.help.HelpKnowledgeEntry;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,20 +39,50 @@ public class HelpKnowledgeRetriever {
     private static final double BIGRAM_FALLBACK_WEIGHT = 0.5;
     private static final double ROUTE_BOOST = 1.5;
     private static final double CONTEXTUAL_ROUTE_BOOST = 3.0;
+    /** 비슷한 말로 맞은 낱말은 질문에 적은 말 그대로 맞은 것보다 낮게 친다. */
+    private static final double SYNONYM_WEIGHT = 0.8;
+    /** 매뉴얼마다 절차를 적는 절의 제목({@code docs/01-product/user-manual} 원고의 공통 틀). */
+    private static final String STEP_SECTION = "단계별 업무 수행";
 
     private static final Pattern NON_TOKEN_CHARS = Pattern.compile("[^\\p{IsHangul}a-z0-9/_-]+");
     private static final Pattern KOREAN_PARTICLE = Pattern.compile(
             "(?:에서|으로|까지|부터|에게|한테|보다|처럼|마다|이나|하고|은|는|이|가|을|를|의|에|로|과|와|도|만|나)$");
+    private static final Pattern ONE_LETTER_POST = Pattern.compile("(?<!\\S)글(?=[을은이]?(?!\\S))");
+    private static final Pattern HADA_ENDING = Pattern.compile("하(?:려면|려고|는|기|면|여|시).*$");
     // 다어절 구어체 질문에서 문서체 매뉴얼에 없는 미일치 용언·어미 어절은 커버리지 분모에서 뺀다.
     private static final Pattern COLLOQUIAL_VERB_WORD = Pattern.compile(
             "(?:어요|아요|해요|돼요|되요|예요|이에요|나요|가요|까요|네요|군요|지요|죠|싶어|싶다|어때|몰라|해줘|줘요|법)$");
     private static final Set<String> STOPWORDS = Set.of(
-            "어떻게", "무엇", "뭐야", "알려줘", "알려", "주세요", "해주세요", "방법",
+            "어떻게", "무엇", "뭐야", "알려줘", "알려", "주세요", "해주세요", "방법", "사용법",
             "있나요", "있습니까", "하나요", "하는", "합니다", "어디", "어디서", "언제",
             "질문", "대해", "관련", "인가요", "되나요", "가능한가요", "가능",
             "그리고", "또는", "입니다", "해요", "할수", "좀", "이거", "여기", "화면", "페이지");
     private static final Set<String> CONTEXTUAL_HINTS = Set.of(
             "이 화면", "이 페이지", "현재 화면", "현재 페이지", "여기", "사용법", "뭐야", "무슨 화면", "어떻게 써");
+
+    /**
+     * 질문에 쓰는 동작의 말과 매뉴얼이 쓰는 말. 색인은 매뉴얼의 말 그대로 두고 질문 낱말에만 적용한다.
+     *
+     * <p>한 음절 어간({@code 쓰-}·{@code 내-})은 다른 낱말의 앞부분과 겹치므로 활용형을 끝까지 적는다.
+     */
+    private static final List<Synonym> ACTION_SYNONYMS = List.of(
+            new Synonym("(?:바꾸|바꿀|바꿔|바꾼|바꿨).*", "변경", "수정"),
+            new Synonym("(?:고치|고칠|고쳐|고친|고쳤).*", "수정", "변경"),
+            new Synonym("(?:지우|지울|지워|지운|지웠).*", "삭제"),
+            new Synonym("(?:만들|만드|만든).*", "만들기", "등록", "작성", "개설"),
+            new Synonym("(?:올리|올릴|올려|올린|올렸).*", "등록", "작성", "첨부", "상신"),
+            new Synonym("(?:보내|보낼|보낸|보냈).*", "보내기", "발송"),
+            new Synonym("(?:빌리|빌릴|빌려|빌린).*", "예약"),
+            new Synonym("추가", "등록"),
+            new Synonym("작성", "쓰기", "등록"),
+            new Synonym("쓰는|쓰기|쓰려면|써야", "작성"),
+            new Synonym("내는|내기|내려면", "신청", "제출"),
+            new Synonym("끄는|끄기|끄려면|끄고", "해제", "수신"),
+            new Synonym("(?:잊|까먹).*", "잊었", "분실"));
+    /** 같은 대상을 달리 부르는 말. */
+    private static final List<Synonym> TOPIC_SYNONYMS = List.of(
+            new Synonym("비번|패스워드|암호", "비밀번호"),
+            new Synonym("연차|반차", "휴가"));
 
     private final List<HelpKnowledgeSource> staticSources;
     private final List<HelpKnowledgeSource> dynamicSources;
@@ -94,9 +125,11 @@ public class HelpKnowledgeRetriever {
             return List.of();
         }
 
-        String normalizedQuery = normalizeText(question);
-        List<String> queryWords = extractQueryWords(normalizedQuery);
-        Set<String> queryTerms = tokenize(normalizedQuery);
+        String normalizedQuery = normalizeQuestion(question);
+        List<QueryWord> queryWords = extractQueryWords(normalizedQuery).stream().map(HelpKnowledgeRetriever::toQueryWord).toList();
+        Set<String> queryTerms = new LinkedHashSet<>(tokenize(normalizedQuery));
+        queryWords.forEach(word -> queryTerms.addAll(word.synonyms()));
+        int topicWords = (int) queryWords.stream().filter(word -> !word.action()).count();
         boolean contextual = isContextualQuery(normalizedQuery);
         if (queryWords.isEmpty() && (!contextual || currentRoute == null)) {
             return List.of();
@@ -116,17 +149,17 @@ public class HelpKnowledgeRetriever {
         for (IndexedDoc doc : docs) {
             double lexical = 0.0;
             int matchedWords = 0;
-            int denomWords = queryWords.size();
-            for (String word : queryWords) {
+            boolean actionMatched = false;
+            int denomWords = topicWords;
+            for (QueryWord queryWord : queryWords) {
+                String word = queryWord.text();
                 boolean wordMatched = false;
-                int wf = docFreq.getOrDefault(word, 0);
-                if (wf > 0 && doc.titleTerms().contains(word)) {
-                    lexical += TITLE_WEIGHT * idf(totalDocs, wf);
-                    matchedWords++;
-                    wordMatched = true;
-                } else if (wf > 0 && doc.bodyTerms().contains(word)) {
-                    lexical += BODY_WEIGHT * idf(totalDocs, wf);
-                    matchedWords++;
+                double wordScore = termScore(doc, word, docFreq, totalDocs);
+                for (String synonym : queryWord.synonyms()) {
+                    wordScore = Math.max(wordScore, SYNONYM_WEIGHT * termScore(doc, synonym, docFreq, totalDocs));
+                }
+                if (wordScore > 0.0) {
+                    lexical += wordScore;
                     wordMatched = true;
                 } else if (word.length() >= 3 && hasHangul(word)) {
                     double bgScore = 0.0;
@@ -153,16 +186,24 @@ public class HelpKnowledgeRetriever {
                     }
                     if (bgHits > 0 && bgTotal > 0 && bgHits * 2 >= bgTotal) {
                         lexical += (bgScore / bgTotal) * BIGRAM_FALLBACK_WEIGHT;
-                        matchedWords++;
                         wordMatched = true;
                     }
                 }
-                if (!wordMatched && queryWords.size() > 1 && COLLOQUIAL_VERB_WORD.matcher(word).find()) {
+                if (queryWord.action()) {
+                    actionMatched |= wordMatched;
+                } else if (wordMatched) {
+                    matchedWords++;
+                } else if (queryWords.size() > 1 && COLLOQUIAL_VERB_WORD.matcher(word).find()) {
                     denomWords--;
                 }
             }
+            boolean routeMatched = matchesRoute(doc.entry().routes(), currentRoute);
             // 다어절 질문에서 일반 명사 하나(예: "우주선 발사 일정"의 "일정")만 우연히 겹친 문서는 버린다.
-            boolean meetsCoverage = matchedWords >= 1 && (denomWords <= 1 || matchedWords >= 2);
+            // 동작의 말은 거의 모든 매뉴얼에 있어 관련 있는 글인지 가리지 못하므로 순위에만 쓴다.
+            // 대상의 말이 없는 질문(예: "보내는 방법")은 지금 보고 있는 화면의 매뉴얼에서만 답한다. 업무 홈(/)은 화면을 좁혀 주지 못한다.
+            boolean meetsCoverage = denomWords == 0
+                    ? actionMatched && routeMatched && !"/".equals(currentRoute)
+                    : matchedWords >= 1 && (denomWords == 1 || matchedWords >= 2);
             if (meetsCoverage && normalizedQuery.length() >= 2) {
                 if (doc.titleNorm().contains(normalizedQuery)) {
                     lexical += TITLE_PHRASE_BONUS;
@@ -171,7 +212,6 @@ public class HelpKnowledgeRetriever {
                 }
             }
 
-            boolean routeMatched = matchesRoute(doc.entry().routes(), currentRoute);
             double score = meetsCoverage ? lexical : 0.0;
             if (routeMatched) {
                 if (score > 0.0) {
@@ -185,12 +225,35 @@ public class HelpKnowledgeRetriever {
             }
         }
 
+        // 정렬은 안정적이라 점수가 같은 나머지 조각은 문서에 적힌 차례를 지킨다.
         scored.sort(Comparator.comparingDouble(ScoredEntry::score).reversed()
-                .thenComparing(item -> item.entry().sourceId()));
-        return scored.stream()
-                .limit(topK)
-                .map(ScoredEntry::entry)
+                .thenComparing(item -> !isStepSection(item.entry())));
+        return withStepSection(scored.stream().map(ScoredEntry::entry).toList(), topK);
+    }
+
+    /** 사용법을 안내하는 도우미라, 가장 잘 맞은 매뉴얼의 절차 절이 점수에서 밀리면 마지막 근거 대신 넣는다. */
+    private static List<HelpKnowledgeEntry> withStepSection(List<HelpKnowledgeEntry> ranked, int topK) {
+        List<HelpKnowledgeEntry> top = new ArrayList<>(ranked.subList(0, Math.min(topK, ranked.size())));
+        if (topK > 1) {
+            ranked.stream()
+                    .filter(entry -> isStepSection(entry) && entry.title().equals(ranked.getFirst().title()))
+                    .findFirst()
+                    .filter(steps -> !top.contains(steps))
+                    .ifPresent(steps -> top.set(topK - 1, steps));
+        }
+        return List.copyOf(top);
+    }
+
+    /** 질문의 낱말마다 매뉴얼에서 찾을 말들. 첫 말이 질문에 적은 말이다. */
+    static List<List<String>> searchTerms(String question) {
+        return extractQueryWords(normalizeQuestion(question)).stream()
+                .map(HelpKnowledgeRetriever::toQueryWord)
+                .map(word -> Stream.concat(Stream.of(word.text()), word.synonyms().stream()).toList())
                 .toList();
+    }
+
+    static boolean isStepSection(HelpKnowledgeEntry entry) {
+        return entry.section().contains(STEP_SECTION);
     }
 
     private List<IndexedDoc> loadAuthorizedDocs(boolean allowAdmin) {
@@ -251,6 +314,33 @@ public class HelpKnowledgeRetriever {
         return new IndexedDoc(entry, titleNorm, bodyNorm, titleTerms, bodyTerms, Set.copyOf(union));
     }
 
+    /** 제목은 한 매뉴얼의 모든 조각이 함께 쓰므로, 제목에 맞아도 본문 점수를 더해 조각끼리 가려지게 한다. */
+    private static double termScore(IndexedDoc doc, String term, Map<String, Integer> docFreq, int totalDocs) {
+        double weight = (doc.titleTerms().contains(term) ? TITLE_WEIGHT : 0.0)
+                + (doc.bodyTerms().contains(term) ? BODY_WEIGHT : 0.0);
+        return weight == 0.0 ? 0.0 : weight * idf(totalDocs, docFreq.getOrDefault(term, 0));
+    }
+
+    private static QueryWord toQueryWord(String word) {
+        List<String> action = manualTerms(ACTION_SYNONYMS, word);
+        return action.isEmpty()
+                ? new QueryWord(word, false, manualTerms(TOPIC_SYNONYMS, word))
+                : new QueryWord(word, true, action);
+    }
+
+    private static List<String> manualTerms(List<Synonym> synonyms, String word) {
+        return synonyms.stream()
+                .filter(synonym -> synonym.spoken().matcher(word).matches())
+                .findFirst()
+                .map(Synonym::manualTerms)
+                .orElse(List.of());
+    }
+
+    /** 한 글자 낱말은 색인에 없어 버려지므로, 흔히 쓰는 "글"은 매뉴얼의 말로 바꾼다. */
+    private static String normalizeQuestion(String question) {
+        return ONE_LETTER_POST.matcher(normalizeText(question)).replaceAll("게시글");
+    }
+
     private static double idf(int totalDocs, int docFreq) {
         return Math.log((totalDocs + 1.0) / (docFreq + 1.0)) + 1.0;
     }
@@ -261,9 +351,11 @@ public class HelpKnowledgeRetriever {
         }
         String token = raw;
         if (token.length() >= 3 && hasHangul(token)) {
-            String stripped = KOREAN_PARTICLE.matcher(token).replaceFirst("");
-            if (stripped.length() >= 2) {
-                token = stripped;
+            for (Pattern ending : List.of(HADA_ENDING, KOREAN_PARTICLE)) {
+                String stripped = ending.matcher(token).replaceFirst("");
+                if (stripped.length() >= 2) {
+                    token = stripped;
+                }
             }
         }
         if (token.length() < 2 || STOPWORDS.contains(token)) {
@@ -381,5 +473,16 @@ public class HelpKnowledgeRetriever {
     }
 
     private record ScoredEntry(HelpKnowledgeEntry entry, double score) {
+    }
+
+    /** @param action 대상이 아니라 동작을 가리키는 말인지 */
+    private record QueryWord(String text, boolean action, List<String> synonyms) {
+    }
+
+    private record Synonym(Pattern spoken, List<String> manualTerms) {
+
+        Synonym(String spoken, String... manualTerms) {
+            this(Pattern.compile(spoken), List.of(manualTerms));
+        }
     }
 }

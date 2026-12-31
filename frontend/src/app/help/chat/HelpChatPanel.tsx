@@ -17,6 +17,7 @@ import {
   type HelpChatTurn,
 } from '@/services/business/user/help/HelpUserService';
 import { HelpChatRequestRequestSchema } from '@/types/generated-zod/help';
+import { AnswerMarkdown } from '../manuals/[documentId]/ManualMarkdown';
 import { HELP_CHAT_DIALOG_ID } from './HelpChatLauncher';
 
 const SUGGESTED_QUESTIONS = [
@@ -322,10 +323,11 @@ export function HelpChatPanel({ isOpen, side, onSideChange, onClose }: HelpChatP
                 className={
                   msg.sender === 'user'
                     ? 'max-w-[85%] whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-primary-foreground'
-                    : 'max-w-[92%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-foreground'
+                    // 줄바꿈만 있는 답도 있어 줄은 지키고, 창이 좁아 목록과 문단의 간격은 매뉴얼 화면보다 좁힌다.
+                    : 'max-w-[92%] whitespace-pre-line break-keep break-words rounded-lg bg-muted px-3 py-2 text-foreground [&>*]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_code]:bg-background [&_ol]:pl-5 [&_ul]:pl-5'
                 }
               >
-                {msg.content}
+                {msg.sender === 'user' ? msg.content : <AnswerMarkdown markdown={msg.content} />}
               </div>
               {msg.sender === 'assistant' && msg.notice && (msg.mode === 'RETRIEVAL_ONLY' || msg.mode === 'OUT_OF_SCOPE') && (
                 <Badge variant="secondary" className="text-xs font-normal">
