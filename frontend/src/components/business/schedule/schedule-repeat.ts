@@ -95,7 +95,10 @@ export function repeatProblem(rule: RepeatRule, firstYmd: string): string | null
 export function defaultLastYmd(unit: RepeatUnit, firstYmd: string): string {
   if (!isStorageYmd(firstYmd)) return '';
   const months = { DAY: 1, WEEK: 3, MONTH: 6 }[unit];
-  return toYmd(Date.UTC(Number(firstYmd.slice(0, 4)), Number(firstYmd.slice(4, 6)) - 1 + months, Number(firstYmd.slice(6, 8))));
+  const year = Number(firstYmd.slice(0, 4));
+  const month = Number(firstYmd.slice(4, 6)) - 1 + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return toYmd(Date.UTC(year, month, Math.min(Number(firstYmd.slice(6, 8)), lastDay)));
 }
 
 export function displayDate(ymd: string): string {

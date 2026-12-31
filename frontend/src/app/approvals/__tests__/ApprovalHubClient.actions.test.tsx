@@ -485,6 +485,23 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     expect(mocks.toast).not.toHaveBeenCalledWith(expect.stringContaining('알림'), 'success');
   });
 
+  it('같은 결재 차수의 보완 요청과 참조자를 키 충돌 없이 함께 표시한다', async () => {
+    mocks.getDetail.mockResolvedValue({
+      ...pendingApproval, version: 5, atrzCycl: 1,
+      openSupplement: { askedBy: 'peer', question: '금액을 확인해 주세요.' },
+      references: [{ userId: 'reader', userNm: '참조 동료', atrzCycl: 1, designator: 'DRAFTER' }],
+    });
+    const errors = vi.spyOn(console, 'error');
+    try {
+      renderClient();
+      expect(await screen.findByRole('region', { name: '보완 요청' })).toBeVisible();
+      expect(screen.getByRole('list', { name: '참조자 목록' })).toBeVisible();
+      expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/i);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('보완 요청이 열려 있으면 결재자에게 보완 요청 버튼을 보이지 않는다', async () => {
     mocks.getDetail.mockImplementation(async (id: number) => ({ ...pendingApproval, ifmlAtrzSn: id, version: 5, canApprove: true, canRequestSupplement: false,
       openSupplement: { askedBy: 'peer', askedByNm: '동료', question: '이미 물었습니다' } }));

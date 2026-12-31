@@ -54,7 +54,7 @@ describe('NoteHubClient MSW integration (real NoteService HTTP path)', () => {
     let opened = false;
     server.use(
       http.get('*/api/v1/notes/received', async () => {
-        const list = [{ ...row, openYn: opened ? 'Y' : 'N' }, ...(opened ? [] : [removed])];
+        const list = [...(opened ? [] : [removed]), { ...row, openYn: opened ? 'Y' : 'N' }];
         if (++requests === 2) await delayed;
         return contractJson(getReceivedNotesOperation, { list, total: list.length, page: 1, size: 20, totalPage: 1 });
       }),
@@ -66,6 +66,8 @@ describe('NoteHubClient MSW integration (real NoteService HTTP path)', () => {
     );
     render(<QueryClientProvider client={client}><NoteHubClient /></QueryClientProvider>);
     await screen.findByText('다른 창에서 지운 쪽지');
+    const retainedRow = screen.getByText('계속 볼 쪽지').closest('tr');
+    expect(retainedRow).toBeInTheDocument();
     void client.invalidateQueries({ queryKey: noteListTabKey('received') });
     await waitFor(() => expect(requests).toBe(2));
     fireEvent.click(screen.getByRole('button', { name: '계속 볼 쪽지 쪽지 열기' }));
@@ -74,6 +76,7 @@ describe('NoteHubClient MSW integration (real NoteService HTTP path)', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
     await waitFor(() => expect(screen.queryByText('다른 창에서 지운 쪽지')).toBeNull());
     expect(await screen.findByText('읽음')).toBeInTheDocument();
+    expect(screen.getByText('계속 볼 쪽지').closest('tr')).toBe(retainedRow);
   });
 
   it('협업 허브에서 본 쪽지를 쪽지함에서 읽고 지우면 돌아와도 예전 상태가 보이지 않는다', async () => {
