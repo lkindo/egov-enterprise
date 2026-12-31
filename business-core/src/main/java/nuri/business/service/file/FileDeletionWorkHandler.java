@@ -24,6 +24,12 @@ public class FileDeletionWorkHandler implements DurableWorkHandler {
         return TYPE;
     }
 
+    /** S3·디스크 일괄 삭제 지연 시 공용 4-워커 풀 중 최소 2개를 다른 작업 유형에 남겨 둔다. */
+    @Override
+    public int maximumConcurrentExecutions() {
+        return 2;
+    }
+
     /** 온라인 백업이 첨부를 담는 동안은 새 삭제를 집지 않는다. 작업은 시도 횟수를 쓰지 않고 대기열에 남는다. */
     @Override
     public boolean paused() {

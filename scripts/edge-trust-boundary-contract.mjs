@@ -253,6 +253,63 @@ export function evaluateEdgeTrustBoundary(files) {
   if (template.includes('$proxy_add_x_forwarded_for')) errors.push('edge 가 X-Forwarded-For 를 이어 붙입니다 — 클라이언트가 보낸 값이 앞에 남습니다');
   if (!/proxy_set_header\s+Host\s+\$http_host\s*;/.test(template)) errors.push('edge 가 원래 Host 를 넘기지 않습니다 — Next 의 Origin 검사가 정상 요청을 막습니다');
   if (!/set_real_ip_from\s+\$\{EDGE_TRUSTED_UPSTREAM\}\s*;/.test(template)) errors.push('edge 의 상위 프록시 신뢰가 EDGE_TRUSTED_UPSTREAM 설정으로 한정되지 않았습니다');
+  const refererMap = nginxBlock(template, 'map', '$http_referer', '$edge_log_referer');
+  const refererLines = (refererMap ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  if (refererLines.length !== 2
+      || !refererLines.some((line) => /^default\s+"-";$/.test(line))
+      || !refererLines.some((line) => /^"~\^\(\[\^\?#\]\+\)"\s+\$1;$/.test(line))) {
+    errors.push('edge Referer 정제 map($edge_log_referer)이 허용된 정제 규칙(default "-"; "~^([^?#]+)" $1;)만 갖지 않습니다');
+  }
+
+  const logFormats = [...template.matchAll(/(?:^|[;\s{}])log_format\s+edge_safe\s+([^;]+);/gi)];
+  const logFormatBody = logFormats.length === 1 ? logFormats[0][1] : '';
+  const logFormatVars = new Set(
+    [...logFormatBody.matchAll(/\$(?:\{([A-Za-z0-9_]+)\}|([A-Za-z0-9_]+))/g)]
+      .map((match) => (match[1] ?? match[2]).toLowerCase()),
+  );
+  if (!logFormatBody
+      || ['request', 'request_uri', 'query_string', 'is_args', 'args', 'http_referer'].some((v) => logFormatVars.has(v))
+      || ['uri', 'upstream_response_time', 'request_id'].some((v) => !logFormatVars.has(v))) {
+    errors.push('edge 접근 로그 형식(edge_safe)이 쿼리스트링·원본 Referer 없이 $uri·$upstream_response_time·$request_id 를 기록하지 않습니다');
+  }
+
+  const serverBlock = nginxBlock(template, 'server') ?? '';
+  const serverHead = serverBlock.split(/\blocation\b/)[0];
+  const healthBlock = nginxBlock(serverBlock, 'location', '=', '/__edge/health') ?? '';
+  const accessLogs = [...template.matchAll(/\baccess_log\s+([^;]+);/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
+  const healthOffCount = [...healthBlock.matchAll(/\baccess_log\s+off\s*;/g)].length;
+  if (!/access_log\s+\/var\/log\/nginx\/access\.log\s+edge_safe\s*;/.test(serverHead)
+      || accessLogs.some((entry) => entry !== '/var/log/nginx/access.log edge_safe' && entry !== 'off')
+      || accessLogs.filter((entry) => entry === 'off').length > healthOffCount) {
+    errors.push('edge 에 edge_safe 외 접근 로그(또는 서버 수준 access_log off)가 있거나 안전한 edge_safe access_log 가 빠져 있습니다');
+  }
+
+  if (!/proxy_set_header\s+X-Request-Id\s+\$request_id\s*;/.test(serverHead)
+      || !/proxy_set_header\s+traceparent\s+"00-\$edge_trace_id-\$edge_span_id-\$edge_trace_flags"\s*;/.test(serverHead)
+      || !/proxy_hide_header\s+X-Request-Id\s*;/.test(serverHead)) {
+    errors.push('edge 가 상위 요청에 X-Request-Id·traceparent(샘플링 플래그 포함)를 전파하거나 응답 X-Request-Id 중복을 숨기지 않습니다');
+  }
+  if (/proxy_read_timeout\s+300s\s*;/.test(serverHead) || !/proxy_read_timeout\s+60s\s*;/.test(serverHead)) {
+    errors.push('edge server 수준 기본 proxy_read_timeout 이 60s 가 아닙니다 — 300s 는 업로드·WebSocket 경로에만 둡니다');
+  }
+
+  const uploadBlock = nginxBlock(serverBlock, 'location', '~', '^/api/v1/(?:files|admin/(?:system|content|operation)/files|boards/[^/]+/posts(?:/[^/]+)?/with-files|documents(?:/[^/]+/versions)?/with-file)$');
+  const wsBlock = nginxBlock(serverBlock, 'location', '~', '^/ws(?:/|$)');
+  const rootBlock = nginxBlock(serverBlock, 'location', '/');
+  for (const [label, block] of [['upload', uploadBlock], ['/ws', wsBlock], ['/', rootBlock]]) {
+    if (block && /\bproxy_set_header\b/.test(block)) {
+      errors.push(`edge location(${label}) 이 proxy_set_header 를 재정의해 server 수준 XFF 덮어쓰기·상관 ID 상속을 끊습니다`);
+    }
+  }
+  if (!uploadBlock || !/proxy_read_timeout\s+300s\s*;/.test(uploadBlock) || !/proxy_send_timeout\s+300s\s*;/.test(uploadBlock)) {
+    errors.push('edge 멀티파트 업로드 location 에 300s 타임아웃 예외가 없습니다');
+  }
+  if (!wsBlock || !/proxy_read_timeout\s+300s\s*;/.test(wsBlock) || !/proxy_send_timeout\s+300s\s*;/.test(wsBlock)) {
+    errors.push('edge WebSocket location(~ ^/ws(?:/|$))에 300s 타임아웃 예외가 없습니다');
+  }
+  if (!rootBlock || /proxy_(?:read|send)_timeout\s+300s\s*;/.test(rootBlock)) {
+    errors.push('edge 기본 location(/) 에 300s 타임아웃이 적용됐습니다 — 업로드·WebSocket 경로에만 둡니다');
+  }
   evaluateEdgeLoginRateLimit(template, edge, read, files, errors);
 
   const interceptor = stripTsComments(read(PATHS.clientInterceptor));

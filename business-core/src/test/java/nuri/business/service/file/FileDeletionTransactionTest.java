@@ -98,6 +98,7 @@ class FileDeletionTransactionTest {
         ArgumentCaptor<DurableWork> captured = ArgumentCaptor.forClass(DurableWork.class);
         verify(work).enqueue(captured.capture());
         FileDeletionWorkHandler handler = new FileDeletionWorkHandler(storage, details, mapper);
+        assertThat(handler.maximumConcurrentExecutions()).isEqualTo(2);
         Path hold = directory.resolve(LocalFileStorageService.DELETION_HOLD_FILE);
         Files.writeString(hold, java.time.Instant.now().plusSeconds(3600).toString());
 

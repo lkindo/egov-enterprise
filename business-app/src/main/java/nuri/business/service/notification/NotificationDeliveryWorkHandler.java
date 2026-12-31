@@ -22,6 +22,9 @@ public class NotificationDeliveryWorkHandler implements DurableWorkHandler {
 
     @Override public String type() { return TYPE; }
 
+    /** 외부 Push 지연 시 공용 4-워커 풀 중 최소 2개를 다른 작업 유형에 남겨 둔다. */
+    @Override public int maximumConcurrentExecutions() { return 2; }
+
     @Override
     public void execute(DurableWork work) {
         if (!TYPE.equals(work.type())) throw new IllegalArgumentException("Unexpected work type");

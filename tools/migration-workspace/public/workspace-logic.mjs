@@ -9,6 +9,8 @@ export const VENDORS = Object.freeze([
   ['mysql', 'MySQL'],
   ['mariadb', 'MariaDB'],
   ['sqlserver', 'Microsoft SQL Server'],
+  ['cubrid', 'CUBRID'],
+  ['tibero', 'Tibero'],
 ]);
 
 export const DEFAULT_PORTS = Object.freeze({
@@ -17,6 +19,8 @@ export const DEFAULT_PORTS = Object.freeze({
   mysql: '3306',
   mariadb: '3306',
   sqlserver: '1433',
+  cubrid: '33000',
+  tibero: '8629',
 });
 
 export const DRIVER_CLASSES = Object.freeze({
@@ -25,6 +29,8 @@ export const DRIVER_CLASSES = Object.freeze({
   mysql: 'com.mysql.cj.jdbc.Driver',
   mariadb: 'org.mariadb.jdbc.Driver',
   sqlserver: 'com.microsoft.sqlserver.jdbc.SQLServerDriver',
+  cubrid: 'cubrid.jdbc.driver.CUBRIDDriver',
+  tibero: 'com.tmax.tibero.jdbc.TbDriver',
 });
 
 const PROFILE_IDENTITY_FIELDS = Object.freeze([
