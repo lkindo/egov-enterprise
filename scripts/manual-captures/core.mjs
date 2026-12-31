@@ -933,7 +933,7 @@ async function captureCoreShots({ apiUrl, chromium, webUrl, credentials, seeded,
       badges: [
         { num: '①', locator: adminPage.getByRole('tablist', { name: '메뉴 영역' }) },
         { num: '②', locator: adminPage.getByLabel('메뉴 검색') },
-        { num: '③', locator: adminPage.locator('[data-menu-board]').first() },
+        { num: '③', locator: adminPage.locator('[data-menu-board-scroll]') },
         { num: '④', locator: adminPage.getByRole('button', { name: '변경 저장', exact: true }), anchor: 'top-right' },
       ],
     });
