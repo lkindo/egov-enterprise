@@ -404,13 +404,20 @@ class BoardSearchAndRevisionIntegrationTest {
     @DisplayName("버전이 비어 있는 옛 글은 작성자 계정을 지워도 비어 있는 채로 남아 계속 고칠 수 없다")
     void accountDeletionKeepsUnversionedPostsLocked() {
         Long post = write("옛 글", "<p>본문</p>");
-        jdbc.update("UPDATE tb_bbs_item SET version = NULL WHERE pst_sn = ?", post);
+        String clearVersion = "UPDATE tb_bbs_item SET version = NULL WHERE pst_sn = ?";
+        // 제약 도입 전의 옛 글은 격리 PostgreSQL 트랜잭션 안에서만 재현하고 DDL 까지 되돌린다.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.execute("ALTER TABLE tb_bbs_item ALTER COLUMN version DROP NOT NULL");
+            jdbc.update(clearVersion, post);
+            events.publishEvent(new UserDeletionEvent(List.of(author)));
 
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> events.publishEvent(new UserDeletionEvent(List.of(author))));
-
-        assertThat(jdbc.queryForObject("SELECT version FROM tb_bbs_item WHERE pst_sn = ?", Integer.class, post)).isNull();
-        actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
-        assertCode(() -> edit(post, "고침", "<p>본문</p>", "N"), CommonErrorCode.INVALID_STATE);
+            assertThat(jdbc.queryForObject("SELECT version FROM tb_bbs_item WHERE pst_sn = ?", Integer.class, post)).isNull();
+            actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
+            assertCode(() -> edit(post, "고침", "<p>본문</p>", "N"), CommonErrorCode.INVALID_STATE);
+        });
+        assertThatThrownBy(() -> jdbc.update(clearVersion, post))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
 
     private void edit(Long post, String title, String html, String secretYn) {

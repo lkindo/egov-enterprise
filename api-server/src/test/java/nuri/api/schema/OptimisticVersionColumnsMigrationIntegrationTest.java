@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("schema-validation")
 // 한 클래스가 격리 DB 하나를 쓰므로 마이그레이션 버전 순서대로 돈다(뒤 시험이 스키마를 앞으로 보낸다).
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@DisplayName("V2_133·V2_149·V2_155·V2_168 낙관적 잠금 버전 컬럼")
+@DisplayName("낙관적 잠금 버전 컬럼의 추가와 기존 제약 보강")
 class OptimisticVersionColumnsMigrationIntegrationTest extends SharedPostgresMigrationTestSupport {
 
     private static final List<String> VERSIONED_TABLES = List.of(
@@ -224,6 +224,60 @@ class OptimisticVersionColumnsMigrationIntegrationTest extends SharedPostgresMig
             assertThatThrownBy(() -> s.executeUpdate("UPDATE tb_dept_job_bx SET version = -1 WHERE dept_task_box_nm = 'V168OLD'"))
                     .isInstanceOf(SQLException.class).hasMessageContaining("ck_tb_dept_job_bx_version");
         }
+    }
+
+    @Test
+    @Order(5)
+    @DisplayName("게시글·약식결재의 잘못된 버전을 새로 쓰지 못하고, 기존 위반은 자동 보정 없이 검증을 멈춘다")
+    void validatesLegacyVersionsBeforeEnforcingNotNull() throws Exception {
+        AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.199")));
+        String post = "INSERT INTO tb_bbs_item (bbs_id, pst_ttl) VALUES ('VER_TEST', '버전 검사')";
+        String approval = "INSERT INTO tb_ifml_atrz_info (task_se_cd, aplcnt_id, aprvr_id) VALUES ('VER_TEST', 'applicant', 'approver')";
+        String updatePost = "UPDATE tb_bbs_item SET version = %s WHERE bbs_id = 'VER_TEST'";
+        String updateApproval = "UPDATE tb_ifml_atrz_info SET version = %s WHERE task_se_cd = 'VER_TEST'";
+        try (var c = openConnection(); var s = c.createStatement()) {
+            s.executeUpdate("INSERT INTO tb_bbs_master (bbs_id, bbs_ttl, bbs_type_cd, bbs_atrb_cd, use_yn, file_atch_psblty_yn, atch_psblty_file_qty)"
+                    + " VALUES ('VER_TEST', '버전 검사', 'BBST01', 'BBSA01', 'Y', 'N', 0)");
+            s.executeUpdate(post);
+            s.executeUpdate(approval);
+            s.executeUpdate(updatePost.formatted("NULL"));
+            s.executeUpdate(updateApproval.formatted("-1"));
+
+            flyway(MigrationVersion.fromVersion("2.200")).migrate();
+            assertRejected(s, updatePost.formatted("NULL"), "23514");
+            assertRejected(s, updatePost.formatted("-1"), "23514");
+            assertRejected(s, updateApproval.formatted("-1"), "23514");
+
+            var validate = flyway(MigrationVersion.fromVersion("2.201"));
+            assertThatThrownBy(validate::migrate).rootCause().hasMessageContaining("ck_tb_bbs_item_version_nn");
+            assertThat(count(s, "SELECT count(*) FROM tb_bbs_item WHERE bbs_id = 'VER_TEST' AND version IS NULL")).isOne();
+            s.executeUpdate(updatePost.formatted("7"));
+            assertThatThrownBy(validate::migrate).rootCause().hasMessageContaining("ck_tb_ifml_atrz_info_version");
+            assertThat(text(s, "SELECT version FROM tb_ifml_atrz_info WHERE task_se_cd = 'VER_TEST'")).isEqualTo("-1");
+            s.executeUpdate(updateApproval.formatted("9"));
+            validate.migrate();
+
+            for (String table : List.of("tb_bbs_item", "tb_ifml_atrz_info")) {
+                assertThat(count(s, "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema()"
+                        + " AND table_name = '" + table + "' AND column_name = 'version' AND data_type = 'integer'"
+                        + " AND is_nullable = 'NO' AND column_default = '0'")).as(table).isOne();
+                assertThat(count(s, "SELECT count(*) FROM pg_constraint WHERE conrelid = '" + table + "'::regclass"
+                        + " AND conname = 'ck_" + table + "_version' AND contype = 'c' AND convalidated")).as(table).isOne();
+            }
+            assertThat(count(s, "SELECT count(*) FROM pg_constraint WHERE conname = 'ck_tb_bbs_item_version_nn'")).isZero();
+            assertThat(text(s, "SELECT version FROM tb_bbs_item WHERE bbs_id = 'VER_TEST'")).isEqualTo("7");
+            assertThat(text(s, "SELECT version FROM tb_ifml_atrz_info WHERE task_se_cd = 'VER_TEST'")).isEqualTo("9");
+            assertRejected(s, updatePost.formatted("NULL"), "23502");
+            assertRejected(s, updatePost.formatted("-1"), "23514");
+            assertRejected(s, updateApproval.formatted("-1"), "23514");
+            assertThat(text(s, post + " RETURNING version")).isEqualTo("0");
+            assertThat(text(s, approval + " RETURNING version")).isEqualTo("0");
+        }
+    }
+
+    private static void assertRejected(Statement statement, String sql, String state) {
+        assertThatThrownBy(() -> statement.executeUpdate(sql))
+                .isInstanceOfSatisfying(SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo(state));
     }
 
     private static long count(Statement statement, String query) throws SQLException {
