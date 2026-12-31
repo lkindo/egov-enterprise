@@ -9,7 +9,9 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.util.StringUtils;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import nuri.foundation.core.util.LikePatterns;
 import static nuri.business.domain.code.QCommonCodeCategory.commonCodeCategory;
 
 @RequiredArgsConstructor
@@ -51,10 +53,11 @@ public class CommonCodeCategoryRepositoryImpl implements CommonCodeCategoryRepos
             return null;
         }
 
+        String pattern = "%" + LikePatterns.literal(searchKeyword.toLowerCase(Locale.ROOT)) + "%";
         if ("1".equals(searchCondition)) {
-            return commonCodeCategory.clsfCd.contains(searchKeyword);
+            return commonCodeCategory.clsfCd.lower().like(pattern, LikePatterns.ESCAPE);
         } else if ("2".equals(searchCondition)) {
-            return commonCodeCategory.clsfCdNm.contains(searchKeyword);
+            return commonCodeCategory.clsfCdNm.lower().like(pattern, LikePatterns.ESCAPE);
         }
 
         return null;

@@ -223,7 +223,7 @@ public class CommonCodeService extends BaseAbstractService {
         }
 
         private static BusinessException categoryNotFound(String clsfCd) {
-                return new BusinessException(CodeErrorCode.CODE_NOT_FOUND, "공통분류코드를 찾을 수 없습니다: " + clsfCd);
+                return new BusinessException(CodeErrorCode.CODE_NOT_FOUND, "공통분류코드를 찾을 수 없습니다.");
         }
 
         private CmmnClCodeDto toDto(CommonCodeCategory entity) {
@@ -264,9 +264,12 @@ public class CommonCodeService extends BaseAbstractService {
                 // 소속 분류가 실제로 있어야 한다 — 일괄 계층 저장(updateCmmnCodeHierarchy)과 같은 검사다. tb_com_cd.clsf_cd
                 //   에는 FK 가 없고 관리 목록은 분류와 inner join 하므로, 없는 분류로 등록한 그룹은 목록에서 조용히 사라진다.
                 String clsfCd = required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다");
-                if (!commonCodeCategoryRepository.existsById(clsfCd)) {
-                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
-                                        "상위 분류코드가 존재하지 않습니다: " + clsfCd);
+                CommonCodeCategory category = commonCodeCategoryRepository.findById(clsfCd)
+                                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
+                                                "상위 분류코드가 존재하지 않습니다."));
+                if (!"Y".equals(category.getUseYn())) {
+                        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                        "사용 중이 아닌 분류코드에는 코드그룹을 등록할 수 없습니다.");
                 }
                 CommonCodeGroup entity = CommonCodeGroup.builder()
                                 .cdId(cdId)
@@ -307,7 +310,7 @@ public class CommonCodeService extends BaseAbstractService {
         }
 
         private static BusinessException groupNotFound(String cdId) {
-                return new BusinessException(CodeErrorCode.CODE_NOT_FOUND, "공통코드를 찾을 수 없습니다: " + cdId);
+                return new BusinessException(CodeErrorCode.CODE_NOT_FOUND, "공통코드를 찾을 수 없습니다.");
         }
 
         /**
@@ -334,10 +337,9 @@ public class CommonCodeService extends BaseAbstractService {
                 // 항목마다 분류 존재 확인·그룹 조회를 따로 보내면 문장 수가 항목 수의 두 배가 된다(500건이면 1,000번 왕복).
                 //   한 번씩 묶어 읽고, 아래 검사는 항목 순서대로 그대로 해 같은 입력에 같은 오류를 낸다. 묶어 읽은 결과에서 빗나간 값만
                 //   예전처럼 한 건씩 다시 묻는다 — 뒤 공백을 무시하는 DB 처럼 DB 의 같음과 Java 의 같음이 다를 때도 판정이 그대로다.
-                Set<String> existingCategories = commonCodeCategoryRepository
-                                .findAllById(nonBlankIds(items, CmmnCodeHierarchyDto::getClsfCd)).stream()
-                                .map(CommonCodeCategory::getClsfCd)
-                                .collect(Collectors.toSet());
+                Map<String, CommonCodeCategory> existingCategories = new HashMap<>();
+                commonCodeCategoryRepository.findAllById(nonBlankIds(items, CmmnCodeHierarchyDto::getClsfCd))
+                                .forEach(category -> existingCategories.put(category.getClsfCd(), category));
                 Map<String, CommonCodeGroup> groups = new HashMap<>();
                 commonCodeGroupRepository.findAllById(nonBlankIds(items, CmmnCodeHierarchyDto::getCdId))
                                 .forEach(group -> groups.put(group.getCdId(), group));
@@ -353,24 +355,29 @@ public class CommonCodeService extends BaseAbstractService {
                         // 분류가 비면 트리에서 사라져(목록이 clsfCd 로 매칭) 조용한 데이터 유실이 된다. 루트 이동은 허용하지 않는다.
                         if (clsfCd == null || clsfCd.isBlank()) {
                                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                                "코드그룹은 반드시 분류코드에 소속되어야 합니다: " + cdId);
+                                                "코드그룹은 반드시 분류코드에 소속되어야 합니다.");
                         }
                         if (clsfCd.equals(cdId)) {
                                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                                "자기 자신을 상위 분류로 지정할 수 없습니다: " + cdId);
+                                                "자기 자신을 상위 분류로 지정할 수 없습니다.");
                         }
-                        if (!existingCategories.contains(clsfCd) && !commonCodeCategoryRepository.existsById(clsfCd)) {
-                                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
-                                                "상위 분류코드가 존재하지 않습니다: " + clsfCd);
-                        }
+                        CommonCodeCategory targetCategory = existingCategories.containsKey(clsfCd)
+                                        ? existingCategories.get(clsfCd)
+                                        : commonCodeCategoryRepository.findById(clsfCd).orElseThrow(() -> new BusinessException(
+                                                        CommonErrorCode.RESOURCE_NOT_FOUND, "상위 분류코드가 존재하지 않습니다."));
 
                         if (targets.containsKey(cdId)) {
                                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                                "같은 코드그룹은 한 번만 지정할 수 있습니다: " + cdId);
+                                                "같은 코드그룹은 한 번만 지정할 수 있습니다.");
                         }
                         CommonCodeGroup entity = groups.containsKey(cdId) ? groups.get(cdId)
                                         : commonCodeGroupRepository.findById(cdId).orElseThrow(() -> new BusinessException(
-                                                        CodeErrorCode.CODE_NOT_FOUND, "코드그룹이 존재하지 않습니다: " + cdId));
+                                                        CodeErrorCode.CODE_NOT_FOUND, "코드그룹이 존재하지 않습니다."));
+                        // 이미 미사용 분류에 속해 있던 그룹을 그대로 둔 요청은 막지 않고, 실제로 옮기는 경우에만 거부한다.
+                        if (!"Y".equals(targetCategory.getUseYn()) && !clsfCd.equals(entity.getClsfCd())) {
+                                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                                "사용 중이 아닌 분류코드로는 코드그룹을 이동할 수 없습니다.");
+                        }
                         EntityVersions.assertCurrent(item.getVersion(), entity.getVersion());
                         targets.put(cdId, entity);
                 }
@@ -464,9 +471,12 @@ public class CommonCodeService extends BaseAbstractService {
                 }
                 // 소속 그룹이 실제로 있어야 한다 — 그룹 등록이 분류를 확인하는 것과 같은 검사다. 없는 그룹이면 외래키 위반으로
                 //   넘기지 않고 404 로 알린다.
-                if (!commonCodeGroupRepository.existsById(cdId)) {
-                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
-                                        "상위 코드그룹이 존재하지 않습니다: " + cdId);
+                CommonCodeGroup group = commonCodeGroupRepository.findById(cdId)
+                                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
+                                                "상위 코드그룹이 존재하지 않습니다."));
+                if (!"Y".equals(group.getUseYn())) {
+                        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                        "사용 중이 아닌 코드그룹에는 상세코드를 등록할 수 없습니다.");
                 }
                 CommonCode entity = CommonCode.builder()
                                 .cdId(cdId)
@@ -507,7 +517,7 @@ public class CommonCodeService extends BaseAbstractService {
         }
 
         private static BusinessException detailNotFound(String cdId, String dtlCd) {
-                return new BusinessException(CodeErrorCode.CODE_NOT_FOUND, "공통상세코드를 찾을 수 없습니다: " + cdId + "/" + dtlCd);
+                return new BusinessException(CodeErrorCode.CODE_NOT_FOUND, "공통상세코드를 찾을 수 없습니다.");
         }
 
         @Transactional

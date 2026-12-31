@@ -86,10 +86,10 @@ public final class EventInfoSpecs {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (searchWrd != null && !searchWrd.isEmpty()) {
-                String pattern = containsPattern(searchWrd);
+                String pattern = containsPattern(searchWrd.toLowerCase(Locale.ROOT));
                 predicates.add(cb.or(
-                        cb.like(root.get("evntNm"), pattern, '\\'),
-                        cb.like(root.get("evntCn"), pattern, '\\')));
+                        cb.like(cb.lower(root.get("evntNm")), pattern, '\\'),
+                        cb.like(cb.lower(root.get("evntCn")), pattern, '\\')));
             }
             if (status != null) {
                 Expression<String> deadline = root.get("aplyDdlnYmd");

@@ -89,6 +89,11 @@ public final class NaverSensSmsSender implements SmsSender, AutoCloseable {
     }
 
     @Override
+    public boolean rejectsSender(String senderPhone) {
+        return !registeredSender.equals(canonicalPhone(senderPhone));
+    }
+
+    @Override
     public SmsGatewayResult send(String recipientPhone, String message, String senderPhone) {
         String recipient = canonicalPhone(recipientPhone);
         if (recipient == null || !registeredSender.equals(canonicalPhone(senderPhone))) {

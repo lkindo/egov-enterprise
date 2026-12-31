@@ -13,7 +13,10 @@ class MfaOpaqueTokensTest {
         assertThat(challenge).matches("[A-Za-z0-9_-]{43}").isNotEqualTo(generator.challenge());
         assertThat(code).matches("[A-Za-z0-9_-]{22}").isNotEqualTo(generator.recoveryCode());
         assertThat(MfaOpaqueTokens.challengeDigest(challenge)).matches("[0-9a-f]{64}")
-                .isEqualTo(MfaOpaqueTokens.challengeDigest(challenge));
+                .isEqualTo(MfaOpaqueTokens.challengeDigest(challenge))
+                .isNotEqualTo(MfaOpaqueTokens.oidcChallengeDigest(challenge));
+        assertThat(MfaOpaqueTokens.oidcChallengeDigest(challenge)).matches("[0-9a-f]{64}")
+                .isEqualTo(MfaOpaqueTokens.oidcChallengeDigest(challenge));
         assertThat(MfaOpaqueTokens.recoveryDigest("USER-A", "version-a", code))
                 .isNotEqualTo(MfaOpaqueTokens.recoveryDigest("USER-B", "version-a", code))
                 .isNotEqualTo(MfaOpaqueTokens.recoveryDigest("USER-A", "version-b", code));
@@ -23,6 +26,8 @@ class MfaOpaqueTokensTest {
     void proofsCannotBeUsedAcrossPurposesOrAmbiguousContextDelimiters() {
         var generator = new MfaOpaqueTokens();
         assertThatThrownBy(() -> MfaOpaqueTokens.challengeDigest(generator.recoveryCode())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> MfaOpaqueTokens.oidcChallengeDigest(generator.recoveryCode())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> MfaOpaqueTokens.oidcChallengeDigest(null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> MfaOpaqueTokens.recoveryDigest("USER", "version", generator.challenge())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> MfaOpaqueTokens.recoveryDigest("USER\nOTHER", "version", generator.recoveryCode())).isInstanceOf(IllegalArgumentException.class);
     }

@@ -1,5 +1,7 @@
 package nuri.api.contract;
 
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.json.JsonMapper;
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
@@ -81,5 +83,73 @@ class StandardTextInputValidationTest {
                 assertThat(factory.getValidator().validate(invalid)).isNotEmpty();
             }
         }
+    }
+
+    @Test
+    void readOnlyFieldsStayNullForAllTenDtos() {
+        // Mirrors api-server application.yml spring.jackson settings.
+        var mapper = JsonMapper.builder()
+                .configureForJackson2()
+                .enable(MapperFeature.DETECT_PARAMETER_NAMES)
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
+
+        var deptJobBox = mapper.readValue(
+                "{\"deptTaskBoxSn\":99,\"deptNm\":\"spoof\",\"frstRgtrId\":\"spoof\",\"crtDt\":\"2026-01-01T00:00:00\"}",
+                nuri.business.service.deptjob.dto.DeptJobBoxDto.class);
+        assertThat(deptJobBox.getDeptTaskBoxSn()).isNull();
+        assertThat(deptJobBox.getDeptNm()).isNull();
+        assertThat(deptJobBox.getFrstRgtrId()).isNull();
+        assertThat(deptJobBox.getCrtDt()).isNull();
+
+        var externalHr = mapper.readValue(
+                "{\"frstRgtrId\":\"spoof\",\"crtDt\":\"2026-01-01T00:00:00\"}",
+                nuri.business.service.event.dto.ExternalHrDto.class);
+        assertThat(externalHr.getFrstRgtrId()).isNull();
+        assertThat(externalHr.getCrtDt()).isNull();
+
+        var sentMail = mapper.readValue(
+                "{\"resendable\":true}",
+                nuri.business.service.mail.dto.SentMailDto.class);
+        assertThat(sentMail.getResendable()).isNull();
+
+        var memoReport = mapper.readValue(
+                "{\"memoRptSn\":99}",
+                nuri.business.service.memoreport.dto.MemoReportDto.class);
+        assertThat(memoReport.getMemoRptSn()).isNull();
+
+        var notification = mapper.readValue(
+                "{\"notiSn\":99}",
+                nuri.business.service.notification.dto.NotificationDto.class);
+        assertThat(notification.getNotiSn()).isNull();
+
+        var workReport = mapper.readValue(
+                "{\"rptpSn\":99}",
+                nuri.business.service.report.dto.WorkReportDto.class);
+        assertThat(workReport.getRptpSn()).isNull();
+
+        var rewardManage = mapper.readValue(
+                "{\"rwardwnrNm\":\"spoof\"}",
+                nuri.business.service.reward.dto.RewardManageDto.class);
+        assertThat(rewardManage.getRwardwnrNm()).isNull();
+
+        var schedule = mapper.readValue(
+                "{\"schdlSn\":99,\"lastMdfrId\":\"spoof\",\"schdlDeptId\":\"spoof\",\"editable\":true,\"deletable\":true}",
+                nuri.business.service.schedule.dto.ScheduleDto.class);
+        assertThat(schedule.getSchdlSn()).isNull();
+        assertThat(schedule.getLastMdfrId()).isNull();
+        assertThat(schedule.getSchdlDeptId()).isNull();
+        assertThat(schedule.getEditable()).isNull();
+        assertThat(schedule.getDeletable()).isNull();
+
+        var scrap = mapper.readValue(
+                "{\"targetAvailable\":true}",
+                nuri.business.service.scrap.dto.ScrapDto.class);
+        assertThat(scrap.getTargetAvailable()).isNull();
+
+        var surveyInfo = mapper.readValue(
+                "{\"responded\":true}",
+                nuri.business.service.survey.dto.SurveyInfoDto.class);
+        assertThat(surveyInfo.getResponded()).isNull();
     }
 }

@@ -16,6 +16,7 @@ import { FormErrorSummary } from '@/components/ui/form';
 import { EventInfoRequestSchema } from '@/types/generated-zod';
 import { fromDateInputValue, toDisplayYmd } from '@/lib/format-date';
 import { getTodayYmd } from '@/lib/date/today-ymd';
+import { useKoreanToday } from '@/lib/hooks/use-korean-today';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { EventApplicationsPanel } from './EventApplicationsPanel';
 
@@ -254,9 +255,10 @@ export default function EventManagementClient() {
   const [applicantsEvent, setApplicantsEvent] = useState<EventInfo | null>(null);
   const validation = useManualFormValidation(eventCreateSchema, { labels: eventValidationLabels });
 
+  const today = useKoreanToday();
   // --- Data Fetching ---
   const eventsQuery = useQuery({
-    queryKey: [...operationKeys.eventsRoot, searchWrd, page, pageSize, status],
+    queryKey: [...operationKeys.eventsRoot, searchWrd, page, pageSize, status, today],
     queryFn: () => eventService.getEvents({
       searchWrd,
       page,
@@ -270,7 +272,7 @@ export default function EventManagementClient() {
     query: eventsQuery,
     page,
     size: pageSize,
-    keyForPage: (targetPage) => [...operationKeys.eventsRoot, searchWrd, targetPage, pageSize, status],
+    keyForPage: (targetPage) => [...operationKeys.eventsRoot, searchWrd, targetPage, pageSize, status, today],
     onPageChange: (nextPage) => {
       if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
       setPage(nextPage);

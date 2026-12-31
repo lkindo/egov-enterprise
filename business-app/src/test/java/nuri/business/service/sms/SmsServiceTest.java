@@ -107,6 +107,25 @@ class SmsServiceTest {
     }
 
     @Test
+    @DisplayName("미등록 발신 번호는 한도 소모·저장·작업 적재 전에 400 으로 거절한다")
+    void sendSms_rejectsUnregisteredSenderBeforeRateLimitOrWrites() {
+        authenticateAs("sender-unreg", "USER");
+        SmsUserRateLimiter rateLimiter = spy(new SmsUserRateLimiter(1));
+        smsService.setSmsUserRateLimiter(rateLimiter);
+        when(smsSender.rejectsSender("0319998888")).thenReturn(true);
+        SmsDto dto = SmsDto.builder().sndngTelno("0319998888").sndngCn("Hello")
+                .recipients(List.of(SmsRecptnDto.builder().rcptnTelno("01012345678").build())).build();
+
+        assertThatThrownBy(() -> smsService.sendSms("sender-unreg", dto))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThatThrownBy(() -> smsService.sendSmsOnce(java.util.UUID.randomUUID(), "SANCTIONER_001", dto))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verifyNoInteractions(smsRepository, smsRecptnRepository, durableWork, userContactService, rateLimiter);
+    }
+
+    @Test
     @DisplayName("사용자·직접 입력의 하이픈 차이는 정규화 후 한 수신자로 저장한다")
     void sendSms_normalizesBeforeDeduplication() {
         SmsDto dto = SmsDto.builder().sndngTelno("01011112222").sndngCn("Hello")

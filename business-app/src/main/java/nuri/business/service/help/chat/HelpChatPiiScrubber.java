@@ -12,6 +12,8 @@ public final class HelpChatPiiScrubber {
 
     private static final List<Pattern> SENSITIVE_PATTERNS = List.of(
             Pattern.compile("(?i)bearer\\s+[A-Za-z0-9._~+/=-]{12,}"),
+            // 단독 JWT(URL 인코딩·이스케이프 개행 뒤와 서명 없는 2단 이상 토큰 포함)
+            Pattern.compile("(?:(?<![A-Za-z0-9_-])|(?<=%[0-9A-Fa-f]{2})|(?<=\\\\[nrt]))eyJ[A-Za-z0-9_-]{8,}(?:\\.[A-Za-z0-9_-]*){1,4}"),
             Pattern.compile("\\bnvapi-[A-Za-z0-9_-]{8,}"),
             Pattern.compile("\\bAIza[A-Za-z0-9_-]{16,}"),
             Pattern.compile("\\bsk-[A-Za-z0-9_-]{16,}"),

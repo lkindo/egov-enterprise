@@ -145,12 +145,15 @@ class EventInfoRepositoryTest {
         event("이스케이프 100%_a\\b", "본문", "20261231", TODAY);
         event("일반 본문", "이스케이프 100%_a\\b", "20261231", TODAY);
         event("오탐 100ZZaZb", "일반", "20261231", TODAY);
+        event("Alpha Mixed", "Beta Content", "20261231", TODAY);
 
         assertThat(adminSpecFor(null, "RECRUITING"))
-                .containsExactly("접수중 정상", "이스케이프 100%_a\\b", "일반 본문", "오탐 100ZZaZb");
+                .containsExactly("접수중 정상", "이스케이프 100%_a\\b", "일반 본문", "오탐 100ZZaZb", "Alpha Mixed");
         assertThat(adminSpecFor(null, "CLOSED")).containsExactly("접수마감 정상");
         assertThat(adminSpecFor(null, "OFFLINE")).containsExactly("오프라인 null", "오프라인 빈값", "오프라인 공백");
         assertThat(adminSpecFor("100%_a\\b", "RECRUITING"))
                 .containsExactly("이스케이프 100%_a\\b", "일반 본문");
+        assertThat(adminSpecFor("alpha mixed", "RECRUITING")).containsExactly("Alpha Mixed");
+        assertThat(adminSpecFor("BETA CONTENT", "RECRUITING")).containsExactly("Alpha Mixed");
     }
 }

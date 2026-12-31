@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,6 +28,7 @@ vi.mock('../HelpChatPanel', () => ({
 }));
 
 import { HelpChatLauncher } from '../HelpChatLauncher';
+import { openHelpChat } from '../help-chat-channel';
 
 describe('HelpChatLauncher', () => {
   beforeEach(() => {
@@ -111,5 +112,26 @@ describe('HelpChatLauncher', () => {
     await user.click(screen.getByRole('button', { name: '매뉴얼 도우미 열기' }));
     expect(dock).toBeVisible();
     expect(dock).toHaveClass('left-5');
+  });
+
+  it('외부 트리거(openHelpChat)로 열면 닫을 때 해당 버튼으로 초점을 돌려준다', async () => {
+    authState.user = { id: 'USR_1', name: '홍길동' };
+    const user = userEvent.setup();
+    render(
+      <>
+        <button type="button">모바일 매뉴얼 도우미</button>
+        <HelpChatLauncher />
+      </>,
+    );
+    const mobileButton = screen.getByRole('button', { name: '모바일 매뉴얼 도우미' });
+
+    act(() => {
+      openHelpChat(mobileButton);
+    });
+    expect(await screen.findByRole('dialog', { name: '매뉴얼 도우미 채팅' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: '닫기 테스트' }));
+    expect(screen.queryByRole('dialog', { name: '매뉴얼 도우미 채팅' })).toBeNull();
+    expect(mobileButton).toHaveFocus();
   });
 });

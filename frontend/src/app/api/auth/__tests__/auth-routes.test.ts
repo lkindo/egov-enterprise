@@ -278,8 +278,8 @@ function expectClearedAuthCookies(
     ['accessToken', '/', true],
     ['refreshToken', expectedRefreshPath, true],
     ['session_exp', '/', false],
-    ['mfa_challenge', '/api/auth', true],
-    ['mfa_reauth', '/api/auth', true],
+    ['mfa_challenge', expectedRefreshPath, true],
+    ['mfa_reauth', expectedRefreshPath, true],
   ] as const) {
     const cookie = setCookie(response, name);
     expect(cookie, `${name} 만료 쿠키 미설정`).not.toBeNull();

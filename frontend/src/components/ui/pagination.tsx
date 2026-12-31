@@ -1,4 +1,7 @@
+"use client"
+
 import * as React from "react"
+import { useTranslations } from "use-intl"
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -8,11 +11,12 @@ import {
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 
-function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
+function Pagination({ className, "aria-label": ariaLabel, ...props }: React.ComponentProps<"nav">) {
+  const tCommon = useTranslations("common")
   return (
     <nav
       role="navigation"
-      aria-label="페이지 탐색"
+      aria-label={ariaLabel ?? tCommon("paginationNav")}
       data-slot="pagination"
       className={cn("mx-auto flex w-full max-w-full justify-center", className)}
       {...props}
@@ -73,33 +77,37 @@ function PaginationLink({
 
 function PaginationPrevious({
   className,
+  "aria-label": ariaLabel,
   ...props
 }: React.ComponentProps<typeof PaginationLink>) {
+  const tCommon = useTranslations("common")
   return (
     <PaginationLink
-      aria-label="이전 페이지로 이동"
+      aria-label={ariaLabel ?? tCommon("paginationPrevAria")}
       size="default"
       className={cn("gap-1 px-2.5 sm:pl-2.5", className)}
       {...props}
     >
       <ChevronLeftIcon />
-      <span className="hidden sm:block">이전</span>
+      <span className="hidden sm:block">{tCommon("paginationPrev")}</span>
     </PaginationLink>
   )
 }
 
 function PaginationNext({
   className,
+  "aria-label": ariaLabel,
   ...props
 }: React.ComponentProps<typeof PaginationLink>) {
+  const tCommon = useTranslations("common")
   return (
     <PaginationLink
-      aria-label="다음 페이지로 이동"
+      aria-label={ariaLabel ?? tCommon("paginationNextAria")}
       size="default"
       className={cn("gap-1 px-2.5 sm:pr-2.5", className)}
       {...props}
     >
-      <span className="hidden sm:block">다음</span>
+      <span className="hidden sm:block">{tCommon("paginationNext")}</span>
       <ChevronRightIcon />
     </PaginationLink>
   )
@@ -109,6 +117,7 @@ function PaginationEllipsis({
   className,
   ...props
 }: React.ComponentProps<"span">) {
+  const tCommon = useTranslations("common")
   return (
     <span
       data-slot="pagination-ellipsis"
@@ -116,7 +125,7 @@ function PaginationEllipsis({
       {...props}
     >
       <MoreHorizontalIcon className="size-4" aria-hidden="true" />
-      <span className="sr-only">더 많은 페이지</span>
+      <span className="sr-only">{tCommon("paginationMore")}</span>
     </span>
   )
 }

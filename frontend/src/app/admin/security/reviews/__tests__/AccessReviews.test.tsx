@@ -231,6 +231,16 @@ describe('정기 점검', () => {
     await waitFor(() => expect(mocks.saveBlob).toHaveBeenCalledWith(expect.any(Blob), 'access-review-7.xlsx'));
   });
 
+  it('상세 조회가 403 이면 권한 없음 안내를 보이고 다시 불러오기 단추를 숨긴다', async () => {
+    mocks.get.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { response: { status: 403 } }));
+    show(<AccessReviewClient id={7} />);
+
+    expect(await screen.findByRole('heading', { level: 1, name: '점검을 볼 권한이 없습니다.' })).toBeInTheDocument();
+    expect(screen.getByText('접근 권한이 없거나 변경되었습니다.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다시 불러오기' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '목록으로' })).toBeInTheDocument();
+  });
+
   it('기간은 서버와 같은 규칙으로 센다', () => {
     expect(shiftYmd('20261130', { months: 3 })).toBe('20270228');
     expect(shiftYmd('20260301', { days: -1 })).toBe('20260228');
