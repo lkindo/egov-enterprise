@@ -6,20 +6,17 @@ import { ComposerError } from './project-composer-errors.mjs';
 
 export const COMPOSER_MENU_SNAPSHOT_PATH = 'config/project-composer-menus.json';
 const MIGRATION_ROOT = 'api-server/src/main/resources/db/migration';
-// [2026-10-05] 레거시 연결 프로그램(prgrm_file_nm)과 프로그램 원장(tb_prgrm_lst)은 앱이 읽지 않아 snapshot 에서 뺐다
-//   (GAP-PROGRAM-001). 형식이 바뀌었으므로 schemaVersion 은 2 다.
-// [2026-10-07] 그룹별 메뉴 표시(NAVIGATION) 배정을 함께 싣는다. 생성기 시드가 선택 메뉴만큼 투영해 일반 사용자
-//   사이드바가 원본과 같은 구성으로 시작하게 한다. 형식이 바뀌었으므로 schemaVersion 은 3 이다.
+// 레거시 연결 프로그램(prgrm_file_nm)과 프로그램 원장(tb_prgrm_lst)은 앱이 읽지 않아 snapshot 에서 뺐다(GAP-PROGRAM-001, schemaVersion 2).
+// 그룹별 메뉴 표시(NAVIGATION) 배정을 함께 실어 생성기 시드가 선택 메뉴만큼 투영하게 한다(schemaVersion 3).
 const SNAPSHOT_SCHEMA_VERSION = 3;
 const MENU_FIELDS = ['menu_sn', 'up_menu_sn', 'menu_ordr', 'menu_nm', 'menu_expln', 'modern_route', 'use_yn', 'del_yn'];
 // 스냅숏이 원본 마이그레이션을 따라가지 못한 경우(해시·형식·실제 적용 결과와 다름)는 모두 갱신으로 풀린다.
 const fail = message => { throw new ComposerError('MENU_SNAPSHOT_STALE', {}, `Composer menu snapshot: ${message}`); };
 
 /*
- * [2026-10-17] 해시 입력을 메뉴 inventory(tb_menu_info 행과 그룹별 NAVIGATION 배정)에 닿을 수 있는 SQL 입력으로 좁힌다(형식 v2).
- *   인덱스나 다른 업무 테이블만 바꾸는 마이그레이션마다 일회용 컨테이너로 해시 한 줄만 바꾸던 갱신을 없앤다.
- *   생성기가 빈 DB 에 늘 적용하는 반복 시드 둘(R__seed_demo 는 번들에 태우지 않는다)과 인가 Contract 는 언제나 넣는다.
- *   versioned migration 의 포함은 fail-closed 다 — 의심스러우면 넣는다. 대소문자·따옴표를 가리지 않는 원문에서
+ * 해시 입력을 메뉴 inventory(tb_menu_info 행과 그룹별 NAVIGATION 배정)에 닿을 수 있는 SQL 입력으로 좁힌다(형식 v2).
+ *   인덱스나 다른 업무 테이블만 바꾸는 마이그레이션이 해시를 흔들지 않게 하되, 생성기가 빈 DB 에 늘 적용하는 반복 시드 둘
+ *   (`R__seed_demo` 는 번들에 태우지 않는다)과 인가 Contract 는 언제나 넣고 versioned migration 의 포함은 fail-closed 다.
  *   ① 메뉴·권한 계열 이름(menu·authrt·grnt·prgrm·role 을 품은 낱말 — 걷힌 옛 권한 테이블과 주석 속 언급도)을 쓰거나,
  *   ② 이름을 원문에 남기지 않고 닿는 수단(동적 SQL·dblink·search_path·TRUNCATE·DROP … CASCADE·함수·프로시저·트리거·규칙 정의·
  *      U& 이스케이프 식별자·ALTER DOMAIN)을 쓰거나, ③ SQL 입력이 정의한 함수·프로시저를 부르거나, ④ 감시하는 테이블로 번지는 이름을

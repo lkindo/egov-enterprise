@@ -6,14 +6,13 @@ import { join, relative, sep } from 'node:path';
  * 조용히 빠진다. 계획은 그런 연동을 '기능 저하'로 알린다. 없으면 실패하는 관계는 requires 이고 여기 두지 않는다.
  *
  * 포함 규칙: from 기능의 동작이 줄어드는 것만 적는다. 빠진 기능 자신의 데이터·진입점만 사라지는 경우(공용 셸의
- * 메뉴·카드, 자기 행만 정리하는 리스너, 등록만 하는 기여자)는 적지 않는다. 화면 결합(shared-ui·ui-import)은
- * Phase 2 슬롯 전까지 requires 로 남고, 연동 종류도 event·port·fk-optional 셋뿐이다.
+ * 메뉴·카드, 자기 행만 정리하는 리스너, 등록만 하는 기여자)는 적지 않는다. 화면 결합(shared-ui·ui-import)은 requires 로 분류한다.
+ * 연동 종류는 event·port·fk-optional 셋뿐이다.
  *
- * 선언은 기능 파일(config/modules/<기능>.json·core.json)의 integrates·registrationOnly 에만 있다(11단계 C7 — 이 모듈의 선언 상수를
- * 걷었다). 이 모듈은 계산과 대조만 한다:
+ * 선언은 기능 파일(config/modules/<기능>.json·core.json)의 integrates·registrationOnly 에만 있다. 이 모듈은 계산과 대조만 한다:
  * - 이벤트 연동의 근거는 손으로 적지 않는다. 카탈로그가 발행·수신 위치를 매번 계산하고(deriveEventTriples), 계산된 연결은
  *   integrates 또는 registrationOnly.events 중 정확히 한쪽에 있어야 한다.
- * - Java 포트 연결도 계산한다(derivePortConnections, 11단계 C2). 계산된 (받는 기능 → 구현 기능, 포트)는 integrates(via port: 또는
+ * - Java 포트 연결도 계산한다(derivePortConnections). 계산된 (받는 기능 → 구현 기능, 포트)는 integrates(via port: 또는
  *   ports) 또는 registrationOnly.ports 중 정확히 한쪽에 있어야 한다. 받는 쪽이 구현 기능의 데이터만 모으거나 그 기능의 항목만
  *   내보내면 잃는 것이 없다(registrationOnly).
  * - 슬롯 기여 파일(frontend/src/extensions/<기능>/<슬롯>.ts)은 integrates 의 근거(anchor)가 가리키거나(그 기여가 빠지면 다른 기능의
@@ -202,7 +201,7 @@ export function requiresClosure(capabilities) {
 }
 
 /**
- * api-server 생산 소스의 디렉터리 소유 기능(Phase 2 커뮤니티 후속). `api-server/src/main/java/nuri/api/` 아래
+ * api-server 생산 소스의 디렉터리 소유 기능. `api-server/src/main/java/nuri/api/` 아래
  * 디렉터리 구간 가운데 기능 id 인 마지막 구간이다(`controller/business/admin/content/community/…` 는 community). 없으면 null.
  * 카탈로그 간선·수동 삭제 판정·소스 생존 검사·이벤트 소유 판정이 이 하나를 쓴다.
  */
@@ -306,7 +305,7 @@ function implementedTypes(code) {
 }
 
 /**
- * Java 포트 연결(11단계 C2, GAP-COMPOSE-001 포트 부분). foundation·business-core 의 인터페이스를 업무 기능 소유의 클래스가 구현하고,
+ * Java 포트 연결(GAP-COMPOSE-001 포트 부분). foundation·business-core 의 인터페이스를 업무 기능 소유의 클래스가 구현하고,
  * 그 구현과 소유가 다른 스프링 빈이 주입 지점(ObjectProvider·List·Optional·Collection·Set·Iterable·Map<String, P>, 필드·생성자
  * 매개변수)으로 받으면 (받는 소유 → 구현 소유, 포트)는 연결이다. 구현 기능이 빠지면 받는 쪽은 그 구현 없이 돈다. 직접 implements 만
  * 보고, 빈 판정은 표지 애노테이션과 스프링 데이터가 자동 구현하는 *RepositoryImpl 규칙으로 한다 — 놓치면 연동이 숨으므로 넓게 세고, 거짓 연결은 '분류되지 않은 연결'로 드러나 사람이 판정한다.
@@ -384,7 +383,7 @@ function anchorEvidence(root, { path, anchor }) {
 /**
  * 선언을 계산과 대조해 계획에 실을 연동 목록을 만든다. 순수 판정은 triples·canDegrade 를 받아 합성 입력으로 시험한다.
  */
-// 선언 인자는 기능 파일에서 온다(카탈로그가 loadComposerModules 의 declarations 를 넘긴다, 11단계 C7). 빠진 인자는 빈 선언이라
+// 선언 인자는 기능 파일에서 온다(카탈로그가 loadComposerModules 의 declarations 를 넘긴다). 빠진 인자는 빈 선언이라
 // 계산된 연결이 '분류되지 않은 연결' 로 실패한다 — 조용히 넘어가지 않는다.
 export function resolveIntegrations({ root, declared = [], registrationOnly = [], triples, canDegrade, domains, optionalForeignKeys,
   contributions = [], registrationOnlyContributions = [], orphanedContributions = [], ports = null, registrationOnlyPorts = [], slotReaders = null }) {

@@ -11,12 +11,8 @@ import {
 import type { MenuStructureSource } from './menuStructureSource';
 
 /**
- * 화면 관리의 '화면 목록'(순수 계산, 2026-10-02 D3). 화면 표현과 분리한다.
- *
- * 모집단은 생성된 화면 목록(`SCREEN_REGISTRY`) 중 라우트 게이트가 아는 화면(`registeredPagePermissions(route) !== null`)
- * 이다 — 재사용 투영본에서 빠진 화면은 진입 권한 표에도 없으므로 여기서 빠진다. 별칭(`SCREEN_ALIASES`)은 화면이 아니라
- * 다른 화면으로 넘어가는 경로라 따로 보이고 링크하지 않는다.
- *
+ * 화면 관리의 '화면 목록'(순수 계산). 모집단은 생성된 화면 목록(`SCREEN_REGISTRY`) 중 라우트 게이트가 아는 화면이다.
+ * 별칭(`SCREEN_ALIASES`)은 다른 화면으로 넘어가는 경로라 따로 보인다.
  * 이 목록은 인가가 아니다 — 진입 권한은 라우트 게이트가, 동작 권한은 서버가 집행한다.
  */
 
@@ -73,8 +69,7 @@ export interface ScreenEntrySummary {
 }
 
 /**
- * 진입 권한이 둘 이상일 때 칩 앞에 두는 짧은 표지(2026-10-05 한 줄 행). '모두' 는 ALL(모두 있어야 열림), '하나' 는
- * ANY(하나라도 있으면 열림)다 — 뜻은 표지의 보조 문장(rule)과 화면의 '집계 기준' 도움말이 말한다. 권한이 하나 이하면 null.
+ * 진입 권한이 둘 이상일 때 칩 앞에 두는 표지('모두' = ALL, '하나' = ANY). 하나 이하면 null.
  */
 export function screenEntryMarker(screen: ScreenRegistryEntry): { label: '모두' | '하나'; rule: string } | null {
   const summary = screenEntrySummary(screen);
@@ -127,8 +122,7 @@ export type ScreenMenuLinkCell =
   | { kind: 'failed' };
 
 /**
- * 연결 메뉴의 순서 — 사용 중인 메뉴가 먼저, 그 안에서 이름 순. [2026-10-05 한 줄 행] 칸에는 첫 메뉴 이름만 보이므로 사용
- * 안 함 메뉴가 이름 순으로 앞서 사이드바에 없는 메뉴가 그 화면의 대표처럼 보이지 않게 한다.
+ * 연결 메뉴의 순서 — 사용 중인 메뉴가 먼저, 그 안에서 이름 순(대표 칸에 미사용 메뉴가 앞서 보이지 않게 한다).
  */
 function compareScreenLinkedMenu(left: ScreenLinkedMenu, right: ScreenLinkedMenu): number {
   return Number(right.inUse) - Number(left.inUse)
@@ -174,10 +168,7 @@ export function createScreenMenuLinkLookup(source: MenuStructureSource): (route:
 }
 
 /**
- * 연결 메뉴 칸의 한 줄 요약. 분류('메뉴 없음' 배지)는 구분 칸이 말한다.
- * [2026-10-05 한 줄 행] 연결이 있으면 첫 메뉴 이름(사용 중인 메뉴가 먼저)과 나머지 수('외 N개')를 말한다. 연결한 메뉴가
- * 모두 사용 안 함이면 그렇다고 말한다 — 그 화면은 '메뉴 없음' 이기도 하다(사용 중인 메뉴로 열리지 않는다). 나머지 메뉴와
- * 메뉴 ID·사용 안 함·별칭 경유는 칸을 펼쳐 본다(screenMenuLinkNeedsDetails).
+ * 연결 메뉴 칸의 한 줄 요약(첫 사용 중 메뉴 이름 + '외 N개'). 모두 사용 안 함이면 그렇다고 말한다.
  */
 export function screenMenuLinkSummary(cell: ScreenMenuLinkCell): string {
   switch (cell.kind) {
@@ -216,8 +207,7 @@ export function screenMenuLinkNeedsDetails(cell: ScreenMenuLinkCell): boolean {
 export type ScreenKindFilter = 'all' | 'linked' | 'no-menu' | 'login-only' | 'dynamic';
 
 /**
- * 화면 목록의 보기(2026-10-05 시안 복원). 구분 다섯 가지와 '넘어가는 경로'(별칭 — 화면이 아니라 표 자리에 따로 보인다)다.
- * 결과 도구 줄의 단추 묶음(건수 포함, aria-pressed)이 하나를 고른다.
+ * 화면 목록의 보기 — 구분 다섯 가지와 '넘어가는 경로'(별칭).
  */
 export type ScreenListView = ScreenKindFilter | 'aliases';
 
@@ -309,9 +299,7 @@ export function menuViewHint(source: MenuStructureSource): string | null {
 }
 
 /**
- * 처음 보일 보기(2026-10-05 시안 복원). 메뉴 구조를 불러왔으면 할 일 목록인 '메뉴에 없는 화면', 메뉴 조회 권한이 없거나
- * 불러오지 못했으면 '전체' 다. 아직 불러오는 중이면 null — 화면은 그동안 빈 표 대신 불러오는 중으로 보인다(빈 표는 '메뉴에
- * 없는 화면이 없다' 로 읽힌다). 한 번 정한 처음 보기는 화면이 기억해 백그라운드 재조회 실패로 보기가 바뀌지 않게 한다.
+ * 처음 보일 보기 — 메뉴 구조를 불러왔으면 '메뉴에 없는 화면', 권한 없음·실패면 '전체', 불러오는 중이면 null.
  */
 export function defaultScreenView(source: MenuStructureSource): ScreenListView | null {
   switch (source.status) {
@@ -379,8 +367,7 @@ export function filterAliases(aliases: readonly ScreenAlias[], keyword: string):
 }
 
 /**
- * 보기 단추의 건수(2026-10-05 시안 복원). 지금 검색어를 적용한 뒤의 건수라 고른 보기의 '총 N건' 과 같다. 메뉴 구조가 필요한
- * 보기는 메뉴 구조를 불러왔을 때만 센다 — 모르면 null(화면은 '—' 와 그 이유를 보인다). 0건으로 말하지 않는다.
+ * 보기 단추의 건수. 메뉴 구조가 필요한 보기는 메뉴 구조를 불러왔을 때만 세고, 모르면 0 이 아닌 null 로 둔다.
  */
 export function screenViewCounts(
   screens: readonly ScreenRegistryEntry[],

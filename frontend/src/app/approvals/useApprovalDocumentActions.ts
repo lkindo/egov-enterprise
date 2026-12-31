@@ -112,8 +112,7 @@ export function useApprovalDocumentActions({
   const decisionFailureMessage = (error: unknown, actionNm: string) => {
     const fieldErrors = extractFieldErrors(error);
     if (fieldErrors) decisionValidation.setFormErrors(fieldErrors);
-    // [2026-10-01] 충돌(409)은 먼저 일어난 다른 처리다 — 다른 결재자의 반려, 신청자의 회수, 다른 탭에서의 처리.
-    //   서버가 무슨 일이 있었는지 말하므로 그 문구를 그대로 보이고, 목록·상세를 다시 읽어 사라진 문서를 걷는다.
+    // 충돌(409)은 먼저 일어난 다른 처리다 — 서버 문구를 그대로 보이고 목록·상세를 다시 읽는다.
     if (isConflictError(error)) {
       setNeedsActionReview(true);
       void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
@@ -147,7 +146,7 @@ export function useApprovalDocumentActions({
     setPendingAction('ASK');
     try {
       await supplementMutation.mutateAsync({ ifmlAtrzSn: item.ifmlAtrzSn, question, version: item.version });
-      // [2026-10-16 GAP-COMPOSE-001] 알림 기능이 없는 구성에서는 답하면 알림이 온다고 말하지 않는다.
+      // [GAP-COMPOSE-001] 알림 기능이 없는 구성에서는 답하면 알림이 온다고 말하지 않는다.
       toast(hasDeliveryChannel('notification') ? '보완을 요청했습니다. 기안자가 답하면 알림이 옵니다.' : '보완을 요청했습니다.', 'success');
       // 답을 기다리는 문서는 여러 건 승인에서 뺀다 — 답을 받기 전에 승인되지 않게 한다.
       setBulkSelected(current => current.filter(entry => entry !== sanctionKey(item)));
@@ -164,11 +163,7 @@ export function useApprovalDocumentActions({
   };
 
   /**
-   * 고른 여러 건을 한 번 확인한 뒤 차례로 승인한다. 일부가 실패하면 실패한 문서와 사유를 밝힌다.
-   *
-   * [2026-10-03] 보내는 문서(targets)는 **지금 승인할 수 있는 것**(bulkEligible)과 고른 것의 교집합이다. 종전에는 고른
-   * 목록을 그대로 써서, 단건 승인으로 이미 되돌리기 대기열에 오른 문서·보완 요청을 보낸 문서·승인 힌트가 꺼진 문서까지
-   * 다시 보냈다(대기열의 '되돌리기' 가 이미 승인된 문서를 되돌렸다고 말했다). 확인 문구의 건수도 이 교집합이다.
+   * 고른 여러 건 중 지금 승인할 수 있는 문서(bulkEligible 교집합)만 한 번 확인한 뒤 차례로 승인한다.
    */
   const handleBulkApprove = async (targets: InformalSanctionDto[]) => {
     if (
@@ -268,7 +263,7 @@ export function useApprovalDocumentActions({
     setPendingAction('CANCEL');
 
     try {
-      // [2026-11-25] 회수는 읽은 버전이 필수다 — 버전이 없는 항목(지난 차수 보기 등)은 최신 상태를 다시 읽게 한다.
+      // 회수는 읽은 버전이 필수다 — 버전이 없는 항목은 최신 상태를 다시 읽게 한다.
       const version = item.version;
       if (typeof version !== 'number') {
         setActionError('문서의 최신 상태를 불러오지 못했습니다. 목록을 새로 고친 뒤 다시 시도해 주세요.');
@@ -322,7 +317,7 @@ export function useApprovalDocumentActions({
     pendingActionRef.current = true;
     setPendingAction('REVISE');
     try {
-      // [2026-11-25] 회수는 읽은 버전이 필수다 — 버전이 없는 항목(지난 차수 보기 등)은 최신 상태를 다시 읽게 한다.
+      // 회수는 읽은 버전이 필수다 — 버전이 없는 항목은 최신 상태를 다시 읽게 한다.
       const version = item.version;
       if (typeof version !== 'number') {
         setActionError('문서의 최신 상태를 불러오지 못했습니다. 목록을 새로 고친 뒤 다시 시도해 주세요.');
@@ -343,8 +338,7 @@ export function useApprovalDocumentActions({
         latest = await queryClient.fetchQuery(approvalQueryOptions.detail(item.ifmlAtrzSn, originAuthScopeKey));
       } catch {
         if (!isSameReviseContext()) return;
-        // [2026-11-24] 회수는 이미 끝났다 — 이어서 최신 문서를 읽지 못한 것을 회수 실패로 말하지 않는다(종전에는 아래 catch 로 떨어져
-        //   '회수하지 못했습니다' 라고 안내했다). 문서는 회수된 채로 남고 '수정 후 재상신' 으로 이어 올릴 수 있다.
+        // 회수는 이미 끝났으므로 이어진 최신 문서 조회 실패를 회수 실패로 안내하지 않는다.
         void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
         setActionError('문서를 회수했지만 최신 문서를 불러오지 못해 편집을 열지 못했습니다. 문서를 다시 열어 ‘수정 후 재상신’ 으로 올려 주세요.');
         toast('문서를 회수했습니다. 편집은 열지 못했습니다.', 'info');

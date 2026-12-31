@@ -15,21 +15,9 @@ import { canPermission } from '@/lib/auth/permissions';
 import { homeAccessDenied } from './home-access';
 
 /**
- * 업무 홈 — 포털형 랜딩의 대체.
- *
- * 정본 스펙: docs/02-architecture/work-screen-grammar-catalog.md §3(공통 규칙)·§7 W4.
- *
- * 종전에는 인사말 히어로 → 배너 슬라이더 → 실시간 위젯 → 큰 요약 카드 3장 → 480px 고정 높이
- * 목록 카드 순서라, "내가 지금 처리해야 할 것"이 화면 한참 아래에 있었다. 순서를 뒤집어
- * **처리 대기 → 내 목록 → 상태·활동 → 홍보**로 놓는다.
- *
- * [Phase 2 9단계] 이 화면은 모든 재사용 구성에 남는 core 셸이다(로그인 착지). 카드·목록·단추·실시간·홍보는 데이터를 가진
- * 기능이 home-sections 슬롯에 기여한 컴포넌트이고, 셸은 배치마다 순서대로 그리기만 한다 — 종전에는 셸이 기능 데이터를 직접 조립해
- * pack 마커 블록 24개로 가렸다. 기능이 빠진 구성에서는 기여 파일이 함께 지워지고 레지스트리가 남은 기여로 다시 만들어진다.
- * 서버 자식(home-data-boundary.tsx)이 기여의 조회를 미리 채우므로 첫 화면에 값이 있다.
- *
- * [2026-10-20] 활동 데이터가 연결되지 않았다고만 말하던 활동 구역을 걷었다 — 활동 원천이 없어 어느 구성에서도 내용이 없었다.
- * 요약 카드 줄에 일정·메모 보고·설문의 기여 카드와 core 의 부서 업무 카드를 더했다.
+ * 업무 홈(카탈로그 §3·§7 W4) — 처리 대기 → 내 목록 → 상태·활동 → 홍보 순서다.
+ * 모든 재사용 구성에 남는 core 셸이며, 기능별 구역은 `home-sections` 슬롯 기여로 주입받고
+ * 서버 자식(`home-data-boundary.tsx`)이 기여 조회를 미리 채운다.
  */
 
 interface CoreCard {
@@ -109,7 +97,7 @@ export default function UnifiedDashboardClient() {
             {t.rich('greeting', {
               name: () => (locale !== 'ko' && contentLang(user.name) ? <span lang="ko">{user.name}</span> : user.name),
             })}
-            {/* [2026-10-01] '오늘 처리할 업무' 는 개인 항목이 결재 대기 하나뿐이라 실제 내용보다 넓었다. */}
+            {/* 개인 항목이 결재 대기 하나뿐인 구성에서도 어긋나지 않는 요약 문구를 쓴다. */}
             {cards.length > 0 && t('greetingSummary')}
           </p>
         </div>
@@ -123,8 +111,7 @@ export default function UnifiedDashboardClient() {
       {/* 머리 바로 아래 소개(ADR-0039) — 업무 홈을 대체하지 않는다. 기여가 없거나 지정이 없으면 아무것도 그리지 않는다. */}
       {renderSections(byPlacement(sections, 'hero'))}
 
-      {/* 처리 대기 요약 — 목적지가 있는 항목만 링크한다(G10). 칸은 최소 너비(14rem)로 채우고 남는 칸을 접는다(auto-fit) — 빠진 기능의
-          빈 열이 남지 않고, 카드가 많으면 다음 줄로 넘어간다(2026-10-20 카드가 여덟 장까지 늘었다). */}
+      {/* 처리 대기 요약 — 목적지가 있는 항목만 링크하고(G10) auto-fit 으로 빠진 기능의 빈 열을 접는다. */}
       {cards.length > 0 && (
         <ul className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
           {renderSections(cards)}

@@ -58,35 +58,14 @@ import { MenuAdminToolButtons } from './MenuAdminToolButtons';
 export type FetchResult<T> = { data: T; error: string | null };
 
 /**
- * [2026-10-02 D1·D2] 시스템 메뉴 관리 — 보드형 메뉴 구조 편집기.
+ * 시스템 메뉴 관리 — 보드형 메뉴 구조 편집기.
+ * 위치·새 메뉴·삭제·속성·그룹별 메뉴 표시와 진입 권한 추가를 한 초안에 모아 '변경 저장' 한 번으로 저장한다
+ * (PUT /menus/structure, 메뉴 구조 버전 확인).
  *
- * 영역(최상위 메뉴) 탭 → 2단계 카드 → 3단계 줄로 메뉴를 보이고, 위치·새 메뉴·삭제·이름·연결 화면·설명·사용 여부·그룹별 메뉴
- * 표시와 진입 권한 추가를 **한 초안**에 모아 '변경 저장' 한 번으로 저장한다(PUT /menus/structure, 메뉴 구조 버전 확인).
- * 종전의 즉시 저장 수정 창(메뉴 등록·수정·삭제)은 없다 — 수정 창의 저장이 서버에 바로 반영돼 구조 초안과 엇갈렸다.
- *
- * 인가 의미는 바꾸지 않는다(H3). 메뉴 표시(NAVIGATION)와 기능권한(OPERATION)은 다른 권한이고, 상위 메뉴 표시를 묵시로 주지
- * 않는다(화면이 초안에 명시적으로 넣고 변경 목록에 보인다). 옮긴 메뉴가 어떤 그룹에서 숨겨지면 저장 전에 경고하고 해결 단추를 둔다.
- * 쓰기 단추 노출은 동작의 기능 권한으로 판정할 뿐이다 — 서버가 같은 권한을 다시 집행한다.
- *
- * [2026-10-05 시안 밀도 복원] 업무면 fill 셸로 남은 높이를 채운다(페이지는 스크롤하지 않고 보드·상세가 각자 스크롤한다).
- * 마스터 머리의 도구는 한 줄이다 — 찾기 · 그룹 미리보기 · '변경 n건'(변경 목록 여닫기) · '되돌리기'(직전 변경, Ctrl+Z). 키보드로
- * 옮기는 법은 보드 아래 상태 줄의 접는 도움말이다. 영역 탭은 하위 수(미리보기 중 보임/전체, 찾는 중 일치 수)를 보이고, 찾는
- * 말이 지금 영역에 없고 다른 영역에 있으면 그 영역을 연다. 저장 확인 대화상자는 변경 목록을 함께 보인다.
- *
- * [2026-10-05 리뷰 반영] 도구 줄은 상태가 바뀌어도 폭이 바뀌지 않는다 — '변경 n건' 단추는 늘 그리고(변경이 없으면 '변경 0건'
- * 으로 막힌다), 저장을 막는 문제의 수는 그 단추 모서리의 배지(폭에 들지 않는다)로, 찾기 일치 수는 상태 줄로 옮겼다. 종전에는
- * 첫 변경에서 '변경 1건' 단추가 새로 생기며 도구 줄이 제목 아래로 내려가 보드가 밀렸다.
- *
- * [2026-10-05 2차 리뷰 반영 — 1440 이하에서 보드가 보이지 않던 문제] 셸의 fill 조건 압축(칸 여백 12px·칸 설명은 제목 옆·도구
- * 줄 줄바꿈 없음·A2 바닥값 22rem)과 함께, 보드만 스크롤하게 높이 사슬을 잇는다(masterFillChild → 마스터 묶음 → MenuBoard 의 보드
- * 스크롤 상자). 찾기 칸은 7~11rem 사이에서 줄어들어 도구가 제목 옆에 들어갈 자리를 먼저 내준다. 변경 목록은 저절로 펼치지 않고,
- * 펼치면 높이 10rem 안에서 스스로 스크롤한다. 측정 기록은 2차 수정 보고에 있다.
- *
- * [2026-10-18 화면 분해] 한 함수(약 1,160줄)를 동작 변경 없이 나눴다 — 초안 상태(useMenuDraftState)·초안 연산
- * (useMenuDraftOperations)·보드 보기(useMenuBoardView)·그룹 권한(useMenuGroupMatrix)·저장·다시 불러오기 상태(useMenuStructureReload)·
- * 변경 목록 항목(menuChangeEntries)·값과 판정(menuAdminModel)·알림(MenuAdminNotices)·상태 줄(MenuAdminStatusBar)·도구 단추
- * (MenuAdminToolButtons). 서버 쓰기('변경 저장')와 그 단추, 찾기 칸·그룹
- * 미리보기는 이 화면에 둔다(폼 검증 census 의 쓰기 경계).
+ * 인가 의미는 바꾸지 않는다(H3): 메뉴 표시(NAVIGATION)와 기능권한(OPERATION)은 별개이며 상위 메뉴 표시를 묵시로 주지 않는다.
+ * 쓰기 단추 노출은 표시 판정일 뿐이며 서버가 권한을 다시 집행한다.
+ * 업무면 fill 셸에서 보드·상세가 각자 스크롤하며, 도구 줄 폭이 상태 변화로 흔들리지 않게 '변경 n건' 단추는 늘 그린다.
+ * 서버 쓰기('변경 저장')·찾기 칸·그룹 미리보기는 이 파일에 둔다(폼 검증 census 의 쓰기 경계).
  */
 export default function MenuAdminClient({
   structurePromise,
@@ -166,9 +145,8 @@ export default function MenuAdminClient({
   // 저장하지 않은 변경이 있으면 화면을 떠나기 전에 확인한다.
   const guardedNavigate = useUnsavedChanges({ dirty: hasChanges });
   /**
-   * [2026-10-26 ADR-0043 결정 1] 인계가 실은 곳으로 돌아간다. 이동 확인을 거친 원래 라우터로 옮긴다 — 화면 라우터(useRouter)는 이동
-   * 보호가 감싼 라우터라, 확인 중에 다시 부르면 '변경 버리고 이동'을 골라도 이동을 버린다(BoardSettingsTab.openMenu 와 같다). 이름을
-   * router 로 두어 URL 상태 census 가 이 이동(router.push)을 그대로 센다.
+   * [ADR-0043 결정 1] 인계가 실은 곳으로 돌아간다. 이동 확인을 거친 원래 라우터로 옮긴다(이동 보호가 감싼 useRouter 는
+   * 확인 중 재호출 시 이동을 버린다). 이름을 router 로 두어 URL 상태 census 가 router.push 를 센다.
    */
   const goBackToOrigin = (target: HandoffReturn) => {
     const screenRouter = router;
@@ -185,8 +163,7 @@ export default function MenuAdminClient({
     인계는 적용한 뒤 지운다(URL 에 싣지 않는다 — target-handoff).
   */
   /*
-    [2026-10-26 ADR-0043] 인계가 '돌아갈 곳'을 실었으면 머리에 돌아가기 단추를 둔다(이 화면에 머무는 동안). 미저장 변경 보호를
-    거쳐 이동한다 — 메뉴를 고친 뒤 저장하지 않고 돌아가면 확인을 묻는다.
+    [ADR-0043] 인계가 '돌아갈 곳'을 실었으면 머리에 돌아가기 단추를 둔다(미저장 변경 보호를 거쳐 이동).
   */
   const [returnTo, setReturnTo] = useState<HandoffReturn | null>(null);
   const handoff = useScreenHandoff('menu-add-screen');
@@ -202,8 +179,8 @@ export default function MenuAdminClient({
   }, [handledHandoff]);
 
   /*
-    [2026-10-23 ADR-0040 결정 8] 게시판 운영 화면이 넘긴 메뉴. 받으면 그 메뉴를 고르고(그 영역 탭이 열린다) 행으로 스크롤한다 —
-    한 번만(인계 시각으로 가린다), 적용한 뒤 지운다. 선택은 조회일 뿐이고 활성화·그룹 표시 저장은 서버가 권한을 다시 판정한다.
+    [ADR-0040 결정 8] 게시판 운영 화면이 넘긴 메뉴를 한 번만 고르고(인계 시각으로 가림) 지운다.
+    선택은 조회일 뿐이고 활성화·그룹 표시 저장은 서버가 권한을 다시 판정한다.
   */
   const focusHandoff = useMenuFocusHandoff();
   const [handledFocus, setHandledFocus] = useState<{ at: number; menuSn: number | null } | null>(null);

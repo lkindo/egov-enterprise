@@ -31,7 +31,7 @@ import { useBoardAccessSources } from '../useBoardAccessSources';
  * 한다 — 연결된 메뉴는 그 메뉴를 고른 상태로 메뉴 관리를 연다(menu-focus 인계). 메뉴 원장(MENU_READ)·그룹(AUTHRT_READ)을 읽을
  * 권한이 없으면 "확인 권한 없음", 조회에 실패하면 "확인 불가" 로 보이고 연결 없음·모두에게 보임으로 추정하지 않는다.
  *
- * [2026-10-26 ADR-0043 결정 1·3] 공개 준비는 '사용 중 + 이용자가 찾는 길 하나 이상'이다. 항목마다 고치는 곳으로 가는 동작을 두고,
+ * [ADR-0043 결정 1·3] 공개 준비는 '사용 중 + 이용자가 찾는 길 하나 이상'이다. 항목마다 고치는 곳으로 가는 동작을 두고,
  * 이용자가 이미 닿는 길(통합 검색·업무 홈 카드·지식 허브 탭·커뮤니티 화면)을 따로 보인다. 연결된 메뉴가 없으면 '메뉴에 붙이기'
  * 로 게시판 이용 화면 주소·이름·돌아갈 곳을 메뉴 관리에 넘긴다 — 메뉴 저장은 메뉴 관리의 구조 저장이 권한을 집행한다. 커뮤니티
  * 귀속 게시판은 메뉴 대신 커뮤니티 화면이 입구다.
@@ -73,9 +73,9 @@ const READINESS_LABEL = { pass: '공개 준비 통과', fail: '공개 준비 통
  *    기본 권한을 포함하지 않는다(operation-bindings·PermissionPolicy).
  *  · community: 커뮤니티 귀속 게시판이면 승인 회원이어야 한다. 조회 대행 권한(BOARD_READ_ALL) 보유자는 면제다(assertCommunityAccess).
  *  · specialEdit: 공지·FAQ 지정 게시판이면 그 편집 권한이 더 필요하다 — 쓰기 판정(loadWritableMaster)을 지나는 동작이다.
- * [2026-10-23 ADR-0040 결정 3] 게시 기간은 시작일·종료일 모두 집행한다 — 시작일 전·종료일 뒤 글은 글쓴이 본인과 조회 대행 권한자만 본다.
+ * [ADR-0040 결정 3] 게시 기간은 시작일·종료일 모두 집행한다 — 시작일 전·종료일 뒤 글은 글쓴이 본인과 조회 대행 권한자만 본다.
  *  운영 화면의 처리(게시 기간 바꾸기·상단 고정)는 관리 API(/api/v1/admin/**)라 관리자 역할도 있어야 한다(URL 게이트, R-10).
- * [2026-10-23 ADR-0040 결정 6·7] 추천은 게시판이 추천을 받을 때만, 추천 취소는 설정과 무관하게 된다. 비밀글 정책이 필수인 게시판은 서버가
+ * [ADR-0040 결정 6·7] 추천은 게시판이 추천을 받을 때만, 추천 취소는 설정과 무관하게 된다. 비밀글 정책이 필수인 게시판은 서버가
  *  저장하는 글(새 글과 고친 글)을 늘 비밀글로 만든다(BoardPolicySupport.resolveSecretYn).
  */
 const READ_ALL_EXEMPTS_UNUSED = '(조회 대행 권한이 있으면 사용 안 함 게시판에도)';
@@ -89,12 +89,12 @@ const POST_PERMISSIONS: readonly { action: string; codes: string[]; condition: s
   { action: '남의 글 고치기', codes: ['BOARD_UPDATE', 'BOARD_UPDATE_ALL'], condition: `게시판 사용 중${READ_ALL_EXEMPTS_UNUSED}`, community: true, specialEdit: true },
   { action: '남의 글 지우기', codes: ['BOARD_DELETE', 'BOARD_DELETE_ALL'], condition: `게시판 사용 중${READ_ALL_EXEMPTS_UNUSED}`, community: true, specialEdit: true },
   { action: '게시 기간 바꾸기(운영 화면)', codes: ['BOARD_UPDATE_ALL'], condition: `${OPERATIONS_SCREEN_ONLY}, 오늘보다 이른 종료일은 받지 않음, 예약 게시를 받지 않는 게시판은 미래 시작일을 받지 않음`, community: true, specialEdit: true },
-  // [2026-10-23 ADR-0040 결정 5] 상단 고정은 새 권한(BOARD_PIN, 기본 배정 없음)이다. 설정은 새 고정만 막고 해제는 늘 된다(결정 6).
+  // [ADR-0040 결정 5] 상단 고정은 권한(BOARD_PIN, 기본 배정 없음)이 필요하며 설정은 새 고정만 막고 해제는 늘 된다(결정 6).
   { action: '상단 고정·해제(운영 화면)', codes: ['BOARD_PIN'], condition: `${OPERATIONS_SCREEN_ONLY}, 고정은 게시판이 상단 고정을 받을 때 상한까지(해제는 늘 가능), 원글만, 오늘보다 이른 고정 종료일은 받지 않음`, community: true, specialEdit: true },
   { action: '비밀글·예약·게시 종료 글·사용 안 함 게시판 보기', codes: ['BOARD_READ', 'BOARD_READ_ALL'], condition: '비밀글·예약·게시 종료 글은 글쓴이 본인도 본다. 사용 안 함 게시판은 이 권한으로만 본다. 커뮤니티 회원이 아니어도 된다', community: false, specialEdit: false },
   { action: '삭제 글 보기(상세만)', codes: ['BOARD_READ', 'BOARD_READ_ALL'], condition: '—', community: false, specialEdit: false },
   { action: '추천', codes: ['BOARD_LIKE'], condition: '게시판 사용 중, 게시판이 추천을 받음, 글을 볼 수 있어야 함, 한 사람당 한 번', community: true, specialEdit: false },
-  // [2026-10-23 ADR-0040 결정 6] 추천 취소는 추천과 같은 권한이다. 추천을 받지 않는 게시판에서도 내 추천은 거둔다(서버가 설정을 보지 않는다).
+  // [ADR-0040 결정 6] 추천 취소는 추천과 같은 권한이다. 추천을 받지 않는 게시판에서도 내 추천은 거둔다(서버가 설정을 보지 않는다).
   { action: '내 추천 취소', codes: ['BOARD_LIKE'], condition: '게시판 사용 중, 글을 볼 수 있어야 함, 내가 한 추천만(추천을 받지 않는 게시판에서도 가능)', community: true, specialEdit: false },
   { action: '댓글 보기', codes: ['COMMENT_READ'], condition: `글을 볼 수 있어야 함${READ_ALL_EXEMPTS_UNUSED}`, community: true, specialEdit: false },
   { action: '댓글 쓰기', codes: ['COMMENT_CREATE'], condition: '게시판 사용 중, 글을 볼 수 있어야 함, 게시판이 댓글을 받음', community: true, specialEdit: false },
@@ -270,7 +270,7 @@ export function BoardAccessTab({ detail }: { detail: BoardMasterDetail }) {
         </p>
       </section>
 
-      {/* [2026-10-26 ADR-0043, NAV-07] 메뉴가 없어도 사용 중인 게시판에 닿는 길. 공개 준비 판정과 같은 값을 쓴다. */}
+      {/* [ADR-0043, NAV-07] 메뉴가 없어도 사용 중인 게시판에 닿는 길. 공개 준비 판정과 같은 값을 쓴다. */}
       <section aria-labelledby="board-access-paths" className="space-y-3">
         <h2 id="board-access-paths" className="text-[length:var(--font-size-body)] font-semibold text-foreground">이용자가 이미 닿는 길</h2>
         {paths === null

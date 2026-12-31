@@ -92,7 +92,7 @@ export function gradleTestArgs(plan) {
 }
 
 /**
- * 생성물 안에서 계약 생성물을 다시 만들어 대조한다(--check). 기본으로 켠다(Phase 2 B8) — 권한·계약 사슬 투영이 이것들을
+ * 생성물 안에서 계약 생성물을 다시 만들어 대조한다(--check). 권한·계약 사슬 투영이 이것들을
  * 구성으로 다시 만들므로 생성물에서 다시 만든 결과와 같아야 한다. 스크립트가 없으면 실패다.
  */
 export const CONTRACT_CHECKS = Object.freeze([
@@ -127,7 +127,7 @@ function selectionItem(selection, closure) {
 /**
  * 시작 구성은 두 레이아웃, 단독 폐포는 (UTC 날짜 일수 + 정렬 순번) % 2 로 번갈아 한 레이아웃이다.
  * 전체 계획에서 기능 목록이 어떤 시작 구성과 같은 단독 폐포는 돌지 않는다 — 그 시작 구성이 같은 목록을 두 레이아웃으로 이미 돌고,
- * 같은 목록은 같은 결과다(ADR-0028, 시작 구성 동치 계약). 2026-10-13 설문·결재 시작 구성이 그런 폐포 둘(survey·informalsanction)을 덮는다.
+ * 같은 목록은 같은 결과다(ADR-0028, 시작 구성 동치 계약).
  * compositions 는 'preset:<id>' 또는 '<기능>+<기능>' 토큰 목록이다(기능 브랜치의 직접 선택 검증용). 이름으로 고른 직접 선택은 건너뛰지 않는다.
  */
 export function nightlyPlan({ presets, domains, closureOf }, { compositions = '', layout = 'auto', date = new Date() } = {}) {
@@ -201,7 +201,6 @@ const exitCodeOf = (action) => { try { action(); return 0; } catch (error) { ret
 
 /**
  * 생성 실패의 진단 — 산출물 검증 실패(VERIFY_FAILED)면 분류기가 붙인 실패 단계와 로그 끝부분을 보고서에 싣는다(판정은 그대로다).
- * 종전에는 코드만 실어 'verify 23%' 뒤 실패의 원인(인프라·코드)을 보고서로 가를 수 없었다(T2 2026-10-20 select-promotion).
  * 로그 끝부분은 분류기가 이미 비밀을 가리고 경로를 지운 줄이며, 보고서의 다른 줄과 같은 가리개를 한 번 더 거친다.
  */
 export function generationDiagnostics(error, masker = createLogMasker()) {
@@ -235,7 +234,7 @@ export async function runItem(item, { root = ROOT, contracts = false, run = runC
       'nightly-es256': generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
         .publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
     });
-    // 서명 비밀은 생성물 검증과 같은 필터로 걷는다(이름 대소문자 무관, 2026-11-25 Codex 3차).
+    // 서명 비밀은 생성물 검증과 같은 필터로 걷는다(이름 대소문자 무관).
     const cleanCallerEnv = stripJwtSigningEnv(process.env);
     const env = {
       ...cleanCallerEnv,

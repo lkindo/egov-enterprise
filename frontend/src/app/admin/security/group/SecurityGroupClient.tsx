@@ -58,9 +58,7 @@ export default function SecurityGroupClient() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
-  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다. 이 화면은 조회 권한(CLASS_GRP_READ)만으로 들어올 수 있어,
-  //   종전에는 등록·수정·삭제·일괄 삭제가 모두 보였고 폼을 다 채운 뒤에야 403 을 만났다.
-  //   표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
+  // 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로 집행된다, H3).
   const { user } = useAuth();
   const canCreateGroup = canPermission(user, 'CLASS_GRP_CREATE');
   const canUpdateGroup = canPermission(user, 'CLASS_GRP_UPDATE');
@@ -134,18 +132,15 @@ export default function SecurityGroupClient() {
       if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: GROUPS_QUERY_KEY });
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      // [2026-11-25 V2_155] 동시 수정(409)처럼 칸에 붙지 않는 거절은 서버가 준 안내를 그대로 보인다.
+      // [V2_155] 동시 수정(409)처럼 칸에 붙지 않는 거절은 서버가 준 안내를 그대로 보인다.
       else toast(extractErrorMessage(error, '정보 수정 중 시스템 예외가 발생했습니다.'), 'error');
     },
     onSettled: () => { submitPendingRef.current = false; },
   });
 
   /*
-    [2026-09-08] 일괄 삭제 배선.
-
-    서버 deleteGroups 는 사용자의 그룹 지정을 먼저 해제한 뒤(clearGroupIdByGroupIdIn) 한
-    트랜잭션에서 지운다 — 단수 삭제 N번 반복과 다르다(중간 실패 시 일부 사용자만 그룹이
-    풀린 채 남지 않는다). API 는 있었는데 화면에 다중 선택이 없어 소비자가 0 이었다.
+    서버 deleteGroups 는 사용자의 그룹 지정을 먼저 해제한 뒤(clearGroupIdByGroupIdIn) 한 트랜잭션에서 지운다 —
+    단수 삭제 N번 반복과 달리 중간 실패 시 일부 사용자만 그룹이 풀린 채 남지 않는다.
   */
   const bulkDeleteFlight = useSingleFlight();
 
@@ -253,7 +248,7 @@ export default function SecurityGroupClient() {
     if (!validated) return;
     submitPendingRef.current = true;
     if (editingGroup) {
-      // [2026-11-25 V2_155] 연 그룹의 버전을 함께 보낸다 — 그 사이 다른 관리자가 고쳤으면 서버가 409 로 거부한다.
+      // [V2_155] 연 그룹의 버전을 함께 보낸다 — 그 사이 다른 관리자가 고쳤으면 서버가 409 로 거부한다.
       updateMutation.mutate({
         ...validated,
         ...(editingGroup.version !== undefined ? { version: editingGroup.version } : {}),

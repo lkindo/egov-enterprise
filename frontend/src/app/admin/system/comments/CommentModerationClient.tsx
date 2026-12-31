@@ -28,17 +28,9 @@ import { isPositiveIntegerText, normalizeRouteKey, parsePositivePage } from '@/l
 import type { CommentDetail } from '@/services/foundation/system/CommentAdminService';
 
 /**
- * 댓글 및 평가 관리(/admin/system/comments) — 댓글 기능이 소유하는 독립 목록 화면(허브 분해 H6).
- *
- * 종전에는 이 경로가 감시 허브 전체를 그리고 '사용자 의견 관리' 탭을 기본으로 열었다. 그래서 댓글 담당자에게 로그 탭 넷이 보였고
- * 그 API 는 403 이었으며, 반대로 허브의 로그 조회 권한만으로 들어온 사람에게는 댓글 탭이 보이고 목록은 403 이었다. 이제 이 화면은
- * 댓글만 다루고 라우트 게이트(댓글 전체 조회 권한)가 곧 목록 API 의 권한이다. 감시 허브에는 댓글 탭이 없다.
- *
- * 만족도 평가는 이 화면에 없다 — 관리자 대리 삭제는 각 게시글 화면의 만족도 영역이 맡는다. 제목은 메뉴 이름을 따른다.
- *
- * [2026-10-26 ADR-0043 1차 OPS-06] 어느 게시판·어느 글의 댓글인지 보고 판단하도록 게시판·글 번호 조건, 게시판 이름·글 번호(상세 링크)·
- * 작성일 열, 항목별 상세를 더했다. 서버는 그 조건(bbsId·pstSn)과 값을 이미 주고 있었는데 화면이 쓰지 않았다. 이동 경로는 메뉴 위치
- * (관리 센터 › 콘텐츠 운영)를 따른다. 검색어로 거르는 것은 서버가 받지 않아 두지 않는다.
+ * 댓글 및 평가 관리(/admin/system/comments) — 댓글 기능이 소유하는 독립 목록 화면.
+ * 라우트 게이트(댓글 전체 조회 권한)가 목록 API 의 권한과 같다. 만족도 평가는 각 게시글 화면에서 다룬다.
+ * 게시판·글 번호 조건과 게시판 이름·글 번호(상세 링크)·작성일 열·항목별 상세를 제공한다(ADR-0043 OPS-06).
  */
 
 /**
@@ -91,7 +83,7 @@ export default function CommentModerationClient() {
   const page = parsePositivePage(searchParams.get('page'));
   // 주소의 조건은 형식이 맞을 때만 쓴다 — 손으로 고친 값을 그대로 서버에 보내지 않는다.
   const rawBoardId = searchParams.get('bbsId') ?? '';
-  // 게시판 ID·글 번호의 형식 규칙은 입력·주소 읽기·다시 싣기가 같은 함수를 쓴다(lib/navigation/url-state-values, 2026-11-08).
+  // 게시판 ID·글 번호의 형식 규칙은 입력·주소 읽기·다시 싣기가 같은 함수를 쓴다(lib/navigation/url-state-values).
   const boardId = normalizeRouteKey(rawBoardId) ?? '';
   const rawPostNumber = searchParams.get('pstSn') ?? '';
   const postNumber = isPositiveIntegerText(rawPostNumber) ? rawPostNumber : '';
@@ -107,7 +99,7 @@ export default function CommentModerationClient() {
   const [resetToken, setResetToken] = useState(0);
   const postNumberInputRef = useRef<HTMLInputElement>(null);
   const [postNumberError, setPostNumberError] = useState('');
-  // [2026-10-01] 댓글 삭제 버튼은 관리자 삭제 대행 권한(COMMENT_DELETE_ALL)으로 보인다. 조회 권한만 가진 사람은 목록만 본다.
+  // 댓글 삭제 버튼은 관리자 삭제 대행 권한(COMMENT_DELETE_ALL)으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로다, H3).
   //   표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const canDeleteComment = canPermission(user, 'COMMENT_DELETE_ALL');
 
@@ -421,7 +413,7 @@ export default function CommentModerationClient() {
               </div>
               <Button variant="outline" size="sm" onClick={() => setSelectedItemId(null)}>닫기</Button>
             </header>
-            {/* 항목별로 읽는다 — 종전에는 응답 JSON 원문을 그대로 보였다. */}
+            {/* 응답 JSON 원문 대신 항목별로 표시한다. */}
             <dl className="grid gap-x-4 gap-y-2 p-[var(--filter-pad)] text-[length:var(--font-size-body)] sm:grid-cols-[8rem_1fr]">
               <dt className="text-muted-foreground">게시판</dt>
               <dd className="min-w-0 break-words text-foreground">{boardName(selectedItem.bbsId)}</dd>

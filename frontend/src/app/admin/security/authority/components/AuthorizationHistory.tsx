@@ -19,24 +19,20 @@ import { authorizationKeys } from '@/queries/authorization-keys';
 
 const PAGE_SIZE = 20;
 /**
- * [2026-10-05 한 화면 압축] 업무 표 행 토큰(카탈로그 §4) — 편집기 '변경 이력' 탭(GroupChangeHistory)과 같은 이력을 조건으로 찾는
- * 허브 '변경 이력' 영역의 표라 같은 행 높이를 쓴다(등재: work-screen-grammar-contract WORK_TABLE_TOKEN_OWNERS). 종전 칸 패딩은
- * 고정 p-3(12px)이라 한 줄 행이 44px, 두 줄로 쌓인 '그룹·사용자' 칸 때문에 65~92px 였다.
+ * 업무 표 행 토큰(카탈로그 §4) — 편집기 '변경 이력' 탭과 같은 행 높이를 쓴다(work-screen-grammar-contract WORK_TABLE_TOKEN_OWNERS).
  */
 const CELL_PAD = 'px-[var(--work-cell-px)] py-[var(--work-cell-py)]';
 const HISTORY_COLUMNS = ['시각', '대상', '변경', '그룹·사용자', '권한·필드', '변경 전 → 후', '처리자', '사유'] as const;
 
 /**
- * [2026-09-26 DIP V9] 이력은 사람을 사용자 고유 ID 로만 보였다. 서버가 싣는 이름을 앞에 두고 식별자는 괄호로 남긴다 —
- * 사용자가 삭제돼 이름이 없으면 식별자만 보인다.
+ * 서버가 싣는 이름을 앞에 두고 사용자 고유 ID 는 괄호로 남긴다 — 사용자가 삭제돼 이름이 없으면 식별자만 보인다.
  */
 export function personLabel(name: string | null, id: string) {
   return name ? `${name} (${id})` : id;
 }
 
 /*
- * [2026-10-01] 원시 코드(GROUP_GRANT·ADD 등)와 가공하지 않은 타임스탬프를 사람이 읽는 말로 보인다(공통코드 변경 이력과
- * 같은 용어). 모르는 코드는 원문으로 남겨 새 코드가 생겨도 사라지지 않게 한다.
+ * 원시 코드(GROUP_GRANT·ADD 등)를 사람이 읽는 말로 바꾼다. 모르는 코드는 원문으로 남겨 새 코드가 생겨도 사라지지 않게 한다.
  */
 const TARGET_LABEL: Record<string, string> = { GROUP: '그룹', GROUP_GRANT: '그룹 권한', USER_GROUP: '사용자 배정' };
 const CHANGE_LABEL: Record<string, string> = { ADD: '추가', REMOVE: '제거', UPDATE: '변경' };
@@ -59,8 +55,7 @@ function changeValue(change: AuthorizationChange, value: string | null): string 
 type AuthorizationChange = z.infer<typeof authorizationHistoryPageSchema>['list'][number];
 
 /**
- * 변경 한 줄을 사람이 읽는 문장으로(그룹 편집기의 '변경 이력' 탭이 쓴다, 2026-10-02). 예: '그룹 권한 추가: 기능 권한 BOARD_READ',
- * '사용자 배정 제거: 홍길동 (ESNTL_A)', '그룹 변경: 그룹 이름 (가 → 나)'. 모르는 코드는 원문으로 남긴다.
+ * 변경 한 줄을 사람이 읽는 문장으로 바꾼다(예: '그룹 권한 추가: 기능 권한 BOARD_READ'). 모르는 코드는 원문으로 남긴다.
  */
 export function describeChange(change: AuthorizationChange): string {
   const subject = change.targetType === 'USER_GROUP' && change.userId ? personLabel(change.userNm, change.userId)
@@ -73,12 +68,8 @@ export function describeChange(change: AuthorizationChange): string {
 
 /**
  * 권한 관리 허브의 '변경 이력' 영역 — 조건으로 권한 변경 이력을 찾는다(AUTHRT_AUDIT).
- *
- * [2026-10-05 한 화면 압축, 사용자 승인] `fill` 이면 업무면 fill 셸(카탈로그 §4) 안에서 머리·조건·쪽 넘김은 제 높이를 쓰고, 표 상자가
- * 남은 높이를 받아 안쪽에서 스크롤한다(머리글 고정) — 종전에는 표가 높이 제한 없이 늘어 페이지가 970~2,042px 스크롤했다(2차 실측).
- * 표 상자는 권한 표와 같은 이름 있는 스크롤 영역(PermissionScrollRegion)이다 — 이력 표에는 포커스할 요소가 없어, 넘치면 상자 자체가
- * 키보드로 스크롤하는 길이다(WCAG 2.1.1, 종전 상자는 가로로 넘쳐도 키보드로 볼 수 없었다). 제목과 설명은 한 줄, 조건은 넓은 화면에서
- * 한 줄(xl 6칸)이다. 조건 밖(좁은·낮은 화면, 인쇄)에서는 쌓이고, 표 상자는 70vh 상한 안에서 스크롤한다(편집기 이력 탭과 같다).
+ * `fill` 이면 업무면 fill 셸(카탈로그 §4) 안에서 머리·조건·쪽 넘김은 제 높이를 쓰고 표 상자만 안쪽에서 스크롤한다.
+ * 표 상자는 키보드 스크롤을 위해 이름 있는 스크롤 영역(PermissionScrollRegion)을 쓴다(WCAG 2.1.1).
  */
 export function AuthorizationHistory({ initialUserId = '', fill = false }: { initialUserId?: string; fill?: boolean } = {}) {
   const { user } = useAuth();
@@ -86,7 +77,7 @@ export function AuthorizationHistory({ initialUserId = '', fill = false }: { ini
   const canAudit = canPermission(user, 'AUTHRT_AUDIT');
   const scope = authorizationKeys.scope(user?.id, user?.authorizationVersion);
   const [historyPage, setHistoryPage] = useState(1);
-  // 사용자 상세에서 넘어오면 그 사람의 로그인 ID 로 조건을 채워 연다(대상 인계, 2026-10-01).
+  // 사용자 상세에서 넘어오면 그 사람의 로그인 ID 로 조건을 채워 연다(대상 인계).
   const [historyInput, setHistoryInput] = useState({ groupCode: '', userId: initialUserId, actorId: '', fromDate: '', toDate: '' });
   const [historyFilters, setHistoryFilters] = useState<AuthorizationHistoryFilters>(initialUserId ? { userId: initialUserId } : {});
   const [historyFilterError, setHistoryFilterError] = useState('');
@@ -125,9 +116,7 @@ export function AuthorizationHistory({ initialUserId = '', fill = false }: { ini
                 <td className={`whitespace-nowrap tabular-nums ${CELL_PAD}`}>{formatChangedAt(change.createdAt)}</td>
                 <td className={`whitespace-nowrap ${CELL_PAD}`}>{label(TARGET_LABEL, change.targetType)}</td>
                 <td className={`whitespace-nowrap ${CELL_PAD}`}>{label(CHANGE_LABEL, change.changeType)}</td>
-                {/* 짧은 사실(그룹·사용자, 권한·필드, 처리자)은 낱말 안에서 꺾지 않는다(break-keep) — 종전에는 그룹과 사용자를 두 줄로 쌓고
-                    '최고관리자'가 글자 단위로 꺾여 한 행이 세 줄(73~92px)이 됐다. 폭이 되면 한 줄이고, 모자라면 낱말 경계(이름과 식별자 사이)에서만
-                    줄을 바꾼다 — 모두 한 줄로 묶으면 1366 폭에서 처리자·사유 칸이 가로 스크롤 밖으로 밀려났다(구조 측정). */}
+                {/* 짧은 사실은 낱말 안에서 꺾지 않는다(break-keep) — 폭이 부족하면 낱말 경계에서만 줄을 바꾼다. */}
                 <td className={`break-keep ${CELL_PAD}`}>{change.group || change.userId ? (
                   <>
                     {change.group && <span>{change.group}</span>}

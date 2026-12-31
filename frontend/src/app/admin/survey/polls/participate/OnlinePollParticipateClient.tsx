@@ -182,7 +182,7 @@ export default function OnlinePollParticipateClient() {
       setSelectedItemSn(null);
 
       // 기간 밖이거나 판정 불가(손상 값)면 투표를 열지 않고 결과만 보여준다.
-      // [2026-09-26 DIP V7] 이미 참여했으면 결과로 연다 — 종전에는 다시 투표 화면을 열었다가 제출 때 거부됐다.
+      // 이미 참여했으면 투표 화면 대신 결과로 연다.
       if (!resolvedPoll.hasVoted && isPollActive(poll.pollBgngYmd, poll.pollEndYmd, todayStr, poll.pollDsuseYn)) {
         setViewMode('vote');
       } else {
@@ -219,8 +219,7 @@ export default function OnlinePollParticipateClient() {
   };
 
   /**
-   * [2026-10-19] 투표는 한 사람당 한 번이고 바꾸거나 취소하는 경로가 없다(서버가 두 번째 참여를 거부한다). 그래서 제출 전에
-   * 고른 항목을 밝혀 확인을 받는다 — 종전에는 버튼 한 번에 바로 제출돼, 잘못 고른 항목을 되돌릴 길이 없었다.
+   * 투표는 1인 1회로 변경·취소할 수 없어 제출 전에 고른 항목을 밝혀 확인을 받는다.
    */
   const handleVote = async () => {
     if (!mayVote || !selectedPoll || !selectedItemSn || voteLockRef.current) return;
@@ -564,10 +563,7 @@ export default function OnlinePollParticipateClient() {
 function PollCard({ poll, todayStr, onSelect }: { poll: OnlinePollManageDetailVO, todayStr: string, onSelect: () => void }) {
   const status = getPollStatus(poll, todayStr);
   const isLive = status === 'active';
-  /*
-    [2026-08-29] 'Live Now'·'Closed' 하드코딩 제거. 같은 상태를 화면마다 다른 어휘로 부르면
-    사용자는 다른 것으로 읽는다. 판정도 표기도 poll-status SSOT 한 곳에서 온다.
-  */
+  /* 판정과 표기는 poll-status SSOT 한 곳에서 온다. */
   const label = POLL_STATUS_LABEL[status];
 
   return (
@@ -610,13 +606,7 @@ function PollCard({ poll, todayStr, onSelect }: { poll: OnlinePollManageDetailVO
         </div>
       </div>
 
-      {/*
-        [2026-08-29] 'Ready for Interaction' 배지를 걷었다. 어떤 조건도 보지 않는 상수였고
-        (이 카드는 status 를 상단 배지에만 쓴다) 초록 점의 animate-pulse 까지 붙어 지금
-        참여할 수 있다는 뜻으로 읽혔다 — 같은 카드 상단이 '종료'·'중지' 를 표시하는 순간에도
-        그대로 떴다. 실제로 종료된 설문을 누르면 참여가 아니라 결과 보기로 넘어간다.
-        상태는 상단 배지 하나가 말한다.
-      */}
+      {/* 상태는 상단 배지 하나만 표시한다(종료·중지 설문에 상시 활성 배지를 두지 않는다). */}
       <div className="mt-2 pt-2 border-t border-border flex items-center justify-end">
         <ChevronRight size={16} className="text-muted-foreground group-hover:text-primary transition-colors" />
       </div>

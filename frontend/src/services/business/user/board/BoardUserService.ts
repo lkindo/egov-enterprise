@@ -24,7 +24,7 @@ import {
  * 좁힌 것이니, 화면에서 필요해 보이더라도 필드를 늘리기 전에 노출면부터 따져야 한다.
  */
 /*
-  [2026-10-23 ADR-0040 결정 3] 손으로 적은 게시 상태 어휘(types/business/board 의 BoardPostingStatus — 게시판 밖 화면도 읽어 생성 스키마
+  [ADR-0040 결정 3] 손으로 적은 게시 상태 어휘(types/business/board 의 BoardPostingStatus — 게시판 밖 화면도 읽어 생성 스키마
   이름을 쓰지 않는다)가 서버 계약과 같은지 타입으로 묶는다. 서버가 상태를 더하거나 바꾸면 여기서 타입 검사가 깨진다.
 */
 type GeneratedPostingStatus = NonNullable<components['schemas']['BoardDto']['postingStatus']>;
@@ -94,8 +94,7 @@ class BoardUserService extends ApiService {
   }
 
   /**
-   * 게시글 목록·상세 화면용 게시판 메타(2026-09-26 DIP V5). 인증 사용자용이며 커뮤니티 귀속 게시판은
-   * 회원만 받는다. 종전 화면은 관리자 API(BBS_MST_READ)로 읽어 일반 사용자에게 제목·템플릿이 비었다.
+   * 게시글 목록·상세 화면용 게시판 메타. 인증 사용자용이며 커뮤니티 귀속 게시판은 승인 회원 또는 조회 대행 권한(BOARD_READ_ALL) 보유자만 받는다.
    */
   async getBoardMeta(bbsId: string, config?: AxiosRequestConfig): Promise<BoardMeta> {
     return this.executeGenerated(getBoardMetaOperation, {
@@ -106,23 +105,14 @@ class BoardUserService extends ApiService {
 
   /**
    * 호출자가 이용할 수 있는 게시판 선택지(ADR-0040 결정 11). 사용 중인 게시판만, 커뮤니티 귀속 게시판은 승인 회원(또는 조회
-   * 대행 권한 보유자)에게만 온다. 모든 이용 화면이 이 하나를 쓴다 — 관리자 목록 API 분기와 시드 폴백을 걷었다.
+   * 대행 권한 보유자)에게만 온다.
    */
   async getBoardOptions(config?: AxiosRequestConfig): Promise<BoardOptionItem[]> {
     return this.executeGenerated(getBoardOptionsOperation, { config });
   }
 
-  /*
-    [2026-09-07] getPost·createPost·updatePost·deletePost 를 제거했다.
-
-    넷 다 호출부가 0 이었고(축 2 실측), 같은 일을 하는 경로가 이미 정본이다 —
-      · 상세 조회: BoardDetailServer 가 knowledgeService·boardAdminService 로 가져온다.
-      · 등록·수정: boardActions.saveBoardArticle (첨부 multipart 를 포함한 정본 경로).
-      · 삭제: boardActions.deleteBoardArticle.
-    남긴 셋(searchPosts·getPosts·likePost)은 화면이 실제로 부른다.
-  */
   /**
-   * Q&A 질문을 해결됨으로 표시한다(2026-09-25 DIP I3). 작성자·전체 수정 권한자만 할 수 있고 서버가 판정한다.
+   * Q&A 질문을 해결됨으로 표시한다. 작성자·전체 수정 권한자만 할 수 있고 서버가 판정한다.
    */
   async markQuestionSolved(bbsId: string, pstSn: number): Promise<void> {
     await this.executeGenerated(markQuestionSolvedOperation, {

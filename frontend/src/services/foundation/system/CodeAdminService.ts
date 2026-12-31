@@ -29,7 +29,7 @@ import {
     updateDetailCodeOperation,
 } from '@/types/generated-operations';
 
-/** 공통코드 변경 이력 한 건(2026-09-27 DIP B5 F11). 서버 응답 타입을 그대로 쓴다. */
+/** 공통코드 변경 이력 한 건. 서버 응답 타입을 그대로 쓴다. */
 export type CommonCodeChange = components['schemas']['CommonCodeChangeDto'];
 
 /** 변경 이력 조회 대상 — 그룹(그 그룹과 상세 코드) 또는 분류 자신. 둘을 함께 주면 서버가 400 으로 거부한다. */
@@ -124,8 +124,7 @@ function requireClCode(item: components['schemas']['CmmnClCodeDto']): CmmnClCode
 }
 
 /**
- * [2026-10-20] 낙관적 잠금 버전(V2_133)을 그대로 옮긴다. 수정 창은 목록에서 읽은 이 값을 저장에 싣는데, 종전에는 이 변환이
- * 버전을 걸러 분류·그룹·상세 코드 수정이 늘 '버전 없음' 400 이었다.
+ * 낙관적 잠금 버전(V2_133)을 그대로 옮긴다 — 빠지면 분류·그룹·상세 코드 수정이 400 이 된다.
  */
 function versionOf(item: { version?: number | null }): { version?: number } {
     return typeof item.version === 'number' ? { version: item.version } : {};
@@ -147,7 +146,7 @@ function requireCmmnCode(item: components['schemas']['CmmnCodeDto']): CmmnCode {
         useYn: item.useYn,
         ...(item.clsfCdNm === undefined ? {} : { clsfCdNm: item.clsfCdNm }),
         ...versionOf(item),
-        // [2026-10-20] 이 제품이 이 그룹을 읽는 곳 — 종전에는 여기서 걸러져 읽는 그룹도 '읽지 않음'으로 보였다(E2E 가 잡았다).
+        // 이 제품이 이 그룹을 읽는 곳 — 빠지면 읽는 그룹도 '읽지 않음'으로 보인다.
         ...(Array.isArray(item.usages) ? { usages: item.usages.filter((usage): usage is string => typeof usage === 'string') } : {}),
     };
 }
@@ -451,8 +450,7 @@ class CodeAdminService extends ApiService {
 
     /** 기관코드 수신 처리 */
     async processInstitutionCodeRecptn(target: { ocrnYmd: string, instCd: string, jobSn: number }, config?: AxiosRequestConfig): Promise<void> {
-        // 서버 시그니처는 @Valid @RequestBody InstitutionCodeRecptnDto 다. 종전에는 본문 없이
-        // 쿼리 파라미터로만 보내 항상 400(Required request body is missing)이었다.
+        // 서버 시그니처는 @Valid @RequestBody InstitutionCodeRecptnDto 다(본문 없이 쿼리만 보내면 400).
         // 완료 구분값(procSe)은 보내지 않는다 — 서버가 상수로 고정한다.
         return this.executeGenerated(processInstitutionCodeRecptnOperation, { body: target, config });
     }

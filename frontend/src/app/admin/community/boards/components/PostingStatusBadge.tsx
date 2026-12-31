@@ -8,13 +8,11 @@ import { isQnaSolved } from '@/lib/board/qna-status';
 import type { BoardPostingStatus } from '@/types/business/board';
 
 /*
-  [2026-10-23 ADR-0040 결정 3] 게시 상태 표지를 서버 판정(BoardDto.postingStatus)으로 바꿨다. 종전 PostingEndedBadge 는 브라우저
-  시간대의 오늘로 종료일을 다시 비교해, 자정 근처와 시간대가 다른 환경에서 서버 판정과 갈렸다. 이 파일은 오늘을 구하지
-  않는다 — 상태가 없으면(통합 검색·공개 FAQ 응답처럼 서버가 싣지 않는 경로) 아무것도 그리지 않는다. [결정 5] 상단 고정 표지도 같은
-  원칙으로 서버 판정(BoardDto.pinned)만 그린다.
+  [ADR-0040 결정 3·5] 게시 상태·상단 고정 표지는 서버 판정(BoardDto.postingStatus·pinned)만 그린다.
+  브라우저 시간대의 오늘로 다시 계산하지 않으며, 서버가 상태를 싣지 않는 경로는 아무것도 그리지 않는다.
 */
 
-// [2026-11-26 PR-3b 6번] 모양은 Badge 의 작은(sm) 연한 변형에서 온다 — 여기는 제목 옆 배치만 더한다.
+// 모양은 Badge 의 작은(sm) 연한 변형에서 온다 — 여기는 제목 옆 배치만 더한다.
 const BADGE_CLASS = 'ml-1.5 align-middle font-semibold';
 
 /**
@@ -39,7 +37,7 @@ export function PostingStatusBadge({ status, startYmd }: {
       >
         {t('postingStatusScheduled')}
         {start ? <span className="sr-only">{t('postingStartDateSr', { date: start })}</span> : null}
-        {/* [2026-10-26 ADR-0043 1차 UX-14] 설명을 마우스 올림(title)에만 두지 않는다 — 화면 낭독기에도 전한다. */}
+        {/* [ADR-0043 UX-14] 설명을 마우스 올림(title)에만 두지 않고 화면 낭독기에도 전한다. */}
         <span className="sr-only">{t('postingNotVisibleYetSr')}</span>
       </Badge>
     );
@@ -111,8 +109,8 @@ export function PostingStatusLabel({ status }: { status?: BoardPostingStatus | n
 }
 
 /**
- * [2026-10-26 ADR-0043 1차 OPS-02] 운영 화면 게시물 탭의 Q&A 해결 상태 칸. 이름은 정본 표(qna-status.ts)의 '미해결 / 해결됨' 이다 —
- * '답변 대기' 로 부르지 않는다(해결 표시는 답변 여부가 아니다). 게시 상태 칸과 같게 점과 글자로 그려 색만으로 구분하지 않는다(WCAG 1.4.1).
+ * [ADR-0043 OPS-02] 운영 화면 게시물 탭의 Q&A 해결 상태 칸(정본 표 qna-status.ts 의 '미해결 / 해결됨').
+ * 점과 글자로 그려 색만으로 구분하지 않는다(WCAG 1.4.1).
  */
 export function QnaStatusLabel({ qnaSttsCd }: { qnaSttsCd?: string | null }) {
   const t = useTranslations('home');

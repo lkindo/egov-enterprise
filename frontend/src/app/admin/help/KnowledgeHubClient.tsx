@@ -46,13 +46,7 @@ import { parseKnowledgeTab, type KnowledgeShellTab } from './knowledge-tabs';
 import { KNOWLEDGE_SHELL_TAB_BOARDS } from './knowledge-tab-boards';
 import { knowledgeKeys } from '@/queries/knowledge-keys';
 
-/**
- * 이 라우트가 URL 에 싣는 쿼리 키 전수. `bbsId` 는 진입 전용이라 카테고리를 바꾸면 버린다(종전 delete 와 같은 결과).
- *
- * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
- * 빠뜨리면 이동 시 조용히 사라진다.
- */
+/** 이 라우트가 URL 에 싣는 쿼리 키 전수(`tab`). `bbsId` 는 진입 전용이라 카테고리 변경 시 버린다. */
 const HUB_PARAM_KEYS = ['tab'] as const;
 
 // 탭 목록과 `?tab=` 해석은 knowledge-tabs.ts 에 있다(탭 목적지 계약이 메뉴·별칭과 대조한다).
@@ -96,10 +90,8 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
-  // [2026-08-28] 리터럴 비교는 SYSTEM·ROLE_SYSTEM 을 빠뜨려 **권한 있는 관리자에게 기능이
-  //   사라진다**. proxy 의 /admin 게이트는 4종을 전부 통과시키므로, 라우트는 열어 주는데
-  //   화면만 막히는 비대칭이 된다 — 화면 판정을 라우트 게이트와 맞추는 계약이 막는 형태다.
-  // [2026-09-26 DIP B4 P1] 다른 화면으로 가는 버튼은 라우트 게이트와 같은 판정(canOpenPage)을 쓴다.
+  // 리터럴 비교는 SYSTEM·ROLE_SYSTEM 을 빠뜨려 권한 있는 관리자에게 버튼이 사라지고 proxy 의 /admin 게이트와
+  //   비대칭이 된다 — 다른 화면으로 가는 버튼은 라우트 게이트와 같은 판정(canOpenPage)을 쓴다.
   const canReadBoardMasters = canOpenPage(user, '/admin/community/boards/master');
   // [허브 분해 H2] 셸 고유 탭 뒤에 이 구성에서 보이는 기여 탭을 order 순으로 붙인다. 커뮤니티 관리 버튼·대화상자는 커뮤니티 기여의
   //   머리 동작이 소유한다(커뮤니티 탭에서, COMMUNITY_READ_ALL 보유자에게만).
@@ -178,11 +170,8 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   const currentBbsId = activeTab.bbsId ?? NOTICE_BOARD_ID;
 
   /*
-    [2026-10-26 ADR-0043 0차 NAV-03·UX-10] 열린 탭 게시판의 사용자용 메타. 종전 '신규 등록' 단추는 권한을 보지 않아, 공지·FAQ 처럼 추가
-    편집 권한이 필요한 게시판에서 일반 사용자를 쓸 수 없는 작성 화면으로 보냈다(목록 화면에는 이미 있던 판정이 허브에만 빠졌다).
-    글쓰기는 이용 목록과 같은 판정 — 글쓰기 권한(BOARD_CREATE) ∧ 게시판의 추가 편집 권한(canEditConfiguredBoard) ∧ 게시판 사용 중 —
-    일 때만 연다. 메타를 받지 못하면 열지 않는다(판정 근거가 없다). 같은 메타의 게시판 이름은 탭이 실제로 보여 주는 게시판을 알린다
-    (NAV-01 A안 — '자주 묻는 질문' 탭은 공지사항 게시판을 연다).
+    [ADR-0043 NAV-03·UX-10] 열린 탭 게시판의 사용자용 메타. 글쓰기는 BOARD_CREATE ∧ canEditConfiguredBoard ∧ 사용 중일 때만 연다
+    (메타 미수신 시 닫힘). 같은 메타의 게시판 이름으로 실제 연결 게시판(NAV-01 A안)을 알린다.
   */
   const {
     data: boardMeta,
@@ -203,24 +192,9 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   const canOpenBoardList = boardName !== null && canOpenPage(user, BOARD_LIST_ROUTE);
 
   /*
-    [2026-08-29] 비관리자의 WIKI·FAQ 차단(isAccessRestricted)을 제거했다.
-
-    그 차단은 **집행자가 없는 인가 주장**이었다. 서버의 게시판 읽기 판정은 게시판 종류를 가리지
-    않는 기능 권한(BOARD_READ — 기본 배정상 ROLE_USER 포함)뿐이고 WIKI·FAQ 를 관리자에게만 여는
-    판정은 없으며, 같은 사용자가 같은 데이터를 세 경로로 이미 받는다 — ① 이 화면의 인기 문서·
-    최근 활동 ② /admin/community/board 의 게시판 선택기(당시 비관리자 폴백 목록이 WIKI 게시판을
-    '일정 게시판' 으로 포함했다. 2026-10-23 부터 선택지는 서버가 사용 중·열람 가능 게시판으로 거른다 —
-    ADR-0040 결정 11) ③ GET /boards/{bbsId} 직접 호출.
-
-    그래서 화면은 "접근 권한 없음 · 관리자에게 권한을 요청하세요" 라고 말하면서 바로 옆에서
-    그 게시판의 제목·조회수·작성자를 보여 주고 상세까지 열어 줬다. 요청할 권한도 없다.
-
-    벽을 화면 전체로 넓히는 쪽은 택하지 않았다 — 보호는 그대로 0인데 제품이 명시적으로 부여한
-    접근을 화면에서만 빼앗기 때문이다. 이 파일은 /admin/help·faq·qna 세 라우트를 렌더하고, 그중
-    커뮤니티 탭(/admin/help?tab=COMMUNITY — 옛 /admin/community 가 보내는 곳)은 일반 사용자의 정상 착지 화면이다.
-
-    실제 board ACL 이 서버에 생기면 그때 정직한 차단을 만든다(authorization-claim-honesty 계약이
-    서버 상태가 바뀌는 순간 재판정을 요구하며 red 가 된다).
+    WIKI·FAQ 전용 관리자 제한은 두지 않는다 — 서버에 그런 역할 제한이 없고 선택지도 사용 중·열람 가능 게시판으로
+    거른다(ADR-0040 결정 11). 클라이언트 차단만으로는 집행력이 없고 커뮤니티 탭은 일반 사용자 착지 화면이다
+    (서버 ACL 도입 시 authorization-claim-honesty 계약이 재판정을 요구).
   */
 
   // --- Data Fetching ---
@@ -275,10 +249,8 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   });
   const isStatsLoading = isStatsQueryLoading || isBoardMetaLoading;
 
-  // [2026-09-26 DIP B5 F10] 최근 활동은 기본 목록(최신순 1쪽)과 같은 조회다 — 같은 키를 써서 한 번만 요청한다.
-  //   종전에는 기본 화면에서 같은 게시판을 두 번 불렀다. 검색·정렬·쪽을 바꿔도 피드는 기본 목록에 머문다.
-  // [2026-10-26 ADR-0043] 기본 목록은 상단 고정 글을 먼저 싣는다(서버 정렬, 바꾸지 않는다). 그래서 오래된 고정 글이 '최근 활동' 맨 위에
-  //   최신 글처럼 보였다 — 고정 글에는 상단 고정 표지를 붙이고(서버 판정 pinned 만 본다) 절 설명이 그 순서를 말한다.
+  // 최근 활동은 기본 목록(최신순 1쪽) 조회 키를 공유해 중복 요청을 피하며,
+  //   상단 고정 글이 맨 위에 오므로 서버 판정 pinned 표지로 구분한다(ADR-0043).
   const { data: activityData, isError: isActivityError, isPending: isActivityPending } = useQuery({
     queryKey: [...knowledgeKeys.articlesRoot, activeCategory, '', 'latest', 1, 'ALL'],
     queryFn: () => knowledgeService.getArticles({
@@ -328,8 +300,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     {
       header: '제목',
       className: 'w-full max-w-0',
-      // [2026-10-26 ADR-0043 UX-02·03·14] 비밀글·상단 고정·예약·게시 종료 표지를 이용 목록과 같은 묶음으로 보인다. 표지는 잘리는 제목
-      //   밖에 둔다 — 긴 제목이 표지를 가리지 않는다. 서버 값만 읽는다.
+      // [ADR-0043 UX-02·03·14] 비밀글·상단 고정·예약·게시 종료 표지를 잘리는 제목 밖에 두고 서버 값만 읽는다.
       accessor: (item: KnowledgeRow) => (
         <div className="flex min-w-0 items-center">
           <button
@@ -364,7 +335,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     {
       header: '등록일',
       className: 'whitespace-nowrap tabular-nums text-muted-foreground',
-      // [2026-09-26 DIP V2] 서버가 싣는 작성 일시(crtDt)의 날짜 부분이다. 종전에는 보내지 않는 필드를 읽어 늘 '-' 였다.
+      // 서버가 싣는 작성 일시(crtDt)의 날짜 부분이다.
       accessor: (item: KnowledgeDto) => item.crtDt?.slice(0, 10) || '-',
     },
     {
@@ -378,8 +349,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     <>
       <WorkListPage
         title={activeTab.label}
-        // [2026-10-26 ADR-0043 NAV-01 A안] 탭 이름과 실제 게시판 이름이 다를 수 있다('자주 묻는 질문' 탭 = 공지사항 게시판). 탭 머리에서
-        //   이 탭이 어느 게시판의 글인지 함께 말한다. 메타를 받지 못하면 이름을 지어내지 않고 종전 설명만 둔다.
+        // [ADR-0043 NAV-01 A안] 탭 이름과 실제 게시판 이름이 다를 수 있어 메타로 확인된 게시판 이름을 함께 말한다(메타를 받지 못하면 종전 설명 유지).
         description={boardLabel
           ? `${boardLabel}의 글을 보여 줍니다. 제목으로 검색할 수 있습니다.`
           : '문서를 검색하고 필요한 내용을 확인하세요.'}
@@ -466,10 +436,8 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
       >
         <TabPanel id={KNOWLEDGE_PANEL_ID} aria-labelledby={knowledgeTabId(activeTab.id)} className="space-y-3">
           {/*
-            [2026-10-26 ADR-0043 UX-10] FAQ 탭에서 글을 쓸 수 없는 사람에게 막다른 길 대신 질문할 곳을 알린다. 탭 전환은 화면 안 동작이라
-            단추로 둔다(허브 URL 은 tab 하나만 싣는다 — HUB_PARAM_KEYS).
-            [NAV-11] 같은 Q&A 게시판에 입구가 둘(지식 허브 질의응답·도움말 1:1 문의)이고 두 화면이 서로를 안내하지 않았다 — 나만 볼
-            문의의 자리를 알린다. 도움말(/help)은 도움말 기능의 화면이라, 그 기능을 고르지 않은 구성에서는 안내 문장과 링크가 함께 빠진다.
+            [ADR-0043 UX-10·NAV-11] FAQ 탭에서 글을 쓸 수 없는 사람에게 질문할 곳(질의응답 탭·1:1 문의)을 알린다.
+            허브 URL 은 tab 하나만 싣는다(HUB_PARAM_KEYS).
           */}
           {activeCategory === 'FAQ' && !isBoardMetaPending && !canWriteHere && (
             <p role="note" className="rounded-md border border-border bg-muted/40 px-[var(--filter-pad)] py-2 text-[length:var(--font-size-body)] text-muted-foreground">
@@ -622,17 +590,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
           {/* 백엔드 /boards/{bbsId}/stats 실측값만 표기한다.
    종전의 '+12% Critical' 류 증감 배지는 산출 근거가 없어 제거했다. */}
           <div className="grid grid-cols-1 gap-2 border-t border-border p-[var(--filter-pad)] sm:grid-cols-3">
-            {/*
-   [2026-08-29] '지식 지수 NN/100 · 게시판 활성도 지표' 를 걷고 실제로 센 값을 보여 준다.
-   그 점수는 측정값이 아니라 게시글 수에 상수를 더한 것이다 —
-   BoardService.getBoardStats: `int intelligenceScore = (int) Math.min(100,
-   (stats.totalArticles() * 2) + 70);` 이고 바로 위 주석이 "Logic derived from frontend"
-   라고 적고 있다(화면이 지어낸 식을 서버로 옮겼을 뿐이다). 글이 하나도 없는 게시판이
-   70/100 이고 15건이면 100 에 붙어 더 이상 움직이지 않는다. 100 점 만점처럼 보이는
-   숫자는 관리자가 게시판 건강도로 읽는다.
-   [2026-09-23] 그 서버 필드(intelligenceScore)도 응답 계약에서 걷었다 — 이 칸이 유일한 소비처였고
-   2026-08-29 이후 아무도 읽지 않았다. 지어낸 점수를 계약에 남겨 두면 다음 소비자가 측정값으로 읽는다.
- */}
+            {/* 임의 가산식 점수 대신 실제 집계 값(게시글 수 등)을 표시한다. */}
             <StatsCard
               label="게시글 수"
               value={statsCardValue(statsData?.totalArticles, isStatsError, isStatsLoading)}
@@ -666,8 +624,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
 }
 
 /**
- * 게시판 이용 현황 수치 칸의 표시 문구. 조회 중이거나 값을 읽을 수 없을 때
- * 0 을 쓰지 않는다 — 종전에는 불러오는 동안 "게시글 수 0" 이 보였다.
+ * 게시판 이용 현황 수치 칸 — 조회 중이거나 값을 읽을 수 없을 때 0 으로 위장하지 않는다.
  */
 function statsCardValue(value: number | null | undefined, isError: boolean, isLoading: boolean): string {
   if (isError) return '조회 실패';
@@ -687,21 +644,8 @@ function StatsCard({ label, value, desc }: { label: string, value: string, desc:
 }
 
 /**
- * 문서 상태 배지 — **실제 상태 값이 있는 축에만** 붙인다.
- *
- * [2026-08-29] 종전에는 `item.statusCd` 를 읽었는데 그 필드는 이 제품의 백엔드에 없다
- * (api-server·business-app·business-core·foundation main 소스와 Flyway SQL 전체 grep 0건).
- * 그래서 값은 언제나 undefined 였고 세 분기가 전부 기본값으로 떨어졌다 — Q&A 는 답변이
- * 달린 문의도 빨간 '미해결', 위키는 모든 문서가 '초안', FAQ·커뮤니티는 무조건 '공개'.
- * '상태' 라는 라벨을 달고 고정 문자열을 보여 준 셈이라, 목록만 보면 아무 문의도 처리되지
- * 않은 것처럼 보였다.
- *
- * Q&A 에는 실재하는 상태 컬럼이 있다(`qnaSttsCd` — tb_bbs_item.qna_stts_cd '질의응답상태코드',
- * 목록 projection 이 이미 싣고 있다). 판정은 값 도메인이 저장소 안에서 갈려 있어
- * (엔티티 기본값 OPEN · 등록 경로 QA01 · 완료 SOLVED) 이미 있는 SSOT `isQnaSolved` 를 쓴다.
- *
- * 위키의 게시/초안과 FAQ·커뮤니티의 공개 여부는 저장할 곳 자체가 없다. 없는 상태를
- * 지어내지 않으려면 배지를 붙이지 않는 것이 맞다 — 상태 축이 생기면 그때 되살린다.
+ * 문서 상태 배지 — 실제 상태 컬럼(`qnaSttsCd`)이 있는 Q&A 에만 SSOT `isQnaSolved` 로 붙인다.
+ * 위키·FAQ·커뮤니티는 별도 상태 컬럼이 없으므로 없는 상태를 지어내지 않는다.
  */
 function StatusBadge({ status, type }: { status?: string, type: string }) {
   if (type !== 'QNA') return null;

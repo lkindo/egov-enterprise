@@ -59,7 +59,7 @@ export interface ScreenPermissionTableProps {
   /** 화면 줄의 메뉴 표시 — 하위를 켜면 상위도 함께 켜고, 상위를 끄면 하위도 끈다(편집기의 계층 규칙). */
   onToggleNavigation: (code: string, checked: boolean) => void;
   /**
-   * 영역·섹션 줄의 메뉴 표시 — 그 아래 메뉴 전체(2026-10-05). codes 는 켤 메뉴(줄 자신과 보이는 하위 메뉴)이고, 끌 때는 줄 아래
+   * 영역·섹션 줄의 메뉴 표시 — 그 아래 메뉴 전체. codes 는 켤 메뉴(줄 자신과 보이는 하위 메뉴)이고, 끌 때는 줄 아래
    * 전체를 끈다(screen-permission-model 의 toggleNavigationSubtree).
    */
   onToggleNavigationSubtree: (rootCode: string, codes: readonly string[], checked: boolean) => void;
@@ -79,9 +79,8 @@ export interface ScreenPermissionTableProps {
 const COLUMN_INDEX: Readonly<Record<ScreenColumnKey, number>> = { navigation: 0, entry: 1, create: 2, update: 3, delete: 4, other: 5 };
 const columnLabel = (column: ScreenColumnKey) => SCREEN_PERMISSION_COLUMNS[COLUMN_INDEX[column]]?.label ?? '';
 /*
- * [2026-10-05 한 화면 압축] 칸 패딩은 업무 표 행 토큰(--work-cell-px/py, 카탈로그 §4 '업무 표 행 토큰')이다. 종전 표 셀 밀도 토큰
- * (--cell-px/py)은 기본 comfortable 에서 24·20px 라 한 줄이 약 77px 였다. 업무 표 토큰은 배포 전역 data-density 를 따라가는
- * 컴포넌트 표현이고 화면별 밀도 선택이 아니다(헌법 제2조 2항, 등재: work-screen-grammar-contract WORK_TABLE_TOKEN_OWNERS).
+ * 칸 패딩은 업무 표 행 토큰(--work-cell-px/py, 카탈로그 §4)이다 — 배포 전역 data-density 를 따르는
+ * 컴포넌트 표현이며 화면별 밀도 선택이 아니다(헌법 제2조 2항, work-screen-grammar-contract WORK_TABLE_TOKEN_OWNERS).
  */
 const CELL_PAD = 'px-[var(--work-cell-px)] py-[var(--work-cell-py)]';
 const CELL_CLASS = `border-b border-border ${CELL_PAD} text-center align-middle`;
@@ -126,30 +125,15 @@ function intersect(left: ReadonlySet<string> | null, right: ReadonlySet<string> 
 
 /**
  * '화면별 권한' — 메뉴 트리(영역 → 섹션 → 화면) 줄 × 메뉴 표시·화면 진입·등록·수정·삭제·그 밖의 기능 칸.
- * 권한 편집기의 기본 보기다(2026-10-02, 관리 콘솔 UX 2단계 D4). 카탈로그 §5 A5(교차 상태 편집)를 따른다:
- * 행·열 머리글 고정, 바뀐 칸 표시, 저장 전 요약, 방향키 이동, Space 토글, Ctrl/Cmd+S. 칸은 즉시 저장하지 않는다 —
- * 초안만 바꾸고 저장은 편집기의 '권한 변경 저장' 하나다.
+ * 카탈로그 §5 A5(교차 상태 편집): 행·열 머리글 고정, 바뀐 칸 표시, 저장 전 요약, 방향키 이동, Space 토글, Ctrl/Cmd+S.
+ * 칸은 초안만 바꾸며 저장은 편집기의 '권한 변경 저장' 하나다.
  *
- *  · 화면 줄의 칸: 권한이 하나면 체크박스, 여럿이면 'k/n' 버튼이 권한마다 고르는 창을 연다. 화면 진입이 '모두 있어야
- *    열림'(ALL)이면 전부를 한 체크로 켜고 끈다. 화면에 없는 행위의 칸은 비운다.
- *  · 영역·섹션 줄의 칸: 아래 화면 전체를 한 번에 켜고 끈다('k/n' 집계). 보호 권한·타인 자료 권한·다른 화면의 진입 권한은
- *    빠진다(H3) — 화면 줄의 칸에서 따로 고른다. 화면 검색·줄 거르기 중에는 보이는 화면만 바꾼다.
- *  · 영역·섹션 줄의 메뉴 표시 칸(2026-10-05): 그 아래 메뉴 전체를 켜고 끈다. 켤 때는 상위도 함께 켜고(상위 누락을 만들지
- *    않는다), 끌 때는 아래 전체를 끈다. 화면 줄의 메뉴 표시 칸은 그 메뉴 자신이다(켜면 상위도 함께).
- *  · 칸의 상태(몇 개 중 몇 개, 무엇이 빠졌는지)는 보이는 글자와 같은 내용을 설명(aria-describedby)으로도 싣는다 — 변경·보호
- *    설명이 붙어도 보조기술이 수를 잃지 않게 한다. 'k/n' 버튼의 이름은 보이는 수를 담는다(WCAG 2.5.3).
- *
- * [2026-10-05 한 화면 압축] 표 위의 설명 문단은 '이 표 읽는 법' 도움말 하나로 접고(문구는 DOM 에 남는다), 도구는 한 줄이다:
- * 화면 검색 · '문제 줄만' · '바뀐 줄만' · 바꾼 권한 수. 거르기는 누른 때의 줄을 고정해 보인다 — 고치는 동안 줄이 사라져
- * 포커스를 잃지 않게 한다. 거를 줄이 없으면 단추를 aria-disabled 로 막고 '없음'이라고 말한다('조건에 맞는 결과 없음'으로 빈 표를
- * 보이지 않는다, G15). 이름은 한 줄 말줄임이고 경로는 설명(aria-describedby)이다.
- *
- * [2026-10-05 반박 리뷰 반영] '현재 줄' 띠 — 표 바로 아래 한 줄이 마지막으로 누르거나(마우스·터치) 키보드로 옮긴 줄의 이름 전체·
- * 경로·화면 진입에 필요한 권한(섹션 줄은 '진입 권한 추가'가 더할 권한)을 글자로 보인다. 종전에는 그 줄의 칸에 포커스가 오면 이름을
- * 펼쳐(group-focus-within 줄바꿈) 줄 높이가 33→73px 로 바뀌었다. Chromium 은 mousedown 에 포커스를 주므로 칸이 아래로 밀려 mouseup
- * 이 칸 밖에 떨어지고, 긴 이름 줄의 첫 클릭이 칸을 바꾸지 못했다(Playwright check 도 실패). 경로·필요한 권한은 title·sr-only 에만
- * 있어 터치 사용자는 볼 수 없었다(헌법 제16조 3항). 띠는 줄 높이를 바꾸지 않고, 포인터로 누를 때는 click(뗀 뒤)에 갱신해 누르는
- * 동안 배치가 움직이지 않게 한다. 키보드 포커스는 바로 갱신한다.
+ *  · 화면 줄: 권한 하나면 체크박스, 여럿이면 'k/n' 버튼, 진입이 ALL 이면 한 체크로 일괄 토글한다.
+ *  · 영역·섹션 줄: 보호 권한·타인 자료 권한·다른 화면 진입 권한은 일괄 변경에서 빼고(H3) 화면 줄에서 따로 고른다.
+ *    메뉴 표시는 켤 때 상위도 함께 켜고, 끌 때 아래 전체를 끈다.
+ *  · 칸 상태는 aria-describedby 로 싣고 'k/n' 버튼 이름은 보이는 수를 담는다(WCAG 2.5.3).
+ *  · 거르기는 누른 때의 줄을 고정해 편집 중 포커스 유실을 막는다(G15). '현재 줄' 띠는 mousedown 이 아닌 click 시점에
+ *    갱신해 포커스로 줄 높이가 변해 클릭이 빗나가지 않게 하고(키보드 포커스는 즉시 갱신), 터치에서도 경로·필요 권한을 읽게 한다(헌법 제16조 3항).
  */
 export function ScreenPermissionTable({
   model, operations, selection, baseline, preview, editable, disabled, allowAdd, onChangeOperations, onToggleNavigation,
@@ -271,8 +255,8 @@ export function ScreenPermissionTable({
   const permissionLabel = (code: string) => `${operationNames.get(code) ?? code} (${code})`;
 
   /**
-   * 기능권한 하나를 켜고 끄는 체크박스. '그 밖의 기능' 칸은 열 이름만으로는 무엇인지 알 수 없어 권한 이름을 보이는 글자로 옆에 두고
-   * 접근 이름에도 싣는다(헌법 제16조 2·3항, WCAG 2.5.3 — 종전에는 title 에만 있었다). 등록·수정·삭제 칸은 열 이름이 곧 행위다.
+   * 기능권한 하나를 켜고 끄는 체크박스. '그 밖의 기능' 칸은 열 이름만으로 행위를 알 수 없어 권한 이름을 보이는 글자와
+   * 접근 이름에 함께 싣는다(헌법 제16조 2·3항, WCAG 2.5.3). 등록·수정·삭제 칸은 열 이름이 곧 행위다.
    */
   const singleCode = (row: ScreenRow, column: ScreenColumnKey, code: string) => {
     const key = operationKey(code);
@@ -544,9 +528,7 @@ export function ScreenPermissionTable({
           {changedUnavailable ? '바뀐 줄 없음' : '바뀐 줄만'}
         </Button>
         <p className="text-sm" aria-live="polite">{unsavedChangeCount > 0 ? `바꾼 권한 ${unsavedChangeCount}개` : ''}</p>
-        {/* '이 표 읽는 법'은 도구 줄 오른쪽 끝(ml-auto)에 두지 않고 거르기 단추 뒤에 잇는다(2026-10-05 실측 반영). 오른쪽 끝에 붙이면 글자 끝이
-            스크롤 상자(탭 내용)의 잘림 경계와 표의 오른쪽 테두리에 맞닿아, 바로 아래 가로로 잘려 나간 표 머리와 함께 마지막 글자가 잘린 것처럼
-            보였고(1366×768) 포커스 표시도 경계에 붙었다. 줄이 모자라면 줄째 다음 줄로 내려가고(flex-wrap), 글자는 한 줄을 지킨다. */}
+        {/* '이 표 읽는 법'은 도구 줄 오른쪽 끝 대신 거르기 단추 뒤에 둔다 — 스크롤 상자 잘림 경계와 맞닿아 잘려 보이지 않게 한다(2026-10-05, 1366×768 실측). */}
         <details className="open:basis-full">
           <summary className="w-fit cursor-pointer whitespace-nowrap text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">이 표 읽는 법</summary>
           <div className="mt-2 space-y-2 rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
@@ -564,8 +546,8 @@ export function ScreenPermissionTable({
       </div>
       <p className="text-xs text-muted-foreground sm:hidden">표를 좌우로 움직여 권한과 상태를 확인하세요.</p>
       <span id={changedDescriptionId} className="sr-only">저장하지 않은 변경</span>
-      {/* 보호 권한 설명은 닫힌 '이 표 읽는 법' 밖에 늘 둔다 — 닫힌 details 안을 가리키는 설명은 브라우저 접근성 트리에서 비어 버린다
-          (2026-10-05 반박 리뷰 CDP 실측, jsdom 은 이를 모델링하지 않아 계약은 대상이 details 밖인지를 본다). */}
+      {/* 보호 권한 설명은 닫힌 details 밖에 늘 둔다 — 닫힌 details 안을 가리키는 설명은 브라우저 접근성 트리에서 비어 버린다
+          (2026-10-05 CDP 실측, jsdom 은 이를 모델링하지 않아 계약은 대상이 details 밖인지를 본다). */}
       <span id={protectedDescriptionId} className="sr-only">{PROTECTED_DESCRIPTION}</span>
       {model.rows.length === 0 ? <p role="status" className="text-sm text-muted-foreground">표시할 메뉴와 화면이 없습니다.</p>
         : rows.length === 0 ? <p role="status" className="text-sm">조건에 맞는 메뉴나 화면이 없습니다.</p> : (

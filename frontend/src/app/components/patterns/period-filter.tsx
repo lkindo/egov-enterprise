@@ -7,22 +7,10 @@ import { koreanToday } from '@/lib/date/today-ymd';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 
 /**
- * A6 조회 기간 — 프리셋 + 직접 입력.
- *
- * 정본 스펙: docs/02-architecture/work-screen-grammar-catalog.md §5 A6.
- *
- * [왜 필요한가 — 2026-08-26 실측]
- * 로그 저장소 5종(system·login·user·web·privacy)은 **처음부터** `searchBgnDe`/`searchEndDe`
- * 기간 조건을 구현하고 있었고, 컨트롤러의 `BaseSearchDto` 도 `searchKeywordFrom`/`searchKeywordTo`
- * 로 그 값을 받는다. 그런데 화면이 그 값을 한 번도 보내지 않아, 조사자는 기간을 좁힐 수단 없이
- * 전체를 페이지로 훑어야 했다 — 기능이 없던 게 아니라 **전달되지 않았다**.
- *
- * ⚠ 이 컴포넌트를 쓰는 로그 화면은 기간을 URL 에 싣지 않는 화면별 계약을 유지한다. ADR-0009가
- *   업무 검색어의 URL 사용을 허용해도 모든 필터의 URL 동기화를 의무화하지는 않는다.
- *
- * ⚠ 값 형식은 `YYYY-MM-DD` 다. 서버는 저장소에 따라 하이픈을 제거해 `YYYYMMDD` 컬럼과 비교하거나
- *   (UserLog) 문자열 그대로 비교한다(SysLog `ocrnYmd`) — 이 컴포넌트는 표시 형식만 소유하고
- *   변환은 서버 계약에 맡긴다.
+ * A6 조회 기간 — 프리셋 + 직접 입력(docs/02-architecture/work-screen-grammar-catalog.md §5 A6).
+ * 로그 저장소 5종(system·login·user·web·privacy)이 모두 기간 조건을 지원한다(2026-08-26 실측).
+ * 이 컴포넌트를 쓰는 로그 화면은 기간을 URL 에 싣지 않는 화면별 계약을 유지한다(ADR-0009).
+ * 값 형식은 `YYYY-MM-DD` 다(프런트 `periodToParams` 가 하이픈을 제거해 8자리 형식으로 보낸다).
  */
 export type PeriodPreset = '1d' | '1w' | '1m' | 'all';
 
@@ -72,17 +60,13 @@ export interface PeriodFilterProps {
   /** 집계 기간처럼 날짜와 버튼만으로 기준이 분명한 경우에도 접근 가능한 이름은 유지한다. */
   showLabel?: boolean;
   /**
-   * 보일 프리셋(기본: 전부). '전체'(조건 없음)가 그 화면에서 전체 기간을 뜻하지 않을 때 뺀다 — 예: 통계 API 는 기간이
-   * 없으면 서버 기본값(최근 1개월)을 집계하므로 '전체' 라는 이름이 거짓이 된다(2026-09-26 DIP B5 F6).
+   * 보일 프리셋(기본: 전부). '전체'(조건 없음)가 기본 기간(예: 최근 1개월)을 뜻하는 화면에서는 뺀다.
    */
   presets?: PeriodPreset[];
 }
 
 /**
- * 지금 값이 어느 프리셋과 같은가(2026-09-26 DIP C6).
- *
- * 종전에는 '전체' 만 판정해 '최근 1주' 를 눌러도 어떤 버튼도 눌린 상태로 보이지 않았다. 값이 비어 있지 않은
- * 경우는 사용자가 클라이언트에서 누른 뒤이므로 여기서 현재 시각을 읽어도 서버 렌더와 갈라지지 않는다.
+ * 지금 값이 어느 프리셋과 같은가(빈 기간은 현재 날짜와 무관하게 `'all'` 을 돌려준다).
  */
 export function activePresetOf(value: PeriodValue, today: Date): PeriodPreset | null {
   if (value.from === '' && value.to === '') return 'all';

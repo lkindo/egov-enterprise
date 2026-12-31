@@ -186,16 +186,12 @@ export function assertJavaCascadeAcknowledged(profileName, profile, java) {
 /**
  * ZDM waiver registry 를 **투영본에 실재하는 migration** 으로 가지친다.
  *
- * <p>[왜] 투영본은 원본 V2 체인을 검증된 V1 번들로 통째로 교체한다(installDatabaseBundle).
- * 그러면 {@code zdm-waivers.json} 의 legacyDebt·waivers 가 **존재하지 않는 migration** 을 지목하게
- * 되고 {@code ZeroDowntimeMigrationLinterTest} 가 fail-closed 로 red 가 된다(2026-09-12 실측).
+ * <p>투영본은 원본 V2 체인을 검증된 V1 번들로 통째로 교체한다(installDatabaseBundle).
+ * 존재하지 않는 migration 을 가리키면 {@code ZeroDowntimeMigrationLinterTest} 가 fail-closed 로 red 가 된다(2026-09-12 실측).
  *
- * <p>지우는 것은 **이미 사라진 파일에 대한 승인 기록**뿐이다 — 그 승인이 보호하던 대상이 투영본에
- * 존재하지 않으므로 보호가 줄지 않는다. adopter 가 새로 추가하는 migration 은 종전대로 전부 감사된다
- * (전방 보호 무변경). 본체 저장소의 registry 는 손대지 않는다.
- *
- * <p>가지친 결과는 {@code __registry.config/governance/zdm-waivers.json} 해시로 baseline 에 실린다 —
- * 즉 이 가지치기도 매니페스트에 흔적을 남긴다.
+ * <p>지우는 것은 **이미 사라진 파일에 대한 승인 기록**뿐이다 — adopter 가 새로 추가하는 migration 은
+ * 전부 감사된다(전방 보호 무변경). 본체 저장소의 registry 는 손대지 않으며, 가지친 결과는
+ * {@code __registry.config/governance/zdm-waivers.json} 해시로 baseline 에 실린다.
  */
 export function pruneZeroDowntimeWaivers(output) {
   const registryRelative = 'config/governance/zdm-waivers.json';
@@ -232,13 +228,7 @@ export function pruneZeroDowntimeWaivers(output) {
 }
 
 /**
- * 역사적 migration 검증을 제거한다 — 투영본은 원본 V2 체인을 검증된 V1 번들로 교체하므로 그것들이
- * 검사할 대상이 사라진다.
- *
- * <p>⚠ **이 42개는 전부 게이트 소스다**(`@Tag("schema-validation")` 실측 42/42). 그래서 제거 사실을
- * 승인 census 에 합류시켜야 한다 — 종전에는 이 함수가 {@code assertRemovedGatesAcknowledged} **뒤에**
- * 돌아, census 가 "제거된 게이트 0건" 이라고 말하면서 게이트 42개가 사라졌다(2026-09-12 실측).
- * 조용한 손실을 막으려고 만든 census 자신에 남아 있던 같은 구멍이다.
+ * 파일명 규칙에 걸리지 않는 과거 인가 리허설 시험인지 마커로 판별한다 — 범위가 바뀌면 제거하지 않고 실패한다.
  */
 export function isHistoricalAuthorizationRehearsal(name, source) {
   const markers = {
@@ -260,6 +250,12 @@ export function selectHistoricalMigrationTests(paths, readSource) {
     || isHistoricalAuthorizationRehearsal(basename(path), readSource(path)));
 }
 
+/**
+ * 역사적 migration 검증을 제거한다 — 투영본은 원본 V2 체인을 검증된 V1 번들로 교체하므로 검사 대상이 사라진다.
+ *
+ * <p>이 시험들은 전부 `@Tag("schema-validation")` 게이트 소스(2026-09-12 실측 42/42)이므로 제거 사실을 승인 census 에
+ * 합류시켜야 한다(`assertRemovedGatesAcknowledged` 보다 먼저 실행한다 — 뒤에 돌면 게이트 제거가 census 에 잡히지 않는다).
+ */
 export function pruneHistoricalMigrationTests(output) {
   const schemaTestRoot = join(output, ...HISTORICAL_SCHEMA_TEST_DIR.split('/'));
   const tests = selectHistoricalMigrationTests(walk(schemaTestRoot, path => path.endsWith('.java')), path => readFileSync(path, 'utf8'));
@@ -353,17 +349,9 @@ export function adaptGeneratedHarness(output) {
     },
   ];
   /*
-    ⚠ 조정 대상이 **이미 제거됐을 수 있다.** 하네스 린터는 자기가 검사하는 코드와 서로의
-    FQN 을 문자열로 품고 있어, 어떤 domain 을 제외하면 pruneJava 의 전이 제거가 린터까지
-    끌고 간다(core 프로필 실측: harness 39개 중 11개 제거).
-
-    종전에는 readFileSync 가 그대로 ENOENT 를 던져 **생성이 통째로 죽었다** — 그것도
-    "no such file or directory" 라는, 원인을 짐작할 수 없는 메시지로. core 프로필 생성이
-    그 때문에 불가능했다.
-
-    없는 파일은 건너뛰되 **조용히 넘기지 않는다** — 무엇을 건너뛰었는지 로그로 남긴다.
-    파일이 있는데 조정 지점을 못 찾는 것은 종전대로 fail 이다(하한을 낮추지 못한 채
-    투영본이 나가면 축소된 프로필에서 그 하네스가 영구 red 다).
+    조정 대상 하네스 린터는 자기가 검사하는 코드의 FQN 을 문자열로 품어, 어떤 domain 을 제외하면
+    pruneJava 의 전이 제거로 이미 사라져 있을 수 있다. 없는 파일은 건너뛰되 무엇을 건너뛰었는지 로그로 남긴다.
+    파일이 있는데 조정 지점을 못 찾는 것은 fail 이다(축소된 프로필에서 그 하네스가 영구 red 가 된다).
   */
   const skipped = [];
   for (const replacement of replacements) {

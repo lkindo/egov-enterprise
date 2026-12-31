@@ -77,14 +77,14 @@ export function BoardMakerWizard() {
   const router = useRouter();
   const confirm = useConfirm();
   const { toast } = useToast();
-  // [2026-09-26 DIP B4 P1] 게시판을 만들 수 있다고 메뉴·권한 화면에 들어갈 수 있는 것은 아니다.
+  // 게시판을 만들 수 있다고 메뉴·권한 화면에 들어갈 수 있는 것은 아니다.
   //   다른 화면으로 가는 길은 라우트 게이트와 같은 판정으로만 보인다.
   const { user } = useAuth();
   const canOpenMenus = canOpenPage(user, '/admin/system/menus');
   const canOpenBoardMasters = canOpenPage(user, BOARD_MASTER_LIST_ROUTE);
-  // [2026-10-23 ADR-0040 §5.3] 결과 화면의 주 동작은 운영 화면(게시판 관리 조회 권한)이다. 마법사 진입 권한이 그것을 함축하지 않는다.
+  // [ADR-0040 §5.3] 결과 화면의 주 동작은 운영 화면(게시판 관리 조회 권한)이다. 마법사 진입 권한이 그것을 함축하지 않는다.
   const canOpenBoardOperations = canOpenPage(user, '/admin/community/boards/master/[id]');
-  // [2026-10-26 ADR-0043 결정 1] 마법사는 게시판만 만든다 — 필요한 권한은 게시판 만들기(BBS_MST_CREATE) 하나다. 메뉴 권한이 없는
+  // [ADR-0043 결정 1] 마법사는 게시판만 만든다 — 필요한 권한은 게시판 만들기(BBS_MST_CREATE) 하나다. 메뉴 권한이 없는
   //   게시판 운영 담당자도 게시판을 만든다. 표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const canCreateBoard = canPermission(user, 'BBS_MST_CREATE');
   // 결과 화면의 갈래(표시 판정). 사용 전환은 기존 사용 상태 바꾸기 경로(BBS_MST_UPDATE)다(결정 2). 메뉴에 붙이기는 메뉴 관리의 새 메뉴
@@ -119,24 +119,24 @@ export function BoardMakerWizard() {
       atchPsbltyFileQty: 3,
       // 비우면(0) 게시판 상한 없이 서버 전역 상한만 적용한다(설계서 §5.3 — 용도와 무관하게 비워 둔다).
       atchPsbltyFileSz: 0,
-      // [2026-09-27 DIP B5 F9] 댓글·만족도·첨부 설정은 이제 서버가 집행한다. 기본값은 지금까지의 실제 동작(받음)이다.
+      // 댓글·만족도·첨부 설정은 서버가 집행하며 기본값은 받음이다.
       ansYn: 'Y',
       stsfdgYn: 'Y',
       fileAtchPsbltyYn: 'Y',
-      // [2026-10-23 ADR-0040 결정 3·6] 예약 게시는 기존 게시판 기본값(받지 않음)으로 시작한다 — 공지형 용도만 켠다.
+      // [ADR-0040 결정 3·6] 예약 게시는 기본값(받지 않음)으로 시작한다 — 공지형 용도만 켠다.
       rsvtPstgPsbltyYn: 'N',
-      // [2026-10-23 ADR-0040 결정 5·6] 상단 고정도 기존 게시판 기본값(허용 안 함 · 5건 · 30일)으로 시작한다 — 공지형 용도만 켠다.
+      // [ADR-0040 결정 5·6] 상단 고정도 기본값(허용 안 함 · 5건 · 30일)으로 시작한다 — 공지형 용도만 켠다.
       upendFixPsbltyYn: 'N',
       upendFixUplmtNocs: PIN_COUNT_DEFAULTS.upendFixUplmtNocs,
       upendFixBscDayCnt: PIN_COUNT_DEFAULTS.upendFixBscDayCnt,
-      // [2026-10-23 ADR-0040 결정 6·7] 비밀글 정책·추천 받기도 기존 게시판 기본값(없음·받음)으로 시작한다 — 질의응답형은 선택,
+      // [ADR-0040 결정 6·7] 비밀글 정책·추천 받기는 기본값(없음·받음)으로 시작한다 — 질의응답형은 선택,
       //   공지형은 추천을 받지 않는다.
       prvtPstPlcyCd: 'NONE',
       rcmdtnUseYn: 'Y',
       bbsTypeCd: DEFAULT_BOARD_TYPE.code,
       bbsAtrbCd: 'BBSA01',
       tmpltId: DEFAULT_BOARD_TYPE.templateId,
-      // [2026-10-23 ADR-0040 결정 1·§5.3] 사용 안 함으로 만든다 — 공개 준비를 마친 뒤 사용으로 바꾼다.
+      // [ADR-0040 결정 1·§5.3] 사용 안 함으로 만든다 — 공개 준비를 마친 뒤 사용으로 바꾼다.
       useYn: 'N',
       cmntySn: '',
     }
@@ -171,9 +171,7 @@ export function BoardMakerWizard() {
   }));
 
   /*
-    [2026-09-08 PD-CMTY-001] 귀속 후보 목록. 관리자 화면이므로 관리자용 목록을 쓴다
-    (사용 중지된 커뮤니티도 포함되지만, 그런 커뮤니티에 새 게시판을 붙일 이유가 없어
-    사용 중인 것만 후보로 둔다).
+    [PD-CMTY-001] 귀속 후보 목록 — 사용 중지된 커뮤니티에는 새 게시판을 붙일 이유가 없어 사용 중인 것만 후보로 둔다.
   */
   /* reusable-base:community:start */
   const {
@@ -209,9 +207,7 @@ export function BoardMakerWizard() {
   };
   const touch = (field: PurposeField) => { touchedRef.current.add(field); };
   /**
-   * 용도를 고르면 아직 직접 바꾸지 않은 칸만 채운다. 고르지 않음이면 아무것도 바꾸지 않는다.
-   * [2026-10-26 WIZ-10] 무엇을 채웠고 무엇을 남겼는지 바로 알린다 — 종전에는 조용히 값만 바꿔, 2단계를 지나치면 모르는 사이에
-   *   예약·고정·추천 설정이 정해졌다.
+   * 용도를 고르면 아직 직접 바꾸지 않은 칸만 채우고, 무엇을 채웠고 남겼는지 바로 알린다.
    */
   const applyPurpose = (id: string) => {
     setPurpose(id);
@@ -278,7 +274,7 @@ export function BoardMakerWizard() {
     setCurrentStep((prev) => Math.min(prev + 1, STEPS.length));
   };
   const prevStep = () => setCurrentStep((prev) => Math.max(prev - 1, 1));
-  // [2026-10-26 ADR-0043] 만들기 취소 — 목록으로 간다. 라우터 이동은 미저장 보호(useUnsavedChanges)를 거친다.
+  // [ADR-0043] 만들기 취소 — 목록으로 간다. 라우터 이동은 미저장 보호(useUnsavedChanges)를 거친다.
   const cancelWizard = () => {
     if (canOpenBoardMasters) router.push(BOARD_MASTER_LIST_ROUTE);
     else router.back();
@@ -322,8 +318,7 @@ export function BoardMakerWizard() {
         bbsExpln: data.bbsExpln,
         bbsTypeCd: data.bbsTypeCd,
         bbsAtrbCd: 'BBSA01', // Missing field causing 500 error
-        // [2026-08-29] 종전 토글은 저장될 뿐 집행자가 없어 걷어냈다. [2026-09-27 DIP B5 F9] 서버가 댓글(ansYn)·
-        //   만족도(stsfdgYn)·첨부(fileAtchPsbltyYn·파일 수·크기)를 집행하므로 토글을 되살린다.
+        // 서버가 댓글(ansYn)·만족도(stsfdgYn)·첨부(fileAtchPsbltyYn·파일 수·크기)를 집행한다.
         //   답글 가능 여부(ansPsbltyYn)는 여전히 집행자가 없어 기본값으로 둔다.
         ansPsbltyYn: 'N',
         ansYn: data.ansYn ?? 'Y',
@@ -332,28 +327,28 @@ export function BoardMakerWizard() {
         atchPsbltyFileQty: Number(data.atchPsbltyFileQty),
         atchPsbltyFileSz: Number(data.atchPsbltyFileSz),
         tmpltId: data.tmpltId,
-        // [2026-10-23 ADR-0040 결정 3·6] 예약 게시(새 미래 시작일을 받을지). 커뮤니티 마커 블록 앞에 둔다 — 투영에서 블록이 빠져도 남는다.
+        // [ADR-0040 결정 3·6] 예약 게시(새 미래 시작일을 받을지). 커뮤니티 마커 블록 앞에 둔다 — 투영에서 블록이 빠져도 남는다.
         rsvtPstgPsbltyYn: data.rsvtPstgPsbltyYn === 'Y' ? 'Y' : 'N',
-        // [2026-10-23 ADR-0040 결정 5·6] 상단 고정 허용·상한·기본 일수. 같은 이유로 커뮤니티 마커 블록 앞에 둔다.
+        // [ADR-0040 결정 5·6] 상단 고정 허용·상한·기본 일수. 같은 이유로 커뮤니티 마커 블록 앞에 둔다.
         upendFixPsbltyYn: data.upendFixPsbltyYn === 'Y' ? 'Y' : 'N',
         upendFixUplmtNocs: Number(data.upendFixUplmtNocs),
         upendFixBscDayCnt: Number(data.upendFixBscDayCnt),
-        // [2026-10-23 ADR-0040 결정 6·7] 비밀글 정책·추천 받기. 같은 이유로 커뮤니티 마커 블록 앞에 둔다(useYn 이 마지막이다).
+        // [ADR-0040 결정 6·7] 비밀글 정책·추천 받기. 같은 이유로 커뮤니티 마커 블록 앞에 둔다(useYn 이 마지막이다).
         prvtPstPlcyCd: data.prvtPstPlcyCd ?? 'NONE',
         rcmdtnUseYn: data.rcmdtnUseYn === 'N' ? 'N' : 'Y',
-        // [2026-09-08 PD-CMTY-001] 빈 값은 '귀속 없음' 이라 필드를 아예 보내지 않는다.
+        // [PD-CMTY-001] 빈 값은 '귀속 없음' 이라 필드를 아예 보내지 않는다.
         //   서버는 없는 커뮤니티 귀속을 404 로 거부한다.
         /* reusable-base:community:start */
         ...(data.cmntySn ? { cmntySn: Number(data.cmntySn) } : {}),
         /* reusable-base:community:end */
-        // [2026-10-23 ADR-0040 결정 1·§5.3] 사용 안 함으로 만든다 — 글을 준비한 뒤 결과 화면이나 운영 화면에서 사용으로 바꾼다.
+        // [ADR-0040 결정 1·§5.3] 사용 안 함으로 만든다 — 글을 준비한 뒤 결과 화면이나 운영 화면에서 사용으로 바꾼다.
         useYn: 'N'
       }, QUIET);
 
       // 식별자 없는 성공 응답은 결과를 모르는 것과 같다 — 아래 결과 모름 경로로 같은 이름의 게시판을 찾는다.
       if (!bbsId) throw new Error('board id missing');
       void queryClient.invalidateQueries({ queryKey: boardMasterKeys.lists() });
-      // [2026-10-26 ADR-0043 결정 1] 메뉴는 만들지 않는다 — 결과 화면이 '메뉴에 붙이기'로 메뉴 관리에 넘긴다.
+      // [ADR-0043 결정 1] 메뉴는 만들지 않는다 — 결과 화면이 '메뉴에 붙이기'로 메뉴 관리에 넘긴다.
       setCreatedBoard({ bbsId, bbsTtl: data.bbsTtl, communityBound: Boolean(data.cmntySn), inUse: false });
     } catch (error: unknown) {
       const serverErrors = extractFieldErrors(error);
@@ -366,7 +361,7 @@ export function BoardMakerWizard() {
         }
         if (firstNavigableField) void form.focusError(firstNavigableField, 'server');
       } else if (!form.applyServerErrors(error)) {
-        // [2026-10-26 WIZ-03·15] 서버 사유를 화면 문구로도 보인다. 결과를 모르면(응답 없음·5xx) 같은 이름으로 방금 만든 게시판을 찾는다.
+        // 서버 사유를 화면 문구로도 보인다. 결과를 모르면(응답 없음·5xx) 같은 이름으로 방금 만든 게시판을 찾는다.
         const reason = responseStatus(error) === null ? undefined : userFacingErrorMessage(error);
         const detail = reason ? ` ${reason}` : '';
         if (writeOutcomeUnknown(error)) {
@@ -384,7 +379,7 @@ export function BoardMakerWizard() {
   };
 
   /**
-   * [2026-10-26 ADR-0043 결정 2] 지금 사용으로 바꾸기. 기존 사용 상태 바꾸기 경로(BBS_MST_UPDATE, 변경 이력·버전)를 쓴다 — 마법사가
+   * [ADR-0043 결정 2] 지금 사용으로 바꾸기. 기존 사용 상태 바꾸기 경로(BBS_MST_UPDATE, 변경 이력·버전)를 쓴다 — 마법사가
    * 사용 중으로 만들지 않는다(ADR-0040 결정 1). 이용자에게 여는 동작이라 확인을 거친다.
    */
   const switchBoardToUse = async () => {
@@ -436,7 +431,7 @@ export function BoardMakerWizard() {
   };
 
   /**
-   * [2026-10-26 ADR-0043 결정 1] 메뉴에 붙이기 — 게시판 이용 화면 주소와 이름, 돌아갈 곳을 메뉴 관리에 넘긴다. 메뉴 관리가 새 메뉴 위치
+   * [ADR-0043 결정 1] 메뉴에 붙이기 — 게시판 이용 화면 주소와 이름, 돌아갈 곳을 메뉴 관리에 넘긴다. 메뉴 관리가 새 메뉴 위치
    * 고르기를 열고, 저장은 메뉴 관리의 구조 저장이 권한을 집행한다. 넘기지 못하면 이동하지 않고 주소를 직접 등록하도록 안내한다.
    */
   const attachMenu = () => {
@@ -529,10 +524,7 @@ export function BoardMakerWizard() {
 
       {/* Main Content Card */}
       <Card className="overflow-hidden rounded-md border border-border bg-card py-0 shadow-none">
-        {/* [2026-07-26] 프로덕션 코드에 남아 있던 디버그 로그 제거. 검증 실패는 폼 UI(필드별 메시지)가
-     이미 사용자에게 알리므로 콘솔 출력은 정보 가치가 없다. 게다가 E2E 의 콘솔 오류 가드가 이를
-     금지 로그로 잡아 테스트를 실패시켰다(Validation Edge Case: Creation Failure with Empty Name).
-     진단이 필요하면 개발 모드 조건부로 출력할 것. */}
+        {/* 검증 실패는 필드별 폼 UI 로 알리므로 콘솔 출력은 두지 않는다(E2E 콘솔 오류 가드). */}
         <form
           onSubmit={(event) => {
             // 마지막 단계 전의 제출(이름 칸 Enter 의 암묵 제출 등)은 만들지 않고 '다음 단계로'와 같게 다룬다 — 2·3단계 확인을 건너뛰지 않게.

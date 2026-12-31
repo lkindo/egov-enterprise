@@ -56,8 +56,7 @@ import Link from 'next/link';
 import { canOpenPage } from '@/lib/auth/page-access';
 /* reusable-base:board:end */
 
-// [2026-08-29] 생성 DTO 가 이제 길이·필수를 스스로 말한다(백엔드 @Size/@NotBlank 추가).
-// 여기서는 사용자에게 보일 한국어 사유만 덧입힌다 — 제약 자체를 여기서 창작하지 않는다.
+// 생성 DTO(@Size/@NotBlank) 위에 사용자에게 보일 한국어 사유만 덧입힌다 — 제약을 여기서 창작하지 않는다.
 export const templateFormSchema = TemplateDtoSchema.pick({
   tmpltId: true,
   tmpltNm: true,
@@ -65,8 +64,7 @@ export const templateFormSchema = TemplateDtoSchema.pick({
   tmpltPath: true,
   useYn: true,
 }).extend({
-  // [2026-08-29] tmpltId 는 PK 이자 NOT NULL 인데 폼이 아예 묻지 않아 **등록이 언제나 실패**했다.
-  //   엔티티에 생성 전략이 없고 서버도 값을 만들지 않는다 — 사용자가 정하는 업무 키다.
+  // tmpltId 는 PK 이자 NOT NULL 이며 서버가 생성하지 않는 사용자 지정 업무 키다.
   tmpltId: TemplateDtoSchema.shape.tmpltId.trim()
     .min(1, '템플릿 ID를 입력해 주세요.')
     .max(20, '템플릿 ID는 최대 20자까지 입력할 수 있습니다.'),
@@ -122,9 +120,7 @@ export default function TemplateAdminClient({
 }) {
   const initialTemplates = use(templatesPromise);
   const { toast } = useToast();
-  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다. 이 화면은 조회 권한(TEMPLATE_READ)만으로 들어올 수 있어,
-  //   종전에는 등록·수정·삭제가 모두 보였고 폼을 다 채운 뒤에야 403 을 만났다.
-  //   표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
+  // 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로 집행된다, H3).
   const { user } = useAuth();
   const canCreateTemplate = canPermission(user, 'TEMPLATE_CREATE');
   const canUpdateTemplate = canPermission(user, 'TEMPLATE_UPDATE');
@@ -139,8 +135,7 @@ export default function TemplateAdminClient({
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newTemplate, setNewTemplate] = useState<TmplatInfo>(EMPTY_TEMPLATE);
   /**
-   * 수정 대상 ID. null 이면 등록 다이얼로그다.
-   * 종전에는 등록·조회만 가능했다(감사 D11-02). 템플릿 ID 는 PK 라 수정 모드에서 잠근다.
+   * 수정 대상 ID. null 이면 등록 다이얼로그다. 템플릿 ID 는 PK 라 수정 모드에서 잠근다.
    */
   const [editingId, setEditingId] = useState<string | null>(null);
   const deleteFlight = useSingleFlight<string>();

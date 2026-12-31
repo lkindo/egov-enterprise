@@ -54,8 +54,8 @@ const optionalEndTimeSchema = LoginPolicyDtoSchema.shape.endTm
   .or(z.literal(''));
 
 /**
- * 저장된 접속 허용 시각을 폼 값(HH:mm)으로 옮긴다(2026-11-25). 서버는 이제 HH:mm 으로 저장하지만 그 전 행에는 옛 표기(0900)가
- * 남아 있어, 그대로 채우면 IP 만 고치려 해도 시각 검증에 막혔다. 공백뿐인 값은 시간창 없음이다.
+ * 저장된 접속 허용 시각을 폼 값(HH:mm)으로 옮긴다. 옛 표기(0900)가 남아 있는 행도 편집 가능하게 보정하고,
+ * 공백뿐인 값은 시간창 없음으로 다룬다.
  */
 export function toClockInput(value?: string | null): string {
   const trimmed = (value ?? '').trim();
@@ -78,7 +78,7 @@ export const loginPolicySchema = LoginPolicyDtoSchema.extend({
   endTm: true,
   otpUseYn: true,
 }).superRefine((values, ctx) => {
-  // [2026-09-26 DIP B4 P8] 접속 허용 시간은 시작·종료가 짝이다 — 한쪽만 있으면 서버도 400 으로 거부한다.
+  // 접속 허용 시간은 시작·종료가 짝이다 — 한쪽만 있으면 서버도 400 으로 거부한다.
   const hasStart = values.bgngTm !== '';
   const hasEnd = values.endTm !== '';
   if (hasStart && !hasEnd) {
@@ -133,8 +133,7 @@ export default function LoginPolicyAdminClient() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
-  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다. 이 화면은 조회 권한(LOGIN_POL_READ)만으로 들어올 수 있어,
-  //   종전에는 폼을 다 채운 뒤에야 403 을 만났다. 정책이 없는 사용자의 저장은 등록, 있는 사용자의 저장은 수정이다.
+  // 쓰기 버튼은 그 동작의 기능 권한으로 보인다. 정책이 없는 사용자의 저장은 등록, 있는 사용자의 저장은 수정이다.
   //   표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const { user } = useAuth();
   const canCreatePolicy = canPermission(user, 'LOGIN_POL_CREATE');
@@ -142,11 +141,7 @@ export default function LoginPolicyAdminClient() {
   const canDeletePolicy = canPermission(user, 'LOGIN_POL_DELETE');
   const [selectedPolicy, setSelectedPolicy] = useState<LoginPolicy | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  /**
-   * [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다.
-   * 그보다 앞서는 수동 fetch + try/catch 라 조회 실패 시 목록이 빈 배열로 남아
-   * '데이터 없음'으로 위장됐다(토스트만 뜨고 화면은 정상처럼 보임).
-   */
+  /** 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). */
   const [searchKeyword, setSearchKeyword] = useState('');
   const [resetToken, setResetToken] = useState(0);
   // PII 화면(사용자 ID·성명): 검색어와 조건은 sessionStorage 에 저장하지 않고 메모리에만 둔다.
@@ -175,7 +170,7 @@ export default function LoginPolicyAdminClient() {
       otpUseYn: 'N',
     }
   });
-  // [2026-10-01] 폼에 입력이 있으면 Esc·배경·X 닫기 전에 확인한다(StandardModal 과 같은 보호). 저장 중에는 닫지 않는다.
+  // 폼에 입력이 있으면 Esc·배경·X 닫기 전에 확인한다(StandardModal 과 같은 보호). 저장 중에는 닫지 않는다.
   const unsavedGuard = useUnsavedCloseGuard({
     isOpen: isEditModalOpen,
     onClose: () => setIsEditModalOpen(false),
@@ -210,7 +205,7 @@ export default function LoginPolicyAdminClient() {
   const data: LoginPolicy[] = pageData?.list || [];
   const totalPage = pageData?.totalPage || 1;
   const total = pageData?.total || 0;
-  // [2026-11-08 화면 용어 원장 후속] 받은 목록이 없으면(조회 중·오프라인 일시 정지·오류) 건수를 0 으로 말하지 않는다.
+  // 받은 목록이 없으면(조회 중·오프라인 일시 정지·오류) 건수를 0 으로 말하지 않는다.
   const countsKnown = !error && pageData !== undefined;
 
   const handleEdit = (policy: LoginPolicy) => {
@@ -226,23 +221,12 @@ export default function LoginPolicyAdminClient() {
   };
 
   /*
-    [2026-09-08] 신규 등록 경로를 붙인다.
-
-    목록(searchLoginPolicies)은 **전체 사용자**를 좌측 조인으로 돌려주고 regYn 이 정책 존재
-    여부다. 그런데 화면에는 등록 경로가 없어, 정책이 없는 사용자(regYn='N')를 골라 저장하면
-    서버 updateLoginPolicy 가 findById(...).orElseThrow 로 **404** 를 냈다 — 새 사용자에게
-    IP 제한·허용 시간대·OTP 를 걸 방법이 없었다(operation-consumer-census 축 1 이
-    insertLoginPolicy 를 소비 0 으로 지목).
+    목록(searchLoginPolicies)은 전체 사용자를 좌측 조인으로 돌려주고 regYn 이 정책 존재 여부다.
+    정책이 없는 사용자(regYn='N')는 신규 등록(insertLoginPolicy)으로 저장해야 한다(updateLoginPolicy 는 404).
   */
   /*
-    [2026-09-08] 정책 해제(삭제) 배선.
-
-    ⚠ 정책을 **비우는 것**(lmtYn='N'·ipAddr='')과 **지우는 것**은 다르다. 비우면 행이 남아
-    목록에 regYn='Y'(정책 보유)로 계속 표시되고, 지워야 regYn='N'(정책 없음)이 된다. 즉
-    화면에는 정책을 완전히 해제할 방법이 없었다 — 등록 경로와 짝이 되는 기능 부재였다.
-
-    정책이 없는 사용자(regYn='N')에게는 이 액션을 노출하지 않는다. 서버가 404 를 낼 뿐이고,
-    사용자에게는 "지울 것이 없는데 삭제 버튼이 있는" 상태가 된다.
+    정책 해제(삭제)는 정책을 비우는 것(lmtYn='N'·ipAddr='')과 다르다 — 행을 지워야 regYn='N' 이 된다.
+    정책이 없는 사용자에게는 서버가 404 만 내므로 이 액션을 노출하지 않는다.
   */
   const releaseFlight = useSingleFlight<string>();
 
@@ -277,7 +261,7 @@ export default function LoginPolicyAdminClient() {
       if (isNew) {
         await loginPolicyAdminService.createLoginPolicy(selectedPolicy.userId, payload as Partial<LoginPolicy>);
       } else {
-        // [2026-11-25 V2_155] 연 정책의 버전을 함께 보낸다 — 그 사이 다른 관리자가 고쳤으면 서버가 409 로 거부한다.
+        // [V2_155] 연 정책의 버전을 함께 보낸다 — 그 사이 다른 관리자가 고쳤으면 서버가 409 로 거부한다.
         await loginPolicyAdminService.saveLoginPolicy(selectedPolicy.userId, {
           ...(payload as Partial<LoginPolicy>),
           ...(selectedPolicy.version != null ? { version: selectedPolicy.version } : {}),
@@ -492,11 +476,7 @@ export default function LoginPolicyAdminClient() {
       )}
       toolbarActions={(
         <>
-          {/*
-            종전에는 이 수치들이 96px 아이콘 박스를 가진 지표 카드 3장이었다. 전체 건수는 셸의
-            총 건수가 이미 말하므로 중복이고, 나머지 둘은 **현재 페이지에서만** 셀 수 있는 값이라
-            그 범위를 문구로 함께 말한다(종전에는 배지로 말했다 — 사실은 그대로 보존한다).
-          */}
+          {/* 전체 건수는 셸의 총 건수가 이미 말하므로 반복하지 않고, 현재 페이지에서만 셀 수 있는 두 수치의 범위를 함께 표시한다. */}
           {countsKnown && (
           <span className="text-[length:var(--font-size-body)] text-muted-foreground tabular-nums">
             현재 페이지 · 기존 OTP 설정 {otpEnabledCount}건 · 접속 제한 {restrictedCount}건

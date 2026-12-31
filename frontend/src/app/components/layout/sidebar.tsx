@@ -88,10 +88,10 @@ export function Sidebar({
     placeholderData: undefined,
     throwOnError: false,
   });
-  // [2026-10-01] 배정된 메뉴 가운데 라우트 게이트가 통과시킬 것만 보인다(openableMenus 주석).
+  // 배정된 메뉴 가운데 라우트 게이트가 통과시킬 것만 보인다(openableMenus 주석).
   const topMenus = useMemo(() => openableMenus(assignedTopMenus, user), [assignedTopMenus, user]);
 
-  // [2026-10-01] 즐겨찾기를 사이드바에서도 쓴다 — 종전에는 Ctrl+K 명령 센터 안에만 있었다. 명령 센터와 같이
+  // 즐겨찾기는 지금 열 수 있는 메뉴 트리와 메뉴 번호로 맞춰 회수된 메뉴를 숨긴다.
   //   지금 열 수 있는 메뉴 트리와 메뉴 번호로 맞춰, 배정이 회수된 메뉴는 보이지 않는다.
   const {
     bookmarks, unavailableCount: serverUnavailableCount,
@@ -142,9 +142,7 @@ export function Sidebar({
 
   return (
     <>
-      {/* [2026-10-19] 좁은 화면 서랍의 배경막. 애니메이션 라이브러리 없이 CSS 로 나타나고 사라진다 — 닫히면 hidden 이라
-          접근성 트리·클릭에서 빠지고, 나타날 때는 @starting-style(starting:), 사라질 때는 display 의 discrete 전환으로 0.3초 흐려진다.
-          동작 줄이기를 고르면 globals.css 의 reduced-motion 규칙이 전환을 즉시 끝낸다. */}
+      {/* 좁은 화면 서랍 배경막 — @starting-style 과 discrete display 전환을 CSS 로 처리한다(reduced-motion 존중). */}
       <button
         type="button"
         hidden={!isSidebarOpen}
@@ -214,7 +212,7 @@ export function Sidebar({
               <X size={20} className="text-muted-foreground" />
             </Button>
           </div>
-          {/* [2026-11-26 ADR-0063] 서랍으로 쓰는 폭(lg 미만, 머리글에 언어 선택기를 둘 자리가 없는 폭)은 서랍 맨 위에서 언어를 고른다. */}
+          {/* [ADR-0063] 서랍 폭(lg 미만)은 머리글 대신 서랍 맨 위에서 언어를 고른다. */}
           <LocaleSwitcher className="mb-6 self-start lg:hidden" />
 
           <nav
@@ -312,7 +310,7 @@ export function Sidebar({
                 ))}
               </div>
             ) : menus.length === 0 ? (
-              /* [2026-10-01] 조회 실패와 '배정된 메뉴 없음' 을 같은 문구로 말하지 않는다 — 실패면 다시 시도를 둔다. */
+              /* 조회 실패와 '배정된 메뉴 없음' 을 구분한다 — 실패 시 다시 시도 제공. */
               <div className="space-y-3 p-8 text-center text-muted-foreground">
                 <Database size={32} className="mx-auto" aria-hidden="true" />
                 {topMenusFailed || leftMenusFailed ? (

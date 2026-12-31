@@ -112,7 +112,7 @@ function exposureShort(exposure: MenuExposure): string {
  * 설정 편집·영구 삭제는 운영 화면의 설정 탭으로 옮겼다. 행의 단건 비활성화는 일괄 사용 상태 바꾸기로 흡수했다 — 사용 안 함으로
  * 바꾸는 대상에 앱이 ID 로 직접 쓰는 게시판이 있으면 같은 확인에서 사용처를 나열한다.
  *
- * [2026-10-26 ADR-0043, G4] 게시판 이름은 운영 화면 링크(게시물 탭 — 게시물 조회 대행 권한이 없으면 설정 탭)이고, 행마다 탭 바로가기를
+ * [ADR-0043, G4] 게시판 이름은 운영 화면 링크(게시물 탭 — 조회 대행 권한이 없으면 설정 탭)이고, 행마다 탭 바로가기를
  * 둔다. 메뉴 연결 칸 위에 상태 요약을, '이용 범위' 열에 커뮤니티 귀속을 보인다. '메뉴 연결' 조회 조건은 현재 페이지의 행만 거르고
  * 그 범위를 화면에 밝힌다 — 다른 페이지의 게시판을 '해당 없음'으로 말하지 않는다.
  */
@@ -225,7 +225,7 @@ export function BoardMasterListClient() {
         const usage = status === 'N'
           ? targets.map((item) => ({ item, notes: boardUsageNotes(item.bbsId, item.designations) })).filter(({ notes }) => notes.length > 0)
           : [];
-        // [2026-10-26 ADR-0043 1차 SET-03] 닫는 게시판을 가리키며 일반 그룹에 보이는 메뉴 — 게시판을 닫아도 메뉴는 남으므로 함께 알린다.
+        // [ADR-0043 SET-03] 닫는 게시판을 가리키며 일반 그룹에 보이는 메뉴 — 게시판을 닫아도 메뉴는 남으므로 함께 알린다.
         //   메뉴 원천을 판정할 수 없는 게시판과, 연결은 찾았지만 보이는 그룹을 판정하지 못한 메뉴(그룹 확인 권한 없음·조회 실패)는
         //   '없음'으로 추정하지 않고 확인하라고 말한다 — 설정 탭 검토(activeLinkedMenus)와 같은 판정이다.
         const exposedMenus = status === 'N'
@@ -337,7 +337,7 @@ export function BoardMasterListClient() {
     {
       header: '화면 유형',
       accessor: (board: BoardMasterSummary) => {
-        // [2026-10-26 ADR-0043 결정 5] 이름은 실제 화면을 정하는 템플릿으로 정한다. 유형 코드 짝이 정본과 다르면 그 사실을 덧붙인다.
+        // [ADR-0043 결정 5] 이름은 실제 화면을 정하는 템플릿으로 정한다. 유형 코드 짝이 정본과 다르면 그 사실을 덧붙인다.
         const type = boardTypeDisplay(board.bbsTypeCd, board.tmpltId);
         return (
           <div className="min-w-0 text-left">
@@ -398,8 +398,7 @@ export function BoardMasterListClient() {
     {
       header: '작업',
       accessor: (board: BoardMasterSummary) => {
-        // [2026-09-08] 사용 안 함 게시판은 이용 화면을 열 수 없다는 사실을 누르기 전에 밝힌다.
-        // [2026-10-23 ADR-0040 결정 1] 조회 대행 권한자는 사용 안 함 게시판도 연다 — 운영 화면의 같은 단추와 같은 판정이다.
+        // 사용 안 함 게시판은 이용 화면을 열 수 없음을 누르기 전에 밝히며, 조회 대행 권한자는 연다(ADR-0040 결정 1).
         const isOpenable = board.useYn === 'Y' || canReadAllPosts;
         const openLabel = isOpenable
           ? `${board.bbsTtl} 이용 화면 열기`
