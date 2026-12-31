@@ -50,16 +50,26 @@ public final class ReleaseSmokeProbe {
         if (args.length == 1 && args[0].equals("encrypt")) {
             Object cipher = converterType.getMethod("convertToDatabaseColumn", String.class).invoke(converter, PLAIN);
             System.out.println("EGOV_PROBE=" + cipher);
-        } else if (args.length == 1 && args[0].equals("verify")) {
+        } else if (args.length == 1 && (args[0].equals("verify") || args[0].equals("verify-saved"))) {
             String cipher = new String(System.in.readNBytes(1024), StandardCharsets.UTF_8).trim();
-            Object plain = converterType.getMethod("convertToEntityAttribute", String.class).invoke(converter, cipher);
-            if (!PLAIN.equals(plain)) throw new IllegalStateException("Cipher readback mismatch");
-            // The wrong-key control must fail using the actual packaged crypto implementation.
-            boolean rejected = false;
-            var decrypt = crypto.getClass().getMethod("decrypt", byte[].class, String.class);
-            try { decrypt.invoke(crypto, Base64.getDecoder().decode(cipher), "wrong-owned-probe-key"); }
-            catch (InvocationTargetException expected) { rejected = true; }
-            if (!rejected) throw new IllegalStateException("Wrong key was accepted");
+            boolean keyring = args[0].equals("verify-saved");
+            if (keyring) {
+                Class.forName("nuri.business.core.config.RrnoKeyringConfiguration").getConstructor(String.class, String.class)
+                        .newInstance(System.getenv("RRNO_ACTIVE_KEY_ID"), System.getenv("RRNO_KEYS_JSON"));
+            }
+            var read = converterType.getMethod("convertToEntityAttribute", String.class);
+            if (!PLAIN.equals(read.invoke(converter, cipher))) throw new IllegalStateException("Cipher readback mismatch");
+            if (keyring) {
+                String id = System.getenv("RRNO_ACTIVE_KEY_ID");
+                Class.forName("nuri.business.domain.common.RrnoKeyring").getMethod("configure", String.class, java.util.Map.class)
+                        .invoke(null, id, java.util.Map.of(id, Base64.getEncoder().encodeToString(new byte[32])));
+            }
+            try {
+                if (keyring) read.invoke(converter, cipher);
+                else crypto.getClass().getMethod("decrypt", byte[].class, String.class)
+                        .invoke(crypto, Base64.getDecoder().decode(cipher), "wrong-owned-probe-key");
+                throw new IllegalStateException("Wrong key was accepted");
+            } catch (InvocationTargetException expected) { /* Both formats must reject a different key. */ }
             System.out.println("EGOV_PROBE=verified");
         } else throw new IllegalArgumentException("Invalid probe mode");
     }

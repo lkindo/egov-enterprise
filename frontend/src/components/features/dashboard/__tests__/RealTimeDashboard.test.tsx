@@ -10,9 +10,10 @@ const subscribe = vi.fn((destination: string, handler: (message: { body: string 
 });
 
 const connection = vi.hoisted(() => ({ isConnected: true }));
+const client = { subscribe };
 
 vi.mock('@/contexts/websocket-context', () => ({
-  useWebSocket: () => ({ client: { subscribe }, isConnected: connection.isConnected }),
+  useWebSocket: () => ({ client: connection.isConnected ? client : null, isConnected: connection.isConnected }),
 }));
 
 describe('RealTimeDashboard', () => {
@@ -143,6 +144,27 @@ describe('RealTimeDashboard', () => {
     expect(screen.getByRole('status')).toHaveTextContent('실시간 연결됨');
     expect(() => view.unmount()).not.toThrow();
     expect(unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it('같은 클라이언트로 다시 연결해도 새 구독의 첫 통계가 올 때까지 이전 숫자를 보여주지 않는다', () => {
+    const view = render(<RealTimeDashboard />);
+    const previous = handlers.get('/topic/dashboard/stats')!;
+    const frame = (activeUsers: number) => ({ body: JSON.stringify({ activeUsers, visitsPerMinute: 3, newPosts: 4 }) });
+    act(() => previous(frame(7)));
+    const sessions = () => screen.getByText('실시간 연결 세션(이 서버)').previousElementSibling;
+    expect(sessions()).toHaveTextContent('7');
+
+    connection.isConnected = false;
+    view.rerender(<RealTimeDashboard />);
+    expect(screen.getAllByText('—')).toHaveLength(3);
+    connection.isConnected = true;
+    view.rerender(<RealTimeDashboard />);
+    act(() => previous(frame(9)));
+    expect(screen.getByText('· 통계 수신 대기 중')).toBeInTheDocument();
+    expect(screen.getAllByText('—')).toHaveLength(3);
+    act(() => handlers.get('/topic/dashboard/stats')!(frame(1)));
+    expect(sessions()).toHaveTextContent('1');
+    expect(screen.queryByText('· 통계 수신 대기 중')).not.toBeInTheDocument();
   });
 
   it('연결이 끊기면 연결 상태만 말하고 대기 문구를 덧붙이지 않는다', () => {

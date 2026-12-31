@@ -208,11 +208,48 @@ function domainDestination(root, { module, pkg }, created) {
   return directory;
 }
 
+function scaffoldDomain(name) {
+  check(typeof name === 'string' && /^[A-Z][A-Za-z0-9]{0,49}$/u.test(name), 'Expected a PascalCase domain name (1–50 ASCII letters or digits)');
+  // 접미사를 붙여 Java 예약어와 Windows 장치명이 패키지 경로가 되지 않게 한다.
+  const pkg = `local.${name.toLowerCase()}domain`;
+  const java = (suffix, body) => ({ name: `${name}${suffix}.java`, content: `package ${pkg};\n\n${body}\n` });
+  return { module: 'business-app', pkg, sources: [
+    java('Draft', `public record ${name}Draft(String title) {
+    public ${name}Draft {
+        if (title == null || title.isBlank()) {
+            throw new IllegalArgumentException("Title is required");
+        }
+        title = title.strip();
+    }
+}`),
+    java('Repository', `public interface ${name}Repository {
+    ${name}Draft save(${name}Draft draft);
+}`),
+    java('Service', `import java.util.Objects;
+
+public final class ${name}Service {
+    private final ${name}Repository repository;
+
+    public ${name}Service(${name}Repository repository) {
+        this.repository = Objects.requireNonNull(repository);
+    }
+
+    public ${name}Draft create(String title) {
+        return repository.save(new ${name}Draft(title));
+    }
+}`),
+  ] };
+}
+
 /** 여러 패키지를 한 번에 등록한다. 일부만 남으면 패키지 사이 참조가 끊어진다. */
-export function addIndependentDomain(root, source, reason, moduleSources = [], trees = []) {
+export function addIndependentDomain(root, source, reason, moduleSources = [], trees = [], scaffold) {
   check(upstreamRelinquished(root), 'Independent domains require upstream relinquishment');
-  return importDomain(root, copied => extendIndependentJava(root, reason, undefined, undefined, new Set(copied)),
-    source, moduleSources, trees);
+  const register = copied => extendIndependentJava(root, reason, undefined, undefined, new Set(copied));
+  if (scaffold !== undefined) {
+    check(!source && !moduleSources.length && !trees.length, 'Cannot combine --scaffold with imports');
+    return installDomain(root, register, [scaffoldDomain(scaffold)]);
+  }
+  return importDomain(root, register, source, moduleSources, trees);
 }
 
 function importDomain(root, register, source, moduleSources = [], trees = []) {
@@ -235,6 +272,10 @@ function importDomain(root, register, source, moduleSources = [], trees = []) {
     packages.push(...readDomainTree(directory, module, parts));
   }
   check(packages.length, 'Specify --from, --from-module or --from-tree with Java sources');
+  return installDomain(root, register, packages);
+}
+
+function installDomain(root, register, packages) {
   check(new Set(packages.map(entry => entry.pkg)).size === packages.length,
     'Specify distinct Java packages');
   for (const entry of packages) domainDestination(root, entry);
@@ -345,11 +386,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [register or add-domain: (--from DIR | --from-module MODULE=DIR | --from-tree MODULE[:PACKAGE]=DIR)...] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: --scaffold NAME] [register or add-domain: (--from DIR | --from-module MODULE=DIR | --from-tree MODULE[:PACKAGE]=DIR)...] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
     for (let i = 0; i < args.length; i += 2) {
       const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]);
       const source = ['register', 'add-domain'].includes(command) && ['--from', '--from-module', '--from-tree'].includes(args[i]);
-      check((change || source || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
+      const scaffold = command === 'add-domain' && args[i] === '--scaffold' && options.scaffold === undefined;
+      check((change || source || scaffold || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
       if (source || change) (options[args[i].slice(2)] ??= []).push(args[i + 1]);
       else options[args[i].slice(2)] = args[i + 1];
     }
@@ -357,7 +399,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (command === 'status') {
       console.log(JSON.stringify(adopterStatus(resolve(options.root))));
     } else if (command === 'add-domain') {
-      console.log(JSON.stringify(addIndependentDomain(resolve(options.root), options.from, options.reason, options['from-module'], options['from-tree'])));
+      console.log(JSON.stringify(addIndependentDomain(resolve(options.root), options.from, options.reason, options['from-module'], options['from-tree'], options.scaffold)));
     } else if (command === 'extend-java') {
       console.log(JSON.stringify(extendIndependentJava(resolve(options.root), options.reason, options['move-from'], options.remove)));
     } else if (command === 'verify') {

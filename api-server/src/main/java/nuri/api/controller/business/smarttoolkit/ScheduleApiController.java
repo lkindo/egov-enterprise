@@ -57,7 +57,7 @@ public class ScheduleApiController {
     private final ScheduleService egovScheduleService;
     private final ScheduleAttendanceService scheduleAttendanceService;
 
-    @Operation(summary = "일정 목록 조회", description = "사용자가 담당자인 일정 목록을 페이징하여 조회합니다.")
+    @Operation(summary = "일정 목록 조회", description = "로그인 사용자가 담당하는 개인 주관 일정을 페이지별로 조회합니다. 부서·전사 공식 일정은 담당자여도 제외합니다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#getScheduleList')")
     public ResponseEntity<ApiResponse<PageResponse<ScheduleDto>>> getScheduleList(

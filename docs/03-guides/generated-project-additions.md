@@ -95,6 +95,25 @@ node scripts/adopter-project.mjs verify
 
 생성 당시 또는 해제 전에 등록한 파일은 위 명령으로 삭제하거나 옮길 수 없다. 제외된 파일을 복원하거나 단순 클래스명이 기존·제외 타입과 겹치는 파일을 추가할 수도 없다. 새 엔티티·API처럼 다른 모집단이나 인가 계약도 바뀌는 기능은 이 명령만으로 검증을 통과할 수 없다. 새 권한과 조회 API가 필요하면 위의 추가 전용 등록을 결속 해제 **전에** 마친다.
 
+### 새 업무 도메인 뼈대 생성
+
+원본 결속을 해제한 프로젝트에서 새 업무를 시작할 때는 다음과 같이 실행한다. 기존 Java 소스가 있으면 [패키지 가져오기](#새-업무-패키지-가져오기)를 쓴다.
+
+```sh
+node scripts/adopter-project.mjs add-domain --scaffold ExpenseClaim --reason "기관 경비 신청 업무의 초안과 서비스를 추가한다"
+node scripts/adopter-project.mjs verify
+```
+
+이 명령은 `business-app/src/main/java/local/expenseclaimdomain/`에 세 파일을 만들고 한 번에 등록한다.
+
+- `ExpenseClaimDraft`는 제목이 `null`이거나 Java의 `String.isBlank()`가 참이면 거부하고 `strip()`으로 앞뒤 공백을 제거한다. 줄 바꿈 없는 공백(NBSP) 처리 등 업무별 검증은 여기에 추가한다.
+- `ExpenseClaimRepository`는 초안을 저장하는 인터페이스다. 저장 방식은 도입처가 구현한다.
+- `ExpenseClaimService`는 생성자로 저장소를 받아 `create(title)`에서 초안을 검증하고 저장한다.
+
+이름은 영문 대문자로 시작하는 영문자·숫자 1~50자로 지정한다. 패키지명은 `local.` 뒤에 이름을 소문자로 바꾸고 `domain`을 붙인다. 한 번에 이름 하나만 지정하며 가져오기 옵션과 함께 쓸 수 없다. 기존 패키지에 파일이 있거나 등록되지 않은 다른 Java 파일이 있으면 중단한다. 등록에 실패하면 이번에 생성한 파일을 걷어 낸다.
+
+DB 테이블·엔티티·API·화면·권한은 생성하지 않는다. 원본 인증과 환경 승인 상태는 바뀌지 않는다.
+
 ### 새 업무 패키지 가져오기
 
 원본 결속을 해제한 뒤 저장소 밖에서 패키지마다 폴더를 하나씩 준비한다. 한 폴더의 Java 파일은 같은 패키지를 선언해야 한다. `--from`을 여러 번 주면 서로 다른 패키지를 한 번에 등록한다. 아래 예는 `local.forms`와 `local.rules`를 함께 추가한다.

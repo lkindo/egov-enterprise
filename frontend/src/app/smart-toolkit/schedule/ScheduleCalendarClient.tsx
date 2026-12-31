@@ -461,9 +461,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
               month={currentDate}
               onMonthChange={(month) => { setCurrentDate(month); setSelectedDate(undefined); }}
               fixedWeeks
-              // 일정이 있는 날에 강조 표시. modifiersClassNames 는 클래스 1개만 붙일 수 있어
-              // '건수' 같은 가변 정보는 표현할 수 없다(react-day-picker v9 제약).
               modifiers={{ hasSchedule: scheduleDates }}
+              modifiersLabels={{ hasSchedule: '일정 있음' }}
               modifiersClassNames={{ hasSchedule: 'font-bold text-primary underline decoration-2 underline-offset-4' }}
               // 래퍼 기본 셀 크기는 Popover 선택기용(h-9 w-9)이라 sm 부터 월간 뷰에 맞게 키운다.
               // 칸은 줄지 않는 고정 폭이라, sm 미만은 36px 칸과 작은 여백으로 7칸을 320px 폭 안에 둔다.
