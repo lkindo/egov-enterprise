@@ -39,8 +39,8 @@ describe('survey query ownership', () => {
     expect(service.getSurveys).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '만족도' }, { signal });
 
     service.getSurveys.mockResolvedValueOnce({ list: [], total: 0 });
-    const filtered = surveyListOptions(1, 20, '만족도', 'ACTIVE', false);
-    expect(filtered.queryKey).toEqual(['surveys', 'list', { page: 1, size: 20, keyword: '만족도', status: 'ACTIVE', responded: false }]);
+    const filtered = surveyListOptions(1, 20, '만족도', 'ACTIVE', false, '20261001');
+    expect(filtered.queryKey).toEqual(['surveys', 'list', { page: 1, size: 20, keyword: '만족도', status: 'ACTIVE', responded: false }, '20261001']);
     await filtered.queryFn?.({ queryKey: filtered.queryKey, signal } as never);
     expect(service.getSurveys).toHaveBeenLastCalledWith(
       { page: 1, size: 20, keyword: '만족도', status: 'ACTIVE', responded: false },

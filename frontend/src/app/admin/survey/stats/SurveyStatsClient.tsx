@@ -10,7 +10,7 @@ import { pollUserService } from '@/services/business/user/poll/PollUserService';
 import type { OnlinePollDto } from '@/types/business/poll';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { toDisplayYmd } from '@/lib/format-date';
-import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
+import { useSurveyToday } from '@/app/survey/use-survey-today';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { getPollStatus, POLL_STATUS_LABEL } from '@/lib/poll-status';
@@ -55,10 +55,10 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
   const statusParam = status === 'ALL' ? undefined : status;
 
   // 상태 판정 기준일은 저장 포맷과 같은 'yyyyMMdd' 8자.
-  const todayYmd = useTodayStorageYmd();
+  const todayYmd = useSurveyToday();
 
   const statsQuery = useQuery({
-    queryKey: surveyKeys.adminSurveyStats(page, keyword, status),
+    queryKey: surveyKeys.adminSurveyStats(page, keyword, status, todayYmd),
     // 여론조사 통계는 여론조사(유형 001·002)만 센다.
     queryFn: () => pollUserService.getPollList({ searchKeyword: keyword, page, size: PAGE_SIZE, kind: 'SATISFACTION', status: statusParam }),
   });
@@ -67,7 +67,7 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
     query: statsQuery,
     page,
     size: PAGE_SIZE,
-    keyForPage: (targetPage) => surveyKeys.adminSurveyStats(targetPage, keyword, status),
+    keyForPage: (targetPage) => surveyKeys.adminSurveyStats(targetPage, keyword, status, todayYmd),
     onPageChange: setPage,
   });
 

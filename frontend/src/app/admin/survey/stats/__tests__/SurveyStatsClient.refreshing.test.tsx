@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,6 +65,30 @@ describe('여론조사 통계 — 쪽을 옮기는 동안의 갱신 표시', () 
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
+  });
+
+  it('한국 자정이 지나면 진행중 조사 목록과 응답 합계를 함께 갱신한다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-31T14:59:59Z'));
+      mocks.getPollList.mockResolvedValueOnce(pageOf(1, '전체 조사'))
+        .mockResolvedValueOnce(pageOf(1, '마감 조사'))
+        .mockResolvedValue({ list: [], total: 0, page: 1, size: 10, totalPage: 0 });
+      renderStats();
+      await screen.findByText('전체 조사');
+      fireEvent.click(screen.getByRole('button', { name: '진행중' }));
+      await screen.findByText('마감 조사');
+      expect(screen.getByRole('region', { name: '집계 요약' })).toHaveTextContent('응답 합계3건');
+      vi.setSystemTime(new Date('2026-12-31T15:00:01Z'));
+      fireEvent(document, new Event('visibilitychange'));
+      await waitFor(() => expect(mocks.getPollList).toHaveBeenCalledTimes(3));
+      expect(mocks.getPollList).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'ACTIVE', kind: 'SATISFACTION' }));
+      await waitFor(() => expect(screen.queryByText('마감 조사')).toBeNull());
+      expect(screen.getByRole('region', { name: '집계 요약' })).toHaveTextContent('응답 합계0건');
+    } finally {
+      vi.useRealTimers();
+      window.sessionStorage.clear();
+    }
   });
 
   it.each([null, undefined])('숨긴 득표수(%s)가 있으면 행과 페이지 합계를 0이나 부분 합계로 표시하지 않는다', async (count) => {
