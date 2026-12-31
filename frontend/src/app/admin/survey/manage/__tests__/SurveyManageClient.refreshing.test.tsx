@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,7 +27,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
+  WorkListPage: ({ children, filter }: React.PropsWithChildren<{ filter?: React.ReactNode }>) => <main>{filter}{children}</main>,
 }));
 
 const { default: SurveyManageClient } = await import('../SurveyManageClient');
@@ -73,6 +73,29 @@ const listTable = () => screen.getByRole('table', { name: '여론조사 목록' 
 describe('여론조사 목록 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+  });
+
+  it('한국 자정이 지나면 진행중 여론조사만 다시 조회한다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-31T14:59:59Z'));
+      mocks.getPollList.mockResolvedValueOnce(pageOf(1, '전체 조사'))
+        .mockResolvedValueOnce(pageOf(1, '마감 조사'))
+        .mockResolvedValue({ list: [], total: 0, page: 1, size: 10, totalPage: 0 });
+      renderList();
+      await screen.findByText('전체 조사');
+      fireEvent.click(screen.getByRole('button', { name: '진행중' }));
+      await screen.findByText('마감 조사');
+      vi.setSystemTime(new Date('2026-12-31T15:00:01Z'));
+      fireEvent(document, new Event('visibilitychange'));
+      await waitFor(() => expect(mocks.getPollList).toHaveBeenCalledTimes(3));
+      expect(mocks.getPollList).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'ACTIVE', kind: 'SATISFACTION' }));
+      await waitFor(() => expect(screen.queryByText('마감 조사')).toBeNull());
+    } finally {
+      vi.useRealTimers();
+      window.sessionStorage.clear();
+    }
   });
 
   it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
