@@ -190,7 +190,7 @@ test('해제한 프로젝트는 추가분 등록을 쓰지 않는다', (t) => {
   { stdio: 'pipe' }), /inheritance is relinquished/);
 });
 
-test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례로 더하되 다른 기준선은 바꾸지 않는다', t => {
+function javaProject(t) {
   const root = generatedProject(t);
   const file = path => join(root, path);
   const get = path => readFileSync(file(path), 'utf8');
@@ -215,6 +215,42 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   put(lock, JSON.stringify({ ...JSON.parse(get(lock)), adopterBaseline: {
     harnessProfileSha256: hash(HARNESS_PROFILE_PATH), harnessManifestSha256: hash(MANIFEST_PATH) } }));
   const original = get(lock);
+  return { root, file, get, put, java, add, hash, initialProfileText, manifest, lock, original };
+}
+
+test('업무 뼈대는 결속 해제 뒤 세 자료형만 등록하고 실패하면 추가 파일을 남기지 않는다', t => {
+  const { root, file, get, java, add, manifest, lock, original } = javaProject(t);
+  const cli = fileURLToPath(new URL('./adopter-project.mjs', import.meta.url));
+  const scaffold = (name, ...args) => JSON.parse(execFileSync(process.execPath,
+    [cli, 'add-domain', '--root', root, '--scaffold', name, '--reason', '기관 경비 신청 업무의 초안과 서비스를 추가한다', ...args],
+    { encoding: 'utf8', stdio: 'pipe' }));
+  assert.throws(() => scaffold('ExpenseClaim'), /relinquishment/);
+  detachFromUpstream(root, { owner: '담당자', reason: '기관 업무 개발', now: NOW });
+  const before = [get(REVIEW), get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
+  assert.throws(() => scaffold('../Escape'), /PascalCase/);
+  assert.throws(() => scaffold('ExpenseClaim', '--from', root), /combine/);
+  assert.throws(() => scaffold('ExpenseClaim', '--scaffold', 'Other'), /Usage/);
+  add('Unrelated');
+  assert.throws(() => scaffold('ExpenseClaim'), /unrelated/i);
+  assert.equal(existsSync(file('business-app/src/main/java/local/expenseclaimdomain')), false);
+  assert.deepEqual([get(REVIEW), get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], before);
+  rmSync(file(java('Unrelated')));
+  const result = scaffold('ExpenseClaim');
+  const paths = ['Draft', 'Repository', 'Service'].map(suffix => java('expenseclaimdomain/ExpenseClaim' + suffix));
+  assert.deepEqual(result.addedSources.map(row => row.path).sort(), paths);
+  assert.match(get(paths[0]), /public record ExpenseClaimDraft\(String title\)/);
+  assert.match(get(paths[1]), /ExpenseClaimDraft save\(ExpenseClaimDraft draft\)/);
+  assert.match(get(paths[2]), /repository.save\(new ExpenseClaimDraft\(title\)\)/);
+  assert.equal(result.certificationEligible, false);
+  assert.equal(result.environmentApproved, false);
+  assert.throws(() => scaffold('ExpenseClaim'), /already exists/);
+  assert.equal(get(MANIFEST_PATH), manifest());
+  assert.equal(get(lock), original);
+  assert.equal(get(REVIEW), before[0]);
+});
+
+test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례로 더하되 다른 기준선은 바꾸지 않는다', t => {
+  const { root, file, get, put, java, add, hash, initialProfileText, manifest, lock, original } = javaProject(t);
   const extend = () => extendIndependentJava(root, '기관 업무에 필요한 자료형을 추가한다');
   assert.throws(extend, /relinquishment/);
   detachFromUpstream(root, { owner: '담당자', reason: '기관 업무 개발', now: NOW });
