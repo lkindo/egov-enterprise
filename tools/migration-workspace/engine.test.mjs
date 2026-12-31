@@ -131,6 +131,22 @@ test('vendor URL templates reject option injection and unsupported target/TLS/Or
   assert.match(buildJdbcProfile('source', { ...source, vendor: 'oracle', oracleMode: 'service', tlsMode: 'verify-full' }).url, /@tcps:\/\/127/);
   assert.match(buildJdbcProfile('source', { ...source, vendor: 'sqlserver', instance: 'DEMO' }).url, /instanceName=DEMO/);
   assert.equal(buildJdbcProfile('source', { ...source, vendor: 'sqlserver', port: 1433, instance: 'DEMO' }).url, 'jdbc:sqlserver://127.0.0.1;databaseName=legacy;encrypt=false;trustServerCertificate=true;instanceName=DEMO');
+  const cubrid = buildJdbcProfile('source', { ...source, vendor: 'cubrid', port: undefined, tlsMode: 'disable' });
+  assert.equal(cubrid.url, 'jdbc:cubrid:127.0.0.1:33000:legacy:::?charset=utf-8');
+  assert.equal(cubrid.adapter, 'cubrid-catalog');
+  assert.equal(cubrid.driver, 'cubrid.jdbc.driver.CUBRIDDriver');
+  const tibero = buildJdbcProfile('source', { ...source, vendor: 'tibero', port: undefined, tlsMode: 'disable' });
+  assert.equal(tibero.url, 'jdbc:tibero:thin:@127.0.0.1:8629:legacy');
+  assert.equal(tibero.adapter, 'tibero-catalog');
+  assert.equal(tibero.driver, 'com.tmax.tibero.jdbc.TbDriver');
+  for (const vendor of ['cubrid', 'tibero']) {
+    for (const tlsMode of ['verify-full', 'require']) {
+      assert.throws(() => buildJdbcProfile('source', { ...source, vendor, tlsMode }), { code: 'UNSUPPORTED_TLS' });
+    }
+    assert.throws(() => buildJdbcProfile('target', { ...source, vendor, tlsMode: 'disable' }), { code: 'UNSUPPORTED_DATABASE' });
+    assert.throws(() => buildJdbcProfile('source', { ...source, vendor, tlsMode: 'disable', oracleMode: 'service' }), { code: 'INVALID_CONNECTION' });
+    assert.throws(() => buildJdbcProfile('source', { ...source, vendor, tlsMode: 'disable', instance: 'DEMO' }), { code: 'INVALID_CONNECTION' });
+  }
   for (const profile of [{ ...source, host: 'localhost;password=leak' }, { ...source, database: 'db?socketFactory=evil' }, { ...source, tlsMode: 'trust-all' }, { ...source, driverClass: 'evil.Driver' }, { ...source, custom: true }, { ...source, port: 0 }, { ...source, vendor: 'oracle', oracleMode: 'tns' }]) assert.throws(() => buildJdbcProfile('source', profile));
   assert.throws(() => buildJdbcProfile('target', { ...source, vendor: 'oracle' }));
   assert.throws(() => buildJdbcProfile('source', { ...source, schema: null }));

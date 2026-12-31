@@ -4,6 +4,7 @@ import { authUpstreamRequestConfig } from '@/lib/auth/auth-request-policy';
 import { authLogoutResponseSchema, type AuthServerLogout } from '@/lib/auth/auth-bff-contract';
 import { clearMfaCookies, clearSessionCookies, forwardAuthSetCookies } from '@/lib/auth/auth-session-response';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
+import { forwardedTraceHeaders } from '@/lib/api/forwarded-trace-headers';
 import { forwardedCsrfTokenHeader } from '@/lib/api/forwarded-csrf-token';
 import {
   parseGeneratedOperationRequest,
@@ -55,6 +56,7 @@ export async function POST(request: NextRequest) {
         ...forwardedCsrfTokenHeader(request.headers),
         // 요청 제한·감사 IP 입력(ADR-0019). 신뢰 앞단 프록시가 없으면 넘기지 않는다.
         ...forwardedClientIpHeaders(request.headers),
+        ...forwardedTraceHeaders(request.headers),
       },
     });
     parseGeneratedOperationResponse(logoutOperation, response.data);

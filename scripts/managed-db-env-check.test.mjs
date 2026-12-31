@@ -13,7 +13,7 @@ import {
 } from './managed-db-env-check.mjs';
 
 const VALID = {
-  DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem',
+  DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=5&socketTimeout=60',
   DB_USERNAME: 'app',
   DB_PASSWORD: 'secret-value',
   DB_SSL_CA_DIR: '/etc/egov/db-ca',
@@ -22,7 +22,9 @@ const VALID = {
 test('관리형 DB 접속 변수: 외부 주소·verify-full·마운트한 CA 면 통과한다', () => {
   assert.deepEqual(evaluateManagedDbEnvironment(VALID), []);
   assert.deepEqual(evaluateManagedDbEnvironment({ ...VALID,
-    DB_URL: 'jdbc:postgresql://[2001:db8::1]/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&currentSchema=public' }), []);
+    DB_URL: 'jdbc:postgresql://[2001:db8::1]/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&currentSchema=public&connectTimeout=1&socketTimeout=1' }), []);
+  assert.deepEqual(evaluateManagedDbEnvironment({ ...VALID,
+    DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=60&socketTimeout=600' }), []);
 });
 
 test('관리형 DB 접속 변수: 번들 DB·루프백·약한 SSL·CA 밖 경로·클래스 옵션은 붉다', () => {
@@ -35,7 +37,15 @@ test('관리형 DB 접속 변수: 번들 DB·루프백·약한 SSL·CA 밖 경�
     'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&sslfactory=evil.Factory': /허용 목록 밖/,
     'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslmode=disable&sslrootcert=/app/certs/db/ca.pem': /두 번/,
     'jdbc:mysql://pg.example.com/egovdb': /형식/,
-    'jdbc:postgresql://pg.example.com/egovdb?%73slmode=verify-full&sslrootcert=/app/certs/db/ca.pem': /인코딩/,
+    'jdbc:postgresql://pg.example.com/egovdb?%73slmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=5&socketTimeout=60': /인코딩/,
+    'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&socketTimeout=60': /connectTimeout/,
+    'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=0&socketTimeout=60': /connectTimeout/,
+    'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=61&socketTimeout=60': /connectTimeout/,
+    'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=-1&socketTimeout=60': /connectTimeout/,
+    'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=5': /socketTimeout/,
+    'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=5&socketTimeout=0': /socketTimeout/,
+    'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=5&socketTimeout=601': /socketTimeout/,
+    'jdbc:postgresql://pg.example.com/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem&connectTimeout=5&socketTimeout=abc': /socketTimeout/,
   };
   for (const [url, expected] of Object.entries(cases)) {
     const problems = evaluateManagedDbEnvironment({ ...VALID, DB_URL: url });
@@ -140,13 +150,13 @@ test('호스트 CA 파일 검사: 실디렉터리·읽기 가능 파일이면 �
       mkdirSync(subDir);
       chmodSync(subDir, 0o755);
       symlinkSync('../ca.pem', join(subDir, 'rel-up.pem'));
-      const relUpUrl = 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/sub/rel-up.pem';
+      const relUpUrl = 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/sub/rel-up.pem&connectTimeout=5&socketTimeout=60';
       assert.deepEqual(evaluateManagedDbCaFiles({ ...env, DB_URL: relUpUrl }), []);
 
       const relUpCli = runCli(['--check-ca-files'], { DB_URL: relUpUrl });
       assert.equal(relUpCli.status, 0, relUpCli.stderr);
       assert.match(relUpCli.stdout, /통과/);
-      assert.equal(runCli(['--check-ca-files'], { DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/bounce.pem' }).status, 1);
+      assert.equal(runCli(['--check-ca-files'], { DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/bounce.pem&connectTimeout=5&socketTimeout=60' }).status, 1);
     } catch (err) {
       if (err?.code !== 'EPERM') throw err;
       const nestedArchiveDir = join(caDir, 'archive');
@@ -229,7 +239,7 @@ test('호스트 CA 파일 검사: 실디렉터리·읽기 가능 파일이면 �
       [['--check-ca-files'], {}, /통과/],
       [['--check-ca-files', '--defer-runtime-uid'], {}, /통과/],
       [['--check-ca-files', '--container-uid', '100', '--container-gid', '101'], {}, /통과/],
-      [['--check-ca-files'], { DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/nested/ca.pem' }, /통과/],
+      [['--check-ca-files'], { DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/nested/ca.pem&connectTimeout=5&socketTimeout=60' }, /통과/],
       [['--print-sslrootcert'], {}, /^\/app\/certs\/db\/ca\.pem\s*$/],
     ]) {
       const res = runCli(args, envPatch);

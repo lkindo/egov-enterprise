@@ -3,6 +3,7 @@ import type { PermissionCode } from '@/types/generated-permissions';
 import { authorizationStateSchema, type AuthorizationState } from '@/lib/auth/authorization-state';
 import { canAnyPermission, canPermission } from '@/lib/auth/permissions';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
+import { forwardedTraceHeaders } from '@/lib/api/forwarded-trace-headers';
 import { executeGeneratedFetchOperation } from '@/lib/api/generated-api-client';
 import { rememberVerifiedPageUser } from '@/lib/auth/verified-user-forward';
 import { getCurrentUserOperation } from '@/types/generated-operations';
@@ -77,7 +78,7 @@ export async function loadPageAuthorization(accessToken: string, subject: string
   try {
     const data = await executeGeneratedFetchOperation(getCurrentUserOperation, {}, {
       baseUrl: backend,
-      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json', ...forwardedClientIpHeaders(requestHeaders) },
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json', ...forwardedClientIpHeaders(requestHeaders), ...forwardedTraceHeaders(requestHeaders) },
       signal: controller.signal,
     });
     if (!data || typeof data !== 'object' || !('esntlId' in data) || data.esntlId !== subject) return null;

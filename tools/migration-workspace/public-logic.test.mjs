@@ -49,6 +49,10 @@ test('profile identity, payload builder and credential transitions handle DBMS-s
   assert.equal(resolveCredentialAction({ password: '', credentialReady: true, keepPassword: false }), 'clear');
 
   assert.equal(vendorFieldConfig('sqlserver', 'service', 'SQLX').portDisabled, true);
+  assert.equal(vendorFieldConfig('cubrid').defaultPort, '33000');
+  assert.equal(vendorFieldConfig('cubrid').driverClass, 'cubrid.jdbc.driver.CUBRIDDriver');
+  assert.equal(vendorFieldConfig('tibero').defaultPort, '8629');
+  assert.equal(vendorFieldConfig('tibero').driverClass, 'com.tmax.tibero.jdbc.TbDriver');
   assert.equal(vendorFieldConfig('oracle', 'sid').databaseLabel, 'Oracle SID');
   assert.equal(vendorFieldConfig('postgresql').schemaPlaceholder, 'public');
 });

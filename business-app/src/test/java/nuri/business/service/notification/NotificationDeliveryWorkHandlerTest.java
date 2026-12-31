@@ -74,6 +74,7 @@ class NotificationDeliveryWorkHandlerTest {
     @Test void invalidReferenceDoesNotTouchInboxOrTransport() {
         assertThatThrownBy(() -> handler.execute(new DurableWork(UUID.randomUUID(), handler.type(), "{}")))
                 .isInstanceOf(RuntimeException.class);
+        assertThat(handler.maximumConcurrentExecutions()).isEqualTo(2);
         verifyNoInteractions(repository, messaging);
     }
 }

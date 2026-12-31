@@ -15,6 +15,8 @@ const VENDORS = {
   mysql: { port: 3306, driver: 'com.mysql.cj.jdbc.Driver', adapter: 'mysql-catalog' },
   mariadb: { port: 3306, driver: 'org.mariadb.jdbc.Driver', adapter: 'mariadb-catalog' },
   sqlserver: { port: 1433, driver: 'com.microsoft.sqlserver.jdbc.SQLServerDriver', adapter: 'sqlserver-catalog' },
+  cubrid: { port: 33000, driver: 'cubrid.jdbc.driver.CUBRIDDriver', adapter: 'cubrid-catalog' },
+  tibero: { port: 8629, driver: 'com.tmax.tibero.jdbc.TbDriver', adapter: 'tibero-catalog' },
 };
 // PostgreSQL catalog adapter covers these 24 schema-scoped object kinds without PARTIAL findings.
 // PARTITION, GRANT, JOB always emit PARTIAL findings in PostgreSqlSourceAdapter and remain opt-in outside default discovery.
@@ -210,6 +212,14 @@ export function buildJdbcProfile(role, input) {
     if (!['service', 'sid'].includes(mode)) fail('UNSUPPORTED_ORACLE_MODE', '첫 버전은 Oracle service/SID 연결만 지원합니다.');
     if (tlsMode === 'require' || (mode === 'sid' && tlsMode !== 'disable')) fail('UNSUPPORTED_TLS', 'Oracle TLS는 service 방식의 verify-full만 지원합니다.');
     url = mode === 'sid' ? `jdbc:oracle:thin:@${host}:${port}:${database}` : tlsMode === 'disable' ? `jdbc:oracle:thin:@//${host}:${port}/${database}` : `jdbc:oracle:thin:@tcps://${host}:${port}/${database}?ssl_server_dn_match=true`;
+  }
+  if (input.vendor === 'cubrid') {
+    if (tlsMode !== 'disable') fail('UNSUPPORTED_TLS', 'CUBRID JDBC는 실행기에서 검증된 TLS 옵션을 지원하지 않습니다. 격리망·터널 구성 후 TLS 사용 안 함을 명시 선택하세요.');
+    url = `jdbc:cubrid:${host}:${port}:${database}:::?charset=utf-8`;
+  }
+  if (input.vendor === 'tibero') {
+    if (tlsMode !== 'disable') fail('UNSUPPORTED_TLS', 'Tibero JDBC는 실행기에서 검증된 TLS 옵션을 지원하지 않습니다. 격리망·터널 구성 후 TLS 사용 안 함을 명시 선택하세요.');
+    url = `jdbc:tibero:thin:@${host}:${port}:${database}`;
   }
   return { profile: { ...input, port, tlsMode, driverClass: spec.driver }, url, adapter: spec.adapter, driver: spec.driver };
 }

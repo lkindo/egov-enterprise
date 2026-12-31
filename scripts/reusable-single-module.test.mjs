@@ -39,6 +39,7 @@ test('single root preserves upstream security conventions and isolated source/te
     "tasks.named('bootRun') { workingDir file('api-server'); if (!System.getenv('SERVER_ADDRESS')) { systemProperty 'server.address', '127.0.0.1' } }", "tasks.named('assemble') { dependsOn 'bootJar', 'migrationBootJar' }"]) assert.ok(build.includes(token), token);
   assert.doesNotMatch(groovyCode(build), /\bproject\s*\(/);
   assert.match(build, /suite\.compileClasspath \+= logicalOutputs \+ fixtures/);
+  assert.match(build, /if \(helpChatController\.exists\(\)\) \{\s*from\(rootProject\.file\('docs\/01-product\/user-manual'\)\)/);
   assert.match(build, /sourceSets\.fixtures\.compileClasspath \+= sourceSets\.foundationVerification\.output \+ sourceSets\.coreVerification\.output/);
   assert.doesNotMatch(build, /configurations\.migrationImplementation\.extendsFrom\(configurations\.implementation\)/);
   for (const [module, before] of originals) assert.equal(readFileSync(join(root, module, 'build.gradle'), 'utf8'), before);
