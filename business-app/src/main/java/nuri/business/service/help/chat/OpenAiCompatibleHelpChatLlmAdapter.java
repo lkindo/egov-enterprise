@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.help.HelpChatLlmPort;
@@ -41,6 +43,8 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     static final String DEV_ONLY_NVIDIA_HOST = "integrate.api.nvidia.com";
     static final long MAX_RESPONSE_BYTES = 256 * 1024L;
     static final int MAX_CONCURRENT = 8;
+    /** 시간 초과 뒤 외부 AI 를 부르지 않는 시간. 답이 없는 동안 질문마다 제한 시간을 다 기다리지 않게 한다. */
+    static final Duration REST_AFTER_TIMEOUT = Duration.ofMinutes(5);
     private static final Pattern THINK_BLOCK = Pattern.compile("(?is)<think>.*?</think>");
     private static final Pattern THINK_OPEN = Pattern.compile("(?is)<think>");
     private static final Pattern THINK_CLOSE = Pattern.compile("(?is)</think>");
@@ -57,6 +61,9 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     private final int maxConcurrent;
     private final Semaphore permits;
     private final String providerLabel;
+    private final LongSupplier nanoClock;
+    /** 마지막 시간 초과의 시각({@link #nanoClock}). */
+    private volatile Long timedOutAt;
 
     @Autowired
     public OpenAiCompatibleHelpChatLlmAdapter(
@@ -96,7 +103,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             double temperature,
             boolean allowDevEndpointInProd) {
         this(mapper, httpClient, prodProfile, baseUrl, apiKey, model, timeoutMs, maxTokens, temperature,
-                allowDevEndpointInProd, MAX_RESPONSE_BYTES, MAX_CONCURRENT);
+                allowDevEndpointInProd, MAX_RESPONSE_BYTES, MAX_CONCURRENT, System::nanoTime);
     }
 
     OpenAiCompatibleHelpChatLlmAdapter(
@@ -111,7 +118,8 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             double temperature,
             boolean allowDevEndpointInProd,
             long maxResponseBytes,
-            int maxConcurrent) {
+            int maxConcurrent,
+            LongSupplier nanoClock) {
         this.mapper = mapper;
         this.httpClient = httpClient;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
@@ -126,6 +134,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
         this.providerLabel = this.endpoint == null
                 ? ""
                 : this.endpoint.getHost().toLowerCase(Locale.ROOT) + "/" + this.model;
+        this.nanoClock = nanoClock;
     }
 
     @Override
@@ -140,7 +149,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
 
     @Override
     public Optional<String> generateAnswer(String systemPrompt, List<ChatTurn> history, String userPrompt) {
-        if (!isConfigured()) {
+        if (!isConfigured() || isResting()) {
             return Optional.empty();
         }
         if (!permits.tryAcquire()) {
@@ -182,8 +191,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                 response = responseFuture.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             } catch (TimeoutException timedOut) {
                 responseFuture.cancel(true);
-                log.warn("[HelpChatLlm] call timed out after {}ms: provider={}",
-                        timeout.toMillis(), providerLabel);
+                restAfterTimeout();
                 return Optional.empty();
             } catch (InterruptedException interrupted) {
                 responseFuture.cancel(true);
@@ -192,6 +200,10 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                 return Optional.empty();
             } catch (ExecutionException execution) {
                 Throwable cause = execution.getCause() != null ? execution.getCause() : execution;
+                if (cause instanceof HttpTimeoutException) {
+                    restAfterTimeout();
+                    return Optional.empty();
+                }
                 log.warn("[HelpChatLlm] call failed: type={} provider={}",
                         cause.getClass().getSimpleName(), providerLabel);
                 return Optional.empty();
@@ -210,6 +222,17 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
         } finally {
             permits.release();
         }
+    }
+
+    private boolean isResting() {
+        Long since = timedOutAt;
+        return since != null && nanoClock.getAsLong() - since < REST_AFTER_TIMEOUT.toNanos();
+    }
+
+    private void restAfterTimeout() {
+        timedOutAt = nanoClock.getAsLong();
+        log.warn("[HelpChatLlm] call timed out after {}ms; not calling for {}s: provider={}",
+                timeout.toMillis(), REST_AFTER_TIMEOUT.toSeconds(), providerLabel);
     }
 
     String extractContent(String responseJson) {
