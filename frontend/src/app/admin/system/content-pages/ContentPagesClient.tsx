@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Home, Info, Plus, Search } from 'lucide-react';
 import { MasterDetailPage } from '@/app/components/patterns/master-detail-page';
 import { StandardModal } from '@/app/components/ui/standard-modal';
@@ -18,6 +18,7 @@ import { canPermission } from '@/lib/auth/permissions';
 import { usePageClamp } from '@/lib/hooks/use-page-clamp';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import { summarizeError } from '@/lib/safe-error-log';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { generalMenuState } from '@/lib/navigation/route-menu-links';
 import { useMenuAccessSources } from '@/lib/navigation/use-menu-access-sources';
 import { cn } from '@/lib/utils';
@@ -94,7 +95,7 @@ export default function ContentPagesClient() {
   const [creating, setCreating] = React.useState(false);
   const selected = selection?.contsSn ?? null;
 
-  const list = useQuery({ ...cmsQueryOptions.list(params), placeholderData: keepPreviousData });
+  const list = useQuery({ ...cmsQueryOptions.list(params), placeholderData: (previous, previousQuery) => keepCachedPreviousPageData(queryClient, previous, previousQuery) });
   const home = useQuery(cmsQueryOptions.home());
   const { menuSource, groupSource } = useMenuAccessSources({
     canReadMenus: canPermission(user, 'MENU_READ'),
@@ -534,11 +535,12 @@ interface CopySourcePickerProps {
  * 페이지 만들기를 보내지 않게 막는다.
  */
 function CopySourcePicker({ value, onChange, searchFieldProps, error }: CopySourcePickerProps) {
+  const queryClient = useQueryClient();
   const [keyword, setKeyword] = React.useState('');
   const debouncedKeyword = useDebouncedValue(keyword.trim(), 300);
   const result = useQuery({
     ...cmsQueryOptions.list({ keyword: debouncedKeyword, status: 'ACTIVE', page: 1, size: COPY_SOURCE_LIMIT }),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) => keepCachedPreviousPageData(queryClient, previous, previousQuery),
   });
   const candidates = (result.data?.list ?? []).filter((page): page is CmsPageSummary & { contsSn: number } => Boolean(page.contsSn));
   const found = result.data?.total ?? 0;

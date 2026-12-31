@@ -199,7 +199,7 @@ describe('공통코드 — 사용처 표시와 영향 확인', () => {
     renderClient('COM075');
     fireEvent.click(await screen.findByRole('button', { name: '검토 코드 삭제' }));
 
-    await waitFor(() => expect(mocks.deleteDetail).toHaveBeenCalledWith(null, { cdId: 'COM075', dtlCd: 'WF' }));
+    await waitFor(() => expect(mocks.deleteDetail).toHaveBeenCalledWith(null, { cdId: 'COM075', dtlCd: 'WF', version: 0 }));
     const options = mocks.confirm.mock.calls[0]![0];
     expect(options.message).toContain('사용 안 함으로 바뀌며');
     expect(options.message).toContain('사용처에 영향');

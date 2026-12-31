@@ -513,4 +513,20 @@ describe('ManualAdminClient 서버 렌더 선채움 재사용 범위', () => {
     expect(restoredInput).toHaveValue('');
     expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
   });
+
+  it('URL ?page= 값이 바뀌면 다시 마운트하지 않아도 목록 조회 페이지가 동기화된다', () => {
+    mocks.queryState.total = 60;
+    mocks.searchParams = new URLSearchParams('page=1');
+    const view = render(<ManualAdminClient initialManuals={null} />);
+    expect(mocks.listQueryOptions?.queryKey).toContain(1);
+
+    mocks.searchParams = new URLSearchParams('page=3');
+    view.rerender(<ManualAdminClient initialManuals={null} />);
+    expect(mocks.listQueryOptions?.queryKey).toContain(3);
+
+    mocks.searchParams = new URLSearchParams();
+    view.rerender(<ManualAdminClient initialManuals={null} />);
+    expect(mocks.listQueryOptions?.queryKey).toContain(1);
+    view.unmount();
+  });
 });

@@ -358,9 +358,10 @@ class CodeAdminService extends ApiService {
         });
     }
 
-    async deleteDetailCode(cdId: string, dtlCd: string, config?: AxiosRequestConfig): Promise<void> {
+    async deleteDetailCode(cdId: string, dtlCd: string, version: number, config?: AxiosRequestConfig): Promise<void> {
         return this.executeGenerated(deleteDetailCodeOperation, {
             path: { codeId: cdId, code: dtlCd },
+            query: { version },
             config,
         });
     }

@@ -120,7 +120,8 @@ class PolicyApiControllerTest {
         when(policyService.getPolicy("privacy")).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/api/v1/admin/system/policies/privacy"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("등록된 정책이 없습니다."));
     }
 
     @Test

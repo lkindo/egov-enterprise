@@ -173,9 +173,10 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     @DisplayName("부서 업무함 삭제 성공 (ADMIN)")
     @WithMockCustomUser(esntlId = "USR_001", role = "ADMIN")
     void deleteDeptJobBox_Success() throws Exception {
-        doNothing().when(egovDeptJobBoxService).deleteDeptJobBox(1L);
+        doNothing().when(egovDeptJobBoxService).deleteDeptJobBox(1L, 2);
 
         mockMvc.perform(delete("/api/v1/dept-jobs/boxes/1")
+                        .param("version", "2")
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));

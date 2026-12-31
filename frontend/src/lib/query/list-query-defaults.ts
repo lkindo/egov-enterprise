@@ -32,14 +32,23 @@ export function keepPreviousPageData<T>(previousData: T | undefined): T | undefi
  * ⚠ 자리표시를 이미 보이는 중이고 넘긴 함수가 직전과 같으면 TanStack Query 는 이 함수를 다시 부르지 않고 직전 값을 쓴다. 앱 기본값은
  *   함수 하나라서, 다음 쪽을 불러오는 도중 계정이 바뀌는 경우까지 막으려면 화면이 렌더마다 새 함수로 넘긴다(문자 발송 이력·게시판 목록).
  */
-export function keepCachedPreviousPageData<T>(
+/** 페이지 모양을 가리지 않고, 이전 조회가 아직 캐시에 있을 때만 유지한다(배열형 조회 등). */
+export function keepCachedPreviousData<T>(
   client: QueryClient,
   previousData: T | undefined,
   previousQuery: { readonly queryHash: string } | undefined,
 ): T | undefined {
   if (!previousQuery) return undefined;
   const cached: unknown = client.getQueryCache().get(previousQuery.queryHash);
-  return cached === previousQuery ? keepPreviousPageData(previousData) : undefined;
+  return cached === previousQuery ? previousData : undefined;
+}
+
+export function keepCachedPreviousPageData<T>(
+  client: QueryClient,
+  previousData: T | undefined,
+  previousQuery: { readonly queryHash: string } | undefined,
+): T | undefined {
+  return keepPreviousPageData(keepCachedPreviousData(client, previousData, previousQuery));
 }
 
 /**

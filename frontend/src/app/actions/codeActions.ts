@@ -40,19 +40,23 @@ export async function saveCodeDetail(prevState: unknown, data: Partial<CmmnDetai
   }
 }
 
-export async function deleteCodeDetail(prevState: unknown, { cdId, dtlCd }: { cdId: string, dtlCd: string }) {
+export async function deleteCodeDetail(prevState: unknown, { cdId, dtlCd, version }: { cdId: string; dtlCd: string; version: number }) {
   try {
     const cookieStore = await cookies();
     const accessToken = cookieStore.get('accessToken')?.value;
     const config = accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {};
 
-    await codeAdminService.deleteDetailCode(cdId, dtlCd, config);
+    await codeAdminService.deleteDetailCode(cdId, dtlCd, version, config);
 
     revalidatePath('/admin/system/common-code');
     return { success: true, message: '상세 코드가 삭제되었습니다.' };
   } catch (error) {
     const message = extractErrorMessage(error, '삭제 중 오류 발생');
-    return { success: false, message };
+    return {
+      success: false,
+      message,
+      ...(isConflictError(error) ? { conflict: true } : {}),
+    };
   }
 }
 

@@ -34,6 +34,7 @@ public class MyAttachmentApiController {
     }
 
     @Operation(summary = "내 미사용 첨부 삭제", description = "내가 올린 파일 중 어떤 업무에도 연결되지 않은 한 건만 삭제합니다.")
+    @nuri.api.support.ConflictResponse("동시 변경으로 첨부 정리가 충돌한 경우(C013)")
     @DeleteMapping("/{detailId}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.MyAttachmentApiController#reclaimUnusedFile')")
     public ResponseEntity<ApiResponse<Void>> reclaimUnusedFile(@PathVariable UUID detailId) {

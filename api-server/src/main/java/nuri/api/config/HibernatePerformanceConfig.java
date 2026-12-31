@@ -1,4 +1,4 @@
-package nuri.apiserver.config;
+package nuri.api.config;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.persistence.EntityManagerFactory;

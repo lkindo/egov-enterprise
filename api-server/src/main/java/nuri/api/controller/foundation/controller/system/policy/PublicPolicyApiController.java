@@ -34,7 +34,7 @@ public class PublicPolicyApiController {
     public ResponseEntity<ApiResponse<PolicyService.PublicPolicy>> getPublicPolicy(@PathVariable String type) {
         PolicyService.PublicPolicy result = policyService.getPublicPolicy(type)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
-                        "등록된 정책이 없습니다: " + type));
+                        "등록된 정책이 없습니다."));
         return ResponseEntity.ok(ApiResponse.success(result));
     }
 
@@ -47,7 +47,7 @@ public class PublicPolicyApiController {
             @PathVariable String type) {
         List<PolicyService.PublicPolicyRevision> result = policyService.getPublicPolicyRevisions(type)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
-                        "등록된 정책이 없습니다: " + type));
+                        "등록된 정책이 없습니다."));
         return ResponseEntity.ok(ApiResponse.success(result));
     }
 }

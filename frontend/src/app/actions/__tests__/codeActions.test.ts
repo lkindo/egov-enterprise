@@ -152,12 +152,13 @@ describe('codeActions', () => {
   });
 
   describe('deleteCodeDetail', () => {
-    it('키 두 개를 그대로 넘기고 목록을 재검증한다', async () => {
-      const result = await deleteCodeDetail(null, { cdId: 'G1', dtlCd: 'D1' });
+    it('키 두 개와 버전을 넘기고 목록을 재검증한다', async () => {
+      const result = await deleteCodeDetail(null, { cdId: 'G1', dtlCd: 'D1', version: 2 });
 
       expect(codeAdminService.deleteDetailCode).toHaveBeenCalledWith(
         'G1',
         'D1',
+        2,
         { headers: { Authorization: 'Bearer TOKEN-123' } }
       );
       expect(revalidatePath).toHaveBeenCalledWith(CODE_PATH);
@@ -166,12 +167,12 @@ describe('codeActions', () => {
 
     it('삭제 실패는 메시지로 돌려주고 재검증하지 않는다', async () => {
       vi.mocked(codeAdminService.deleteDetailCode).mockRejectedValueOnce({
-        response: { data: { message: '참조 중인 코드입니다.' } },
+        response: { status: 409, data: { message: '다른 요청이 먼저 변경했습니다.' } },
       });
 
-      const result = await deleteCodeDetail(null, { cdId: 'G1', dtlCd: 'D1' });
+      const result = await deleteCodeDetail(null, { cdId: 'G1', dtlCd: 'D1', version: 2 });
 
-      expect(result).toEqual({ success: false, message: '참조 중인 코드입니다.' });
+      expect(result).toEqual({ success: false, message: '다른 요청이 먼저 변경했습니다.', conflict: true });
       expect(revalidatePath).not.toHaveBeenCalled();
     });
   });

@@ -45,9 +45,11 @@ describe('예약 자원 관리', () => {
     await waitFor(() => expect(mocks.createResource).toHaveBeenCalledTimes(1));
     expect(mocks.createResource).toHaveBeenCalledWith({ rsrcSeCd: 'ROOM', rsrcNm: '소회의실', rsrcPstnNm: '', actcNope: 6, rsrcExpln: '', useYn: 'Y' });
     expect(save).toBeDisabled();
+    expect(field(/^이름/).closest('fieldset')).toBeDisabled();
     await act(async () => reject(Object.assign(new Error('dup'), { isAxiosError: true, response: { status: 409, data: { message: '같은 이름의 회의실이 있습니다.' } } })));
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('같은 이름의 회의실이 있습니다.', 'error'));
+    expect(field(/^이름/).closest('fieldset')).toBeEnabled();
     expect(field(/^이름/)).toHaveValue(' 소회의실 ');
     expect(mocks.createResource).toHaveBeenCalledTimes(1);
   });
@@ -87,6 +89,27 @@ describe('예약 자원 관리', () => {
     show();
     expect(await screen.findByText('승합차 12가3456')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /등록|수정/ })).not.toBeInTheDocument();
+  });
+
+  it('대화상자가 열린 뒤 등록·수정 권한이 없어지면 저장 단추를 비활성화한다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(<QueryClientProvider client={client}><ReservationResourcesClient /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: '예약 자원 등록' }));
+    expect(screen.getByRole('button', { name: '등록' })).toBeEnabled();
+
+    mocks.permissions = ['RSRC_READ'];
+    view.rerender(<QueryClientProvider client={client}><ReservationResourcesClient /></QueryClientProvider>);
+    expect(screen.getByRole('button', { name: '등록' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    mocks.permissions = ['RSRC_READ', 'RSRC_UPDATE'];
+    view.rerender(<QueryClientProvider client={client}><ReservationResourcesClient /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '승합차 12가3456 수정' }));
+    expect(screen.getByRole('button', { name: '수정 저장' })).toBeEnabled();
+
+    mocks.permissions = ['RSRC_READ'];
+    view.rerender(<QueryClientProvider client={client}><ReservationResourcesClient /></QueryClientProvider>);
+    expect(screen.getByRole('button', { name: '수정 저장' })).toBeDisabled();
   });
 
   it('자원 구분·사용 여부 즉시 필터, 초안 안내, 0건 복구 및 Esc 초기화를 제공한다', async () => {

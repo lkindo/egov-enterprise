@@ -19,7 +19,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
-import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { cn } from '@/lib/utils';
 import type { QustnrRespondInfo } from '@/types/business/survey';
 
@@ -68,7 +68,7 @@ export default function SurveyResponseClient() {
       ...(surveyFilter ? { srvySn: surveyFilter.srvySn } : {}),
     }),
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[previousQuery.queryKey.length - 1] === surveyFilterSn ? keepPreviousPageData(previous) : undefined,
+      previousQuery?.queryKey[previousQuery.queryKey.length - 1] === surveyFilterSn ? keepCachedPreviousPageData(queryClient, previous, previousQuery) : undefined,
     retry: false,
   });
   const { data, isPending, isError, refetch, isFetching, isPlaceholderData } = responseQuery;

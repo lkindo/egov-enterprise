@@ -50,17 +50,18 @@ class CommonCodeApiControllerTest {
     private CommonCodeApiController commonCodeApiController;
 
     private final ObjectMapper objectMapper = JsonMapper.builder().configureForJackson2().build();
+    private JsonMapper mvcObjectMapper;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        JsonMapper mapper = JsonMapper.builder()
+        mvcObjectMapper = JsonMapper.builder()
                 .configureForJackson2()
                 .enable(MapperFeature.DETECT_PARAMETER_NAMES)
                 .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .build();
-        JacksonJsonHttpMessageConverter converter = new JacksonJsonHttpMessageConverter(mapper);
+        JacksonJsonHttpMessageConverter converter = new JacksonJsonHttpMessageConverter(mvcObjectMapper);
         mockMvc = MockMvcBuilders.standaloneSetup(commonCodeApiController)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(converter)
@@ -158,8 +159,11 @@ class CommonCodeApiControllerTest {
         doNothing().when(commonCodeService).deleteCmmnClCode(any());
 
         mockMvc.perform(delete("/api/v1/admin/system/codes/cl/CL01")
+                .param("version", "1")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
+        org.mockito.Mockito.verify(commonCodeService).deleteCmmnClCode(
+                org.mockito.ArgumentMatchers.argThat(dto -> "CL01".equals(dto.getClsfCd()) && Integer.valueOf(1).equals(dto.getVersion())));
     }
 
     // --- Common Code (공통코드) ---
@@ -274,8 +278,11 @@ class CommonCodeApiControllerTest {
         doNothing().when(commonCodeService).deleteCmmnCode(any());
 
         mockMvc.perform(delete("/api/v1/admin/system/codes/cmmn/TEST")
+                .param("version", "2")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
+        org.mockito.Mockito.verify(commonCodeService).deleteCmmnCode(
+                org.mockito.ArgumentMatchers.argThat(dto -> "TEST".equals(dto.getCdId()) && Integer.valueOf(2).equals(dto.getVersion())));
     }
 
     // --- Detail Code (상세코드) ---
@@ -343,7 +350,36 @@ class CommonCodeApiControllerTest {
         doNothing().when(commonCodeService).deleteCmmnDetailCode(any());
 
         mockMvc.perform(delete("/api/v1/admin/system/codes/detail/C1/D1")
+                .param("version", "3")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
+        org.mockito.Mockito.verify(commonCodeService).deleteCmmnDetailCode(
+                org.mockito.ArgumentMatchers.argThat(dto -> "C1".equals(dto.getCdId()) && "D1".equals(dto.getDtlCd()) && Integer.valueOf(3).equals(dto.getVersion())));
+    }
+
+    @Test
+    @DisplayName("공통코드 쓰기 DTO의 감사 필드(frstRgtrId/lastMdfrId)는 MVC 매퍼 설정에서도 무시된다")
+    void commonCodeWriteDtosIgnoreAuditFields() throws Exception {
+        CmmnClCodeDto cl = mvcObjectMapper.readValue(
+                "{\"clsfCd\":\"CL01\",\"clsfCdNm\":\"분류\",\"useYn\":\"Y\",\"version\":2,\"frstRgtrId\":\"spoof\",\"lastMdfrId\":\"spoof\"}",
+                CmmnClCodeDto.class);
+        CmmnCodeDto code = mvcObjectMapper.readValue(
+                "{\"cdId\":\"G01\",\"cdIdNm\":\"그룹\",\"useYn\":\"Y\",\"version\":3,\"frstRgtrId\":\"spoof\",\"lastMdfrId\":\"spoof\"}",
+                CmmnCodeDto.class);
+        CmmnDetailCodeDto dtl = mvcObjectMapper.readValue(
+                "{\"cdId\":\"G01\",\"dtlCd\":\"D01\",\"dtlCdNm\":\"상세\",\"useYn\":\"Y\",\"version\":4,\"frstRgtrId\":\"spoof\",\"lastMdfrId\":\"spoof\"}",
+                CmmnDetailCodeDto.class);
+        org.assertj.core.api.Assertions.assertThat(cl.getClsfCd()).isEqualTo("CL01");
+        org.assertj.core.api.Assertions.assertThat(cl.getVersion()).isEqualTo(2);
+        org.assertj.core.api.Assertions.assertThat(cl.getFrstRgtrId()).isNull();
+        org.assertj.core.api.Assertions.assertThat(cl.getLastMdfrId()).isNull();
+        org.assertj.core.api.Assertions.assertThat(code.getCdId()).isEqualTo("G01");
+        org.assertj.core.api.Assertions.assertThat(code.getVersion()).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(code.getFrstRgtrId()).isNull();
+        org.assertj.core.api.Assertions.assertThat(code.getLastMdfrId()).isNull();
+        org.assertj.core.api.Assertions.assertThat(dtl.getDtlCd()).isEqualTo("D01");
+        org.assertj.core.api.Assertions.assertThat(dtl.getVersion()).isEqualTo(4);
+        org.assertj.core.api.Assertions.assertThat(dtl.getFrstRgtrId()).isNull();
+        org.assertj.core.api.Assertions.assertThat(dtl.getLastMdfrId()).isNull();
     }
 }

@@ -9,6 +9,7 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { manualAdminService, ManualDto } from '@/services/foundation/user/ManualAdminService';
@@ -104,10 +105,13 @@ export default function ManualAdminClient({
   const [resetToken, setResetToken] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [page, setPage] = useState(() => {
-    const raw = Number(searchParams.get('page'));
-    return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
-  });
+  const urlPage = parsePositivePage(searchParams.get('page'));
+  const [page, setPage] = useState(urlPage);
+  const [prevUrlPage, setPrevUrlPage] = useState(urlPage);
+  if (urlPage !== prevUrlPage) {
+    setPrevUrlPage(urlPage);
+    setPage(urlPage);
+  }
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [mode, setMode] = useState<'create' | 'edit'>('create');

@@ -36,6 +36,39 @@ export const documentBoxSchema = DocumentBoxSaveRequestSchema.pick({ docBoxNm: t
 });
 type BoxValues = z.infer<typeof documentBoxSchema>;
 
+function remapBoxServerErrors(error: unknown): unknown {
+  if (!error || typeof error !== 'object') return error;
+  const err = error as {
+    message?: unknown;
+    response?: { data?: { errors?: Array<{ field?: string; message?: string }> } };
+    field?: string;
+    fieldErrors?: Record<string, string>;
+  };
+  const errors = err.response?.data?.errors;
+  const hasRespErrors = Array.isArray(errors) && errors.some((item) => item?.field === 'limSz');
+  const hasDirectField = err.field === 'limSz';
+  const hasFieldErrors = Boolean(err.fieldErrors && 'limSz' in err.fieldErrors);
+  if (!hasRespErrors && !hasDirectField && !hasFieldErrors) return error;
+  const next: Record<string, unknown> = { ...err };
+  // Error 인스턴스의 message 는 비열거 속성이라 객체 전개에서 빠지므로 직접 복사한다.
+  if (typeof err.message === 'string') next.message = err.message;
+  if (hasRespErrors && err.response?.data) {
+    next.response = {
+      ...err.response,
+      data: {
+        ...err.response.data,
+        errors: errors.map((item) => (item?.field === 'limSz' ? { ...item, field: 'limitMb' } : item)),
+      },
+    };
+  }
+  if (hasDirectField) next.field = 'limitMb';
+  if (hasFieldErrors && err.fieldErrors) {
+    const { limSz, ...rest } = err.fieldErrors;
+    next.fieldErrors = { ...rest, limitMb: limSz };
+  }
+  return next;
+}
+
 /** 문서함 등록과 수정. */
 export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentBoxDetail; onClose: () => void }) {
   const { toast } = useToast();
@@ -67,7 +100,7 @@ export function DocumentBoxFormDialog({ box, onClose }: { box?: ManagedDocumentB
       toast(box ? '문서함을 수정했습니다.' : '문서함을 등록했습니다.', 'success');
       onClose();
     } catch (error) {
-      if (!form.applyServerErrors(error)) toast(failureMessage(error, '저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
+      if (!form.applyServerErrors(remapBoxServerErrors(error))) toast(failureMessage(error, '저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
     } finally {
       void refreshDocuments(queryClient);
     }

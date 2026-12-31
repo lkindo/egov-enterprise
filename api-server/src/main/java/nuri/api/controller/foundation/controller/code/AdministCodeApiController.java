@@ -59,6 +59,7 @@ public class AdministCodeApiController {
     }
 
     @Operation(summary = "행정코드 등록")
+    @nuri.api.support.ConflictResponse("이미 등록된 행정 코드인 경우(CD01)")
     @PostMapping
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.AdministCodeApiController#createAdministCode')")

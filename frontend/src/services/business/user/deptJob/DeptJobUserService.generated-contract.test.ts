@@ -90,7 +90,7 @@ describe('DeptJobUserService generated contract', () => {
     await expect(deptJobUserService.createDeptJobBox(boxRequest)).resolves.toBe(2);
     // 수정은 조회한 버전을 함께 보낸다(V2_168) — 서버가 버전 없는 수정을 400 으로 거부한다.
     await expect(deptJobUserService.updateDeptJobBox(2, { ...boxRequest, version: 0 })).resolves.toBeUndefined();
-    await expect(deptJobUserService.deleteDeptJobBox(2)).resolves.toBeUndefined();
+    await expect(deptJobUserService.deleteDeptJobBox(2, 4)).resolves.toBeUndefined();
     await expect(deptJobUserService.getDeptJobList({
       searchWrd: '계획',
       searchCondition: '0',
@@ -123,6 +123,11 @@ describe('DeptJobUserService generated contract', () => {
       method: 'put',
       data: { ...boxRequest, version: 0 },
     }));
+    expect(client.requestRaw).toHaveBeenNthCalledWith(3, {
+      url: 'dept-jobs/boxes/2',
+      method: 'delete',
+      params: { version: 4 },
+    });
     expect(client.requestRaw).toHaveBeenNthCalledWith(4, {
       url: 'dept-jobs',
       method: 'post',

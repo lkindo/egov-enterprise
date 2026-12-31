@@ -1,11 +1,13 @@
 package nuri.api.controller.foundation.controller.code;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -70,6 +72,7 @@ public class CommonCodeApiController {
     }
 
     @Operation(summary = "분류코드 등록")
+    @nuri.api.support.ConflictResponse("이미 등록된 분류 코드인 경우(CD01)")
     @PostMapping("/cl")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#createClCode')")
@@ -89,11 +92,15 @@ public class CommonCodeApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "분류코드 삭제")
+    @Operation(summary = "분류코드 삭제", description = "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("다른 요청이 먼저 변경한 경우(C013)")
     @DeleteMapping("/cl/{clCode}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#deleteClCode')")
-    public ResponseEntity<ApiResponse<Void>> deleteClCode(@PathVariable String clCode) {
-        commonCodeService.deleteCmmnClCode(CmmnClCodeDto.builder().clsfCd(clCode).build());
+    public ResponseEntity<ApiResponse<Void>> deleteClCode(
+            @PathVariable String clCode,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        commonCodeService.deleteCmmnClCode(CmmnClCodeDto.builder().clsfCd(clCode).version(version).build());
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
@@ -115,6 +122,7 @@ public class CommonCodeApiController {
     }
 
     @Operation(summary = "공통코드 등록")
+    @nuri.api.support.ConflictResponse("이미 등록된 공통 코드 ID인 경우(CD01)")
     @PostMapping("/cmmn")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#createCmmnCode')")
@@ -151,11 +159,15 @@ public class CommonCodeApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "공통코드 삭제")
+    @Operation(summary = "공통코드 삭제", description = "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("다른 요청이 먼저 변경한 경우(C013)")
     @DeleteMapping("/cmmn/{codeId}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#deleteCmmnCode')")
-    public ResponseEntity<ApiResponse<Void>> deleteCmmnCode(@PathVariable String codeId) {
-        commonCodeService.deleteCmmnCode(CmmnCodeDto.builder().cdId(codeId).build());
+    public ResponseEntity<ApiResponse<Void>> deleteCmmnCode(
+            @PathVariable String codeId,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        commonCodeService.deleteCmmnCode(CmmnCodeDto.builder().cdId(codeId).version(version).build());
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
@@ -185,6 +197,7 @@ public class CommonCodeApiController {
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(ref = "#/components/schemas/ApiResponseVoid")))
     })
+    @nuri.api.support.ConflictResponse("이미 등록된 상세 코드인 경우(CD01)")
     @PostMapping("/detail")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#createDetailCode')")
@@ -205,11 +218,16 @@ public class CommonCodeApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "상세코드 삭제")
+    @Operation(summary = "상세코드 삭제", description = "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("다른 요청이 먼저 변경한 경우(C013)")
     @DeleteMapping("/detail/{codeId}/{code}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#deleteDetailCode')")
-    public ResponseEntity<ApiResponse<Void>> deleteDetailCode(@PathVariable String codeId, @PathVariable String code) {
-        commonCodeService.deleteCmmnDetailCode(CmmnDetailCodeDto.builder().cdId(codeId).dtlCd(code).build());
+    public ResponseEntity<ApiResponse<Void>> deleteDetailCode(
+            @PathVariable String codeId,
+            @PathVariable String code,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        commonCodeService.deleteCmmnDetailCode(CmmnDetailCodeDto.builder().cdId(codeId).dtlCd(code).version(version).build());
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

@@ -203,8 +203,6 @@ export const CmmnDetailCodeDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   dtlCdNm: z.string().min(0).max(100).optional(),
   dtlCdExpln: z.string().min(0).max(4000).optional(),
   useYn: z.enum(["Y","N"]),
-  frstRgtrId: z.string().optional(),
-  lastMdfrId: z.string().optional(),
   version: z.number().int().min(0).optional(),
 }))();
 
@@ -227,8 +225,6 @@ export const CmmnCodeDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   clsfCd: z.string().min(0).max(12).optional(),
   clsfCdNm: z.string().min(0).max(100).optional(),
   useYn: z.enum(["Y","N"]),
-  frstRgtrId: z.string().optional(),
-  lastMdfrId: z.string().optional(),
   version: z.number().int().min(0).optional(),
 }))();
 
@@ -262,8 +258,6 @@ export const CmmnClCodeDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   clsfCdNm: z.string().min(0).max(100).optional(),
   clsfCdExpln: z.string().min(0).max(4000).optional(),
   useYn: z.enum(["Y","N"]),
-  frstRgtrId: z.string().optional(),
-  lastMdfrId: z.string().optional(),
   version: z.number().int().min(0).optional(),
 }))();
 

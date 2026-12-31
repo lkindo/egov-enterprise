@@ -101,11 +101,15 @@ public class DeptJobApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "부서 업무함 삭제", description = "부서 업무함을 삭제합니다.")
+    @Operation(summary = "부서 업무함 삭제", description = "부서 업무함을 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("소속 업무가 남아 있거나 다른 요청이 먼저 변경한 경우(C014/C013)")
     @DeleteMapping("/boxes/{deptTaskBoxSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJobBox')")
-    public ResponseEntity<ApiResponse<Void>> deleteDeptJobBox(@PathVariable Long deptTaskBoxSn) {
-        egovDeptJobBoxService.deleteDeptJobBox(deptTaskBoxSn);
+    public ResponseEntity<ApiResponse<Void>> deleteDeptJobBox(
+            @PathVariable Long deptTaskBoxSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        egovDeptJobBoxService.deleteDeptJobBox(deptTaskBoxSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
@@ -231,6 +235,7 @@ public class DeptJobApiController {
 
     @Operation(summary = "부서 업무 담당자 재지정",
             description = "담당자만 바꿉니다. 담당자·등록자·전체 수정 권한자가 할 수 있고, 새 담당자는 사용 중 계정이어야 합니다.")
+    @nuri.api.support.ConflictResponse("다른 요청이 먼저 변경한 경우(C013)")
     @PatchMapping("/{deptTaskSn}/assignee")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#reassignDeptJob')")
     public ResponseEntity<ApiResponse<Void>> reassignDeptJob(
@@ -254,6 +259,7 @@ public class DeptJobApiController {
 
     @Operation(summary = "부서 업무 상태 변경",
             description = "할 일·진행 중·완료를 바꿉니다. 담당자(공석이면 등록자)와 전체 수정 권한자가 할 수 있습니다. 완료하면 완료일시를 남기고 다른 상태로 바꾸면 비웁니다.")
+    @nuri.api.support.ConflictResponse("다른 요청이 먼저 변경한 경우(C013)")
     @PatchMapping("/{deptTaskSn}/status")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#changeDeptJobStatus')")
     public ResponseEntity<ApiResponse<Void>> changeDeptJobStatus(

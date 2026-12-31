@@ -134,8 +134,7 @@ class DeptManageServiceTest {
     void insertDeptManage_placesNewDeptLastAmongSiblings() {
         // 종전에는 0 으로 저장돼 정렬 순서로 읽는 목록에서 형제의 맨 앞으로 끼어들었다.
         // ID 채번도 existsById 를 부르므로 상위(PARENT)만 있다고 답한다.
-        given(deptManageRepository.existsById(org.mockito.ArgumentMatchers.anyString()))
-                .willAnswer(invocation -> "PARENT".equals(invocation.getArgument(0)));
+        givenHierarchy(List.of(DeptManage.builder().ognzId("PARENT").build()));
         given(deptManageRepository.findMaxSortOrdrUnder("PARENT")).willReturn(4);
         given(deptManageRepository.findMaxSortOrdrOfRoots()).willReturn(2);
         org.mockito.ArgumentCaptor<DeptManage> saved = org.mockito.ArgumentCaptor.forClass(DeptManage.class);
@@ -144,6 +143,7 @@ class DeptManageServiceTest {
         deptManageService.insertDeptManage(DeptManageDto.builder().ognzNm("최상위").sortOrdr(0).build());
         deptManageService.insertDeptManage(DeptManageDto.builder().ognzNm("지정").upOgnzId("PARENT").sortOrdr(2).build());
 
+        verify(deptManageRepository, org.mockito.Mockito.times(3)).findParentLinksForUpdate();
         verify(deptManageRepository, org.mockito.Mockito.times(3)).save(saved.capture());
         org.assertj.core.api.Assertions.assertThat(saved.getAllValues())
                 .extracting(DeptManage::getSortOrdr)
@@ -226,6 +226,7 @@ class DeptManageServiceTest {
         BusinessException missing = assertThrows(BusinessException.class, () -> deptManageService.deleteDeptManage("GHOST", 0));
 
         assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, missing.getErrorCode());
+        org.assertj.core.api.Assertions.assertThat(missing.getMessage()).doesNotContain("GHOST");
         verify(deptManageRepository, never()).deleteById(anyString());
         verifyNoInteractions(deptJobBoxRepository);
     }

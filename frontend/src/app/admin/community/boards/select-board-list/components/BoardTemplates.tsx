@@ -59,6 +59,15 @@ import type { BoardPostingStatus } from '@/types/business/board';
 import { PinnedBadge, PostingStatusBadge } from '../../components/PostingStatusBadge';
 import { QNA_STATUS_LABELS, isQnaSolved, qnaCategoryLabel } from '@/lib/board/qna-status';
 import { koreanToday } from '@/lib/date/today-ymd';
+import { toDisplayYmd, toSeoulDisplayDateTime } from '@/lib/format-date';
+
+function postKstYmd(value: string): { year: number; month: number; day: number } | null {
+  const dateOnly = /^\d{4}-?\d{2}-?\d{2}$/.test(value.trim()) ? toDisplayYmd(value, '') : '';
+  const ymd = dateOnly || toSeoulDisplayDateTime(value, '').slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!match) return null;
+  return { year: Number(match[1]), month: Number(match[2]) - 1, day: Number(match[3]) };
+}
 
 const SanitizedFaqAnswer = dynamic(() => import('./SanitizedFaqAnswer'), {
   ssr: false,
@@ -348,11 +357,10 @@ export const CalendarTemplate = ({ list, bbsId, currentViewDate, onPrevMonth, on
   const postsByDay = list.reduce((acc: { [key: number]: BoardPost[] }, post) => {
     const targetDate = post.evntDt || post.crtDt;
     if (targetDate) {
-      const d = new Date(targetDate);
-      if (d.getFullYear() === year && d.getMonth() === month) {
-        const day = d.getDate();
-        if (!acc[day]) acc[day] = [];
-        acc[day].push(post);
+      const parsed = postKstYmd(targetDate);
+      if (parsed && parsed.year === year && parsed.month === month) {
+        const dayPosts = (acc[parsed.day] ??= []);
+        dayPosts.push(post);
       }
     }
     return acc;

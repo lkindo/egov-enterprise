@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
   Library, BookOpen, MessageCircleQuestion,
@@ -29,7 +29,7 @@ import { Button } from '@/components/ui/button';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
-import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { visibleEntries, type HubTabViews } from '@/extensions/slots';
 import { hubTabsKnowledge } from '@/extensions/generated-hub-tabs-knowledge';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
@@ -93,6 +93,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
 
   // [2026-08-28] 리터럴 비교는 SYSTEM·ROLE_SYSTEM 을 빠뜨려 **권한 있는 관리자에게 기능이
@@ -239,7 +240,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     }),
     // 쪽·검색어·정렬을 바꾸는 동안은 이전 목록을 두되, 다른 분류(다른 게시판)의 문서를 이 분류의 것처럼 보이지 않게 한다.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[knowledgeKeys.articlesRoot.length] === activeCategory ? keepPreviousPageData(previous) : undefined,
+      previousQuery?.queryKey[knowledgeKeys.articlesRoot.length] === activeCategory ? keepCachedPreviousPageData(queryClient, previous, previousQuery) : undefined,
   });
 
   const {

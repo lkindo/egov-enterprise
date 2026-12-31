@@ -109,7 +109,7 @@ class CommonCodePersistenceTest extends PersistenceTestSupport {
         assertThat(saved.getClsfCdNm()).isEqualTo("CRUD 테스트");
 
         // when: Update
-        saved.update("수정된 이름", "설명", "Y", "ADMIN");
+        saved.update("수정된 이름", "설명", "Y");
         categoryRepository.save(saved);
         categoryRepository.flush();
         entityManager.clear();
@@ -139,7 +139,7 @@ class CommonCodePersistenceTest extends PersistenceTestSupport {
         assertThat(saved.getCdIdNm()).isEqualTo("그룹 테스트");
 
         // when: Update
-        saved.update("수정된 그룹", "설명", "Y", "ADMIN");
+        saved.update("수정된 그룹", "설명", "Y");
         groupRepository.save(saved);
         groupRepository.flush();
         entityManager.clear();
@@ -170,7 +170,7 @@ class CommonCodePersistenceTest extends PersistenceTestSupport {
         assertThat(saved.getDtlCdNm()).isEqualTo("상세 테스트");
 
         // when: Update
-        saved.update("수정된 상세", "설명", "Y", "ADMIN");
+        saved.update("수정된 상세", "설명", "Y");
         codeRepository.save(saved);
         codeRepository.flush();
         entityManager.clear();

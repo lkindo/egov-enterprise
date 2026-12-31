@@ -199,13 +199,14 @@ public class DeptJobBoxService {
      * <b>의미 있는 409</b>로 표면화하기 위한 것이다 — 함을 지우려면 산하 업무를 먼저 옮기거나 지워야 한다.</p>
      */
     @Transactional
-    public void deleteDeptJobBox(Long deptTaskBoxSn) {
+    public void deleteDeptJobBox(Long deptTaskBoxSn, Integer version) {
         SecurityUtil.assertPermission("DEPT_BOX_DELETE");
         Long boxSn = Objects.requireNonNull(deptTaskBoxSn);
 
         // 없는 업무함은 조용히 성공하지 않고 404 다. 수정과 같은 행 잠금으로 읽어, 같은 업무함을 동시에 지우는 두 요청 가운데
         //   뒤 요청도 앞 삭제가 커밋된 뒤의 상태(없음)를 보고 404 가 된다.
         DeptJobBox entity = lockBox(boxSn);
+        EntityVersions.assertCurrent(version, entity.getVersion());
         if (deptJobRepository.existsByDeptTaskBoxSn(boxSn)) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE);
         }
@@ -235,7 +236,7 @@ public class DeptJobBoxService {
             return;
         }
         if (deptManageRepository.findByIdForUpdate(deptId).isEmpty()) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "담당 부서를 찾을 수 없습니다: " + deptId);
+            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "담당 부서를 찾을 수 없습니다.");
         }
     }
 }

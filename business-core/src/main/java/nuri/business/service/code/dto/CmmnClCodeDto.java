@@ -1,5 +1,7 @@
 package nuri.business.service.code.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,8 +14,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@NoArgsConstructor(onConstructor_ = @JsonCreator)
+// ConstructorProperties must not turn read-only audit fields into JSON creator inputs.
+@AllArgsConstructor(onConstructor_ = @JsonCreator(mode = JsonCreator.Mode.DISABLED))
 @Schema(description = "공통 분류 코드 정보 DTO")
 public class CmmnClCodeDto {
 
@@ -35,10 +38,12 @@ public class CmmnClCodeDto {
     @Pattern(regexp = "^(?:Y|N)$")
     private String useYn;
 
-    @Schema(description = "최초등록자 ID")
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Schema(description = "최초등록자 ID", accessMode = Schema.AccessMode.READ_ONLY)
     private String frstRgtrId;
 
-    @Schema(description = "최종수정자 ID")
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Schema(description = "최종수정자 ID", accessMode = Schema.AccessMode.READ_ONLY)
     private String lastMdfrId;
 
     @Schema(description = "낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.")
