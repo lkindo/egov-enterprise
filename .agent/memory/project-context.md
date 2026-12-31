@@ -6,7 +6,7 @@ authority: derived-index
 scope: repository
 sensitivity: public-repo-safe
 verified_at: 2026-12-31
-verified_against: 2dea335405a67086832b99dbd0398f9da76a527b
+verified_against: dd26d80c67d3baa88de516f45960202c66f55725
 canonical_sources:
   - ../../AGENTS.md
   - ../../GEMINI.md

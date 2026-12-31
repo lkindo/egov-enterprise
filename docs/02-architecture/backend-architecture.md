@@ -103,6 +103,8 @@ sequenceDiagram
 
 현재 런타임과 실 PostgreSQL 계약 테스트의 기준은 **PostgreSQL 17**이다. 배포 사업자나 특정 클라우드는 이 아키텍처의 고정 전제가 아니며, 접속 대상은 외부화된 datasource 설정으로 결정한다.
 
+기동 시 [Flyway](../../api-server/src/main/java/nuri/api/config/FlywayConnectionConfig.java)는 앱과 같은 PostgreSQL 풀에서 연결을 빌리되 마이그레이션 동안 소켓 읽기 제한을 해제한다. 풀에 반환하면 앱의 제한이 복원된다. 이관 SQL 실행 시간은 마이그레이션 파일의 `statement_timeout`으로 따로 제어한다. [DB 오류 응답과 timeout](../04-operations/database-optimization-guide.md#db-오류-응답과-timeout)에 장시간 이관 중 상태 점검과 재기동 판단 기준이 있다.
+
 ### 3.1 읽기 전용 트랜잭션 디폴트 전술
 - 조회 서비스 경계는 `@Transactional(readOnly = true)`를 기본으로 삼아 쓰기 의도가 없음을 명시하고, JPA 공급자의 flush·dirty-checking 최적화가 적용될 수 있게 한다.
 - 이 표시는 **읽기 복제본 라우팅을 보장하지 않는다.** 현재 저장소에는 read/write datasource routing 설정이 없으므로 모든 트랜잭션은 구성된 datasource를 사용한다. 복제본 분산이 필요하면 별도 라우팅 구성과 통합 테스트를 먼저 추가해야 한다.
