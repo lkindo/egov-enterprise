@@ -982,6 +982,12 @@ export async function main(args = process.argv.slice(2)) {
       attachmentTar(runtime, fileBytes);
     };
     const verifyFixture = async runtime => {
+      // Compare the migration bytes before login saves the user with the active keyring.
+      const current = runtime.context.phase === 'upgraded';
+      const readCipher = () => runtime.sql(`SELECT ${current ? 'user_enrrno' : 'rrno'} FROM tb_user_info WHERE user_id='${fixture.users[0]}'`);
+      const restoredCipher = readCipher();
+      check(restoredCipher === cipher, 'restored cipher bytes differ before login');
+      check(await probe(runtime, 'verify', restoredCipher) === 'verified', 'packaged legacy recovery check failed');
       const adminToken = await login(runtime, 'webmaster', credentials.admin);
       const ownerToken = await login(runtime, fixture.users[0], fixture.password);
       const otherToken = await login(runtime, fixture.users[1], fixture.password);
@@ -998,9 +1004,11 @@ export async function main(args = process.argv.slice(2)) {
       const downloaded = await request(runtime, `/api/v1/files/${fixture.fileId}/1`, adminToken);
       check(downloaded.status === 200 && hash(Buffer.from(await downloaded.arrayBuffer())) === expectedFileHash, 'restored historical attachment differs');
       check(runtime.sql(`SELECT count(*) FROM tb_file_detail d JOIN tb_file_master m ON m.atch_file_sn=d.atch_file_sn WHERE m.atch_file_sn=${fixture.fileId}`) === '1', 'attachment relation was lost');
-      const encryptedColumn = runtime.context.phase === 'upgraded' ? 'user_enrrno' : 'rrno';
-      const storedCipher = runtime.sql(`SELECT ${encryptedColumn} FROM tb_user_info WHERE user_id='${fixture.users[0]}'`);
-      check(storedCipher === cipher && await probe(runtime, 'verify', storedCipher) === 'verified', 'packaged crypto recovery check failed');
+      const saved = readCipher();
+      if (current) {
+        check(saved.startsWith(`v2:${credentials.rrnoActiveKeyId}:`), 'login did not save the active keyring format');
+        check(await probe(runtime, 'verify-saved', saved) === 'verified', 'packaged keyring recovery check failed');
+      } else check(saved === cipher, 'legacy login changed the restored cipher');
       check((await containerSmokeRequest(runtime, docker, 'edge', '/login')).response.status === 200, 'historical frontend image failed to serve');
     };
     await runHistoricalSmokeStages({
