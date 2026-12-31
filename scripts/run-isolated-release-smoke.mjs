@@ -936,6 +936,9 @@ export async function main(args = process.argv.slice(2)) {
       && docker(['volume', 'ls', '-q', '--filter', `label=${OWNER}=${runId}`]) === ''
       && docker(['network', 'ls', '-q', '--filter', `label=${OWNER}=${runId}`]) === '', 'owned resources remain after cleanup');
   };
+  const verifyFrontend = imageSet => assertBuildTarget(JSON.parse(docker([
+    'run', '--rm', '--pull', 'never', '--network', 'none', '--label', `${OWNER}=${runId}`, '--entrypoint', 'node', imageSet.frontend.Id,
+    '-e', 'process.stdout.write(require("node:fs").readFileSync(".next/routes-manifest.json","utf8"))'])), BACKEND_URL);
   const startedAt = Date.now();
   if (historical) {
     let previous, upgraded, rollback, snapshotTime, historicalCounts, constraintsHash, coreConstraintsHash, historicalConstraintDefinitions, historicalColumns, columnsHash, cipher, rollbackConstraintComparison, rollbackColumnComparison, rollbackRawColumnsHash, rollbackRawConstraintsHash;
@@ -946,8 +949,12 @@ export async function main(args = process.argv.slice(2)) {
     const classes = path.join(directory, 'probe-classes'); mkdirSync(classes);
     const probe = async (runtime, mode, input) => {
       runtime.verifyNetwork(); const api = runtime.inspect('api', true);
-      docker(['cp', classes, `${api.Id}:/tmp/recovery-probe`]);
-      const value = docker(['exec', '-i', api.Id, 'java', '-Dloader.path=/tmp/recovery-probe',
+      // docker cp rejects a read-only root even for a writable tmpfs. Write as the API user inside /tmp.
+      const target = `/tmp/recovery-probe-${runId}-${mode}`;
+      const writeProbe = 'umask 077; mkdir "$1"; mkdir -p "$1/nuri/recoveryprobe"; cat > "$1/nuri/recoveryprobe/ReleaseSmokeProbe.class"';
+      docker(['exec', '-i', api.Id, 'sh', '-ec', writeProbe, 'probe', target],
+        { input: readFileSync(path.join(classes, 'nuri/recoveryprobe/ReleaseSmokeProbe.class')) });
+      const value = docker(['exec', '-i', api.Id, 'java', `-Dloader.path=${target}`,
         '-Dloader.main=nuri.recoveryprobe.ReleaseSmokeProbe', '-cp', '/app/app.jar',
         'org.springframework.boot.loader.launch.PropertiesLauncher', mode], { input });
       const lines = value.split(/\r?\n/u).filter(line => line.startsWith('EGOV_PROBE='));
@@ -999,22 +1006,17 @@ export async function main(args = process.argv.slice(2)) {
     await runHistoricalSmokeStages({
       prepare: async () => {
         console.log('Historical release: verifying fixed source and SQL embedded in the actual boot jar.');
-        smokeCommand('javac', ['-d', classes, path.join(ROOT, 'scripts/ReleaseSmokeProbe.java')]);
+        smokeCommand('javac', ['--release', '21', '-d', classes, path.join(ROOT, 'scripts/ReleaseSmokeProbe.java')]);
         const jar = path.join(directory, 'historical-app.jar');
         privateWrite(jar, docker(['run', '--rm', '--pull', 'never', '--network', 'none', '--label', `${OWNER}=${runId}`,
           '--entrypoint', 'cat', oldImages.api.Id, '/app/app.jar'], { binary: true, maxBuffer: 256 * 1024 * 1024 }));
         const manifestResult = smokeCommand('java', ['-cp', classes, 'nuri.recoveryprobe.ReleaseSmokeProbe', 'manifest', jar]);
         check(manifestResult.startsWith('EGOV_PROBE='), 'historical boot jar manifest missing');
         validateHistoricalMigrations(JSON.parse(manifestResult.slice('EGOV_PROBE='.length)));
-        const uid = docker(['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'id', oldImages.api.Id, '-u', 'spring']);
-        const gid = docker(['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'id', oldImages.api.Id, '-g', 'spring']);
+        const [uid, gid] = ['-u', '-g'].map(flag => docker(['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'id', oldImages.api.Id, flag, 'spring']));
         check(/^[1-9]\d{0,7}$/u.test(uid) && /^[1-9]\d{0,7}$/u.test(gid), 'historical non-root storage owner is invalid');
         historicalStorageOwner = `${uid}:${gid}`;
-        for (const imageSet of [oldImages, images]) {
-          const routes = JSON.parse(docker(['run', '--rm', '--pull', 'never', '--network', 'none', '--label', `${OWNER}=${runId}`,
-            '--entrypoint', 'node', imageSet.frontend.Id, '-e', 'process.stdout.write(require("node:fs").readFileSync(".next/routes-manifest.json","utf8"))']));
-          assertBuildTarget(routes, BACKEND_URL);
-        }
+        for (const imageSet of [oldImages, images]) verifyFrontend(imageSet);
         previous = setup('historical', oldImages); upgraded = setup('upgraded'); rollback = setup('rollback', oldImages);
       },
       historical: async () => {
@@ -1148,9 +1150,7 @@ export async function main(args = process.argv.slice(2)) {
   await runSmokeStages({
     prepare: async () => {
       console.log('Release smoke: verifying immutable runtime and owned plans.');
-      const routes = JSON.parse(docker(['run', '--rm', '--pull', 'never', '--network', 'none', '--label', `${OWNER}=${runId}`,
-        '--entrypoint', 'node', images.frontend.Id, '-e', 'process.stdout.write(require("node:fs").readFileSync(".next/routes-manifest.json","utf8"))']));
-      assertBuildTarget(routes, BACKEND_URL);
+      verifyFrontend(images);
       fresh = setup('fresh'); restored = setup('restored');
     },
     bootstrap: async () => {
