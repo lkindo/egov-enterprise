@@ -6,6 +6,11 @@ order: 490
 routes:
   - /admin/operation/events
   - /admin/operation/external-hr
+keywords:
+  - 행사 등록
+  - 교육
+  - 세미나
+  - 강사
 ---
 
 ## 1. 업무 개요 및 적용 범위

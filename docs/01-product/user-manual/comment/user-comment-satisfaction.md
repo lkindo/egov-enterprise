@@ -5,6 +5,11 @@ title: 게시글 댓글 및 만족도 평가 작성·수정·삭제
 order: 260
 routes:
   - /admin/community/boards/detail
+keywords:
+  - 별점
+  - 답글
+  - 리플
+  - 후기
 ---
 
 ## 1. 업무 개요 및 적용 범위

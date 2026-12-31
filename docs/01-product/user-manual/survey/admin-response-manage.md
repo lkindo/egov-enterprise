@@ -6,6 +6,8 @@ order: 30
 routes:
   - /survey/response
   - /survey/response/[id]
+keywords:
+  - 설문조사
 ---
 
 ## 1. 업무 개요 및 적용 범위

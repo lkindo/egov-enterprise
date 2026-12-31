@@ -5,6 +5,9 @@ title: 문자 메시지 발송 및 수신 결과·권한 관리
 order: 430
 routes:
   - /admin/uss/ion/sms
+keywords:
+  - SMS
+  - 문자 보내기
 ---
 
 ## 1. 업무 개요 및 적용 범위

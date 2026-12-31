@@ -6,6 +6,9 @@ order: 310
 routes:
   - /pages
   - /pages/[slug]
+keywords:
+  - 소개 페이지
+  - 안내문
 ---
 
 ## 1. 업무 개요 및 적용 범위

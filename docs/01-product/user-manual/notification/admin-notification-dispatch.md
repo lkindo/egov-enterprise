@@ -5,6 +5,9 @@ title: 관리자 알림 지정 발송 및 전달 점검
 order: 390
 routes:
   - /admin/notifications
+keywords:
+  - 알림 보내기
+  - 푸시
 ---
 
 ## 1. 업무 개요 및 적용 범위

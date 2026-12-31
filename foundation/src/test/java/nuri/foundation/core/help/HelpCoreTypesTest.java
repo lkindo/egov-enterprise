@@ -46,6 +46,9 @@ class HelpCoreTypesTest {
         assertThat(defaults.documentPath()).isEmpty();
         assertThat(new HelpKnowledgeEntry("MANUAL", "m:1", "제목", "절", "본문", "user", List.of(), " /help/manuals/a#section-1 ").documentPath())
                 .isEqualTo("/help/manuals/a#section-1");
+        assertThat(defaults.names()).isEmpty();
+        assertThat(new HelpKnowledgeEntry("MANUAL", "m:1", "커뮤니티", "절", "본문", "user", List.of(), null, List.of("동호회", "소모임")).names())
+                .isEqualTo("커뮤니티 동호회 소모임");
     }
 
     @Test

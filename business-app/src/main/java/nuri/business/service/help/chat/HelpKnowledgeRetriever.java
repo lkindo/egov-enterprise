@@ -6,11 +6,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
@@ -47,16 +49,18 @@ public class HelpKnowledgeRetriever {
     private static final Pattern NON_TOKEN_CHARS = Pattern.compile("[^\\p{IsHangul}a-z0-9/_-]+");
     private static final Pattern KOREAN_PARTICLE = Pattern.compile(
             "(?:에서|으로|까지|부터|에게|한테|보다|처럼|마다|이나|하고|은|는|이|가|을|를|의|에|로|과|와|도|만|나)$");
+    private static final String POST = "게시글";
     private static final Pattern ONE_LETTER_POST = Pattern.compile("(?<!\\S)글(?=[을은이]?(?!\\S))");
+    private static final Pattern MODIFIED_POST = Pattern.compile("(\\S+)\\s+글[을은이]?(?!\\S)");
     private static final Pattern HADA_ENDING = Pattern.compile("하(?:려면|려고|는|기|면|여|시).*$");
     // 다어절 구어체 질문에서 문서체 매뉴얼에 없는 미일치 용언·어미 어절은 커버리지 분모에서 뺀다.
     private static final Pattern COLLOQUIAL_VERB_WORD = Pattern.compile(
-            "(?:어요|아요|해요|돼요|되요|예요|이에요|나요|가요|까요|네요|군요|지요|죠|싶어|싶다|어때|몰라|해줘|줘요|법)$");
+            "(?:어요|아요|봐요|해요|돼요|되요|예요|이에요|나요|가요|까요|네요|군요|지요|죠|싶어|싶다|어때|몰라|해줘|줘요|법)$");
     private static final Set<String> STOPWORDS = Set.of(
             "어떻게", "무엇", "뭐야", "알려줘", "알려", "주세요", "해주세요", "방법", "사용법",
             "있나요", "있습니까", "하나요", "하는", "합니다", "어디", "어디서", "언제",
             "질문", "대해", "관련", "인가요", "되나요", "가능한가요", "가능",
-            "그리고", "또는", "입니다", "해요", "할수", "좀", "이거", "여기", "화면", "페이지");
+            "그리고", "또는", "입니다", "해요", "할수", "좀", "이거", "여기", "화면", "페이지", "사람", "다른");
     private static final Set<String> CONTEXTUAL_HINTS = Set.of(
             "이 화면", "이 페이지", "현재 화면", "현재 페이지", "여기", "사용법", "뭐야", "무슨 화면", "어떻게 써");
 
@@ -73,16 +77,30 @@ public class HelpKnowledgeRetriever {
             new Synonym("(?:올리|올릴|올려|올린|올렸).*", "등록", "작성", "첨부", "상신"),
             new Synonym("(?:보내|보낼|보낸|보냈).*", "보내기", "발송"),
             new Synonym("(?:빌리|빌릴|빌려|빌린).*", "예약"),
+            new Synonym("(?:넣|집어넣).*", "등록", "추가"),
+            new Synonym("(?:붙이|붙일|붙여).*", "첨부"),
+            new Synonym("(?:없애|없앨).*", "삭제"),
+            new Synonym("(?:되살리|되살릴|되살려).*", "복원", "되돌리"),
+            new Synonym("(?:찾는|찾기|찾으|찾아).*", "검색", "조회"),
+            new Synonym("(?:들어가|들어갈).*", "가입", "이동"),
             new Synonym("추가", "등록"),
             new Synonym("작성", "쓰기", "등록"),
             new Synonym("쓰는|쓰기|쓰려면|써야", "작성"),
+            new Synonym("적는|적기|적으려면", "작성", "입력"),
+            new Synonym("다는|달기|달려면", "등록", "작성"),
+            new Synonym("보는|보기|보려면", "조회", "확인"),
+            new Synonym("받는|받기|받으려면", "내려받기", "수신"),
+            new Synonym("주는|주기|주려면", "부여", "배정"),
+            new Synonym("잡는|잡기|잡으려면", "예약"),
             new Synonym("내는|내기|내려면", "신청", "제출"),
             new Synonym("끄는|끄기|끄려면|끄고", "해제", "수신"),
-            new Synonym("(?:잊|까먹).*", "잊었", "분실"));
+            new Synonym("(?:잊|까먹|잃어버).*", "잊었", "분실"));
     /** 같은 대상을 달리 부르는 말. */
     private static final List<Synonym> TOPIC_SYNONYMS = List.of(
             new Synonym("비번|패스워드|암호", "비밀번호"),
-            new Synonym("연차|반차", "휴가"));
+            new Synonym("연차|반차", "휴가"),
+            new Synonym("휴대폰|핸드폰", "휴대전화"),
+            new Synonym("부탁", "요청"));
 
     private final List<HelpKnowledgeSource> staticSources;
     private final List<HelpKnowledgeSource> dynamicSources;
@@ -126,7 +144,7 @@ public class HelpKnowledgeRetriever {
         }
 
         String normalizedQuery = normalizeQuestion(question);
-        List<QueryWord> queryWords = extractQueryWords(normalizedQuery).stream().map(HelpKnowledgeRetriever::toQueryWord).toList();
+        List<QueryWord> queryWords = queryWords(question);
         Set<String> queryTerms = new LinkedHashSet<>(tokenize(normalizedQuery));
         queryWords.forEach(word -> queryTerms.addAll(word.synonyms()));
         int topicWords = (int) queryWords.stream().filter(word -> !word.action()).count();
@@ -225,10 +243,41 @@ public class HelpKnowledgeRetriever {
             }
         }
 
-        // 정렬은 안정적이라 점수가 같은 나머지 조각은 문서에 적힌 차례를 지킨다.
+        // 관리자도 업무를 볼 때가 많아 똑같이 맞으면 사용자 매뉴얼을 앞세운다. 정렬은 안정적이라 나머지는 문서에 적힌 차례를 지킨다.
         scored.sort(Comparator.comparingDouble(ScoredEntry::score).reversed()
+                .thenComparing(item -> "admin".equals(item.entry().audience()))
                 .thenComparing(item -> !isStepSection(item.entry())));
         return withStepSection(scored.stream().map(ScoredEntry::entry).toList(), topK);
+    }
+
+    /**
+     * 답할 조각이 없을 때 대신 권할 매뉴얼의 첫 조각.
+     *
+     * <p>질문에 처음 나온 대상이 제목이나 찾는 말에 있는 매뉴얼만 고른다. 뒤에 오는 "신청"·"조회" 같은 말은 여러 제목에 있어,
+     * 그것으로 고르면 "여권 재발급 신청"에 행사 매뉴얼을 권한다.
+     */
+    List<HelpKnowledgeEntry> nearestManuals(String question, boolean allowAdmin, int limit) {
+        List<List<String>> topics = queryWords(question).stream().filter(word -> !word.action()).map(QueryWord::terms).toList();
+        if (topics.isEmpty()) {
+            return List.of();
+        }
+        Map<String, HelpKnowledgeEntry> firstChunks = new LinkedHashMap<>();
+        loadStaticDocs().stream().map(IndexedDoc::entry)
+                .filter(entry -> allowAdmin || !"admin".equalsIgnoreCase(entry.audience()))
+                .forEach(entry -> firstChunks.putIfAbsent(entry.title(), entry));
+        return firstChunks.values().stream()
+                .filter(entry -> countNamed(entry, topics.subList(0, 1)) > 0)
+                .map(entry -> new ScoredEntry(entry, countNamed(entry, topics)))
+                .sorted(Comparator.comparingDouble(ScoredEntry::score).reversed()
+                        .thenComparing(item -> "admin".equals(item.entry().audience())))
+                .limit(limit)
+                .map(ScoredEntry::entry)
+                .toList();
+    }
+
+    private static long countNamed(HelpKnowledgeEntry entry, List<List<String>> topics) {
+        Set<String> names = Set.copyOf(extractQueryWords(normalizeText(entry.names())));
+        return topics.stream().filter(terms -> terms.stream().anyMatch(names::contains)).count();
     }
 
     /** 사용법을 안내하는 도우미라, 가장 잘 맞은 매뉴얼의 절차 절이 점수에서 밀리면 마지막 근거 대신 넣는다. */
@@ -246,9 +295,8 @@ public class HelpKnowledgeRetriever {
 
     /** 질문의 낱말마다 매뉴얼에서 찾을 말들. 첫 말이 질문에 적은 말이다. */
     static List<List<String>> searchTerms(String question) {
-        return extractQueryWords(normalizeQuestion(question)).stream()
-                .map(HelpKnowledgeRetriever::toQueryWord)
-                .map(word -> Stream.concat(Stream.of(word.text()), word.synonyms().stream()).toList())
+        return queryWords(question).stream()
+                .map(QueryWord::terms)
                 .toList();
     }
 
@@ -305,7 +353,7 @@ public class HelpKnowledgeRetriever {
     }
 
     private static IndexedDoc index(HelpKnowledgeEntry entry) {
-        String titleNorm = normalizeText(entry.title() + " " + entry.section());
+        String titleNorm = normalizeText(entry.names() + " " + entry.section());
         String bodyNorm = normalizeText(entry.content());
         Set<String> titleTerms = Set.copyOf(tokenize(titleNorm));
         Set<String> bodyTerms = Set.copyOf(tokenize(bodyNorm));
@@ -319,6 +367,17 @@ public class HelpKnowledgeRetriever {
         double weight = (doc.titleTerms().contains(term) ? TITLE_WEIGHT : 0.0)
                 + (doc.bodyTerms().contains(term) ? BODY_WEIGHT : 0.0);
         return weight == 0.0 ? 0.0 : weight * idf(totalDocs, docFreq.getOrDefault(term, 0));
+    }
+
+    private static List<QueryWord> queryWords(String question) {
+        List<QueryWord> words = extractQueryWords(normalizeQuestion(question)).stream().map(HelpKnowledgeRetriever::toQueryWord).toList();
+        Matcher modified = MODIFIED_POST.matcher(normalizeText(question));
+        String modifier = modified.find() ? normalizeWord(modified.group(1)) : null;
+        if (modifier == null || toQueryWord(modifier).action()) {
+            return words;
+        }
+        // "위키 글"처럼 앞말이 글의 종류를 정하면 게시글이 아닐 수 있어 순위에만 쓴다. "글 인쇄"처럼 뒤에 오는 말은 종류가 아니다.
+        return words.stream().map(word -> POST.equals(word.text()) ? new QueryWord(POST, true, List.of()) : word).toList();
     }
 
     private static QueryWord toQueryWord(String word) {
@@ -338,7 +397,7 @@ public class HelpKnowledgeRetriever {
 
     /** 한 글자 낱말은 색인에 없어 버려지므로, 흔히 쓰는 "글"은 매뉴얼의 말로 바꾼다. */
     private static String normalizeQuestion(String question) {
-        return ONE_LETTER_POST.matcher(normalizeText(question)).replaceAll("게시글");
+        return ONE_LETTER_POST.matcher(normalizeText(question)).replaceAll(POST);
     }
 
     private static double idf(int totalDocs, int docFreq) {
@@ -475,8 +534,12 @@ public class HelpKnowledgeRetriever {
     private record ScoredEntry(HelpKnowledgeEntry entry, double score) {
     }
 
-    /** @param action 대상이 아니라 동작을 가리키는 말인지 */
+    /** @param action 대상이 아니라 동작을 가리키는 말인지. 순위에만 쓰고 관련 있는 글인지 판정하는 데는 쓰지 않는다 */
     private record QueryWord(String text, boolean action, List<String> synonyms) {
+
+        List<String> terms() {
+            return Stream.concat(Stream.of(text), synonyms.stream()).toList();
+        }
     }
 
     private record Synonym(Pattern spoken, List<String> manualTerms) {

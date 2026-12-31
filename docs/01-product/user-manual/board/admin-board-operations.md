@@ -6,6 +6,10 @@ order: 250
 routes:
   - /admin/community/boards/master/[id]
   - /admin/stats/board
+keywords:
+  - 공지 고정
+  - 게시판 설정
+  - 조회수
 ---
 
 ## 1. 업무 개요 및 적용 범위

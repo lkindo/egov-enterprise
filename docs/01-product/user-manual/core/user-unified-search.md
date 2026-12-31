@@ -5,6 +5,10 @@ title: 통합 검색 및 빠른 이동
 order: 30
 routes:
   - /search
+keywords:
+  - 찾기
+  - 검색창
+  - 메뉴 찾기
 ---
 
 ## 1. 업무 개요 및 적용 범위

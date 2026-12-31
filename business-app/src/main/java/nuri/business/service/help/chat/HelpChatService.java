@@ -66,6 +66,10 @@ public class HelpChatService {
             "제공된 사이트 매뉴얼·도움말·공개 FAQ·시스템 정책에서 질문과 직접 관련된 내용을 찾지 못했습니다. "
                     + "찾으시는 기능명이나 화면명으로 다시 질문하거나 도움말 센터(/help)의 1:1 Q&A 문의를 이용해 주세요.";
 
+    private static final String NEAREST_MANUALS_ANSWER =
+            "질문에 바로 답하는 내용은 찾지 못했습니다. 찾으시는 내용이 아래 매뉴얼에 있는지 확인해 주세요. "
+                    + "없으면 화면이나 기능 이름을 넣어 다시 질문하거나 도움말 센터(/help)의 1:1 Q&A 문의를 이용해 주세요.";
+
     private final HelpKnowledgeRetriever retriever;
     private final HelpChatLlmPort llmPort;
     private final HelpChatRateLimiter rateLimiter;
@@ -104,10 +108,13 @@ public class HelpChatService {
 
         String question = request.question().trim();
         String currentRoute = normalizeCurrentRoute(request.currentRoute());
-        List<HelpKnowledgeEntry> hits = retriever.retrieve(question, currentRoute, canReadAdminManuals());
+        boolean allowAdmin = canReadAdminManuals();
+        List<HelpKnowledgeEntry> hits = retriever.retrieve(question, currentRoute, allowAdmin);
         if (hits.isEmpty()) {
-            logOutcome(MODE_OUT_OF_SCOPE, 0, 0, startNanos);
-            return new HelpChatResponse(OUT_OF_SCOPE_ANSWER, MODE_OUT_OF_SCOPE, null, "검색 결과 없음", List.of());
+            List<HelpChatCitation> nearest = buildCitations(retriever.nearestManuals(question, allowAdmin, MAX_CITATIONS), question);
+            logOutcome(MODE_OUT_OF_SCOPE, 0, nearest.size(), startNanos);
+            return new HelpChatResponse(
+                    nearest.isEmpty() ? OUT_OF_SCOPE_ANSWER : NEAREST_MANUALS_ANSWER, MODE_OUT_OF_SCOPE, null, "검색 결과 없음", nearest);
         }
 
         if (!llmPort.isConfigured()) {

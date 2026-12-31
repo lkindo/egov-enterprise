@@ -5,6 +5,9 @@ title: 온라인 투표 관리
 order: 40
 routes:
   - /admin/survey/polls
+keywords:
+  - 투표 만들기
+  - 찬반 투표
 ---
 
 ## 1. 업무 개요 및 적용 범위

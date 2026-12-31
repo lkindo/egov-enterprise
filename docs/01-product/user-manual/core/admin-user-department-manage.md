@@ -8,6 +8,13 @@ routes:
   - /admin/user/departments
   - /admin/user/absences
   - /admin/security/group
+keywords:
+  - 직원
+  - 입사자
+  - 퇴사자
+  - 조직도
+  - 계정
+  - 비밀번호 초기화
 ---
 
 ## 1. 업무 개요 및 적용 범위

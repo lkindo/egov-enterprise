@@ -5,6 +5,9 @@ title: 문서함과 볼 사람 관리
 order: 453
 routes:
   - /admin/operation/document-boxes
+keywords:
+  - 문서함 만들기
+  - 문서함 권한
 ---
 
 ## 1. 업무 개요 및 적용 범위

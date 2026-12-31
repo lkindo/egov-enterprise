@@ -7,6 +7,10 @@ routes:
   - /smart-toolkit/schedule
   - /smart-toolkit/schedule/[id]
   - /smart-toolkit/schedule/dept
+keywords:
+  - 달력
+  - 스케줄
+  - 약속
 ---
 
 ## 1. 업무 개요 및 적용 범위

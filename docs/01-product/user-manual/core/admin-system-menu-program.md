@@ -6,6 +6,9 @@ order: 140
 routes:
   - /admin/system/menus
   - /admin/system/programs
+keywords:
+  - 메뉴 순서
+  - 메뉴 숨기기
 ---
 
 ## 1. 업무 개요 및 적용 범위
