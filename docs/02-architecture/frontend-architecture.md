@@ -18,11 +18,17 @@ flowchart LR
     D -->|"server-only 표시"| E["Server Service"]
     D -->|"client interaction/cache"| F["Domain Query Options<br/>TanStack Query"]
     D -->|"초기 핵심 + client cache"| G["Measured Prefetch<br/>Dehydrate/Hydrate"]
-    E --> H["Same-Origin API Proxy"]
-    F --> H
-    G --> H
-    H --> I["Spring Boot API"]
+    E -->|"서버에서 직접 호출"| I["Spring Boot API"]
+    G -->|"서버에서 미리 조회"| I
+    G -->|"브라우저에서 캐시 복원"| F
+    F -->|"동일 출처 /api/v1"| H{"전용 Route Handler가 있는가?"}
+    H -->|"예"| J["Route Handler"]
+    H -->|"아니요"| K["Next.js fallback rewrite"]
+    J --> I
+    K --> I
 ```
+
+[공통 API 클라이언트](../../frontend/src/lib/api/client.ts)는 브라우저에서 `/api/v1`을 사용한다. [Next.js 설정](../../frontend/next.config.ts)은 전용 Route Handler가 먼저 요청을 처리하도록 나머지 경로에만 fallback rewrite를 적용한다. 서버에서 실행하면 `BACKEND_API_URL`, `NEXT_PUBLIC_API_URL`, 로컬 기본값 순으로 목적지를 정해 백엔드에 직접 요청한다.
 
 ## 🏗️ Core Architecture
 
@@ -46,9 +52,14 @@ flowchart LR
 - **Initial critical data**: prefetch/hydration과 client fetch는 TTFB, 최초 데이터 표시, loading 노출, 중복 요청, route JS와 cache recovery를 representative route에서 비교한 뒤 선택한다. 임의 개수 quota는 없다.
 - **Mutation**: optimistic update는 가역적이고 안전한 작업에만 사용한다. 보안·권한·파괴적 작업은 명시적 근거가 없으면 서버 확인 후 반영한다.
 
-### 4. Middleware Security & RBAC
-`src/proxy.ts`를 통해 라우팅 레벨에서 보안 및 접근 제어를 수행합니다.
-- **Session Check & RBAC**: 미들웨어가 HttpOnly `accessToken` JWT를 Web Crypto(`crypto.subtle.verify`)로 서명·만료(exp) 검증하고(단순 존재 확인 아님, `alg` 화이트리스트로 none·비대칭 혼동 공격 차단) 검증된 subject로 서버의 현재 권한 스냅샷(`GET /api/v1/auth/me`)을 읽어, 생성된 `PAGE_PERMISSIONS`에 등록된 `/admin` 화면만 필요한 기능 권한이 있을 때 연다(`canEnterRegisteredPage`, ADR-0016). 토큰의 role claim과 브라우저 쿠키는 권한 근거로 쓰지 않으며, 이 화면 진입 판정은 API 인가를 대체하지 않는다.
+### 4. Next.js Proxy와 화면 진입 권한
+
+[Proxy](../../frontend/src/proxy.ts)는 HttpOnly `accessToken`의 ES256 서명·만료·토큰 종류를 검증한다. [화면 진입 판정](../../frontend/src/lib/auth/page-authorization.ts)은 `/admin` 전체와 그 밖의 기능 권한이 지정된 화면에 적용한다. 검증된 사용자와 `GET /api/v1/auth/me`의 현재 권한을 대조하고 `PAGE_PERMISSIONS`를 기준으로 진입을 결정한다. 토큰의 역할이나 브라우저 쿠키만으로 권한을 부여하지 않는다. API와 서비스도 각각 접근 조건을 검사한다.
+
+### 5. 메뉴와 언어 설정
+
+- [나의 업무](decisions/ADR-0091-work-menu-groups.md)의 네 묶음은 주소 없는 메뉴다. [사이드바](../../frontend/src/app/components/layout/sidebar.tsx)는 이 묶음을 처음에 펼치고, 관리 센터의 분류는 접어 둔다. 메뉴 표시와 화면 진입 권한은 별도로 판정한다.
+- [화면 언어](../../frontend/src/i18n/locales.ts)는 한국어가 기본이다. `NEXT_PUBLIC_ENABLE_I18N=true`로 빌드한 경우 영어를 선택할 수 있으며 날짜와 시각은 두 언어 모두 `Asia/Seoul`을 기준으로 한다.
 
 ## 🎨 Design System & UI Consistency
 - **Styling**: **Tailwind CSS 4**와 **디자인 토큰**을 기반으로 한 유틸리티 퍼스트 디자인.
