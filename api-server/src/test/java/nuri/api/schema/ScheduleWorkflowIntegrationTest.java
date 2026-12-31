@@ -124,6 +124,77 @@ class ScheduleWorkflowIntegrationTest {
     }
 
     @Test
+    @DisplayName("공식 일정은 참석자만 시작 알림을 받고 다른 대행자가 등록 기록을 보존하며 인수한다")
+    void officialScheduleNotifiesParticipantsAndPreservesTheFirstRegistrar() {
+        signInManager(registrar);
+        Long sn = service.createSchedule(login(registrar), meeting("공식 교육").schdlSeCd("3").psnSeCd("3")
+                .bfhdNotiSeCd("MIN10").attendeeIds(List.of(guest)).build());
+        assertThat(service.getSchedule(sn).getMyAtndRspnsCd()).isNull();
+        assertThat(stored(sn)).containsEntry("psn_se_cd", "3");
+        jdbc.update("UPDATE tb_schdl_info SET noti_prnmnt_dt=? WHERE schdl_sn=?", ServiceTime.now().minusMinutes(1).withNano(0), sn);
+        clearNotifications();
+        scheduler(events).remindUpcoming();
+        assertThat(notifications()).extracting(row -> row.toList().get(0), row -> row.toList().get(1))
+                .containsExactly(tuple(guest, "일정 시작 알림"));
+
+        signInManager(other);
+        ScheduleDto current = service.getSchedule(sn);
+        service.updateSchedule(sn, login(other), meeting("공식 교육").schdlSeCd("3").psnSeCd("3")
+                .takeCharge(true).version(current.getVersion()).attendeeIds(List.of(guest)).build());
+        assertThat(stored(sn)).containsEntry("frst_rgtr_id", login(registrar)).containsEntry("schdl_pic_id", login(other));
+        assertThat(service.getSchedule(sn).getVersion()).isGreaterThan(current.getVersion());
+        assertThat(attendeeCount(sn)).isEqualTo(1);
+        signIn(registrar);
+        assertThat(service.getSchedule(sn).getEditable()).isFalse();
+        assertThat(service.getSchedule(sn).getDeletable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("공식 일정 등록자가 참석을 선택하면 참석으로 기록하고 자신에게 초대를 보내지 않는다")
+    void officialOrganizerOptsIn() {
+        signInManager(registrar);
+        Long sn = service.createSchedule(login(registrar), meeting("교육").schdlSeCd("3").psnSeCd("3")
+                .attendeeIds(List.of(registrar, registrar)).build());
+        assertThat(service.getSchedule(sn).getMyAtndRspnsCd()).isEqualTo("ACCEPT");
+        assertThat(attendeeCount(sn)).isEqualTo(1);
+        assertThat(notifications()).isEmpty();
+
+        signInManager(other);
+        service.updateSchedule(sn, login(other), meeting("교육").schdlSeCd("3").psnSeCd("3")
+                .attendeeIds(List.of(registrar, other)).version(0).build());
+        assertThat(responseOf(sn, registrar)).isEqualTo("ACCEPT");
+        assertThat(responseOf(sn, other)).isEqualTo("ACCEPT");
+        assertThat(notifications()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("공식 일정의 불참·시각 변경·취소는 참석하지 않는 최초 등록자에게 알리지 않는다")
+    void officialScheduleDoesNotNotifyNonParticipatingRegistrar() {
+        signInManager(registrar);
+        Long sn = service.createSchedule(login(registrar), meeting("교육").schdlSeCd("3").psnSeCd("3")
+                .attendeeIds(List.of(guest)).build());
+        clearNotifications();
+        attendAs(guest, sn, "DECLINE", 0);
+        assertThat(notifications()).isEmpty();
+
+        signInManager(other);
+        service.updateSchedule(sn, login(other), meeting("교육").schdlSeCd("3").psnSeCd("3")
+                .schdlBgngHm("1600").schdlEndHm("1700").attendeeIds(List.of(guest)).version(0).build());
+        assertThat(responseOf(sn, guest)).isEqualTo("WAIT");
+        service.deleteSchedule(sn, login(other), 1);
+        assertThat(notifications()).extracting(row -> row.toList().get(0), row -> row.toList().get(1)).containsExactly(
+                tuple(guest, "일정의 날짜나 시각이 바뀌었습니다"), tuple(guest, "일정이 취소되었습니다"));
+    }
+
+    private static void signInManager(String esntlId) {
+        var principal = CustomUserDetails.builder().userId(login(esntlId)).esntlId(esntlId).enabled(true)
+                .permissions(List.of("SCHEDULE_READ", "SCHEDULE_CREATE", "SCHEDULE_UPDATE", "SCHEDULE_UPDATE_ALL",
+                        "SCHEDULE_DELETE", "SCHEDULE_DELETE_ALL")).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+    }
+
+    @Test
     @DisplayName("참석자는 개인 일정을 달력과 상세에서 한 번씩 보고, 빠지면 바로 볼 수 없다")
     void attendeeSeesThePrivateScheduleOnlyWhileInvited() {
         signIn(registrar);

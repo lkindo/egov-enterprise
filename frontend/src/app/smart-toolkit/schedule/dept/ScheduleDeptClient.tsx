@@ -174,6 +174,7 @@ export default function ScheduleDeptClient() {
           href={`/smart-toolkit/schedule/${schedule.schdlSn}`}
           className="font-bold text-foreground transition-colors hover:text-primary hover:underline"
         >
+          {schedule.psnSeCd === '2' && <span className="mr-2 text-xs text-muted-foreground">부서 공식 일정</span>}
           {schedule.schdlNm}
         </Link>
       ),

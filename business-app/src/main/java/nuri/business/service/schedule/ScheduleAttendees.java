@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import nuri.business.domain.schedule.AttendanceResponse;
 import nuri.business.domain.schedule.Schedule;
 import nuri.business.domain.schedule.ScheduleAttendee;
 import nuri.business.domain.schedule.ScheduleAttendeeRepository;
@@ -81,7 +82,8 @@ final class ScheduleAttendees {
     }
 
     Optional<String> registrarOf(Schedule schedule) {
-        return receivers.esntlIdOf(schedule.getFrstRgtrId());
+        // 공식 일정의 등록 이력은 인사 이동 뒤 알림을 받을 근거가 아니다.
+        return schedule.isOfficial() ? Optional.empty() : receivers.esntlIdOf(schedule.getFrstRgtrId());
     }
 
     Optional<String> registrarOf(String registrarLoginId) {
@@ -108,7 +110,7 @@ final class ScheduleAttendees {
         return receivers.lockInOrder(esntlIds);
     }
 
-    /** 요청한 참석자. 중복과 등록자를 뺀다. 요청하지 않았으면(유지) null 이다. */
+    /** 요청한 참석자. 중복을 없애고 개인 주관일 때만 등록자를 뺀다. 요청하지 않았으면(유지) null 이다. */
     static List<String> requested(List<String> attendeeIds, String registrarEsntlId) {
         if (attendeeIds == null) {
             return null;
@@ -146,13 +148,13 @@ final class ScheduleAttendees {
     }
 
     /** 새 일정의 참석자를 넣는다. 자격은 {@link #assertInvitable} 로 먼저 본다. */
-    void invite(Schedule schedule, List<String> requested, LocalDateTime now, ScheduleNotices notices) {
+    void invite(Schedule schedule, List<String> requested, String actor, LocalDateTime now, ScheduleNotices notices) {
         if (requested == null || requested.isEmpty()) {
             return;
         }
-        add(schedule, requested);
+        add(schedule, requested, actor, now);
         if (!endedAt(schedule.period(), now)) {
-            notices.add(Kind.INVITED, requested, Occurrence.of(schedule));
+            notices.add(Kind.INVITED, without(requested, actor), Occurrence.of(schedule));
         }
     }
 
@@ -168,7 +170,7 @@ final class ScheduleAttendees {
             change.kept().stream().filter(attendee -> !attendee.declined()).map(ScheduleAttendee::esntlId).forEach(told::add);
         }
         repository.deleteAll(change.removed());
-        add(schedule, change.added());
+        add(schedule, change.added(), editors.actor(), now);
         if (!change.isEmpty()) {
             schedule.markAttendeesChanged(now);
         }
@@ -218,8 +220,14 @@ final class ScheduleAttendees {
         return value == null || value.isBlank() ? null : value;
     }
 
-    private void add(Schedule schedule, List<String> esntlIds) {
-        repository.saveAll(esntlIds.stream().map(id -> ScheduleAttendee.invite(schedule.getSchdlSn(), id)).toList());
+    private void add(Schedule schedule, List<String> esntlIds, String actor, LocalDateTime now) {
+        repository.saveAll(esntlIds.stream().map(id -> {
+            ScheduleAttendee attendee = ScheduleAttendee.invite(schedule.getSchdlSn(), id);
+            if (schedule.isOfficial() && id.equals(actor)) {
+                attendee.respond(AttendanceResponse.ACCEPT, now);
+            }
+            return attendee;
+        }).toList());
     }
 
     private static List<String> without(List<String> esntlIds, String actorEsntlId) {

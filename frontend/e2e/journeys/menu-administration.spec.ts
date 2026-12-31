@@ -22,6 +22,7 @@ import {
 import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
 
 import { expect,test } from '../fixtures/browser-test';
+import { waitForHydration } from '../fixtures/hydration';
 import { OpsGovernancePage } from '../pages/OpsGovernancePage';
 test.describe('조직과 메뉴 설정', () => {
     /**
@@ -158,6 +159,17 @@ test.describe('계층 편집', () => {
             await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(1);
             await expect(sidebar.locator('[aria-current="page"]')).toHaveText('권한 그룹 관리');
             await expect(sidebar.getByRole('link', { name: '롤관리', exact: true })).toHaveCount(0);
+            // 나의 업무의 묶음은 펼친 채로 시작하고, 접은 묶음은 새로 고쳐도 접혀 있다(ADR-0091).
+            await page.goto('/smart-toolkit/dept-job');
+            const approvals = sidebar.getByRole('button', { name: /^결재·보고/ });
+            await expect(sidebar.getByRole('button', { expanded: true })).toHaveText([/^업무·일정/, /^결재·보고/, /^회의·문서/, /^알림·찾기/]);
+            await expect(sidebar.getByRole('link', { name: '내 결재함', exact: true })).toBeVisible();
+            await waitForHydration(approvals);
+            await approvals.click();
+            await expect(sidebar.getByRole('link', { name: '내 결재함', exact: true })).toHaveCount(0);
+            await page.reload();
+            await expect(approvals).toHaveAttribute('aria-expanded', 'false');
+            await expect(sidebar.getByRole('link', { name: '업무 관리', exact: true })).toHaveAttribute('aria-current', 'page');
             console.log('>>> Menu Tree UI: PASS');
         });
     });

@@ -124,14 +124,99 @@ describe('일정 화면 동등성', () => {
     const filter = screen.getByTestId('work-list-filter');
     expect(within(filter).getByRole('group', { name: '일정 구분' })).toBeInTheDocument();
     expect(within(filter).getByRole('button', { name: '참석 요청' })).toBeInTheDocument();
-    const input = within(filter).getByRole('textbox', { name: '일정명·장소·작성자' });
-    expect(input).toHaveAttribute('placeholder', '일정명, 장소 또는 작성자');
+    const input = within(filter).getByRole('textbox', { name: '일정명·장소·작성자·담당자' });
+    expect(input).toHaveAttribute('placeholder', '일정명, 장소, 작성자 또는 담당자');
     fireEvent.click(within(filter).getByRole('button', { name: '검색 범위 안내' }));
     expect(await screen.findByRole('dialog', { name: '검색 범위' }))
-      .toHaveTextContent('선택한 달의 일정명, 장소, 작성자를 함께 검색합니다.');
+      .toHaveTextContent('선택한 달의 일정명, 장소, 작성자와 공식 일정 담당자를 함께 검색합니다.');
     expect(screen.queryByRole('button', { name: '보고 등록' })).toBeNull();
     expect(screen.queryByRole('link', { name: '메모보고 관리' })).toBeNull();
     expect(screen.queryByRole('button', { name: '업무함 관리' })).toBeNull();
+  });
+
+  it('내가 주관하거나 초대받은 일정은 공유 범위와 무관하게 한 번씩 남고 함께 보기는 타인의 공유만 바꾼다', async () => {
+    const base = { schdlBgngYmd: '20260910', schdlEndYmd: '20260910', schdlSeCd: '1' };
+    const trip = { ...base, schdlSn: 1, schdlNm: '공유한 출장', schdlPicId: 'writer', reptSchdlSn: 1 };
+    mocks.getMonth.mockResolvedValue([
+      trip, trip,
+      { ...trip, schdlSn: 2, schdlNm: '다음 출장', schdlSeCd: '3' },
+      { ...base, schdlSn: 3, schdlNm: '팀 공지', schdlPicId: 'other', editable: true },
+      { ...base, schdlSn: 4, schdlNm: '회사 공지', schdlSeCd: '3' },
+      { ...base, schdlSn: 5, schdlNm: '초대 회의', myAtndRspnsCd: 'WAIT' },
+      { ...base, schdlSn: 6, schdlNm: '거절한 초대', myAtndRspnsCd: 'DECLINE' },
+      { ...base, schdlSn: 7, schdlNm: '옛 일정', schdlSeCd: null, frstRgtrId: 'writer' },
+    ]);
+    const view = await renderScreen();
+    expect(await screen.findAllByText('공유한 출장')).toHaveLength(1);
+    const toggle = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    toggle('내 일정만');
+    for (const name of ['공유한 출장', '다음 출장', '초대 회의', '거절한 초대', '옛 일정']) {
+      expect(screen.getByText(name)).toBeVisible();
+    }
+    expect(screen.queryByText('팀 공지')).toBeNull();
+    expect(screen.queryByText('회사 공지')).toBeNull();
+    expect(screen.getByText('2026년 9월 기준 (전체 7건 중 5건)')).toBeVisible();
+    const scope = within(screen.getByRole('group', { name: '일정 구분' }));
+    fireEvent.click(scope.getByRole('button', { name: '부서' }));
+    expect(screen.getByText('공유한 출장')).toBeVisible();
+    expect(screen.queryByText('다음 출장')).toBeNull();
+    expect(screen.queryByText('팀 공지')).toBeNull();
+    expect(screen.getByText(/다른 사람의 부서 일정도 보려면/)).toBeVisible();
+    fireEvent.click(scope.getByRole('button', { name: '전체' }));
+    toggle('부서 함께 보기');
+    expect(screen.getByText('팀 공지')).toBeVisible();
+    expect(screen.queryByText('회사 공지')).toBeNull();
+    expect(mocks.getMonth).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await renderScreen();
+    expect(await screen.findByText('팀 공지')).toBeVisible();
+    expect(screen.queryByText('회사 공지')).toBeNull();
+    toggle('전사 함께 보기');
+    expect(screen.getByText('회사 공지')).toBeVisible();
+    toggle('참석 요청');
+    expect(screen.getByText('초대 회의')).toBeVisible();
+    expect(screen.queryByText('공유한 출장')).toBeNull();
+  });
+
+  it('대신 등록한 공식 일정은 초대받아야 내 일정에 남고 내가 등록에서 찾을 수 있다', async () => {
+    const official = { schdlBgngYmd: '20260910', schdlEndYmd: '20260910', schdlSeCd: '1',
+      psnSeCd: '2', schdlPicId: 'writer', frstRgtrId: 'writer' };
+    mocks.getMonth.mockResolvedValue([
+      { ...official, schdlSn: 1, schdlNm: '대신 등록' },
+      { ...official, schdlSn: 2, schdlNm: '나도 참석', myAtndRspnsCd: 'ACCEPT' },
+    ]);
+    await renderScreen();
+    expect(await screen.findByText('대신 등록')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '내 일정만' }));
+    expect(screen.queryByText('대신 등록')).toBeNull();
+    expect(screen.getByText('나도 참석')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '내가 등록' }));
+    expect(screen.getByText('대신 등록')).toBeVisible();
+  });
+
+  it('인수한 공식 일정을 내 참석이나 최초 등록으로 세지 않고 담당자와 이름으로 찾는다', async () => {
+    const base = { schdlBgngYmd: '20260910', schdlEndYmd: '20260910', schdlSeCd: '1',
+      psnSeCd: '2', frstRgtrId: 'other', authorNm: '전임자' };
+    mocks.getMonth.mockResolvedValue([
+      { ...base, schdlSn: 1, schdlNm: '인수한 교육', schdlPicId: 'writer', managerNm: '후임자' },
+      { ...base, schdlSn: 3, schdlNm: '내 출장', psnSeCd: '1', frstRgtrId: 'writer', schdlPicId: 'writer' },
+      { ...base, schdlSn: 2, schdlNm: '다른 교육', schdlPicId: 'other', managerNm: '전임자' },
+    ]);
+    await renderScreen();
+    await screen.findByText('인수한 교육');
+    fireEvent.click(screen.getByRole('button', { name: '내 일정만' }));
+    expect(screen.queryByText('인수한 교육')).toBeNull();
+    expect(screen.getByText('내 출장')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '내가 담당' }));
+    expect(screen.getByText('인수한 교육')).toBeVisible();
+    expect(screen.queryByText('내 출장')).toBeNull();
+    expect(screen.queryByText('다른 교육')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: '일정 구분' })).getByRole('button', { name: '전체' }));
+    const input = screen.getByRole('textbox', { name: '일정명·장소·작성자·담당자' });
+    fireEvent.change(input, { target: { value: '후임자' } });
+    fireEvent.submit(input.closest('form')!);
+    expect(screen.getByText('인수한 교육')).toBeVisible();
+    expect(screen.queryByText('다른 교육')).toBeNull();
   });
 
   it('월간 클라이언트 구분·검색 필터와 선택 날짜 0건 빈 상태 복구가 동작한다', async () => {
@@ -157,7 +242,7 @@ describe('일정 화면 동등성', () => {
     expect(screen.getByText('부서 워크숍')).toBeInTheDocument();
 
     // 키워드 필터 0건 복구
-    const input = screen.getByRole('textbox', { name: '일정명·장소·작성자' });
+    const input = screen.getByRole('textbox', { name: '일정명·장소·작성자·담당자' });
     fireEvent.change(input, { target: { value: '없는 일정' } });
     fireEvent.submit(input.closest('form')!);
     expect(screen.getByText('"없는 일정"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();

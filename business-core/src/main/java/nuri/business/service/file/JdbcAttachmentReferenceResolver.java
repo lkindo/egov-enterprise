@@ -378,7 +378,8 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
      */
     private SourceHit querySchedule(Long fileId, String loginId, String esntlId) {
         var references = jdbcTemplate.query("""
-                SELECT s.frst_rgtr_id, s.schdl_se_cd, s.schdl_dept_id, u.ognz_id, a.user_insd_idntfr
+                SELECT CASE WHEN s.psn_se_cd IS NULL OR s.psn_se_cd = '1' THEN s.frst_rgtr_id END AS frst_rgtr_id,
+                       s.schdl_se_cd, s.schdl_dept_id, u.ognz_id, a.user_insd_idntfr
                   FROM tb_schdl_info s LEFT JOIN tb_user_info u ON u.user_id = ?
                   LEFT JOIN tb_schdl_atd a ON a.schdl_sn = s.schdl_sn AND a.user_insd_idntfr = ?
                  WHERE s.atch_file_sn = ?

@@ -445,6 +445,29 @@ describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
   });
 });
 
+describe('펼친 채로 시작하는 묶음', () => {
+  it('접어 둔 묶음도 그 안의 화면을 열면 펼쳐 지금 위치를 보인다', async () => {
+    const group = menu({ menuNo: 777300, menuNm: '회의·문서', children: [
+      menu({ menuNo: 777301, menuNm: '회의록', modernRoute: '/meetings' }),
+      menu({ menuNo: 777302, menuNm: '문서함', modernRoute: '/documents' }),
+    ] });
+    mocks.pathname = '/reports';
+    const view = render(<NavItem item={group} startsOpen />);
+    await userEvent.click(screen.getByRole('button', { name: /^회의·문서/ }));
+    expect(screen.queryByRole('link', { name: /회의록/ })).not.toBeInTheDocument();
+
+    mocks.pathname = '/meetings';
+    view.rerender(<NavItem item={{ ...group }} startsOpen />);
+    expect(activeLink('회의록')).toHaveAttribute('aria-current', 'page');
+    // 지금 위치를 품은 묶음도 사용자가 접을 수 있고, 같은 묶음의 다른 화면으로 옮기면 다시 펼친다.
+    await userEvent.click(screen.getByRole('button', { name: /^회의·문서/ }));
+    expect(screen.queryByRole('link', { name: /회의록/ })).not.toBeInTheDocument();
+    mocks.pathname = '/documents';
+    view.rerender(<NavItem item={{ ...group }} startsOpen />);
+    expect(activeLink('문서함')).toHaveAttribute('aria-current', 'page');
+  });
+});
+
 describe('머리글 영역 아이콘은 자기 경로 → 하위 일치 → 번호 순으로 고른다', () => {
   // 아이콘 하나만 따로 그려 대역의 이름을 읽는다 — 여러 영역을 한 문서에 그리면 두 영역의 아이콘이 서로 바뀌어도 통과한다.
   const iconId = (element: ReactElement) => {

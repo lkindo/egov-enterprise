@@ -96,10 +96,7 @@ describe('previewMenuVisibility — 숨는 이유', () => {
     expect(preview.tree[0]!.route).toBeNull();
   });
 
-  // 지금 사이드바의 사실이다 — 서버 calculateUrl 이 라우트 없는 메뉴에 chkURL '#' 를 싣고, openableMenus 의 '빈 분류' 규칙은
-  // chkURL 이 비었을 때만 걸린다. openableMenus 가 '#' 를 주소 없음으로 보도록 바뀌면 이 단언도 같은 변경에서 바꾼다
-  // (아래 대조 테스트는 두 쪽이 같은 함수를 쓰므로 그대로 통과한다).
-  it('경로도 하위도 없는 메뉴는 보인다 — 서버가 chkURL 을 싣고 사이드바가 누를 수 없는 흐린 항목으로 그린다', () => {
+  it('경로도 보이는 하위도 없는 메뉴는 숨는다 — 하위가 어느 단계에서 빠졌든 같다', () => {
     const preview = previewMenuVisibility({
       menus: [
         menu(1, '빈 섹션', null),
@@ -110,13 +107,11 @@ describe('previewMenuVisibility — 숨는 이유', () => {
       operations: [],
     });
 
-    expect(names(preview.tree)).toEqual(['빈 섹션', '하위가 서버 단계에서 숨은 섹션']);
-    expect(preview.byMenu.get('1')).toMatchObject({ visible: true, route: null, canEnter: null });
-    // 하위가 1단계(메뉴 표시 없음·사용 안 함)에서 모두 빠진 분류는 서버 트리에서 '하위 없는 메뉴' 가 되어 보인다.
-    expect(preview.byMenu.get('2')).toMatchObject({ visible: true, reason: null });
+    expect(preview.tree).toEqual([]);
+    expect(preview.byMenu.get('1')).toMatchObject({ visible: false, reason: 'no-openable-children', route: null, canEnter: null });
+    expect(preview.byMenu.get('2')).toMatchObject({ visible: false, reason: 'no-openable-children' });
     expect(preview.byMenu.get('3')?.reason).toBe('no-navigation');
     expect(preview.byMenu.get('4')?.reason).toBe('unused');
-    // 하위가 2단계(진입 권한)에서 모두 빠진 분류만 '열 수 있는 하위 메뉴 없음' 으로 숨는다.
     expect(preview.byMenu.get('5')).toMatchObject({ visible: false, reason: 'no-openable-children' });
     expect(preview.byMenu.get('6')?.reason).toBe('no-entry-permission');
   });
@@ -154,9 +149,12 @@ describe('previewMenuVisibility — 입력 모양', () => {
   });
 
   it('라우트 없음은 null 과 빈 문자열이 같고, 최상위는 null·0 이 같다', () => {
-    const preview = previewMenuVisibility({ menus: [menu(1, '가', 0, ''), menu(2, '나', null, null)], navigation: [1, 2], operations: [] });
+    const preview = previewMenuVisibility({
+      menus: [menu(1, '가', 0, ''), menu(2, '나', null, null), menu(3, '쪽지', 1, '/note'), menu(4, '쪽지', 2, '/note')],
+      navigation: [1, 2, 3, 4], operations: [],
+    });
     expect(preview.byMenu.get('1')).toEqual(preview.byMenu.get('2'));
-    expect(names(preview.tree)).toEqual(['가', '나']);
+    expect(names(preview.tree)).toEqual([['가', ['쪽지']], ['나', ['쪽지']]]);
   });
 
   it('형제는 menuOrdr, 같으면 메뉴 번호 순이다 — 입력 순서와 무관하다', () => {
@@ -231,16 +229,8 @@ describe('previewMenuVisibility — 사이드바 규칙 대조', () => {
     };
   }
 
-  /**
-   * 라우트 없는 메뉴에 서버 calculateUrl 이 실을 수 있는 빈 값이 아닌 chkURL — '#'(분류·dir), '/'(파일명으로 추정 못 함),
-   * 프로그램 파일명에서 추론한 경로. 마지막 값은 2026-10-04 프로그램 목록 퇴역 전 서버가 싣던 프로그램 원장 URL 모양이다 —
-   * 지금은 나오지 않지만 해석기가 받지 않음을 함께 확인한다. 미리보기는 늘 '#' 를 싣지만 결과가 같아야 한다.
-   * 퇴역 뒤 서버 chkURL 은 빈 문자열이 되지 않으므로 '' 는 넣지 않는다.
-   */
-  const SERVER_FALLBACK_URLS = ['#', '/', '/admin/system/menus', '/admin/community', 'https://example.invalid/legacy'];
-
   /** MenuService#buildMenuTree 의 참조 구현(서버 단계). */
-  function referenceServerTree(menus: readonly MenuPreviewMenu[], navigation: ReadonlySet<string>, fallbackUrl: (menuNo: number) => string = () => '#'): MenuInfo[] {
+  function referenceServerTree(menus: readonly MenuPreviewMenu[], navigation: ReadonlySet<string>): MenuInfo[] {
     const filtered = menus
       .filter((item) => navigation.has(String(item.menuNo)) && item.useYn === 'Y')
       .sort((left, right) => {
@@ -253,7 +243,7 @@ describe('previewMenuVisibility — 사이드바 규칙 대조', () => {
     for (const item of filtered) {
       dtoMap.set(item.menuNo as number, {
         menuNo: item.menuNo as number, menuNm: item.menuNm, upperMenuId: 0, upMenuSn: 0, menuOrdr: item.menuOrdr,
-        modernRoute: item.modernRoute ?? undefined, chkURL: item.modernRoute ? item.modernRoute : fallbackUrl(item.menuNo as number), useYn: 'Y', children: [],
+        modernRoute: item.modernRoute ?? undefined, chkURL: item.modernRoute || '#', useYn: 'Y', children: [],
         upper: item.upMenuSn as number | null,
       });
     }
@@ -287,10 +277,9 @@ describe('previewMenuVisibility — 사이드바 규칙 대조', () => {
       });
       const navigation = new Set(numbers.filter(() => next() < 0.75).map(String));
       const operations = PERMISSIONS.filter(() => next() < 0.5);
-      const fallback = new Map(numbers.map((menuNo) => [menuNo, SERVER_FALLBACK_URLS[Math.floor(next() * SERVER_FALLBACK_URLS.length)]]));
-      const context = JSON.stringify({ round, menus, navigation: [...navigation], operations, fallback: [...fallback] });
+      const context = JSON.stringify({ round, menus, navigation: [...navigation], operations });
 
-      const serverTree = referenceServerTree(menus, navigation, (menuNo) => fallback.get(menuNo) ?? '#');
+      const serverTree = referenceServerTree(menus, navigation);
       const sidebar = openableMenus(serverTree, { permissions: operations, authorizationVersion: 'v1' });
       const preview = previewMenuVisibility({ menus, navigation, operations });
 

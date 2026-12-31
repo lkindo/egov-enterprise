@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, use, useEffect, useMemo, useRef } from 'react';
+import { use, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'use-intl';
@@ -19,7 +19,6 @@ import { NavBookmarkSlot, NavItem, NavQueryScope, RecentMenuRecorder } from './N
 import { NavBookmarkToggle } from './NavBookmarkToggle';
 import { useAuth } from '@/contexts/AuthContext';
 import { openableMenus } from '@/lib/navigation/openable-menus';
-import { workSections } from '@/lib/navigation/menu-sections';
 import { findActiveMenu, walkMenuTree } from '@/lib/navigation/active-menu';
 import { resolveMenuInternalRoute } from '@/lib/navigation/internal-route';
 import { useMenuBookmarkCleanup, useMenuBookmarks } from '@/hooks/api/use-menu-bookmarks';
@@ -32,6 +31,9 @@ import { contentLang } from '@/i18n/content-lang';
 const renderNavBookmark = (item: MenuInfo) => <NavBookmarkToggle menuNo={item.menuNo} menuNm={item.menuNm} />;
 
 const NO_MENUS: MenuInfo[] = [];
+
+/** 나의 업무(기본 시드가 값으로 넣은 menu_sn). 날마다 쓰는 메뉴라 묶음을 펼친 채로 시작한다(ADR-0091). */
+const WORK_AREA_MENU_NO = 1000000;
 
 export function Sidebar({
   initialMenus = [],
@@ -135,7 +137,6 @@ export function Sidebar({
   });
   const assignedMenus = queriedLeftMenus ?? prefetchedLeftMenus;
   const menus = useMemo(() => openableMenus(assignedMenus, user), [assignedMenus, user]);
-  const sections = workSections(activeTopMenu, menus);
   const menuTree = useMemo(() => topMenus.map((menu) => menu.menuNo === effectiveActiveMenuNo
     ? { ...menu, children: menus } : menu), [topMenus, effectiveActiveMenuNo, menus]);
 
@@ -217,7 +218,7 @@ export function Sidebar({
           <LocaleSwitcher className="mb-6 self-start lg:hidden" />
 
           <nav
-            className={cn('flex-1 space-y-1', sections.length > 0 && 'xl:space-y-0')}
+            className="flex-1 space-y-1"
             aria-label={t('sidebarNavLabel')}
           >
             <div
@@ -333,14 +334,7 @@ export function Sidebar({
                 <RecentMenuRecorder userKey={user?.id} />
                 <NavBookmarkSlot value={renderNavBookmark}>
                   {menus.map((item, index) => (
-                    <Fragment key={item.menuNo || `menu-${index}`}>
-                      {sections[index] && sections[index] !== sections[index - 1] && (
-                        <h2 className={cn('px-3 pb-1 text-xs font-semibold text-muted-foreground', index > 0 && 'pt-3')}>
-                          {t(sections[index])}
-                        </h2>
-                      )}
-                      <NavItem item={item} />
-                    </Fragment>
+                    <NavItem key={item.menuNo || `menu-${index}`} item={item} startsOpen={effectiveActiveMenuNo === WORK_AREA_MENU_NO} />
                   ))}
                 </NavBookmarkSlot>
               </NavQueryScope>

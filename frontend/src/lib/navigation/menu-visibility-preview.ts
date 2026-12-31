@@ -19,20 +19,11 @@ import { openableMenus } from './openable-menus';
  *   'unused'(사용 안 함 — 모든 그룹에서 숨는다) → 'no-navigation'(메뉴 표시 없음) → 'parent-hidden'(상위가 숨음)
  *   → 'unregistered-route'(등록되지 않은 관리 화면 경로) / 'no-entry-permission'(진입 권한 없음) → 'no-openable-children'.
  *
- * 경로 없는 분류가 언제 숨는가는 하위가 **어느 단계에서** 빠졌는가에 달려 있다(지금 사이드바의 사실 그대로다).
- *   · 하위가 모두 1단계(메뉴 표시 없음·사용 안 함)에서 빠졌거나 처음부터 없으면, 서버 트리에서 그 분류는 하위가
- *     없는 메뉴가 된다. 서버가 그런 메뉴에 chkURL('#' 등 빈 값이 아닌 문자열)을 싣기 때문에 openableMenus 의 '빈 분류'
- *     규칙이 걸리지 않고, 사이드바는 그 분류를 누를 수 없는 흐린 항목으로 그린다(NavItem isRestricted). 그래서 **보임**이다.
- *   · 하위가 서버 트리에는 있었는데 2단계(진입 권한 없음·등록되지 않은 경로)에서 모두 빠지면 'no-openable-children' 으로 숨는다.
- * 앞의 경우를 '숨김'으로 바꾸려면 openableMenus 가 '#' 같은 주소를 '주소 없음'으로 봐야 한다 — 사이드바와 미리보기가 함께
- * 바뀌는 결정이며(미리보기만 바꾸면 사이드바와 어긋난다), 바꾸면 테스트 '경로도 하위도 없는 메뉴는 보인다' 를 같이 뒤집는다.
+ * 경로 없는 분류는 보이는 하위가 없으면 숨는다('no-openable-children'). 하위가 1단계(메뉴 표시 없음·사용 안 함)에서 빠졌든
+ * 2단계(진입 권한 없음·등록되지 않은 경로)에서 빠졌든, 처음부터 없었든 같다.
  *
  * 한계 — 노출 판정일 뿐 인가가 아니다(H3). 서버 권한과 라우트 게이트는 그대로 집행된다.
- *   · 라우트 없는 메뉴의 chkURL 은 '#' 로 둔다. 서버(MenuService#calculateUrl)는 연결 프로그램 파일명으로 '/'·추론 경로
- *     ('/admin/…') 같은 다른 문자열을 만들 수 있지만, 그 값은 내부 경로로 해석되지 않으므로(해석기는 라우트가 없으면 '.do' 만
- *     받는다 — internal-route.ts) 빈 값이 아닌 한 결과가 같다(대조 테스트가 그 분기들을 섞어 확인한다).
- *     2026-10-04 프로그램 목록 퇴역 뒤 서버 chkURL 은 modernRoute·파일명 추정 경로·'#'·'/' 뿐이고 빈 문자열이 되지 않는다.
- *     종전의 예외(연결 프로그램 원장 URL 이 빈 문자열이면 사이드바만 그 분류를 빼던 일)는 사라졌다.
+ *   · 라우트 없는 메뉴의 chkURL 은 서버(MenuService#calculateUrl)와 같이 '#' 로 둔다.
  *   · 형제 순서는 menuOrdr, 같으면 menuNo 순이다(서버는 같은 순번의 순서를 정하지 않는다).
  */
 
@@ -219,7 +210,7 @@ export function previewMenuVisibility(input: MenuVisibilityPreviewInput): MenuVi
     upMenuSn: 0,
     menuOrdr: entry.menu.menuOrdr,
     modernRoute: entry.menu.modernRoute || undefined,
-    // 서버 calculateUrl 과 같이 라우트가 있으면 그 값, 없으면 '#'(빈 값이 아니다 — 위 머리 주석).
+    // 서버 calculateUrl 과 같이 라우트가 있으면 그 값, 없으면 '#'.
     chkURL: entry.menu.modernRoute || '#',
     useYn: 'Y',
     children: (childrenOf.get(entry.key) ?? []).map(toMenuInfo),

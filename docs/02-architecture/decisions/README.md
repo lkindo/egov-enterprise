@@ -23,7 +23,7 @@
 | [ADR-0014](ADR-0014-deferred-standard-design-alignment.md) | 보류 6개를 프로그램 선택적 참조·HHmmss·암호화 주민번호 표준으로 정합 | Accepted — 일부 프로그램 목록 퇴역(V2_124·V2_127)으로 대체 |
 | [ADR-0015](ADR-0015-secure-coding-ci.md) | CodeQL SAST의 High/Critical 차단을 CI·릴리스 필수 체크에 연결 | Accepted |
 | [ADR-0016](ADR-0016-explicit-permissions-and-multiple-groups.md) | 인가 핵심 3개와 감사 1개, 복수 그룹·명시 기능 권한 및 수동 전환 | Accepted — 일부 ADR-0034로 대체 |
-| [ADR-0017](ADR-0017-task-oriented-menu-navigation.md) | 현재 제품의 과업 중심 4개 메뉴 영역, 중복 진입점 통합과 NAV 보존 이행 | Accepted |
+| [ADR-0017](ADR-0017-task-oriented-menu-navigation.md) | 현재 제품의 과업 중심 4개 메뉴 영역, 중복 진입점 통합과 NAV 보존 이행 | Accepted — 일부 ADR-0091로 대체 |
 | [ADR-0018](ADR-0018-governance-review-lifecycle-and-adoption.md) | 기술 계약·정기 검토·기관별 온라인/이관 도입 승인 분리 | Accepted — 일부 ADR-0028·매니페스트 v2 전환(기능 소유·시작 구성)으로 대체 |
 | [ADR-0019](ADR-0019-client-ip-trust-boundary.md) | 운영 앞단 프록시로 클라이언트 IP 신뢰 경계 수립, 요청 제한 한도 설정화 | Accepted — 일부 대체(운영 신뢰 대상은 Next 고정 주소, 로그인 한도는 ADR-0035) |
 | [ADR-0020](ADR-0020-selectable-reusable-backend-layouts.md) | 원본 모듈 구조 유지와 재사용 백엔드 출력 형태 선택 | Accepted — 일부 ADR-0028·ADR-0047·ADR-0062로 대체 |
@@ -76,7 +76,7 @@
 | [ADR-0067](ADR-0067-attachment-read-permissions.md) | 첨부 열람에 필요한 업무 조회 권한과 파일 관리자 범위 | Accepted |
 | [ADR-0068](ADR-0068-backend-coverage-thresholds.md) | 백엔드 전체·온라인·이관 JaCoCo 하한과 게이트 원장 | Accepted |
 | [ADR-0069](ADR-0069-department-task-status-deadline-and-comments.md) | 부서 업무의 세 상태·마감일·업무 자체 댓글과 하루 한 번의 마감 알림, 등록자는 상태를 바꾸지 못하고 변경 이력은 두지 않는다 | Accepted |
-| [ADR-0070](ADR-0070-schedule-time-attendees-and-reminders.md) | 일정의 시각·참석자·참석 응답과 한 번만 가는 미리 알림, 참석자는 개인 일정도 보지만 고치지 못하고 입력 양식은 하나만 둔다 | Accepted |
+| [ADR-0070](ADR-0070-schedule-time-attendees-and-reminders.md) | 일정의 시각·참석자·참석 응답과 한 번만 가는 미리 알림, 참석자는 개인 일정도 보지만 고치지 못하고 입력 양식은 하나만 둔다 | Accepted — 일부 ADR-0090으로 대체 |
 | [ADR-0071](ADR-0071-recurring-schedules.md) | 반복 일정은 회차마다 일정 행을 만들어 첫 회차의 번호로 묶고, 화면이 보여 준 같은 내용의 이후 회차만 버전을 대조해 함께 고친다 | Accepted |
 | [ADR-0072](ADR-0072-room-and-vehicle-reservations.md) | 회의실과 차량을 자원 하나로 다루고 자원 행을 잠가 겹치지 않는 예약을 먼저 저장한 사람에게 확정하며, 남의 예약은 시간만 보인다 | Accepted |
 | [ADR-0073](ADR-0073-work-reports-with-recipients-and-report-box.md) | 업무 보고를 쓸 때 받는 사람을 정하고, 자료를 옮기지 않은 채 메모 보고와 한 보고함에서 읽으며, 의견이 달리면 내용을 고정한다 | Accepted |
@@ -96,3 +96,5 @@
 | [ADR-0087](ADR-0087-meeting-minutes.md) | 회의록은 적은 사람과 참석자만 보고, 확정하면 내용을 고정해 참석자가 확인하며, 할 일은 적은 사람이 고른 것만 부서 업무로 만든다 | Accepted |
 | [ADR-0088](ADR-0088-document-box.md) | 부서 문서는 문서함에 폴더와 버전으로 두고, 볼 사람은 문서함 단위로 정하며, 저장 한도는 올린 사람이 아니라 문서함이 가진다 | Accepted |
 | [ADR-0089](ADR-0089-help-assistant-external-ai.md) | 매뉴얼 도우미는 기관이 연결한 외부 AI에 질문과 근거만 보내고, 연결하지 않으면 찾은 글만 보인다 | Accepted |
+| [ADR-0090](ADR-0090-schedule-ownership.md) | 개인 주관과 부서·전사 공식 일정을 구분하고, 공유 범위와 참석 및 담당 인수를 분리한다 | Accepted |
+| [ADR-0091](ADR-0091-work-menu-groups.md) | 나의 업무의 메뉴를 네 묶음 아래에 두고, 묶음은 펼친 채로 시작한다 | Accepted |

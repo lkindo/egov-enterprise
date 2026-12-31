@@ -35,7 +35,8 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
      * 캘린더에 보이는 범위 — 내 일정, 우리 부서 일정, 전사 일정, 내가 참석자인 일정. 월별 캘린더와 통합 검색이 함께 쓴다. 상세 화면의 전체 조회
      * 권한 예외는 여기에 없다. 담당자는 로그인 ID, 참석자는 esntlId 라 사용자 행으로 잇는다.
      */
-    String CALENDAR_VISIBLE = "(s.schdlPicId = :userId OR (s.schdlSeCd = '1' AND s.schdlDeptId = :deptId) OR s.schdlSeCd = '3' "
+    String PERSONAL_ORGANIZER = "(s.psnSeCd IS NULL OR s.psnSeCd = '1')";
+    String CALENDAR_VISIBLE = "((" + PERSONAL_ORGANIZER + " AND s.schdlPicId = :userId) OR (s.schdlSeCd = '1' AND s.schdlDeptId = :deptId) OR s.schdlSeCd = '3' "
             + "OR EXISTS (SELECT 1 FROM ScheduleAttendee a, User u WHERE a.id.schdlSn = s.schdlSn "
             + "  AND a.id.userInsdIdntfr = u.esntlId AND u.userId = :userId)) ";
 
@@ -102,7 +103,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
     int clearReminder(@Param("schdlSn") Long schdlSn, @Param("notiPrnmntDt") LocalDateTime notiPrnmntDt);
 
     // [개인 축] 내가 담당자인 일정. 담당자는 반드시 맞아야 한다(비면 아무것도 돌려주지 않는다). 검색어(schdlNm 부분일치)는 비어 있으면 무시한다.
-    @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlPicId = :userId "
+    @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND " + PERSONAL_ORGANIZER + " AND s.schdlPicId = :userId "
             + "AND (:searchWrd IS NULL OR :searchWrd = '' OR s.schdlNm ILIKE CONCAT('%', :searchWrd, '%') ESCAPE '!') "
             + DISPLAY_ORDER)
     Page<Schedule> searchSchedules(@Param("schdlSeCd") String schdlSeCd, @Param("userId") String userId,
@@ -136,7 +137,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
     @Query("SELECT s, u.ognzId, CASE WHEN EXISTS (SELECT 1 FROM ScheduleAttendee a WHERE a.id.schdlSn = s.schdlSn "
             + "AND a.id.userInsdIdntfr = u.esntlId) THEN TRUE ELSE FALSE END FROM Schedule s LEFT JOIN User u ON (:userId IS NOT NULL AND u.userId = :userId) "
             + "WHERE ("
-            + "(:userId IS NOT NULL AND s.schdlPicId = :userId) "
+            + "(:userId IS NOT NULL AND " + PERSONAL_ORGANIZER + " AND s.schdlPicId = :userId) "
             + "OR (s.schdlSeCd = '1' AND ("
             + "  (s.schdlDeptId = :defaultDeptId AND ("
             + "    u.ognzId IS NULL "
@@ -165,7 +166,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
         return findVisibleScheduleSnapshotsByDateRange(normalizedUserId, defaultDeptId, startDate, endDate).stream()
                 .filter(row -> {
                     Schedule s = (Schedule) row[0];
-                    if (normalizedUserId != null && normalizedUserId.equals(s.getSchdlPicId())) {
+                    if (!s.isOfficial() && normalizedUserId != null && normalizedUserId.equals(s.getSchdlPicId())) {
                         return true;
                     }
                     if ("3".equals(s.getSchdlSeCd()) || Boolean.TRUE.equals(row[2])) {
@@ -184,7 +185,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
                 .toList();
     }
 
-    @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlPicId = :ownerId AND s.schdlBgngYmd <= :endDate AND COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :startDate "
+    @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND " + PERSONAL_ORGANIZER + " AND s.schdlPicId = :ownerId AND s.schdlBgngYmd <= :endDate AND COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :startDate "
             + DISPLAY_ORDER)
     List<Schedule> findSchedulesByDateRange(@Param("schdlSeCd") String schdlSeCd, @Param("ownerId") String ownerId, @Param("startDate") String startDate, @Param("endDate") String endDate);
 }

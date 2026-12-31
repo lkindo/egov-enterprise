@@ -31,6 +31,25 @@ public class Schedule extends BaseEntity implements Serializable {
     @Column(length = 12)
     private String schdlSeCd;
 
+    /** 소유구분코드. 공유 범위가 넓어져도 주관은 바뀌지 않는다. */
+    @Column(length = 1, updatable = false)
+    private String psnSeCd;
+
+    public static final String PERSONAL = "1";
+    public static final String DEPARTMENT = "2";
+    public static final String COMPANY = "3";
+
+    public boolean isOfficial() {
+        return psnSeCd != null && !PERSONAL.equals(psnSeCd);
+    }
+
+    public void designateOrganizer(String ownership) {
+        if (schdlSn != null || psnSeCd != null) {
+            throw new IllegalStateException("등록한 일정의 주관을 바꿀 수 없습니다.");
+        }
+        psnSeCd = ownership;
+    }
+
     @Column(length = 300, nullable = false)
     private String schdlNm;
 

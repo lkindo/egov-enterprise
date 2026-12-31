@@ -93,7 +93,7 @@ export default function OnlinePollParticipateClient() {
   const page = Number.isSafeInteger(listState.page) && listState.page > 0 ? listState.page : 1;
 
   const pollListQuery = useQuery({
-    queryKey: surveyKeys.pollParticipateList(page, keyword, status),
+    queryKey: surveyKeys.pollParticipateList(page, keyword, status, todayStr),
     queryFn: () => pollUserService.getPollList({
       page,
       size: PAGE_SIZE,
@@ -107,7 +107,7 @@ export default function OnlinePollParticipateClient() {
     query: pollListQuery,
     page,
     size: PAGE_SIZE,
-    keyForPage: (targetPage) => surveyKeys.pollParticipateList(targetPage, keyword, status),
+    keyForPage: (targetPage) => surveyKeys.pollParticipateList(targetPage, keyword, status, todayStr),
     onPageChange: (nextPage) => updateListState({ page: nextPage }),
   });
 
