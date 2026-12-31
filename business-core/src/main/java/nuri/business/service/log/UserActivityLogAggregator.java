@@ -146,7 +146,10 @@ public class UserActivityLogAggregator {
                 int affected = userLogRepository.upsertActivityCounts(
                         key.ocrnYmd(), key.esntlId(), key.srvcNm(), key.mthdNm(),
                         counters.create.get(), counters.update.get(), counters.read.get(),
-                        counters.delete.get(), counters.output.get(), counters.error.get());
+                        counters.delete.get(),
+                        // HTTP 메서드로 출력을 판정할 수 없어 미측정 증가량 0L을 전달한다(기존 행 값 보존).
+                        0L,
+                        counters.error.get());
                 if (affected == 0) {
                     recordMetric(MISSING_USER_METRIC);
                     continue;
@@ -217,7 +220,6 @@ public class UserActivityLogAggregator {
         private final AtomicLong update = new AtomicLong();
         private final AtomicLong read = new AtomicLong();
         private final AtomicLong delete = new AtomicLong();
-        private final AtomicLong output = new AtomicLong();
         private final AtomicLong error = new AtomicLong();
 
         void add(AuditEvent event) {
