@@ -147,6 +147,7 @@ public class HelpKnowledgeRetriever {
         List<QueryWord> queryWords = queryWords(question);
         Set<String> queryTerms = new LinkedHashSet<>(tokenize(normalizedQuery));
         queryWords.forEach(word -> queryTerms.addAll(word.synonyms()));
+        List<String> askedWords = queryWords.stream().flatMap(word -> word.terms().stream()).toList();
         int topicWords = (int) queryWords.stream().filter(word -> !word.action()).count();
         boolean contextual = isContextualQuery(normalizedQuery);
         if (queryWords.isEmpty() && (!contextual || currentRoute == null)) {
@@ -165,6 +166,7 @@ public class HelpKnowledgeRetriever {
         int totalDocs = docs.size();
         List<ScoredEntry> scored = new ArrayList<>();
         for (IndexedDoc doc : docs) {
+            Set<String> titleTerms = doc.titleTermsFor(askedWords);
             double lexical = 0.0;
             int matchedWords = 0;
             boolean actionMatched = false;
@@ -172,9 +174,9 @@ public class HelpKnowledgeRetriever {
             for (QueryWord queryWord : queryWords) {
                 String word = queryWord.text();
                 boolean wordMatched = false;
-                double wordScore = termScore(doc, word, docFreq, totalDocs);
+                double wordScore = termScore(titleTerms, doc, word, docFreq, totalDocs);
                 for (String synonym : queryWord.synonyms()) {
-                    wordScore = Math.max(wordScore, SYNONYM_WEIGHT * termScore(doc, synonym, docFreq, totalDocs));
+                    wordScore = Math.max(wordScore, SYNONYM_WEIGHT * termScore(titleTerms, doc, synonym, docFreq, totalDocs));
                 }
                 if (wordScore > 0.0) {
                     lexical += wordScore;
@@ -194,10 +196,10 @@ public class HelpKnowledgeRetriever {
                             continue;
                         }
                         double gIdf = idf(totalDocs, gf);
-                        if (doc.titleTerms().contains(gram)) {
+                        if (titleTerms.contains(gram)) {
                             bgScore += TITLE_WEIGHT * gIdf;
                             bgHits++;
-                        } else if (doc.bodyTerms().contains(gram)) {
+                        } else if (doc.allTerms().contains(gram)) {
                             bgScore += BODY_WEIGHT * gIdf;
                             bgHits++;
                         }
@@ -355,18 +357,34 @@ public class HelpKnowledgeRetriever {
     private static IndexedDoc index(HelpKnowledgeEntry entry) {
         String titleNorm = normalizeText(entry.names() + " " + entry.section());
         String bodyNorm = normalizeText(entry.content());
-        Set<String> titleTerms = Set.copyOf(tokenize(titleNorm));
-        Set<String> bodyTerms = Set.copyOf(tokenize(bodyNorm));
+        Set<String> titleTerms = new LinkedHashSet<>(tokenize(normalizeText(entry.title() + " " + entry.section())));
+        Set<String> bodyTerms = new LinkedHashSet<>(tokenize(bodyNorm));
+        List<KeywordPhrase> phrases = new ArrayList<>();
+        for (String keyword : entry.keywords()) {
+            String keywordNorm = normalizeText(keyword);
+            List<String> words = extractQueryWords(keywordNorm);
+            if (words.size() > 1) {
+                phrases.add(new KeywordPhrase(words, Set.copyOf(tokenize(keywordNorm))));
+            } else {
+                titleTerms.addAll(tokenize(keywordNorm));
+            }
+        }
         Set<String> union = new LinkedHashSet<>(titleTerms);
         union.addAll(bodyTerms);
-        return new IndexedDoc(entry, titleNorm, bodyNorm, titleTerms, bodyTerms, Set.copyOf(union));
+        phrases.forEach(phrase -> union.addAll(phrase.terms()));
+        return new IndexedDoc(entry, titleNorm, bodyNorm, Set.copyOf(titleTerms), Set.copyOf(bodyTerms), Set.copyOf(union),
+                List.copyOf(phrases));
     }
 
     /** 제목은 한 매뉴얼의 모든 조각이 함께 쓰므로, 제목에 맞아도 본문 점수를 더해 조각끼리 가려지게 한다. */
-    private static double termScore(IndexedDoc doc, String term, Map<String, Integer> docFreq, int totalDocs) {
-        double weight = (doc.titleTerms().contains(term) ? TITLE_WEIGHT : 0.0)
-                + (doc.bodyTerms().contains(term) ? BODY_WEIGHT : 0.0);
-        return weight == 0.0 ? 0.0 : weight * idf(totalDocs, docFreq.getOrDefault(term, 0));
+    private static double termScore(
+            Set<String> titleTerms, IndexedDoc doc, String term, Map<String, Integer> docFreq, int totalDocs) {
+        if (!doc.allTerms().contains(term)) {
+            return 0.0;
+        }
+        double weight = !titleTerms.contains(term) ? BODY_WEIGHT
+                : TITLE_WEIGHT + (doc.bodyTerms().contains(term) ? BODY_WEIGHT : 0.0);
+        return weight * idf(totalDocs, docFreq.getOrDefault(term, 0));
     }
 
     private static List<QueryWord> queryWords(String question) {
@@ -522,13 +540,39 @@ public class HelpKnowledgeRetriever {
         return NON_TOKEN_CHARS.matcher(raw.toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
     }
 
+    /** @param allTerms 제목·본문·찾는 말의 낱말 전부 */
     private record IndexedDoc(
             HelpKnowledgeEntry entry,
             String titleNorm,
             String bodyNorm,
             Set<String> titleTerms,
             Set<String> bodyTerms,
-            Set<String> allTerms) {
+            Set<String> allTerms,
+            List<KeywordPhrase> phrases) {
+
+        /**
+         * 이 질문에서 제목으로 칠 말. 여러 낱말로 된 찾는 말은 질문에 낱말이 다 있을 때만 넣고, 아니면 본문의 말만큼만 친다.
+         *
+         * <p>하나만 맞아도 넣으면 "비밀번호 바꾸는 법"에 찾는 말이 "비밀번호 초기화"인 관리자 매뉴얼이 앞선다.
+         */
+        Set<String> titleTermsFor(List<String> askedWords) {
+            List<KeywordPhrase> asked = phrases.stream().filter(phrase -> phrase.isAskedIn(askedWords)).toList();
+            if (asked.isEmpty()) {
+                return titleTerms;
+            }
+            Set<String> terms = new LinkedHashSet<>(titleTerms);
+            asked.forEach(phrase -> terms.addAll(phrase.terms()));
+            return terms;
+        }
+    }
+
+    /** 여러 낱말로 된 찾는 말. */
+    private record KeywordPhrase(List<String> words, Set<String> terms) {
+
+        /** "초기화해"처럼 뒤가 바뀐 말도, "공유폴더"처럼 붙여 쓴 말도 맞은 것으로 본다. */
+        boolean isAskedIn(List<String> askedWords) {
+            return words.stream().allMatch(word -> askedWords.stream().anyMatch(asked -> asked.contains(word)));
+        }
     }
 
     private record ScoredEntry(HelpKnowledgeEntry entry, double score) {

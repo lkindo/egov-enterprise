@@ -174,12 +174,6 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         history.add(new ChatTurn("assistant", "keep"));
         assertThat(adapter.generateAnswer("sys", history, "hi")).contains("ok");
 
-        CompletableFuture<HttpResponse<byte[]>> timedOutFuture = mock(CompletableFuture.class);
-        when(timedOutFuture.get(eq(5000L), eq(TimeUnit.MILLISECONDS))).thenThrow(new TimeoutException("body stalled"));
-        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(timedOutFuture);
-        assertThat(adapter.generateAnswer("sys", List.of(), "hi")).isEmpty();
-        verify(timedOutFuture).cancel(true);
-
         CompletableFuture<HttpResponse<byte[]>> interruptedFuture = mock(CompletableFuture.class);
         when(interruptedFuture.get(eq(5000L), eq(TimeUnit.MILLISECONDS))).thenThrow(new InterruptedException("stop"));
         when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(interruptedFuture);
@@ -190,6 +184,12 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         } finally {
             Thread.interrupted();
         }
+
+        CompletableFuture<HttpResponse<byte[]>> timedOutFuture = mock(CompletableFuture.class);
+        when(timedOutFuture.get(eq(5000L), eq(TimeUnit.MILLISECONDS))).thenThrow(new TimeoutException("body stalled"));
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(timedOutFuture);
+        assertThat(adapter.generateAnswer("sys", List.of(), "hi")).isEmpty();
+        verify(timedOutFuture).cancel(true);
 
         org.springframework.mock.env.MockEnvironment prodEnv = new org.springframework.mock.env.MockEnvironment();
         prodEnv.setActiveProfiles("prod");
@@ -265,7 +265,7 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
             OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
                     mapper, HttpClient.newHttpClient(), false,
                     "http://127.0.0.1:" + port + "/v1", "test-key", "local-model",
-                    5000, 256, 0.2, false, 256L, 2);
+                    5000, 256, 0.2, false, 256L, 2, System::nanoTime);
 
             assertThat(adapter.generateAnswer("sys", List.of(), "hi")).contains("정상");
             responsePayload.set(oversizedBody);
@@ -296,9 +296,10 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
                     return okResponse;
                 }));
 
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong();
         OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
                 mapper, http, false, "https://api.example.com/v1", "k", "m",
-                5000, 512, 0.2, false, 4096L, 1);
+                5000, 512, 0.2, false, 4096L, 1, now::get);
 
         CompletableFuture<java.util.Optional<String>> first =
                 CompletableFuture.supplyAsync(() -> adapter.generateAnswer("sys", List.of(), "q1"));
@@ -316,7 +317,40 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
 
         when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenReturn(CompletableFuture.completedFuture(okResponse));
+        assertThat(adapter.generateAnswer("sys", List.of(), "시간 초과 직후")).isEmpty();
+        now.addAndGet(OpenAiCompatibleHelpChatLlmAdapter.REST_AFTER_TIMEOUT.toNanos());
         assertThat(adapter.generateAnswer("sys", List.of(), "q4")).contains("ok");
+    }
+
+    @Test
+    @DisplayName("시간 초과 뒤 5분 동안은 부르지 않고 바로 비우며, 5분이 지나 응답을 받으면 다시 계속 부른다")
+    @SuppressWarnings("unchecked")
+    void restsAfterTimeoutAndResumes() {
+        HttpClient http = mock(HttpClient.class);
+        HttpResponse<byte[]> ok = mock(HttpResponse.class);
+        when(ok.statusCode()).thenReturn(200);
+        when(ok.body()).thenReturn("{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}".getBytes(StandardCharsets.UTF_8));
+        when(http.sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(CompletableFuture.failedFuture(new java.io.IOException("끊김")))
+                .thenReturn(CompletableFuture.failedFuture(new java.net.http.HttpTimeoutException("늦음")))
+                .thenReturn(CompletableFuture.completedFuture(ok));
+        // System.nanoTime 은 음수에서도 시작한다.
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(-1L);
+        OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
+                mapper, http, false, "https://api.example.com/v1", "k", "m", 5000, 512, 0.2, false, 4096L, 2, now::get);
+
+        assertThat(adapter.generateAnswer("sys", List.of(), "바로 끊긴 호출")).isEmpty();
+        assertThat(adapter.generateAnswer("sys", List.of(), "늦은 호출")).isEmpty();
+        verify(http, org.mockito.Mockito.times(2)).sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+
+        now.addAndGet(Duration.ofMinutes(5).toNanos() - 1);
+        assertThat(adapter.generateAnswer("sys", List.of(), "쉬는 동안")).isEmpty();
+        verify(http, org.mockito.Mockito.times(2)).sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+
+        now.addAndGet(1);
+        assertThat(adapter.generateAnswer("sys", List.of(), "다시")).contains("ok");
+        assertThat(adapter.generateAnswer("sys", List.of(), "이어서")).contains("ok");
+        assertThat(adapter.isConfigured()).isTrue();
     }
 
     @Test

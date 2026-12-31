@@ -164,7 +164,9 @@ describe('HelpChatPanel', () => {
     const input = screen.getByLabelText('매뉴얼 질문');
     await user.type(input, '도움말 센터');
     await user.click(screen.getByRole('button', { name: '질문 전송' }));
-    expect(await screen.findByText('AI 모델이 설정되지 않아 관련 매뉴얼·정책 발췌 결과를 안내합니다.')).toBeInTheDocument();
+    const notice = await screen.findByText('AI 모델이 설정되지 않아 관련 매뉴얼·정책 발췌 결과를 안내합니다.');
+    expect(notice).toHaveClass('whitespace-normal', 'shrink');
+    expect(notice).not.toHaveClass('whitespace-nowrap');
 
     await user.type(input, '두 번째 질문');
     await user.click(screen.getByRole('button', { name: '질문 전송' }));
