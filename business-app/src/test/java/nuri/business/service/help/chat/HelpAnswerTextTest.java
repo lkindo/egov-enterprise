@@ -60,14 +60,30 @@ class HelpAnswerTextTest {
     }
 
     @Test
-    @DisplayName("한 줄로 이어진 긴 글은 질문과 가장 잘 맞는 문장부터 보인다")
+    @DisplayName("한 줄로 이어진 긴 글은 질문과 가장 잘 맞는 문장이 들어가게 보인다")
     void startsLongTextAtTheMatchingSentence() {
         String filler = "개인정보를 안전하게 다룹니다. ".repeat(80);
 
         assertThat(answer("POLICY", filler + "개인정보 보유 기간은 3년입니다. 그 뒤에는 파기합니다.", "개인정보 보유 기간"))
-                .isEqualTo("… 개인정보 보유 기간은 3년입니다. 그 뒤에는 파기합니다.");
+                .isEqualTo("… 개인정보를 안전하게 다룹니다. 개인정보 보유 기간은 3년입니다. 그 뒤에는 파기합니다.");
         assertThat(answer("POLICY", "가".repeat(900) + "보유 기간" + "나".repeat(900), "보유 기간"))
                 .startsWith("… " + "가".repeat(40) + "보유 기간").endsWith("나 …");
+        assertThat(answer("POLICY", "가".repeat(900) + "📌" + "나".repeat(39) + "보유 기간" + "다".repeat(900), "보유 기간"))
+                .as("이모지 가운데를 자르지 않는다").startsWith("… 📌나");
+    }
+
+    @Test
+    @DisplayName("답이 맞는 문장의 바로 앞이나 뒤에 있어도 함께 보인다")
+    void keepsTheSentencesAroundTheMatch() {
+        String filler = "그 밖의 절차를 안내합니다. ".repeat(80);
+        String target = "퇴직일로부터 3년입니다. 보유 기간이 끝나면 파기합니다. ";
+
+        assertThat(answer("FAQ", target + filler, "보유 기간")).startsWith("퇴직일로부터 3년입니다. 보유 기간이");
+        assertThat(answer("FAQ", filler + target + filler, "보유 기간")).startsWith("… 퇴직일로부터 3년입니다. 보유 기간이");
+
+        String lead = "안내합니다. ".repeat(97);
+        assertThat(answer("FAQ", lead + "보유 기간은 얼마인가요? 퇴직일로부터 3년입니다. " + filler, "보유 기간"))
+                .as("답이 바로 뒤 문장에 있고 앞부분에서 잘리는 경우").contains("보유 기간은 얼마인가요? 퇴직일로부터 3년입니다.");
     }
 
     @Test
@@ -75,6 +91,22 @@ class HelpAnswerTextTest {
     void neverAnswersWithoutContent() {
         assertThat(answer("HPCM", "# 점검 안내입니다.", "점검")).isEqualTo("점검 안내입니다.");
         assertThat(answer("HPCM", "| 점검 안내입니다.", "점검")).isEqualTo("| 점검 안내입니다.");
+        assertThat(HelpAnswerText.answer(new HelpKnowledgeEntry("ONLINE_MANUAL", "o:1", "점검 안내", "절", "", "user", List.of()),
+                "온라인 매뉴얼", List.of(List.of("점검")))).startsWith("제목이 맞는 **점검 안내** 온라인 매뉴얼을 찾았지만 적힌 내용이 없습니다.");
+    }
+
+    @Test
+    @DisplayName("제목 대신 부르는 말은 절을 고를 때 제목으로 치지 않아, 그 말이 적힌 절을 고른다")
+    void choosesTheSectionThatMentionsTheKeyword() {
+        HelpKnowledgeEntry steps = manual("5. 단계별 업무 수행", "1. **휴가 신청**: 휴가 종류를 고릅니다.");
+        HelpKnowledgeEntry forms = manual("4. 화면 구성 및 기능", "**출장 신청**을 고르면 출장지를 적습니다.");
+
+        assertThat(HelpAnswerText.bestEntry(List.of(steps, forms), HelpKnowledgeRetriever.searchTerms("출장 신청 방법"))).isEqualTo(forms);
+        assertThat(HelpAnswerText.bestEntry(List.of(forms, steps), HelpKnowledgeRetriever.searchTerms("신청 방법"))).isEqualTo(steps);
+    }
+
+    private static HelpKnowledgeEntry manual(String section, String content) {
+        return new HelpKnowledgeEntry("MANUAL", section, "결재 신청", section, content, "user", List.of(), "", List.of("출장"));
     }
 
     /** 앞머리와 끝맺음을 뺀 본문. */

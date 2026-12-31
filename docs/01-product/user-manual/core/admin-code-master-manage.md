@@ -7,6 +7,10 @@ routes:
   - /admin/system/common-code
   - /admin/system/codes/administ
   - /admin/system/codes/institution
+keywords:
+  - 공통코드
+  - 법정동
+  - 지역 코드
 ---
 
 ## 1. 업무 개요 및 적용 범위

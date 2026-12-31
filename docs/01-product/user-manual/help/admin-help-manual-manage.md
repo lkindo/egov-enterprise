@@ -6,6 +6,9 @@ order: 340
 routes:
   - /admin/system/hpcm
   - /admin/uss/olh/online-manual
+keywords:
+  - 도움말 등록
+  - 매뉴얼 등록
 ---
 
 ## 1. 업무 개요 및 적용 범위

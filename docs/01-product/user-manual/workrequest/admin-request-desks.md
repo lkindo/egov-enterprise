@@ -5,6 +5,9 @@ title: 요청 창구와 담당자 관리
 order: 459
 routes:
   - /admin/operation/request-desks
+keywords:
+  - 접수 창구
+  - 요청 담당자
 ---
 
 ## 1. 업무 개요 및 적용 범위

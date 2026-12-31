@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   output: dockerStandalone ? 'standalone' : undefined,
   experimental: {
+    // 기본값(20000)은 첫 화면을 빠르게 하려고 작은 부품을 화면마다 합쳐 복사한다. 로그인한 뒤 여러 화면을 오가는 업무 시스템이라
+    // 공용 조각으로 더 남긴다. 값을 낮추면 화면당 요청 수가 늘어난다.
+    turbopackChunking: { minChunkSize: 10_000 },
     // 멀티파트 업로드는 전용 App Router 스트리밍 Route Handler(52MiB 상한)가 직접 처리하고,
     // 일반 프록시·서버 액션은 2MiB 로 제한해 인증 전 대용량 본문의 메모리 버퍼링을 차단한다(GAP-FE-002).
     serverActions: {

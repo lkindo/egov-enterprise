@@ -5,6 +5,10 @@ title: 포상 기록 관리
 order: 500
 routes:
   - /admin/operation/rewards
+keywords:
+  - 표창
+  - 상장
+  - 수상
 ---
 
 ## 1. 업무 개요 및 적용 범위

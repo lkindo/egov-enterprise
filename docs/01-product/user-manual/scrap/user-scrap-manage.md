@@ -8,6 +8,9 @@ routes:
   - /admin/collaboration/scraps/selectScrapList
   - /admin/collaboration/scraps/insertScrap
   - /admin/collaboration/scraps/selectScrapDetail/[id]
+keywords:
+  - 즐겨찾기
+  - 북마크
 ---
 
 ## 1. 업무 개요 및 적용 범위

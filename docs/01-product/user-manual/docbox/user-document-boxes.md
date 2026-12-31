@@ -7,6 +7,11 @@ routes:
   - /documents
   - /documents/boxes/[id]
   - /documents/[id]
+keywords:
+  - 자료실
+  - 공유 폴더
+  - 파일 공유
+  - 문서 복원
 ---
 
 ## 1. 업무 개요 및 적용 범위

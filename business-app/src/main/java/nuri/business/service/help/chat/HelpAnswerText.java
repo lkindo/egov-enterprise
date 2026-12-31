@@ -72,6 +72,9 @@ final class HelpAnswerText {
             body.append(body.isEmpty() ? "" : afterList && item.listed() ? "\n" : "\n\n").append(mark).append(cut(item.text(), remaining, terms));
             afterList = item.listed();
         }
+        if (body.isEmpty()) {
+            return "제목이 맞는 **" + entry.title() + "** " + sourceLabel + "을 찾았지만 적힌 내용이 없습니다. 도움말 센터(/help)에서 확인해 주세요.";
+        }
         return "**" + entry.title() + "** " + sourceLabel + "에서 찾은 내용입니다.\n\n" + body
                 + (entry.documentPath().isEmpty() ? "" : "\n\n전체 내용은 아래 근거 문서의 제목을 눌러 볼 수 있습니다.");
     }
@@ -158,27 +161,50 @@ final class HelpAnswerText {
                 : name + details.stream().map(detail -> DETAIL + detail[0] + ": " + detail[1]).collect(Collectors.joining());
     }
 
-    /** 한도를 넘는 글은 질문과 가장 잘 맞는 문장부터 보이고, 문장이 끝나는 곳에서 자른다. */
+    /** 한도를 넘는 글은 질문과 가장 잘 맞는 문장이 들어가게 자르고, 문장이 끝나는 곳에서 멈춘다. */
     private static String cut(String text, int limit, List<List<String>> terms) {
         if (text.length() <= limit) {
             return text;
         }
-        int start = 0;
-        int best = 0;
-        int sentenceStart = 0;
-        for (String sentence : SENTENCE_END.splitWithDelimiters(text, 0)) {
-            int matched = matches(new Item(0, false, sentence), terms);
-            if (matched > best) {
-                best = matched;
-                // 문장이 한도보다 길면 맞은 낱말의 조금 앞에서 시작한다.
-                start = sentence.length() <= limit ? sentenceStart : sentenceStart + Math.max(0, firstMatch(sentence, terms) - 40);
-            }
-            sentenceStart += sentence.length();
-        }
-        String head = text.substring(start, Math.min(text.length(), start + limit));
+        int start = excerptStart(text, limit, terms);
         boolean toEnd = start + limit >= text.length();
+        String head = text.substring(start, wholeCharacter(text, Math.min(text.length(), start + limit)));
         int end = toEnd ? head.length() : SENTENCE_END.matcher(head).results().mapToInt(MatchResult::end).max().orElse(head.length());
         return (start > 0 ? "… " : "") + head.substring(0, end).trim() + (toEnd ? "" : " …");
+    }
+
+    /** 답은 맞는 문장의 바로 앞이나 뒤에 있기도 하다. 뒤 문장까지 앞부분에 들어가면 처음부터, 아니면 앞 문장부터 보인다. */
+    private static int excerptStart(String text, int limit, List<List<String>> terms) {
+        List<Integer> bounds = new ArrayList<>(List.of(0));
+        SENTENCE_END.matcher(text).results().map(MatchResult::end).forEach(bounds::add);
+        bounds.add(text.length());
+        int start = 0;
+        int best = 0;
+        for (int i = 0; i + 1 < bounds.size(); i++) {
+            int from = bounds.get(i);
+            int to = bounds.get(i + 1);
+            String sentence = text.substring(from, to);
+            int matched = matches(new Item(0, false, sentence), terms);
+            if (matched <= best) {
+                continue;
+            }
+            best = matched;
+            int previous = bounds.get(Math.max(0, i - 1));
+            int next = bounds.get(Math.min(bounds.size() - 1, i + 2));
+            if (next <= limit) {
+                start = 0;
+            } else if (next - previous <= limit) {
+                start = previous;
+            } else {
+                start = to - from <= limit ? from : wholeCharacter(text, from + Math.max(0, firstMatch(sentence, terms) - 40));
+            }
+        }
+        return start;
+    }
+
+    /** 두 자리로 적는 글자(이모지 등)의 가운데를 자르지 않는다. */
+    private static int wholeCharacter(String text, int at) {
+        return at > 0 && at < text.length() && Character.isLowSurrogate(text.charAt(at)) ? at - 1 : at;
     }
 
     private static int firstMatch(String text, List<List<String>> terms) {

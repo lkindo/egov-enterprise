@@ -6,6 +6,9 @@ order: 240
 routes:
   - /admin/community/boards/master
   - /admin/community/boards/maker
+keywords:
+  - 게시판 추가
+  - 게시판 생성
 ---
 
 ## 1. 업무 개요 및 적용 범위

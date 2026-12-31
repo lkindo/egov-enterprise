@@ -11,6 +11,7 @@ import java.util.Locale;
  *
  * @param routes 이 조각이 설명하는 화면 경로
  * @param documentPath 이 조각의 본문을 읽는 화면 경로. 없으면 빈 문자열
+ * @param keywords 제목에 없지만 이 글을 찾을 때 쓰는 말
  */
 public record HelpKnowledgeEntry(
         String sourceType,
@@ -20,12 +21,19 @@ public record HelpKnowledgeEntry(
         String content,
         String audience,
         List<String> routes,
-        String documentPath) {
+        String documentPath,
+        List<String> keywords) {
+
+    /** 찾는 말을 따로 적지 않은 조각. */
+    public HelpKnowledgeEntry(String sourceType, String sourceId, String title, String section, String content,
+            String audience, List<String> routes, String documentPath) {
+        this(sourceType, sourceId, title, section, content, audience, routes, documentPath, null);
+    }
 
     /** 본문을 읽는 화면이 따로 없는 출처. */
     public HelpKnowledgeEntry(String sourceType, String sourceId, String title, String section, String content,
             String audience, List<String> routes) {
-        this(sourceType, sourceId, title, section, content, audience, routes, null);
+        this(sourceType, sourceId, title, section, content, audience, routes, null, null);
     }
 
     public HelpKnowledgeEntry {
@@ -43,5 +51,11 @@ public record HelpKnowledgeEntry(
                 .distinct()
                 .toList();
         documentPath = documentPath == null ? "" : documentPath.trim();
+        keywords = keywords == null ? List.of() : List.copyOf(keywords);
+    }
+
+    /** 제목과, 제목 대신 부르는 말. */
+    public String names() {
+        return keywords.isEmpty() ? title : title + " " + String.join(" ", keywords);
     }
 }

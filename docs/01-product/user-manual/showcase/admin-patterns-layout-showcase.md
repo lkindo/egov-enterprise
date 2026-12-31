@@ -6,6 +6,8 @@ order: 520
 routes:
   - /admin/patterns
   - /admin/system/layout
+keywords:
+  - 예제 화면
 ---
 
 ## 1. 업무 개요 및 적용 범위

@@ -8,6 +8,9 @@ routes:
 tabs:
   - templates
   - questions
+keywords:
+  - 설문조사
+  - 설문 만들기
 ---
 
 ## 1. 업무 개요 및 적용 범위
