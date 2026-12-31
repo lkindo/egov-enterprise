@@ -6,6 +6,7 @@ import { getAdminBearerToken } from '../utils/admin-token';
 import { request as playwrightRequest, type APIRequestContext, type BrowserContext, type Page, type Request as PlaywrightRequest, type Response as PlaywrightResponse } from '@playwright/test';
 import { expect, test as browserTest } from '../fixtures/browser-test';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
+import { trackApiRequests } from '../fixtures/hydration';
 import { SITE_IDENTITY } from '../../src/config/site-identity';
 
 type SessionCookie = Parameters<BrowserContext['addCookies']>[0][number];
@@ -39,6 +40,26 @@ async function replaceSessionCookies(context: BrowserContext, cookies: SessionCo
             await context.clearCookies({ name: cookie.name, domain: cookie.domain, path: cookie.path });
         }
     }
+}
+
+async function gotoHomeAndSettle(page: Page, reason: string): Promise<void> {
+    const api = trackApiRequests(page);
+    const [bookmarkStatus] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/menus/bookmarks/status'
+            && response.request().method() === 'GET'),
+        page.goto('/'),
+    ]);
+    expect(bookmarkStatus.status(), '초기 즐겨찾기 상태 조회가 성공해야 한다').toBe(200);
+    expect(await bookmarkStatus.finished(), `${reason} 초기 즐겨찾기 조회가 완료되어야 한다`).toBeNull();
+    const accountMenu = page.getByRole('button', { name: /사용자 계정 메뉴$/ }).first();
+    await expect(accountMenu).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: '업무 홈', exact: true })).toBeVisible({ timeout: 15000 });
+    // 업무 홈의 동적 청크(BannerSlider 등)와 초기 조회가 모두 끝난 뒤 세션을 끊어야 언마운트
+    // AbortController 취소(GET /api/v1/banners/reflected ERR_ABORTED)와 경쟁하지 않는다.
+    // promotion 등이 빠진 core 구성에서는 동적 자리표시가 없어 0건으로 즉시 통과한다.
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('main .bg-muted.animate-pulse')).toHaveCount(0, { timeout: 15000 });
+    await api.settled(accountMenu);
 }
 
 /** JWT 의 발급 시각(초)이 지날 때까지 기다린다 — 같은 초의 로그아웃은 그 토큰을 남기는 경계다(JwtTokenProvider). */
@@ -151,14 +172,8 @@ test.describe('공통 셸과 인증', () => {
                             expiresAt: '2027-06-30',
                         }]);
                     console.log('>>> Navigating to User Portal Home');
-                    // 일반 사용자도 같은 셸 조회를 끝낸 뒤 로그아웃해야 의도적인 요청 취소와 경쟁하지 않는다.
-                    const [bookmarkStatus] = await Promise.all([
-                        page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/menus/bookmarks/status'
-                            && response.request().method() === 'GET'),
-                        page.goto('/'),
-                    ]);
-                    expect(bookmarkStatus.status(), '초기 즐겨찾기 상태 조회가 성공해야 한다').toBe(200);
-                    expect(await bookmarkStatus.finished(), '로그아웃 전에 초기 즐겨찾기 조회가 완료되어야 한다').toBeNull();
+                    // 일반 사용자도 같은 셸 조회와 동적 홈 위젯 조회를 끝낸 뒤 로그아웃해야 의도적인 요청 취소와 경쟁하지 않는다.
+                    await gotoHomeAndSettle(page, '로그아웃 전에');
                     await waitPastIssuedSecond(fixture.authorization.Authorization);
                     // [E2E 감사 B] isVisible 가드 제거 — 프로필 버튼이 없으면 실패시키고, 제목이 약속한 '로그아웃'을 실제 수행한다.
                     // (과거: 유일한 expect가 가드 안에 있어 버튼 부재 시 무단언 통과, 존재 시 가드 조건과 동일한 tautology였음)
@@ -867,16 +882,9 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
             const failedReissues: PlaywrightRequest[] = [];
             page.on('response', response => { if (reissueAt.test(response.url())) reissueResponses.push(response); });
             page.on('requestfailed', failed => { if (reissueAt.test(failed.url())) failedReissues.push(failed); });
-            // 세션이 끊기면 앱은 진행 중인 조회를 취소한다(AuthContext.commitUser). 첫 화면의 셸 조회(늦게 하이드레이션되는 사이드바의
-            //   즐겨찾기 상태)를 끝낸 뒤 회수해야 그 의도적인 취소와 경쟁하지 않는다 — 위 로그아웃 시험과 같은 동기화다.
-            const [bookmarkStatus] = await Promise.all([
-                page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/menus/bookmarks/status'
-                    && response.request().method() === 'GET'),
-                page.goto('/'),
-            ]);
-            expect(bookmarkStatus.status(), '초기 즐겨찾기 상태 조회가 성공해야 한다').toBe(200);
-            expect(await bookmarkStatus.finished(), '회수 전에 초기 즐겨찾기 조회가 완료되어야 한다').toBeNull();
-            await expect(page.getByRole('button', { name: /사용자 계정 메뉴$/ })).toBeVisible();
+            // 세션이 끊기면 앱은 진행 중인 조회를 취소한다(AuthContext.commitUser). 첫 화면의 셸 조회와 동적 홈 위젯 조회를
+            //   끝낸 뒤 회수해야 그 의도적인 취소와 경쟁하지 않는다 — 위 로그아웃 시험과 같은 동기화다.
+            await gotoHomeAndSettle(page, '회수 전에');
             const before = await page.evaluate(async () => {
                 const response = await fetch('/api/v1/menus/head', { credentials: 'same-origin', cache: 'no-store' });
                 return { status: response.status, body: await response.json() as { data?: { list?: unknown[] } } };
