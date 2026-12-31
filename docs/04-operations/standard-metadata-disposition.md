@@ -26,6 +26,23 @@ PostgreSQL 17에서 Flyway 파일별 트랜잭션(`group=false`)으로 검증했
 2. **검증과 전환** — 기존 JPA `@Version`과 기본값 0을 그대로 써서 복사·이중 쓰기·API 변경이 없다. V2_201은 별도 트랜잭션에서 기존 행을 검증한 뒤 게시글을 짧은 배타 잠금으로 NOT NULL로 전환하고 임시 CHECK만 제거한다. 두 표의 `ck_<표>_version`은 남는다. 없애는 기존 컬럼이나 표는 없다.
 3. **중단과 재개** — 잠금 대기 5초·문장 60초 제한이 걸리면 경합·규모를 점검한다. V2_201 실패 시 V2_200의 새 쓰기 제약은 남는다. 제약을 지우지 말고 누락·위반 원인을 해결한 뒤 실패한 버전부터 재시도한다. 적용 후 두 컬럼의 NOT NULL·기본값 0·검증된 음수 금지와 쓰기 오류를 확인한다. 앱을 되돌려도 제약은 유지하며 제약 완화는 별도 승인과 후속 Flyway로 한다.
 
+### 2026-12-31 비밀번호 힌트·정답 쓰기 차단 제약 승인 (PD-DB-006 1단계)
+
+사용자는 미사용 `tb_user_info.pswd_hint`·`pswd_crans` 컬럼 제거를 ZDM 2단계 정석으로 진행하도록 승인했다. 이번 PR은 ZDM 예외 없는 **1단계 Expand/Fence(`V2_202`·`V2_203`)**만 반영하며, 2단계 `DROP COLUMN` Contract는 1단계 릴리스를 [마이그레이션 릴리스 기록](migration-release-log.md)에 적고 7일 관측 뒤 `zdm-waivers.json`과 함께 별도 PR로 진행한다. 공유 OCI 직접 적용·백업·데이터 보정은 승인 범위 밖이다.
+
+2026-12-31 공유 개발 DB(Flyway 2.199)에서 아래 조회를 읽기 전용으로 실행했다. `tb_user_info` 2행 중 `pswd_hint` 0건, `pswd_crans` 0건이었고, 두 컬럼을 참조하는 제약·인덱스·의존성도 0건이었다.
+
+```sql
+SELECT count(*) AS total_users,
+       count(pswd_hint) AS non_null_hint,
+       count(pswd_crans) AS non_null_crans
+FROM public.tb_user_info;
+```
+
+1. **확장(V2_202)** — 배타 잠금을 잡기 전에 `tb_user_info`를 읽어 `pswd_hint` 또는 `pswd_crans`가 비어 있지 않으면 제약을 추가하지 않고 `23514`로 중단한다. 통과하면 `ck_tb_user_info_pswd_hint_unused`(`pswd_hint IS NULL AND pswd_crans IS NULL`)를 `NOT VALID`로 추가해 신규·갱신 쓰기부터 차단한다. 두 컬럼과 기존 타입은 그대로 남는다.
+2. **검증(V2_203)** — 별도 트랜잭션에서 `SHARE UPDATE EXCLUSIVE` 잠금을 잡고 제약 종류(`contype='c'`)와 정규화된 CHECK 식(`((pswd_hint IS NULL) AND (pswd_crans IS NULL))`)을 확인한 뒤 `VALIDATE CONSTRAINT`를 실행해 일반 읽기·쓰기를 막지 않고 기존 행을 검증한다. 제약 누락·오정의 시 실패하고 이미 검증됐으면 건너뛴다(멱등).
+3. **중단·재개·되돌리기** — 잠금 대기 5초·문장 60초 제한을 둔다. V2_203 실패는 원인별로 구분한다: 데이터 위반(`23514`)은 기존 값을 자동 삭제하지 않으므로 백업·별도 승인 후 NULL 보정 뒤 V2_203부터 재실행하고, 잠금 대기 초과(`5s`)는 경합 해소 뒤 재실행하며, 제약 누락·오정의는 NULL 보정만으로 재개할 수 없으므로 V2_202 적용 상태부터 점검한다. 제약 제거는 V2_203 적용 뒤 별도 승인과 후속 Flyway로만 수행하며, 제약을 다시 도입하면 2단계 `DROP COLUMN` 전 7일 관측 기간을 처음부터 다시 센다.
+
 ### 2026-12-19 처분 후보 재집계
 
 공유 OCI 개발 DB(Flyway 2.170)에서 아래 분류 SQL로 다시 집계했다. 99개 표의 1,153개 컬럼 중 용어가 없는 180개에서 기술 명칭 예외 34개와 유지 승인 14개를 제외하면 처분 후보는 132개다. 폐기 용어 사용과 현행 용어 없는 등록은 각각 0건이다. 수가 같아도 이전 후보와 대상·분류가 같은지는 개별 검토한다.
@@ -598,8 +615,8 @@ SELECT cols.*, st.term_name, st.domain_name, d.data_type AS dom_type, d.data_len
 | 139 | `pst_end_ymd` | 1 (tb_bbs_item) | varchar(8) | PST 게시물 + END 종료 + YMD 일자 | B(이름) | 연월일C8 — 대상 용어 도메인(VARCHAR(8)) | → PSTG_END_YMD 게시종료일자(기존). 같은 확인. 대안 A |
 | 140 | `pstinst_cd` | 1 (tb_user_info) | varchar(12) | PSTINST* 소속기관 + CD 코드 | B(이름+길이) | 코드C7 — 대상 용어 도메인(VARCHAR(7)) | → OGDP_INST_CD 소속기관코드(기존, 코드C7). 12 → 7 축소는 데이터 확인 필요. 대안 C |
 | 141 | `pswd` | 4 (tb_bbs_comment, tb_bbs_item) | varchar(256) | PSWD 비밀번호 | A | 암호화번호V256 — VARCHAR(256) 일치, 분류어 PSWD 사례 없음 | 용어명: **비밀번호**. 해시 저장(256). 기존 ~PSWD 용어는 번호V25 관례. 게시글·댓글·만족도의 pswd는 미사용(ADR-0011, GAP-BOARD-001) — 제거는 별도 승인. 확인 필요 |
-| 142 | `pswd_crans` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + CRANS 정답 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_CRANS_CN 비밀번호정답내용(기존). 300 → 4000 확장. 대안 A(비밀번호정답, 명V300). 앱은 이 컬럼을 읽고 쓰지 않는다 — 제거 여부([PD-DB-006](pending-decisions.md#데이터운영-결정))를 먼저 정한다 |
-| 143 | `pswd_hint` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + HINT 힌트 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_HINT_CN 비밀번호힌트내용(기존). 300 → 4000 확장. 대안 A(비밀번호힌트, 명V300). 앱은 이 컬럼을 읽고 쓰지 않는다 — 제거 여부([PD-DB-006](pending-decisions.md#데이터운영-결정))를 먼저 정한다 |
+| 142 | `pswd_crans` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + CRANS 정답 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_CRANS_CN 비밀번호정답내용(기존). 300 → 4000 확장. 대안 A(비밀번호정답, 명V300). 앱은 읽고 쓰지 않으며 PD-DB-006 1단계 쓰기 차단(`V2_202`·`V2_203`) 반영, 2단계 `DROP COLUMN`은 릴리스·7일 관측 후 진행([승인 기록](#2026-12-31-비밀번호-힌트정답-쓰기-차단-제약-승인-pd-db-006-1단계)) |
+| 143 | `pswd_hint` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + HINT 힌트 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_HINT_CN 비밀번호힌트내용(기존). 300 → 4000 확장. 대안 A(비밀번호힌트, 명V300). 앱은 읽고 쓰지 않으며 PD-DB-006 1단계 쓰기 차단(`V2_202`·`V2_203`) 반영, 2단계 `DROP COLUMN`은 릴리스·7일 관측 후 진행([승인 기록](#2026-12-31-비밀번호-힌트정답-쓰기-차단-제약-승인-pd-db-006-1단계)) |
 | 144 | `qna_cat_cd` | 1 (tb_bbs_item) | varchar(12) | QNA 질의응답 + CAT* 카테고리 + CD 코드 | A | 코드C12 — VARCHAR(12) 일치, 분류어 CD 기존 5건 | 용어명: **질의응답카테고리코드** |
 | 145 | `qna_stts_cd` | 1 (tb_bbs_item) | varchar(12) | QNA 질의응답 + STTS 상태 + CD 코드 | A | 코드C12 — VARCHAR(12) 일치, 분류어 CD 기존 5건 | 용어명: **질의응답상태코드** |
 | 146 | `qstn_sn` | 1 (tb_srvy_qstn) | bigint | QSTN 질문 + SN 일련번호 | A | 일련번호N19 — BIGINT(19) 일치, 분류어 SN 기존 50건 | 용어명: **질문일련번호** |
