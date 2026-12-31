@@ -5,6 +5,7 @@ import { VERIFIED_USER_HEADER, consumeVerifiedPageUser, signVerifiedUserHeader }
 import { loginReturnPath } from '@/lib/auth/login-return-path';
 import { shouldUseSecureSessionCookie } from '@/lib/auth/session-cookie-policy';
 import { isTrustedEdgeProxyEnabled } from '@/lib/api/forwarded-client-ip';
+import { resolveCorrelationHeaders } from '@/lib/api/forwarded-trace-headers';
 import { REQUEST_PATHNAME_HEADER } from '@/i18n/surfaces';
 import { canForwardSession, isSameRequestAuthority } from '@/lib/bff/request-origin';
 
@@ -410,12 +411,16 @@ export async function proxy(request: NextRequest) {
     }, { status: 400 });
   }
 
+  const correlation = resolveCorrelationHeaders(request.headers);
+
   // 1. 백엔드 API·/actuator·/ws(SockJS/STOMP) 프록시 — HttpOnly accessToken 쿠키를 Authorization: Bearer 헤더로 옮긴다.
   //    서명 재검증과 인증 집행은 백엔드가 한다(헌법 제8조). 미들웨어 검증은 페이지 접근 게이트의 심층방어 계층이다.
   //    /ws 를 페이지로 다루면 SockJS iframe 폴백이 로그인 페이지를 받아 frame-ancestors 'none' 에 막힌다.
   if (pathname.startsWith('/api/v1') || pathname.startsWith('/actuator') || pathname.startsWith('/ws')) {
     const requestHeaders = new Headers(request.headers);
     requestHeaders.delete(VERIFIED_USER_HEADER);
+    requestHeaders.set('traceparent', correlation.traceparent);
+    requestHeaders.set('x-request-id', correlation.requestId);
     const accessToken = request.cookies.get('accessToken')?.value;
     // 쿠키를 Bearer 로 바꿔 주는 대상은 화면 코드의 요청과 문서 이동이다. 부속 자원에 주입하면 게시글 본문에 심은
     // <img src="/api/v1/…"> 가 열람자 권한으로 API 를 부른다. 화면의 첨부 그림은 fetch 로 받으므로 영향이 없다.
@@ -434,8 +439,18 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
-  // 2. Next.js 자체 API Route(/api/auth/* 등)·정적 리소스 — 문서가 아니므로 CSP 불요.
-  if (pathname.startsWith('/api') || pathname.startsWith('/images') || pathname.startsWith('/_next') || pathname === '/favicon.ico') {
+  // 2. Next.js 자체 API Route(/api/auth/* 등) — 문서가 아니므로 CSP 는 불요하되 상관 ID 는 이어 준다.
+  if (pathname.startsWith('/api')) {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set('traceparent', correlation.traceparent);
+    requestHeaders.set('x-request-id', correlation.requestId);
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.headers.set('X-Request-Id', correlation.requestId);
+    return response;
+  }
+
+  // 정적 리소스 — 문서가 아니므로 CSP·상관 ID 불요.
+  if (pathname.startsWith('/images') || pathname.startsWith('/_next') || pathname === '/favicon.ico') {
     return NextResponse.next();
   }
 
@@ -444,6 +459,7 @@ export async function proxy(request: NextRequest) {
   const csp = buildAppCsp(nonce);
   const withNonce = (response: NextResponse): NextResponse => {
     response.headers.set('Content-Security-Policy', csp);
+    response.headers.set('X-Request-Id', correlation.requestId);
     applyDocumentSecurityHeaders(response);
     ensureCsrfTokenCookie(request, response);
     return response;
@@ -453,6 +469,8 @@ export async function proxy(request: NextRequest) {
     // 외부 요청자가 위조해 실은 내부 전달 헤더는 빈 값으로 덮어써 x-middleware-override-headers 에 포함시키고, 검증 통과 시에만 새로 서명해 싣는다.
     requestHeaders.set(VERIFIED_USER_HEADER, verifiedUserHeader ?? '');
     requestHeaders.set('content-security-policy', csp);
+    requestHeaders.set('traceparent', correlation.traceparent);
+    requestHeaders.set('x-request-id', correlation.requestId);
     // Next 는 자기가 만드는 <script> 에만 nonce 를 붙인다. 앱·라이브러리가 렌더하는 inline <script>(next-themes 테마 초기화)는
     // layout 이 이 값을 읽어 nonce prop 으로 넘긴다 — 빠뜨리면 그 스크립트만 조용히 차단된다. set() 은 외부가 실은 x-nonce 를 덮어쓴다.
     requestHeaders.set('x-nonce', nonce);
@@ -495,6 +513,8 @@ export async function proxy(request: NextRequest) {
   //    선언은 하위 화면 접근을 주지 않고, 자료 조회·변경의 최종 인가는 백엔드의 기능 권한과 소유권·공개 범위 검사가 한다.
   //    대소문자 우회(/Admin/system)와 접두사 오매칭(/administrators)은 소문자 정규화 뒤 세그먼트 경계 비교로 막는다.
   let signedVerifiedUser: string | undefined;
+  request.headers.set('traceparent', correlation.traceparent);
+  request.headers.set('x-request-id', correlation.requestId);
   const normalizedPath = pathname.toLowerCase();
   if (matchesPrefix(normalizedPath, '/admin') || requiresRegisteredPermission(pathname)) {
     const authorization = accessToken ? await loadPageAuthorization(accessToken, userSubject, request.headers) : null;

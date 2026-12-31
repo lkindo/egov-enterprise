@@ -76,6 +76,14 @@ export function evaluateManagedDbEnvironment(env) {
       || rootCert.split('/').some((segment) => segment === '.' || segment === '..')) {
     problems.push('DB_URL 의 sslrootcert 는 /app/certs/db/<경로> 이어야 합니다(DB_SSL_CA_DIR 을 읽기 전용으로 붙인 자리).');
   }
+  const connectTimeout = parameters.get('connectTimeout') ?? '';
+  if (!/^\d+$/.test(connectTimeout) || Number(connectTimeout) < 1 || Number(connectTimeout) > 60) {
+    problems.push('DB_URL 은 connectTimeout=1..60(초)을 명시해야 합니다.');
+  }
+  const socketTimeout = parameters.get('socketTimeout') ?? '';
+  if (!/^\d+$/.test(socketTimeout) || Number(socketTimeout) < 1 || Number(socketTimeout) > 600) {
+    problems.push('DB_URL 은 socketTimeout=1..600(초)을 명시해야 합니다 — 누락하거나 0으로 두면 소켓 대기가 무한이 됩니다.');
+  }
   return problems;
 }
 

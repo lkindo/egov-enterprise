@@ -170,6 +170,17 @@ test('Oracle service and SID labels set both real controls only with an Oracle v
   }
 });
 
+test('CUBRID and Tibero Korean/English vendor aliases map to the real source vendor values', () => {
+  for (const [phrase, expected] of [
+    ['원천 DB는 CUBRID', 'cubrid'],
+    ['원천 큐브리드', 'cubrid'],
+    ['원천 DB는 Tibero', 'tibero'],
+    ['원천 티베로', 'tibero'],
+  ]) {
+    assert.deepEqual(map(parse(phrase)), { 'source-vendor': expected });
+  }
+});
+
 test('obvious pasted institutional material stays local and ordinary process questions remain available', () => {
   for (const message of ['SELECT USER_NM FROM TB_SYNTHETIC;', 'public class Synthetic {}', '<query>synthetic</query>', '{"name":"synthetic"}', 'ID,NAME\n1,SYNTHETIC', '문제\n at synthetic.Service.call(Service.java:10)']) {
     const result = parse(message);

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { readBoundedJson, RequestBodyTooLargeError } from '@/lib/api/bounded-json-body';
 import { parseGeneratedOperationRequest, parseGeneratedOperationResponse } from '@/lib/api/generated-operation';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
+import { forwardedTraceHeaders } from '@/lib/api/forwarded-trace-headers';
 import { authenticationResponse, clearMfaCookies, clearSessionCookies, setRestrictedCookie } from '@/lib/auth/auth-session-response';
 import { isTrustedBrowserWrite } from '@/lib/auth/bff-write-guard';
 import { mfaBrowserRequests, mfaEnrollmentSchema, mfaSitePolicySchema, mfaStatusSchema } from '@/lib/auth/mfa-bff-contract';
@@ -37,7 +38,7 @@ function failure(status: number) {
 
 function headers(request: NextRequest, authenticated = true) {
   const accessToken = request.cookies.get('accessToken')?.value;
-  return { 'Content-Type': 'application/json', ...forwardedClientIpHeaders(request.headers), ...forwardedLanguageHeaders(request.headers),
+  return { 'Content-Type': 'application/json', ...forwardedClientIpHeaders(request.headers), ...forwardedTraceHeaders(request.headers), ...forwardedLanguageHeaders(request.headers),
     ...(authenticated && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
   };
 }

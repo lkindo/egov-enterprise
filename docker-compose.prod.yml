@@ -173,9 +173,10 @@ services:
     # 관리 포트(/actuator/health) 점검 — base의 8080 헬스체크는 관리 포트 분리 시 404로 api가 unhealthy 되어 frontend 기동까지 막으므로 함께 옮긴다(${MANAGEMENT_PORT:-9090}은 compose 파싱 시점 치환).
     healthcheck:
       test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:${MANAGEMENT_PORT:-9090}/actuator/health || exit 1"]
-      interval: 30s
-      timeout: 30s
-      retries: 10
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
     # 운영 로그는 stdout 단독(logback-spring.xml)이며 외부 수집 스택 선택 전까지 json-file 롤링으로 디스크 고갈을 막는다(PD-OPS-001).
     logging:
       driver: json-file

@@ -35,7 +35,7 @@ spring:
       mode: never
 
   datasource:
-    # DB 접속 설정 (환경변수 우선, 미설정 시 로컬 PostgreSQL 기본값)
+    # DB 접속 설정 (환경변수 우선, 미설정 시 로컬 PostgreSQL 기본값; connectTimeout/socketTimeout 은 URL 에 고정하지 않고 VendorSqlConfig 가 동적 기본값을 채운다)
     url: ${DB_URL:jdbc:postgresql://localhost:5432/egovdb?currentSchema=public&prepareThreshold=0}
     username: ${DB_USERNAME:egov}
     password: ${DB_PASSWORD:egov123}
@@ -355,6 +355,8 @@ management:
     health:
       # /actuator/health는 PUBLIC 경로이므로 미인증 상세 노출을 막기 위해 when_authorized를 유지한다.
       show-details: when_authorized
+      probes:
+        enabled: true
   health:
     mail:
       enabled: false
