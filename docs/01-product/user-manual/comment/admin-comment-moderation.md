@@ -5,6 +5,9 @@ title: 댓글 및 평가 관리(모더레이션)
 order: 270
 routes:
   - /admin/system/comments
+keywords:
+  - 악성 댓글
+  - 댓글 신고
 ---
 
 ## 1. 업무 개요 및 적용 범위

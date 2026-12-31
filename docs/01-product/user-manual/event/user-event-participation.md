@@ -5,6 +5,10 @@ title: 행사 참가 신청 및 취소
 order: 480
 routes:
   - /events
+keywords:
+  - 교육
+  - 세미나
+  - 워크숍
 ---
 
 ## 1. 업무 개요 및 적용 범위

@@ -12,7 +12,13 @@
     "retry": "Try again",
     "cancel": "Cancel",
     "confirm": "Confirm",
-    "detailsLabel": "Details"
+    "detailsLabel": "Details",
+    "paginationNav": "Pagination",
+    "paginationPrevAria": "Go to previous page",
+    "paginationPrev": "Previous",
+    "paginationNextAria": "Go to next page",
+    "paginationNext": "Next",
+    "paginationMore": "More pages"
   },
   "locale": {
     "label": "Language",

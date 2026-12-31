@@ -7,6 +7,8 @@ routes:
   - /
   - /admin/work-hub
   - /admin/collaboration
+keywords:
+  - 메인 화면
 ---
 
 ## 1. 업무 개요 및 적용 범위

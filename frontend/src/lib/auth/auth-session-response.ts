@@ -55,12 +55,13 @@ export function clearSessionCookies(request: NextRequest, response: NextResponse
 
 export function clearMfaCookies(request: NextRequest, response: NextResponse) {
   const secure = isSecureCookieRequest(request);
+  const restrictedPath = refreshTokenCookiePath(request);
   for (const name of ['mfa_challenge', 'mfa_reauth']) {
     response.cookies.set(name, '', {
       httpOnly: true,
       secure,
       sameSite: 'strict',
-      path: '/api/auth',
+      path: restrictedPath,
       expires: new Date(0),
     });
   }
@@ -68,8 +69,8 @@ export function clearMfaCookies(request: NextRequest, response: NextResponse) {
 
 type RestrictedCookie = 'mfa_challenge' | 'mfa_reauth' | 'sso_ticket';
 
-/** 통합로그인의 표는 시작한 경로(본 경로나 별칭)의 완료 요청에 실려야 한다. */
-const restrictedCookiePath = (request: NextRequest, name: RestrictedCookie) => (name === 'sso_ticket' ? refreshTokenCookiePath(request) : '/api/auth');
+/** 제한된 인증 쿠키(MFA 도전·재인증, 통합로그인 표)는 시작한 경로(본 경로나 별칭)의 후속 요청에 실려야 한다. */
+const restrictedCookiePath = (request: NextRequest) => refreshTokenCookiePath(request);
 
 export function setRestrictedCookie(request: NextRequest, response: NextResponse, name: RestrictedCookie, value: unknown, expiresAt: unknown) {
   const token = z.string().min(1).max(1024).parse(value);
@@ -79,13 +80,13 @@ export function setRestrictedCookie(request: NextRequest, response: NextResponse
   response.cookies.set(name, token, {
     httpOnly: true,
     secure: isSecureCookieRequest(request),
-    sameSite: 'strict', path: restrictedCookiePath(request, name), maxAge,
+    sameSite: 'strict', path: restrictedCookiePath(request), maxAge,
   });
 }
 
 /** Set-Cookie 머리글을 덧붙인다. cookies.set 은 자기가 아는 쿠키로 머리글을 다시 써서 백엔드가 준 재발급 쿠키를 지운다. */
 export function expireRestrictedCookie(request: NextRequest, response: NextResponse, name: RestrictedCookie) {
-  response.headers.append('Set-Cookie', `${name}=; Path=${restrictedCookiePath(request, name)}; Expires=${new Date(0).toUTCString()}; HttpOnly; SameSite=Strict${isSecureCookieRequest(request) ? '; Secure' : ''}`);
+  response.headers.append('Set-Cookie', `${name}=; Path=${restrictedCookiePath(request)}; Expires=${new Date(0).toUTCString()}; HttpOnly; SameSite=Strict${isSecureCookieRequest(request) ? '; Secure' : ''}`);
 }
 
 /** Backend tokens never become browser JSON. A restricted challenge cannot retain a previous session. */

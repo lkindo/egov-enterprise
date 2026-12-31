@@ -21,7 +21,11 @@ public final class MfaResults {
         @Override public String toString() { return "MfaReauthentication[redacted]"; }
     }
     public record Completion(String subject, String credentialVersion, Instant verifiedAt,
-            List<String> recoveryCodes, Challenge nextChallenge) {
+            List<String> recoveryCodes, Challenge nextChallenge, boolean oidc) {
+        public Completion(String subject, String credentialVersion, Instant verifiedAt,
+                List<String> recoveryCodes, Challenge nextChallenge) {
+            this(subject, credentialVersion, verifiedAt, recoveryCodes, nextChallenge, false);
+        }
         @Override public String toString() { return "MfaCompletion[redacted]"; }
     }
 }

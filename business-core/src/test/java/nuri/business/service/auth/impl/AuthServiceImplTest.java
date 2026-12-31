@@ -1186,7 +1186,7 @@ class AuthServiceImplTest {
             order.verify(userRepository).refreshForUpdate(user);
             order.verify(userDetailsService).loadUserByUsername(ESNTL_ID);
             order.verify(loginPolicyManageService).validateLoginPolicy(LOGIN_ID, CLIENT_IP);
-            order.verify(mfaService).beginLogin(any(), eq(false));
+            order.verify(mfaService).beginLogin(any(), eq(false), eq(true));
             order.verify(logService).logLogin(LOGIN_ID, CLIENT_IP, "OIDC", "N", null);
         }
 
@@ -1195,7 +1195,7 @@ class AuthServiceImplTest {
         void asksForTheSecondStep() {
             account("N", null);
             given(loginPolicyRepository.findById(LOGIN_ID)).willReturn(Optional.of(otpEnabledPolicy()));
-            given(mfaService.beginLogin(any(), eq(true))).willReturn(new nuri.business.service.auth.mfa.MfaResults.Challenge("VERIFY", "challenge-token", Instant.now()));
+            given(mfaService.beginLogin(any(), eq(true), eq(true))).willReturn(new nuri.business.service.auth.mfa.MfaResults.Challenge("VERIFY", "challenge-token", Instant.now()));
             TokenResponse issued = authService.loginWithExternalIdentity(ESNTL_ID, CLIENT_IP);
             assertThat(issued.getAccessToken()).isNull();
             verify(refreshTokenRepository, never()).save(any());
@@ -1209,8 +1209,10 @@ class AuthServiceImplTest {
             verify(logService).logLogin(LOGIN_ID, CLIENT_IP, "OIDC", "Y", LoginFailureReason.LOCKED.code());
             verify(userDetailsService, never()).loadUserByUsername(any());
 
-            account("Y", java.time.LocalDateTime.now().minusMinutes(16));
+            var expiredUser = account("Y", java.time.LocalDateTime.now().minusMinutes(16));
             assertThat(authService.loginWithExternalIdentity(ESNTL_ID, CLIENT_IP).getAccessToken()).isEqualTo("access-token");
+            assertThat(expiredUser.isLocked()).isFalse();
+            verify(userRepository).saveAndFlush(expiredUser);
 
             org.mockito.BDDMockito.willThrow(new BusinessException(nuri.foundation.core.exception.CommonErrorCode.LOGIN_POLICY_IP_MISMATCH))
                     .given(loginPolicyManageService).validateLoginPolicy(LOGIN_ID, CLIENT_IP);

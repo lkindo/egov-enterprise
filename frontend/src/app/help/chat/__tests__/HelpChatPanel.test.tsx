@@ -50,7 +50,9 @@ describe('HelpChatPanel', () => {
 
     await user.click(screen.getByRole('button', { name: '질문 전송' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('질문을 입력해 주세요.');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('질문: 질문을 입력해 주세요.');
+    expect(alert.textContent).not.toContain('question:');
     expect(mocks.askHelpChat).not.toHaveBeenCalled();
   });
 
@@ -105,6 +107,45 @@ describe('HelpChatPanel', () => {
     expect(screen.getByRole('link', { name: '로그인 정책 (새 창)' })).toHaveAttribute('href', '/help/manuals/core-admin-policy#section-1');
     expect(screen.queryByRole('link', { name: '화면 열기 (로그인 정책)' })).toBeNull();
     expect(screen.queryByRole('link', { name: /바깥 주소/ })).toBeNull();
+  });
+
+  it('답변의 제목·굵게·목록 기호를 글자로 보이지 않고 서식으로 그리며, 질문은 적은 그대로 둔다', async () => {
+    mocks.askHelpChat.mockResolvedValue({
+      mode: 'LLM',
+      answer: '### 순서\n\n1. **내 정보**를 엽니다.\n2. `새 비밀번호`를 적습니다.\n\n- 1~4자, 5~6자는 **안 됩니다**.\n\n첫째 줄\n둘째 줄',
+      citations: [],
+    });
+    const user = userEvent.setup();
+    render(<HelpChatPanel />);
+    await user.type(screen.getByLabelText('매뉴얼 질문'), '**굵게** # 질문');
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+
+    expect((await screen.findByText('내 정보')).tagName).toBe('STRONG');
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '내 정보를 엽니다.', '새 비밀번호를 적습니다.', '1~4자, 5~6자는 안 됩니다.',
+    ]);
+    const answer = screen.getByText('순서').parentElement;
+    expect(answer?.textContent).not.toMatch(/[#*`]/);
+    expect(answer).toHaveClass('whitespace-pre-line');
+    expect(answer?.textContent).toContain('첫째 줄\n둘째 줄');
+    expect(screen.getByText('**굵게** # 질문')).toBeInTheDocument();
+  });
+
+  it('답변에 든 링크·사진·태그는 글자로만 보이고 이동은 근거 문서에 맡긴다', async () => {
+    mocks.askHelpChat.mockResolvedValue({
+      mode: 'LLM',
+      answer: '[로그인 정책](/admin/system/login-policy)을 봅니다.\n\n![설정 화면](https://evil.example.com/a.png) 아래를 누릅니다.\n\n<img src=x onerror=alert(1)>',
+      citations: [],
+    });
+    const user = userEvent.setup();
+    render(<HelpChatPanel />);
+    await user.click(screen.getByRole('button', { name: '비밀번호 변경 방법' }));
+
+    expect(await screen.findByText('로그인 정책을 봅니다.')).toBeInTheDocument();
+    expect(screen.getByText('설정 화면 아래를 누릅니다.')).toBeInTheDocument();
+    expect(screen.getByText(/<img src=x onerror=alert\(1\)>/)).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
   });
 
   it('RETRIEVAL_ONLY/OUT_OF_SCOPE 안내 배지를 보이고 전송 실패 시 입력값을 보존한다', async () => {

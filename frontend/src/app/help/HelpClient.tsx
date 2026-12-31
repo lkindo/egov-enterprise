@@ -18,6 +18,7 @@ import { canPermission } from '@/lib/auth/permissions';
 import { HelpCircle, MessageCircle, ChevronDown, PlusCircle, BookOpen, FileText } from 'lucide-react';
 import { HelpGuideList, GUIDE_TAB_COPY, type GuideTab } from './HelpGuideList';
 import { ManualLibrary } from './ManualLibrary';
+import { openHelpChat } from './chat/help-chat-channel';
 import { cn } from '@/lib/utils';
 import { StandardDataTable } from '@/app/components/ui/standard-data-table';
 import { Badge } from '@/components/ui/badge';
@@ -107,7 +108,8 @@ const qnaDetailHref = (item: QNA) =>
   `/admin/community/boards/detail?bbsId=${encodeURIComponent(QNA_BOARD_ID)}&pstSn=${encodeURIComponent(item.qaId)}`;
 
 export default function HelpClient() {
-  const canAsk = canPermission(useOptionalAuth()?.user, 'BOARD_CREATE');
+  const user = useOptionalAuth()?.user;
+  const canAsk = canPermission(user, 'BOARD_CREATE');
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [listState, updateListState] = useSessionListState('help-center', HELP_LIST_STATE_DEFAULTS);
@@ -211,6 +213,8 @@ export default function HelpClient() {
   const activeFilters: ActiveFilterChip[] = trimmedKeyword
     ? [{ id: 'keyword', label: `검색어: ${trimmedKeyword}`, onClear: handleClearSearch }]
     : [];
+  // 도움말·매뉴얼 API 는 제목 Contains(대소문자 구분)를 쓰고 FAQ·Q&A 는 대소문자 구분 없이 찾는다.
+  const caseSensitiveSearch = tab === 'guide' || tab === 'manual';
 
   const changeTab = (nextTab: HelpTab) => {
     if (nextTab === tab) return;
@@ -353,6 +357,18 @@ export default function HelpClient() {
       filterStateKey="help-center"
       activeFilters={activeFilters}
       totalCount={loading || currentLoadError || !activeData || (tab === 'manual' && !libraryManuals) ? undefined : activeData.total + libraryCount}
+      actions={user ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="md:hidden gap-1.5"
+          aria-haspopup="dialog"
+          onClick={(event) => openHelpChat(event.currentTarget)}
+        >
+          <MessageCircle size={16} aria-hidden="true" /> 매뉴얼 도우미
+        </Button>
+      ) : undefined}
       navigation={
         <TabList aria-label="도움말 구분" className={SEGMENT_LIST_CLASS}>
           <TabButton
@@ -389,7 +405,7 @@ export default function HelpClient() {
         <InlineSearchField
           inputId="help-search"
           label="도움말 키워드"
-          hint="제목에서 대소문자를 구분해 검색합니다."
+          hint={caseSensitiveSearch ? '제목에서 대소문자를 구분해 검색합니다.' : '제목에서 대소문자 구분 없이 검색합니다.'}
           onClear={searchKeyword.length > 0 ? handleClearSearch : undefined}
           className="min-w-[min(15rem,100%)] max-w-xl"
         >
@@ -399,7 +415,7 @@ export default function HelpClient() {
             type="text"
             aria-label="도움말 키워드 검색"
             aria-describedby="help-search-hint"
-            placeholder="제목 검색(대소문자 구분)"
+            placeholder={caseSensitiveSearch ? '제목 검색(대소문자 구분)' : '제목 검색'}
             value={searchKeyword}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
               updateListState({ keyword: e.target.value, page: 1 });

@@ -8,6 +8,10 @@ routes:
   - /admin/collaboration/address-book/insert-address-book
   - /admin/collaboration/address-book/select-address-book-list
   - /admin/collaboration/address-book/select-address-book-detail/[id]
+keywords:
+  - 전화번호부
+  - 명함
+  - 거래처
 ---
 
 ## 1. 업무 개요 및 적용 범위

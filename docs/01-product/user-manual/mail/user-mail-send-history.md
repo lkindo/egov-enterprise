@@ -6,6 +6,8 @@ order: 360
 routes:
   - /admin/collaboration/mail-send
   - /admin/collaboration/mail-history
+keywords:
+  - 이메일
 ---
 
 ## 1. 업무 개요 및 적용 범위

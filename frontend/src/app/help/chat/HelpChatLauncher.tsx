@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslations } from 'use-intl';
 import { MessageCircle } from 'lucide-react';
@@ -8,8 +8,9 @@ import { Button } from '@/components/ui/button';
 import { LazyChunkAlert, LocalChunkErrorBoundary, useLazyComponent } from '@/components/ui/lazy-chunk';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import { HELP_CHAT_DIALOG_ID, subscribeHelpChatOpen } from './help-chat-channel';
 
-export const HELP_CHAT_DIALOG_ID = 'help-chat-dialog';
+export { HELP_CHAT_DIALOG_ID };
 
 const subscribeNoop = () => () => {};
 const getClientPortalRoot = () => document.body;
@@ -32,6 +33,7 @@ export function HelpChatLauncher() {
   const [isShown, setIsShown] = useState(false);
   const [side, setSide] = useState<'left' | 'right'>('right');
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   const hasPanel = owner !== '' && panelOwner === owner;
   const isOpen = hasPanel && isShown;
@@ -40,13 +42,33 @@ export function HelpChatLauncher() {
     panelOwner !== null,
     () => import('./HelpChatPanel').then((mod) => mod.HelpChatPanel),
   );
+  const chunkStateRef = useRef({ status: panelChunk.status, retry: panelChunk.retry });
+  useEffect(() => {
+    chunkStateRef.current = { status: panelChunk.status, retry: panelChunk.retry };
+  }, [panelChunk.status, panelChunk.retry]);
+
+  useEffect(() => {
+    if (!owner) return;
+    return subscribeHelpChatOpen((opener) => {
+      openerRef.current = opener ?? null;
+      setPanelOwner(owner);
+      setIsShown(true);
+      if (chunkStateRef.current.status === 'error') chunkStateRef.current.retry();
+    });
+  }, [owner]);
 
   if (!owner) return null;
 
   const ChatPanel = panelChunk.Component;
   const closePanel = (restoreFocus = false) => {
     setIsShown(false);
+    const opener = openerRef.current;
+    openerRef.current = null;
     if (restoreFocus) {
+      if (opener && opener.isConnected) {
+        opener.focus();
+        if (document.activeElement === opener) return;
+      }
       launcherRef.current?.focus();
     }
   };
@@ -68,6 +90,7 @@ export function HelpChatLauncher() {
             closePanel(false);
             return;
           }
+          openerRef.current = null;
           setPanelOwner(owner);
           setIsShown(true);
           if (panelChunk.status === 'error') panelChunk.retry();

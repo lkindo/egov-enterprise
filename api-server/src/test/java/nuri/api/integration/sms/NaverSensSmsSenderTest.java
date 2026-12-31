@@ -165,6 +165,17 @@ class NaverSensSmsSenderTest {
         assertThat(requests).isEmpty();
     }
 
+    @Test
+    void rejectsSenderMatchesOnlyRegisteredCanonicalNumber() {
+        NaverSensSmsSender sensSender = sender(properties());
+        assertThat(sensSender.rejectsSender(FROM)).isFalse();
+        assertThat(sensSender.rejectsSender("02-987-6543")).isFalse();
+        assertThat(sensSender.rejectsSender("0312345678")).isTrue();
+        assertThat(sensSender.rejectsSender("")).isTrue();
+        assertThat(sensSender.rejectsSender(null)).isTrue();
+        assertThat(requests).isEmpty();
+    }
+
     @ParameterizedTest(name = "{index}: explicit HTTP rejection")
     @ValueSource(ints = {400, 401, 403, 404, 413, 429})
     void explicitRejectionsDoNotRetryOrExposeProviderErrorContent(int httpStatus) {

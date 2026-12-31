@@ -5,6 +5,9 @@ title: 온라인 투표 참여 및 결과 확인
 order: 20
 routes:
   - /admin/survey/polls/participate
+keywords:
+  - 투표하기
+  - 찬반 투표
 ---
 
 ## 1. 업무 개요 및 적용 범위

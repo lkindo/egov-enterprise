@@ -1227,6 +1227,53 @@ class MfaServiceTest {
         }
     }
 
+    @Test
+    void oidcLoginChallengePreservesOriginAcrossVerificationRecoveryAndRejection() {
+        var row = activeCredential(user);
+        var oidcChallenge = service.beginLogin(principal(user), false, true);
+        assertThat(oidcChallenge).isNotNull();
+        assertThat(challengeRows).containsKey(MfaOpaqueTokens.oidcChallengeDigest(oidcChallenge.token()))
+                .doesNotContainKey(MfaOpaqueTokens.challengeDigest(oidcChallenge.token()));
+
+        // 잘못된 TOTP 코드는 oidc=true 예외를 던진다.
+        assertThatThrownBy(() -> service.verifyLogin(oidcChallenge.token(), "000000", null, IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, ex -> {
+                    assertThat(ex.getLoginId()).isEqualTo(LOGIN_ID);
+                    assertThat(ex.isOidc()).isTrue();
+                });
+
+        // 올바른 TOTP 검증은 oidc=true 완료 결과를 반환한다.
+        var completed = service.verifyLogin(oidcChallenge.token(), code(RFC6238_SHA1_BASE32_VECTOR), null, IP);
+        assertThat(completed.oidc()).isTrue();
+
+        // 복구 코드 후속 등록 도전도 oidc=true 를 유지한다.
+        advance(30);
+        String rawRecovery = opaqueTokens.recoveryCode();
+        recovery(row, rawRecovery);
+        var secondOidc = service.beginLogin(principal(user), false, true);
+        assertThatThrownBy(() -> service.verifyLogin(secondOidc.token(), null, "bad", IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, ex -> assertThat(ex.isOidc()).isTrue());
+        var recoveryStep = service.verifyLogin(secondOidc.token(), null, rawRecovery, IP);
+        assertThat(recoveryStep.oidc()).isTrue();
+        assertThat(recoveryStep.nextChallenge()).isNotNull();
+        assertThat(challengeRows).containsKey(MfaOpaqueTokens.oidcChallengeDigest(recoveryStep.nextChallenge().token()));
+        String secret = settings.cipher().decrypt(row.getEncryptedSecret(), row.getSubject(), row.getCredentialVersion());
+        var enrolled = service.confirmEnrollment(recoveryStep.nextChallenge().token(), code(secret), IP);
+        assertThat(enrolled.oidc()).isTrue();
+
+        // REAUTH 는 OIDC 도전 다이제스트를 받지 않는다.
+        var anotherOidc = service.beginLogin(principal(user), false, true);
+        assertThatThrownBy(() -> service.disable(anotherOidc.token(), IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, ex -> assertThat(ex.isOidc()).isFalse());
+
+        // 일반 비밀번호 로그인은 oidc=false 다.
+        advance(30);
+        var passwordChallenge = service.beginLogin(principal(user), false);
+        assertThat(challengeRows).containsKey(MfaOpaqueTokens.challengeDigest(passwordChallenge.token()));
+        var passwordCompleted = service.verifyLogin(passwordChallenge.token(), code(secret), null, IP);
+        assertThat(passwordCompleted.oidc()).isFalse();
+    }
+
     private User addUser(String subject, String loginId) {
         User row = User.builder().esntlId(subject).userId(loginId).userTypeCd("USR03")
                 .userNm("synthetic fixture").pswd("hash-fixture").userSttsCd("P").lckYn("N").build();

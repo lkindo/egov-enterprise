@@ -7,6 +7,10 @@ routes:
   - /admin/security/authority
   - /admin/security/dept-authority
   - /admin/system/menus/by-authority
+keywords:
+  - 권한 부여
+  - 접근 권한
+  - 역할
 ---
 
 ## 1. 업무 개요 및 적용 범위

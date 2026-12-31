@@ -7,6 +7,10 @@ routes:
   - /smart-toolkit/dept-job
   - /smart-toolkit/dept-job/create
   - /smart-toolkit/dept-job/[id]
+keywords:
+  - 할일
+  - 업무 분담
+  - 업무 담당자
 ---
 
 ## 1. 업무 개요 및 적용 범위

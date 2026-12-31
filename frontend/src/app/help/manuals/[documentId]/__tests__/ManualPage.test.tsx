@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
@@ -68,6 +68,23 @@ describe('매뉴얼 화면', () => {
 
     await userEvent.click(screen.getByRole('link', { name: '1. 개요' }));
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: '1. 개요' })).toHaveFocus());
+  });
+
+  it('맨 위에 머문 채로 열리면 주소가 가리키는 절로 내려가고, 이미 옮긴 자리는 건드리지 않는다', async () => {
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    window.history.replaceState(null, '', '#section-2-1');
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, '', '/');
+    });
+    vi.stubGlobal('scrollY', 300);
+    await renderManual();
+    expect(scrolled).not.toHaveBeenCalled();
+    cleanup();
+
+    vi.stubGlobal('scrollY', 0);
+    await renderManual();
+    expect(scrolled.mock.contexts).toEqual([screen.getByRole('heading', { level: 3 })]);
   });
 
   it('본문의 표·목록·강조를 그리고, 태그처럼 적힌 글자는 글자로 보인다', async () => {

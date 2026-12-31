@@ -7,6 +7,11 @@ routes:
   - /admin/community/board
   - /admin/community/boards/select-board-list
   - /admin/community/boards/detail
+keywords:
+  - 공지사항
+  - 자유게시판
+  - 추천
+  - 좋아요
 ---
 
 ## 1. 업무 개요 및 적용 범위

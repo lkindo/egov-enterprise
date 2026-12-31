@@ -5,6 +5,10 @@ title: 콘텐츠 페이지 작성·게시·이력·업무 홈 지정·영구 파
 order: 320
 routes:
   - /admin/system/content-pages
+keywords:
+  - 안내 페이지
+  - 소개 페이지
+  - 홈페이지
 ---
 
 ## 1. 업무 개요 및 적용 범위

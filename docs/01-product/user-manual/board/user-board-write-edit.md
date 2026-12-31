@@ -5,6 +5,10 @@ title: 게시글 작성·수정·첨부·게시 기간 설정
 order: 230
 routes:
   - /admin/community/boards/insert-board-article
+keywords:
+  - 글쓰기
+  - 비밀글
+  - 첨부파일
 ---
 
 ## 1. 업무 개요 및 적용 범위

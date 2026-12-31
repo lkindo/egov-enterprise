@@ -2203,7 +2203,7 @@ class BoardServiceTest {
     }
 
     /**
-     * tb_bbs_item.version 은 NOT NULL 이 아니다. 버전이 비어 있는 옛 글을 저장하면 Hibernate 가 NULL 버전을 올리지 못해 500 이
+     * NOT NULL 전환 전의 버전이 비어 있는 옛 글을 저장하면 Hibernate 가 NULL 버전을 올리지 못해 500 이
      * 된다 — 작성 화면 수정·운영 단건·운영 일괄 모두 판정 단계에서 400(INVALID_STATE)으로 막고 아무것도 바꾸거나 남기지 않는다.
      */
     @Test

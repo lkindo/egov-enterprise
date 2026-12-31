@@ -7,6 +7,9 @@ routes:
   - /requests
   - /requests/[id]
   - /requests/desk
+keywords:
+  - 협조 요청
+  - 업무 협조
 ---
 
 ## 1. 업무 개요 및 적용 범위

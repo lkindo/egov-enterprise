@@ -6,6 +6,11 @@ order: 455
 routes:
   - /reservations
   - /reservations/mine
+keywords:
+  - 법인차
+  - 업무용 차량
+  - 배차
+  - 미팅룸
 ---
 
 ## 1. 업무 개요 및 적용 범위

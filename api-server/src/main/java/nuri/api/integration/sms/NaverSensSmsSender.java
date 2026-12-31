@@ -89,6 +89,11 @@ public final class NaverSensSmsSender implements SmsSender, AutoCloseable {
     }
 
     @Override
+    public boolean rejectsSender(String senderPhone) {
+        return !registeredSender.equals(canonicalPhone(senderPhone));
+    }
+
+    @Override
     public SmsGatewayResult send(String recipientPhone, String message, String senderPhone) {
         String recipient = canonicalPhone(recipientPhone);
         if (recipient == null || !registeredSender.equals(canonicalPhone(senderPhone))) {
@@ -334,7 +339,7 @@ public final class NaverSensSmsSender implements SmsSender, AutoCloseable {
         return origin;
     }
 
-    /** JDK21 reads these options from system properties or conf/net.properties. No global setting is changed. */
+    /** Check system properties and applicable conf/net.properties defaults without changing global settings. */
     private static void validateNetworkOptions() {
         Properties defaults = new Properties();
         Path file = Path.of(System.getProperty("java.home"), "conf", "net.properties");

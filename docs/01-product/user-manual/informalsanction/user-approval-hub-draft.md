@@ -7,6 +7,15 @@ routes:
   - /approvals
   - /approvals/draft
   - /admin/system/ism
+keywords:
+  - 품의
+  - 전자결재
+  - 출장
+  - 지출
+  - 구매
+  - 반차
+  - 반려
+  - 결재선
 ---
 
 ## 1. 업무 개요 및 적용 범위

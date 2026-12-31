@@ -225,7 +225,9 @@ class SurveySubmissionApiControllerTest extends ControllerTestSupport {
     void exportStats_streamsXlsxAttachment() throws Exception {
         given(surveyResultService.getStats(7L)).willReturn(List.of(
                 SurveyStatsDto.builder().srvyQstnSn(1L).qstnCn("만족하십니까").qstnTypeCd("1").srvyArtclSn(2L).artclCn("예")
-                        .count(3).percentage(75.0).respondentCount(4).build()));
+                        .count(3).percentage(75.0).respondentCount(4).build(),
+                SurveyStatsDto.builder().srvyQstnSn(2L).qstnCn("의견을 적어 주세요").qstnTypeCd("2").srvyArtclSn(null).artclCn("주관식 응답")
+                        .count(2).percentage(50.0).respondentCount(4).build()));
 
         org.springframework.test.web.servlet.MvcResult pending = mockMvc.perform(get("/api/v1/surveys/7/stats/export.xlsx"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted())
@@ -241,10 +243,12 @@ class SurveySubmissionApiControllerTest extends ControllerTestSupport {
             var sheet = workbook.getSheetAt(0);
             assertThat(sheet.getRow(0).getCell(0).getStringCellValue()).isEqualTo("문항");
             assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).isEqualTo("만족하십니까");
+            assertThat(sheet.getRow(1).getCell(1).getStringCellValue()).isEqualTo("객관식");
             assertThat(sheet.getRow(1).getCell(2).getStringCellValue()).isEqualTo("예");
             assertThat(sheet.getRow(1).getCell(3).getNumericCellValue()).isEqualTo(3.0);
             assertThat(sheet.getRow(1).getCell(4).getNumericCellValue()).isEqualTo(75.0);
             assertThat(sheet.getRow(1).getCell(5).getNumericCellValue()).isEqualTo(4.0);
+            assertThat(sheet.getRow(2).getCell(1).getStringCellValue()).isEqualTo("주관식");
         }
     }
 }
