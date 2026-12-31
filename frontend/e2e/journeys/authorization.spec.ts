@@ -1,4 +1,4 @@
-import { request as browserRequest } from '@playwright/test';
+import { request as browserRequest, type APIRequestContext } from '@playwright/test';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
 import {
   button,
@@ -171,6 +171,16 @@ test.describe('계정과 권한의 변경 결과', () => {
     }
   });
 
+  // 추가 창은 로그인 ID 순 첫 20명의 그룹을 연달아 읽는다. 병렬 시험이 정리하는 e2e_ 계정보다
+  // 앞에 오는 페이지 이동용 계정을 이 작업자에서 한 번만 준비한다. 두 시험은 단독 실행도 가능하다.
+  const memberSeed = uniqueSuffix();
+  const people: { userId: string; esntlId: string }[] = [];
+  async function prepareMemberCandidates(adminApi: APIRequestContext) {
+    for (let i = people.length; i < 21; i++) {
+      people.push(await createUser(adminApi, memberSeed + String(i).padStart(2, '0'), 'a0'));
+    }
+  }
+
   test('권한 그룹 검색과 삭제 후 목록 갱신은 삭제한 그룹을 다시 조회하지 않는다', async ({
     adminPage: page,
     adminRequest: adminApi,
@@ -179,6 +189,7 @@ test.describe('계정과 권한의 변경 결과', () => {
     const code = 'ROLE_X' + uniqueSuffix().toUpperCase(),
       name = '격리그룹' + code.slice(-5),
       api = auth + '/groups';
+    await prepareMemberCandidates(adminApi);
     await writeData(adminApi, api, { code, name, description: '점검용 빈 그룹' });
     expect((await participantApi.get(api)).status()).toBe(403);
     await openScreen(page, '/admin/security/authority');
@@ -196,7 +207,8 @@ test.describe('계정과 권한의 변경 결과', () => {
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);
     await tab(e, '구성원');
-    await click(e, '구성원 추가');
+    const candidates = await readAction(page, auth + '/users', () => click(e, '구성원 추가'));
+    expect(candidates.list.map((user: { userId: string }) => user.userId)).toEqual(people.slice(0, 20).map(user => user.userId));
     await textbox(dialog(page), '추가할 사용자 이름·로그인 ID').fill('rvnone' + uniqueSuffix());
     await click(dialog(page), '조회');
     await expect(dialog(page)).toContainText(/없습니다|없어요|0명|없음/);
@@ -245,19 +257,18 @@ test.describe('계정과 권한의 변경 결과', () => {
     adminRequest: adminApi,
   }) => {
     const code = 'ROLE_X' + uniqueSuffix().toUpperCase(),
-      name = '격리그룹' + code.slice(-5),
-      seed = uniqueSuffix();
+      name = '격리그룹' + code.slice(-5);
     await writeData(adminApi, auth + '/groups', { code, name, description: '배정 검증용' });
-    const people = [];
-    for (let i = 0; i < 21; i++) people.push(await createUser(adminApi, seed + String(i).padStart(2, '0')));
-    const person = people[0],
-      path = auth + '/users/' + person.esntlId + '/groups';
+    await prepareMemberCandidates(adminApi);
+    const person = people[0];
+    if (!person) throw new Error('배정할 전용 사용자를 준비하지 못했습니다.');
+    const path = auth + '/users/' + person.esntlId + '/groups';
     const orig = await readData(adminApi, path);
     expect(orig.groups).toEqual(['ROLE_USER']);
     await openScreen(page, '/admin/security/authority');
     await click(page, '사용자 배정');
     const l = textbox(page, '사용자 이름·로그인 ID');
-    await waitForAction(page, auth + '/users', () => search(l, 'rv' + seed));
+    await waitForAction(page, auth + '/users', () => search(l, 'a0' + memberSeed));
     await expect(labelled(page, '사용자 검색 결과').getByRole('button')).toHaveCount(20);
     const results = labelled(page, '사용자 검색 결과');
     const [page2] = await Promise.all([

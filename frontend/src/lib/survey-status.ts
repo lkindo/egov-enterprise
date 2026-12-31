@@ -35,7 +35,7 @@ function isBlank(value: string | null | undefined): boolean {
 
 /**
  * @param survey 공개 여부와 시작일·종료일(모두 선택)
- * @param today  기준일('yyyyMMdd'). 생략하면 로컬 오늘.
+ * @param today  기준일('yyyyMMdd'). 생략하면 한국 표준시 기준 오늘.
  */
 export function getSurveyStatus(survey: SurveyPeriod, today?: string): SurveyStatus {
   if (survey?.rlsYn === 'N') return 'draft';

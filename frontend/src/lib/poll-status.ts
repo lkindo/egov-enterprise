@@ -39,7 +39,7 @@ export interface PollPeriod {
  * 설문 상태를 판정한다.
  *
  * @param poll  시작일/종료일/사용중지 플래그
- * @param today 기준일('yyyyMMdd'). 생략 시 로컬 오늘.
+ * @param today 기준일('yyyyMMdd'). 생략하면 한국 표준시 기준 오늘.
  *              SSR/CSR 하이드레이션 불일치를 피하려면 호출부에서 useEffect 로
  *              고정한 값을 넘긴다.
  * @returns 'suspended' | 'unknown' | 'scheduled' | 'active' | 'closed'
