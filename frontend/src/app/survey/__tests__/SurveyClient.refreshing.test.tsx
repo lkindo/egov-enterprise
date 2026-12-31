@@ -98,6 +98,29 @@ describe('설문 조사 목록 — 쪽을 옮기는 동안의 갱신 표시', ()
     }
   });
 
+  it('한국 자정이 지나면 진행중 목록을 다시 조회해 마감 설문을 걷는다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-10-01T14:59:59Z'));
+      mocks.getSurveys.mockResolvedValueOnce(pageOf(1, '전체 설문'))
+        .mockResolvedValueOnce(pageOf(1, '마감 설문', '20261001'))
+        .mockResolvedValue(pageOf(1, '새 설문'));
+      renderList();
+      await screen.findByText('전체 설문');
+      fireEvent.click(screen.getByRole('button', { name: '진행중' }));
+      await screen.findByText('마감 설문');
+      vi.setSystemTime(new Date('2026-10-01T15:00:01Z'));
+      fireEvent(document, new Event('visibilitychange'));
+      await waitFor(() => expect(mocks.getSurveys).toHaveBeenCalledTimes(3));
+      expect(mocks.getSurveys).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'ACTIVE' }), expect.anything());
+      expect(await screen.findByText('새 설문')).toBeVisible();
+      expect(screen.queryByText('마감 설문')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      window.sessionStorage.clear();
+    }
+  });
+
   it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
     const user = userEvent.setup();
     const nextPage = deferred<ReturnType<typeof pageOf>>();

@@ -34,8 +34,9 @@ export const surveyKeys = {
   myResponsesRoot: ['survey-responses'] as const,
   /** 설문 참여 목록 뿌리 — 응답 제출 뒤 목록('응답함' 표시)을 무효화한다. */
   listRoot: ['surveys'] as const,
-  list: (page: number, size: number, keyword = '', status = 'ALL', responded?: boolean) =>
-    [...surveyKeys.listRoot, 'list', { page, size, keyword, ...(status !== 'ALL' ? { status } : {}), ...(responded !== undefined ? { responded } : {}) }] as const,
+  list: (page: number, size: number, keyword: string, status: string, responded: boolean | undefined, today: string) =>
+    [...surveyKeys.listRoot, 'list', { page, size, keyword, ...(status !== 'ALL' ? { status } : {}), ...(responded !== undefined ? { responded } : {}) },
+      ...pollStatusDay(status, today)] as const,
   /** 설문 문항 목록 뿌리. */
   questionsRoot: ['survey-questions'] as const,
   questions: (srvySn: number) => [...surveyKeys.questionsRoot, srvySn] as const,
@@ -55,8 +56,8 @@ export const surveyKeys = {
       ...pollStatusDay(status, today)] as const,
   /** 관리자 여론조사(만족도) 결과 통계 목록 뿌리. */
   adminSurveyStatsRoot: ['admin-survey-stats'] as const,
-  adminSurveyStats: (page: number, keyword: string, status = 'ALL') =>
-    [...surveyKeys.adminSurveyStatsRoot, page, keyword, ...(status !== 'ALL' ? [status] : [])] as const,
+  adminSurveyStats: (page: number, keyword: string, status: string, today: string) =>
+    [...surveyKeys.adminSurveyStatsRoot, page, keyword, ...(status !== 'ALL' ? [status] : []), ...pollStatusDay(status, today)] as const,
   /** 관리자 설문지 목록 뿌리 — 설문 등록·수정·삭제·공개전환·복제 뒤 허브 요약·문항 선택지·통계 탭을 함께 무효화한다. */
   adminSurveysRoot: ['admin-surveys'] as const,
   adminSurveysSummary: () => [...surveyKeys.adminSurveysRoot, 'summary'] as const,
@@ -81,5 +82,5 @@ export function pollListKeys(kind: 'SATISFACTION' | 'POLL' | 'ALL') {
 }
 
 export function pollStatusDay(status: string, today: string) {
-  return status === 'ALL' || status === 'SUSPENDED' ? [] : [today];
+  return status === 'ACTIVE' || status === 'SCHEDULED' || status === 'CLOSED' ? [today] : [];
 }
