@@ -6,7 +6,7 @@
 
 ## 1. 멀티 모듈 아키텍처 & 단방향 의존성 흐름
 
-Nuri SDLC 백엔드는 현재 wrapper 기준 **Gradle 9.7.1**의 계층형 멀티 모듈 구조(`foundation` ← `business-core` ← `business-app` ← `api-server`)로 격리되어 있으며, 상위 모듈이 하위 모듈을 참조하는 **엄격한 단방향 의존성(Strict Directed Acyclic Graph)**을 준수한다. 레거시 이관 CLI인 `migration-tool`은 이 계층에 의존하지 않는 독립 모듈로 분리되어 있다.
+[원본의 다섯 Gradle 모듈](../../settings.gradle) 중 온라인 앱은 네 모듈로 구성한다. 화살표는 운영 코드의 직접 프로젝트 의존성을 가리킨다. [`api-server`](../../api-server/build.gradle)는 세 라이브러리를 직접 참조한다. [`business-app`](../../business-app/build.gradle)과 [`business-core`](../../business-core/build.gradle)는 각각 한 단계 아래 라이브러리를 `api`로 노출한다.
 
 ```mermaid
 graph TD
@@ -17,6 +17,8 @@ graph TD
     mig["📦 migration-tool<br>(Legacy → 표준 스키마 이관 ETL CLI · foundation 미의존 독립)"]
 
     api --> app
+    api --> core
+    api --> fnd
     app --> core
     core --> fnd
 
@@ -27,12 +29,21 @@ graph TD
     style mig fill:#334155,stroke:#1e293b,stroke-width:2px,color:#f8fafc,stroke-dasharray: 4 3
 ```
 
+[Gradle 9.7.1](../../gradle/wrapper/gradle-wrapper.properties)과 [JDK 25 툴체인·Spring Boot 4.2.1](../../build.gradle)을 사용한다. 실행 파일과 배포 경계는 다음과 같다.
+
+| 실행 대상 | 조립과 실행 | 직렬화 |
+|---|---|---|
+| 온라인 `api-server` | [컨테이너](../../api-server/Dockerfile)는 Temurin JDK 25에서 빌드하고 JRE 25에서 실행한다. Flyway는 온라인 스키마를 관리한다. | [공통 JSON 처리](../../foundation/build.gradle)는 Jackson 3(`tools.jackson`)을 사용한다. |
+| 오프라인 `migration-tool` | 온라인 모듈에 의존하지 않는 [독립 실행 JAR](../../migration-tool/build.gradle)다. CLI로 실행하거나 [로컬 이관 작업공간](../03-guides/migration-workspace-guide.md)에서 Java 25로 호출한다. | 승인 산출물의 호환성을 위해 [Jackson 2 유지 결정](decisions/ADR-0024-spring-boot-4-two-phase-migration.md)을 따른다. |
+
+[프로젝트 생성기](project-composer-design.md)는 선택한 업무를 온라인 멀티모듈 또는 단일모듈로 내보낸다. 두 형태 모두 이관 도구를 제외한다. 독립 이관 제품은 원본의 `npm run migration:export`로 내보낸다([ADR-0062](decisions/ADR-0062-exclude-migration-tool-from-generated-projects.md)).
+
 ### 1.1 모듈별 격리 경계 및 책임 명세
 
 | 모듈명 | 패키지 루트 | 핵심 책임 (Responsibility) | 허용 의존 모듈 |
 |:---|:---|:---|:---|
-| **api-server** | `nuri.api` | REST Controller, OpenAPI 명세 생성, 요청 검증, 예외 핸들링 | `business-app`, `business-core`, `foundation` |
-| **business-app** | `nuri.business` | 프로젝트 고유 도메인 서비스(board·schedule·notification·informalsanction·memoreport·event·reward·promotion·survey 등) | `business-core` |
+| **api-server** | `nuri.api` | REST·WebSocket 진입점, OpenAPI 명세 생성, 요청 검증, 온라인 앱 조립 | `business-app`, `business-core`, `foundation` |
+| **business-app** | `nuri.business` | 선택 업무의 도메인 서비스(board·schedule·notification·workrequest·meeting·docbox 등) | `business-core` |
 | **business-core** | `nuri.business` | 재사용 admin 코어 도메인(user·auth·menu·code·department·system 등), 보안 유틸(`SecurityUtil`), 테스트 하네스 | `foundation` |
 | **foundation** | `nuri.foundation` | 공통 계약(`ApiResponse`·`PageResponse`·`ErrorCode`·`GlobalExceptionHandler`), 글로벌 공통 Entity(`BaseEntity`/`BaseTimeEntity`), 보안 백본(JWT/IAM/filter), `DashboardItemProvider` 포트, auto-configuration | 없음 (독립 모듈) |
 | **migration-tool** | `nuri.migration` | 레거시→표준 스키마 이관 ETL CLI(mapping.yml DSL·SourceIntrospector·EtlExecutor·MigrationVerifier) | 없음 (foundation 미의존 독립) |
@@ -52,21 +63,25 @@ sequenceDiagram
     autonumber
     actor Client as Client Component
     participant Ctrl as api-server Controller
-    participant Svc as business-app Service
-    participant Repo as JPA Repository
+    participant Svc as BoardService
+    participant Query as BoardQuerySupport
+    participant Repo as BoardRepository
     participant DB as PostgreSQL 17
 
     Client->>Ctrl: GET /api/v1/boards/{bbsId}
     Ctrl->>Svc: getBoardPosts(bbsId, 검색 조건, pageable)
-    Svc->>Repo: searchArticles(condition, pageable)
+    Svc->>Query: listPosts(검색 조건, pageable, 필터)
+    Query->>Repo: searchArticles(condition, pageable)
     Repo->>DB: SELECT ... FROM tb_bbs_item ...
     DB-->>Repo: Return Result
-    Note over Svc,Repo: [JPA Entity 범위]<br>nuri.business.domain.board.Board
-    Repo-->>Svc: Return Entity List
-    Note over Svc: [DTO 변환 집행 · MapStruct]<br>Board ➔ BoardDto (BoardMapper)
-    Svc-->>Ctrl: Return Page<BoardDto>
-    Ctrl-->>Client: ApiResponse<PageResponse<BoardDto>> (JSON)
+    Repo-->>Query: BoardSearchResult 페이지
+    Note over Query: BoardMapper.toDto로 조회 결과를 변환
+    Query-->>Svc: BoardDto 페이지
+    Svc-->>Ctrl: BoardDto 페이지
+    Ctrl-->>Client: ApiResponse로 감싼 PageResponse (JSON)
 ```
+
+[게시글 목록 저장소](../../business-app/src/main/java/nuri/business/domain/board/BoardRepositoryCustom.java)는 조회 전용 `BoardSearchResult`를 반환한다. [BoardQuerySupport](../../business-app/src/main/java/nuri/business/service/board/BoardQuerySupport.java)가 이를 `BoardDto`로 변환하고 [컨트롤러](../../api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java)가 페이지 응답으로 감싼다.
 
 ### 2.1 레이어 간 격리 규칙
 
@@ -144,8 +159,9 @@ public class BoardService {
 
 ## 5. Security Context 및 SecurityUtil 기반 인증 위상
 
-백엔드 헌법 제8조에 의거하여, API 컨트롤러 호출 시 **Spring Security Filter Chain**에 의해 검증된 JWT 토큰은 `ThreadLocal` 기반의 SecurityContextHolder에 적재되며, 모든 비즈니스 인가는 이를 기반으로 재검증된다.
-- **Java 25 Virtual Threads 연계**: 비동기 루프나 가상 스레드(`Virtual Threads`) 풀을 자율 기동할 경우 기본 `ThreadLocal`은 컨텍스트가 상속되지 않는다. 비동기 스레드로 SecurityContext를 전파해야 할 시 반드시 Spring Security가 지원하는 `DelegatingSecurityContextExecutorService` 등의 래퍼를 활용해 위임(Context Propagation) 처리해야 한다.
+[Spring Security 필터 체인](../../business-core/src/main/java/nuri/business/security/config/SecurityConfig.java)에서 [JWT 인증 필터](../../foundation/src/main/java/nuri/foundation/security/jwt/JwtAuthenticationFilter.java)가 인증 결과를 `SecurityContextHolder`에 설정한다. 서명 방식은 [ES256](decisions/ADR-0060-asymmetric-jwt-signing.md)이고 [JWT 구현](../../foundation/build.gradle)은 Nimbus JOSE + JWT를 쓴다. 서비스는 자원별 권한과 소유 관계를 다시 확인한다.
+
+온라인 앱은 [가상 스레드를 기본으로 활성화](../../api-server/src/main/resources/application.yml)한다. 별도 비동기 작업으로 넘어갈 때는 `SecurityContext`와 MDC가 자동으로 전달된다고 가정하지 않는다. 호출자의 인증 정보가 필요한 작업은 `DelegatingSecurityContextExecutorService` 등으로 위임하고 전파와 정리를 시험한다. Java 25에서 운반 스레드 고정은 [JFR로 측정](../04-operations/load-test-guide.md)하고 JDBC 풀 대기는 별도로 확인한다.
 
 📦 **패키지 경로**: `nuri.business.security.util.SecurityUtil` (business-core)
 

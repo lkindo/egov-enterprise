@@ -5,8 +5,8 @@ status: active
 authority: adr-index
 scope: repository
 sensitivity: public-repo-safe
-verified_at: 2026-12-30
-verified_against: a547382ff1626be2c8d8593be57693908da4fcd2
+verified_at: 2026-12-31
+verified_against: 2dea335405a67086832b99dbd0398f9da76a527b
 canonical_sources:
   - ../../AGENTS.md
   - ../../docs/02-architecture/decisions/README.md
@@ -32,7 +32,7 @@ refresh_triggers:
 
 1. `GAP-DATA-002`: 공유 OCI 온라인 설문 3행의 잘린 시작·종료일은 업무 소유자가 원래 날짜를 확인하기 전까지 추정 보정하지 않는다.
 2. `DEC-OPS-358` / `AGENTS.md`: 로그인 ID로 소유를 판정하는 기록 테이블의 잔존 ID는 새 계정에 재부여하지 않으며, 임의 이관 이력/시드/운영 데이터를 복구·수정하지 않는다(운영/코어 데이터 DML 명시 승인 필수).
-3. `DEC-OPS-375` / OCI 적용 경계: 부서 미배정 '부서 공유' 일정(기본조직 묶기)과 일반 관리자의 보호 관리자 기본정보 수정 권한 의미는 유지하며, 공유 OCI DB 마이그레이션은 반드시 백업 후 명시 승인을 받아 적용하고 [적용 로그](../../docs/04-operations/shared-oci-migration-apply-log.md)에 기록한다(DEC 아님).
+3. `DEC-OPS-375` / OCI 적용 경계: 부서 미배정자의 개인 주관 일정에 적용하는 '부서 공유'(기본조직 묶기)와 일반 관리자의 보호 관리자 기본정보 수정 권한을 유지한다. [ADR-0090](../../docs/02-architecture/decisions/ADR-0090-schedule-ownership.md)의 부서 공식 일정 등록은 실제 소속 부서가 필요하며, 담당 인수 자체로 열람 권한을 얻지 않는다. 공유 OCI DB 마이그레이션은 반드시 백업 후 명시 승인을 받아 적용하고 [적용 로그](../../docs/04-operations/shared-oci-migration-apply-log.md)에 기록한다(DEC 아님).
 4. `DEC-OPS-379`: 이미 적용된 Flyway 마이그레이션/체크섬 사후 변조 및 예약 집행 전 진단에서 나온 미래 시작일·형식 오류 행 임의 보정 금지; 스키마 변경은 Expand–Sync–Redirect–Contract를 따른다.
 5. `GAP-STD-001`: 기승인 `version` 기술 명칭 예외(`DEC-OPS-378`)와 1차 C 유지 승인 항목은 미등록 정정 후보에서 제외하며, 등록 단어 조합만으로 DB 표준 적합 판정을 내리지 않는다.
 6. `GAP-ZDM-001`: Contract waiver의 `expandRelease` 대조는 기록 검증이지 실제 배포·관측 증명이 아니며, 도입 기관은 `V2_127` 한 건 예외(`DEC-OPS-233`)를 승계하지 않는다.
@@ -57,7 +57,7 @@ refresh_triggers:
 ### C. 인프라·운영·CI·이관·에이전트 경계 (5건)
 
 21. `DEC-OPS-422` / `DEC-OPS-432` / `DEC-OPS-009` / `ADR-0060`: 운영 API 8080 루프백 바인딩·ES256 비대칭 JWT(Next는 공개키만, `JWT_SECRET` 없음)·운영 주민번호 키링 필수; PostgreSQL 외 5개 DB 벤더는 인증 중단(`preview`) 유지; 단독 운영 리뷰 정책(`DEC-OPS-009`·`DEC-OPS-432 ⑥`) 유지.
-22. `GAP-COMPOSE-002` / `ADR-0018` / `ADR-0057` / `ADR-0062`: 기능 저하 생성물은 채널/포틀릿 저하를 숨기지 않고, 생성 프로젝트는 원본 인증/승인 기록을 승계하지 않은 새 `pending`으로 시작하며(`ADR-0018`·`0057`), 오프라인 `migration-tool`을 생성 앱에서 제외한다(`ADR-0062`).
+22. `GAP-COMPOSE-002` / `ADR-0018` / `ADR-0057` / `ADR-0062`: 기능 저하 생성물은 채널/포틀릿 저하를 숨기지 않고, 생성 프로젝트는 원본 인증/승인 기록을 승계하지 않은 새 `pending`으로 시작하며(`ADR-0018`·`0057`), 오프라인 `migration-tool`을 생성 앱에서 제외한다(`ADR-0062`). [ADR-0066](../../docs/02-architecture/decisions/ADR-0066-adopter-detach-and-upstream-upgrade.md)의 원본 결속 해제 뒤에도 생성 잠금과 해제 시점 등록 파일은 그대로 둔다.
 23. `GAP-MIG-001·002`: PostgreSQL 원천은 `EXPERIMENTAL·MANUAL_ONLY`로 승인·원천 동결 조건을 충족할 때 실행하며, 나머지 전용 원천 6종은 `UNVERIFIED`여서 공개 COMMIT 차단. 운영 cutover는 기관 실측과 승인 필요; 암호화 보호 컬럼은 평문 체크포인트 키로 사용 금지; 전체 롤백은 온라인 저장소 백업 복원 런북 기준.
 24. `GAP-SEC-004` / `GAP-FE-001` / `ADR-0019` / `ADR-0038` / `AGENTS.md`: SAST/비밀 스캔·CSRF 이중 제출·CSP(`script-src` nonce, `style-src` 수용 위험 외 약화 금지)·COOP·프록시 IP 신뢰 경계(`TRUSTED_EDGE_PROXY` `/32`, 부가 컨테이너 `egov-net`/Next 직접 도달 차단) 유지; 공개 저장소 안전성(비밀·토큰·개인정보·내부 절대경로·원시 세션 로그 금지).
 25. `GAP-AGENT-001` / `GAP-WIN-001`: 무거운 검증은 `heavy-run-queue` 단일 실행(겹친 결과 증거 사용 금지; 에이전트의 `confirm-idle` 은 SOP §6.3 의 조건 — 앞 실행 `pid` 종료·Gradle 데몬·`GradleWrapperMain`·vitest·playwright·시험 컨테이너 없음·근거 보고 — 을 모두 직접 확인한 때만, 아니면 사용자에게 묻는다); `DEC-OPS-434`로 작업 브랜치 `pre-push`에서 운영 계약을 생략하므로 `heavy-run-queue`·`agent-guard`·`pre-push`·`project-composer`·`reusable-*` 등 Windows 분기 변경 시 Windows에서 대상/전체 운영 계약을 수동 실행.
