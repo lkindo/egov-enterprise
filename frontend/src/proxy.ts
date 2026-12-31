@@ -436,9 +436,7 @@ export async function proxy(request: NextRequest) {
     //   Tomcat(20초)보다 오래 들고 있어 닫힌 소켓에 요청이 실리면 `socket hang up` → 500 이 된다. `Connection: close` 면 요청마다 새
     //   연결이다(edge 운영 형상은 이미 이 헤더를 싣는다). WebSocket 업그레이드는 `Connection: upgrade` 가 있어야 해 건드리지 않는다.
     if (!isUpgradeRequest(requestHeaders)) requestHeaders.set('Connection', 'close');
-    const response = NextResponse.next({ request: { headers: requestHeaders } });
-    response.headers.set('X-Request-Id', correlation.requestId);
-    return response;
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   // 2. Next.js 자체 API Route(/api/auth/* 등) — 문서가 아니므로 CSP 는 불요하되 상관 ID 는 이어 준다.
@@ -515,10 +513,10 @@ export async function proxy(request: NextRequest) {
   //    선언은 하위 화면 접근을 주지 않고, 자료 조회·변경의 최종 인가는 백엔드의 기능 권한과 소유권·공개 범위 검사가 한다.
   //    대소문자 우회(/Admin/system)와 접두사 오매칭(/administrators)은 소문자 정규화 뒤 세그먼트 경계 비교로 막는다.
   let signedVerifiedUser: string | undefined;
+  request.headers.set('traceparent', correlation.traceparent);
+  request.headers.set('x-request-id', correlation.requestId);
   const normalizedPath = pathname.toLowerCase();
   if (matchesPrefix(normalizedPath, '/admin') || requiresRegisteredPermission(pathname)) {
-    request.headers.set('traceparent', correlation.traceparent);
-    request.headers.set('x-request-id', correlation.requestId);
     const authorization = accessToken ? await loadPageAuthorization(accessToken, userSubject, request.headers) : null;
     // Next 라우트의 대소문자는 보존한다. insertScrap 같은 등록된 경로를 소문자로 바꾸지 않는다.
     if (!authorization || !canEnterRegisteredPage(pathname, authorization)) {

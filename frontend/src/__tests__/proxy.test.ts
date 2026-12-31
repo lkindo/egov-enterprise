@@ -680,7 +680,6 @@ describe('ADR-0060 ES256 비대칭 서명 검증(2차 배포 뒤)', () => {
     const apiRes = await proxy(new NextRequestCtor('http://localhost:3001/api/v1/boards', {
       headers: { traceparent: validTrace, 'x-request-id': 'edge-req-12345' },
     }));
-    expect(apiRes.headers.get('X-Request-Id')).toBe('edge-req-12345');
     expect(apiRes.headers.get('x-middleware-request-traceparent')).toBe(validTrace);
     expect(apiRes.headers.get('x-middleware-request-x-request-id')).toBe('edge-req-12345');
 
