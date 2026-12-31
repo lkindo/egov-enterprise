@@ -214,6 +214,17 @@ timeout을 정하기 전 `pg_settings`의 `setting`, `reset_val`, `source`와 �
 - `0` 은 이 기본값만 끈다. 트랜잭션 기한과 질의 힌트는 그대로 적용된다.
 - 이 상한은 느린 질의가 요청 스레드와 연결을 끝까지 쥐는 것을 막을 뿐, 느린 질의를 고치지 않는다. 503 이 반복되면 실행 계획을 본다.
 
+PostgreSQL 연결 풀에는 멈춘 연결을 놓아주는 소켓 읽기 제한(`socketTimeout`)도 걸린다. `DB_URL` 과 풀 속성에 없으면
+[VendorSqlConfig](../../foundation/src/main/java/nuri/foundation/core/persistence/VendorSqlConfig.java)가 60초와 문장 시간 상한보다 15초
+긴 값 가운데 큰 쪽을 채운다. 관리형 DB 는 `DB_URL` 에 1~600초를 적어야 배포된다.
+
+- 기동 때 Flyway 가 쓰는 연결에서는 이 제한을 푼다([FlywayConnectionConfig](../../api-server/src/main/java/nuri/api/config/FlywayConnectionConfig.java)).
+  마이그레이션 문장의 상한은 그 파일이 `statement_timeout` 으로 정하고, 정하지 않은 파일은 상한이 없다.
+- 마이그레이션이 길어져 api 상태 점검이 `unhealthy` 가 되면 `deploy.sh` 는 실패로 끝난다. API 컨테이너는 남아서 마이그레이션을 계속하고,
+  끝나면 `healthy` 로 바뀐다. 그동안 컨테이너를 다시 만들지 말고 `flyway_schema_history` 에 적용이 끝난 것을 확인한 뒤 배포를 다시
+  실행한다. 자동 배포가 되돌리는 조건은 [지속 배포 4절](continuous-deploy.md#4-되돌리기)에 있다.
+- 기동이 멈췄는데 `pg_stat_activity` 에 마이그레이션 문장이 없으면 DB 와의 연결이 응답 없이 끊긴 것이다. 그때는 API 컨테이너를 다시 시작한다.
+
 ### 변경 전후 비교
 
 1. 같은 데이터 snapshot과 workload로 변경 전·후를 여러 회차 비교한다.

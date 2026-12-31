@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 공통 API 응답 규격 (Java 21 Record)
+ * 공통 API 응답 규격
  */
 @Builder
 public record ApiResponse<T>(

@@ -13,7 +13,7 @@
 2. **`business-core`**: 재사용 가능한 admin 코어 도메인(user·auth·menu·code·organization·system 등)의 비즈니스 로직, 엔티티(Entity), 리포지토리(Repository) 및 공용 테스트 하네스를 포함하는 프레임워크의 심장부이다. 외부 통신(API)이나 UI 로직으로부터 완전히 격리되어야 한다.
 3. **`business-app`**: 개별 프로젝트 고유 도메인(board·informalsanction·schedule·notification·memoreport·event·reward·survey·promotion·community 등 — `nuri.business.service`·`nuri.business.domain` 아래 기능 패키지)의 비즈니스 로직·엔티티·리포지토리를 포함하며, `business-core`를 기반으로 확장한다. 외부 통신(API)이나 UI 로직으로부터 완전히 격리되어야 한다. survey·promotion(배너·팝업)·community의 모듈 경계는 [ADR-0001](../../../../docs/02-architecture/decisions/ADR-0001-core-app-product-boundary.md)과 `ServiceLayerIsolationTest`를 따른다.
 4. **`api-server`**: 외부 요청의 진입점으로서 컨트롤러(Controller)와 API 관련 DTO를 관리한다. 비즈니스 로직을 직접 구현하지 않고 `business-core`/`business-app`의 서비스를 호출하는 역할에 집중한다.
-5. **`migration-tool`**: 레거시 시스템을 표준 스키마로 이관하는 독립 실행형 ETL CLI 도구이다. 파생 프로젝트의 데이터 이관 시에만 선택적으로 포함하며, `foundation`에 의존하지 않는다.
+5. **`migration-tool`**: 레거시 시스템을 표준 스키마로 이관하는 독립 실행형 ETL CLI 도구이다. `foundation`에 의존하지 않는다. [ADR-0062](../../../../docs/02-architecture/decisions/ADR-0062-exclude-migration-tool-from-generated-projects.md)에 따라 생성 애플리케이션에는 포함하지 않고, 이관할 때 원본에서 별도 제품으로 내보낸다.
 6. **프레임워크 재사용성 불변식(도메인 삭제가능성)**: `business-core`(재사용 admin 코어)는 신규 SI/재개발에서도 삭제되지 않는 **필수 커널**만을 담고, `business-app`의 개별 업무 도메인은 파생 프로젝트에 따라 **통째로 삭제·교체 가능**해야 한다(도메인 삭제가능성). 이를 물리적으로 보장하기 위해 ⓐ `business-app` 내 형제(sibling) 업무 도메인 간의 직접 상호참조와 ⓑ 재사용 코어 서비스의 샘플 도메인 의존을 금지한다. 새 서비스 계층 app→app 결합은 결합 원장(`config/governance/cross-domain-coupling-census.json`) 등재와 사유가 있어야 하며, 엔티티 수준의 기존 결합(게시판·보상 승인 클러스터)은 해결된 것으로 간주하지 않는다. 필수↔샘플 오케스트레이션은 `DashboardItemProvider`·`CommunityBoardAccessPort`·`TemplateReferenceContributor` 등 `foundation` 포트(DIP)와 이벤트로 역전하며, 사용자 삭제는 `business-core`가 발행하는 `UserDeletionEvent`를 각 도메인이 구독한다. 집행(범위가 서로 다르다): `nuri.business.domain` 형제 슬라이스는 [DomainIsolationTest](../../../../business-app/src/test/java/nuri/business/DomainIsolationTest.java), 샘플 도메인의 `business-core` 재유입은 [ServiceLayerIsolationTest](../../../../business-core/src/test/java/nuri/business/ServiceLayerIsolationTest.java), 서비스 계층 결합은 [CrossDomainCouplingLinterTest](../../../../api-server/src/test/java/nuri/api/harness/CrossDomainCouplingLinterTest.java).
 
 ### 제2조 (의존성 방향의 원칙)
@@ -87,10 +87,13 @@
 ## 제5장 개발 및 운영 표준 (Development & Operation)
 
 ### 제12조 (Java 21 최신 기능의 활용)
+
+조문 제목의 Java 21은 가상 스레드 도입 당시의 버전이다. 현재 빌드·실행 기준은 [Java 25 LTS](../../../../build.gradle)다.
+
 1. 데이터 전달 객체(DTO)는 불변성(Immutability)과 가독성을 위해 Java **Record** 클래스 사용을 권장한다.
-2. 고부하 I/O 작업 시 Java 21의 **Virtual Threads** 활용을 적극 검토하되, 다음의 호환성 위험을 사전에 반드시 검증해야 한다.
+2. 고부하 I/O 작업 시 **Virtual Threads** 활용을 적극 검토하되, 다음의 호환성 위험을 사전에 반드시 검증해야 한다.
    - ThreadLocal 의존 코드(MDC, SecurityContext 등)와의 전파 호환성.
-   - **[Pinning 경고]** `synchronized` 블록 내에서의 Carrier Thread Pinning 현상. 특히 HikariCP 등 JDBC 커넥션 풀과 결합 시 Pin된 Virtual Thread가 커넥션을 점유한 채 양보하지 못하면 커넥션 고갈(Pool Exhaustion)을 유발하므로, 크리티컬 I/O 구간은 `ReentrantLock`으로의 전환을 필수 검토한다.
+   - **[Pinning 경고]** [JDK 24부터](https://inside.java/2025/03/19/performance-improvements-in-jdk24/) `synchronized` 구역에서 대기할 때 모니터를 보유했다는 이유만으로 운반 스레드가 고정되지 않는다. [네이티브 메서드·외부 함수 호출 중의 고정](https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html)은 [JFR의 `jdk.VirtualThreadPinned` 이벤트](../../../../docs/04-operations/load-test-guide.md)로 확인한다. 고정 여부와 별개로 장시간 커넥션 점유에 따른 HikariCP 등 JDBC 풀 고갈 위험을 확인하고, 크리티컬 I/O 구간은 `ReentrantLock`으로의 전환을 필수 검토한다.
 
 ### 제13조 (표준 로깅 및 보안)
 1. 모든 로깅은 SLF4J 인터페이스를 통해 수행하며, 로그 레벨(ERROR, WARN, INFO, DEBUG)을 용도에 맞게 엄격히 구분한다.

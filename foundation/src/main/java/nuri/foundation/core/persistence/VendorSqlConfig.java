@@ -57,6 +57,7 @@ public class VendorSqlConfig {
      *
      * <p>Statement.setQueryTimeout 이 닿지 않는 경로(em.find·flush DML·반열림 소켓 블랙홀)에서도
      * 커넥션과 요청 스레드가 무기한 묶이지 않도록 URL/속성에 미지정된 경우에만 안전한 드라이버 기본값을 채운다.
+     * 같은 풀을 쓰는 스키마 이관은 이보다 오래 걸릴 수 있어 api-server 의 FlywayConnectionConfig 가 그 연결에서만 푼다.
      */
     @Bean
     @ConditionalOnProperty(name = "app.database.vendor", havingValue = POSTGRESQL, matchIfMissing = true)

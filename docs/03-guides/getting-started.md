@@ -25,6 +25,23 @@
 - **JDK 25 LTS**, **Node ≥ 22 + pnpm**, **Docker**(로컬 DB), **PowerShell**(Windows) 또는 bash.
 - Gradle/wrapper는 저장소에 포함(`./gradlew`).
 
+### Java 25 실행 환경 확인
+
+저장소 루트에서 `java --version`과 `javac --version`이 모두 25인지 확인한다. 이어서 `./gradlew --version`(Windows에서는 `.\gradlew.bat --version`)의 Launcher JVM과 Daemon JVM을 확인한다. 셸의 `PATH`, Gradle 실행기의 `JAVA_HOME`, IDE의 Gradle JVM 설정이 서로 다를 수 있다.
+
+`JAVA_HOME`은 JDK 25를 가리키는데 셸에서 이전 버전이 실행된다면 현재 터미널에서만 JDK 25를 먼저 찾도록 설정한다.
+
+```powershell
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+java --version
+javac --version
+.\gradlew.bat --version
+```
+
+Bash에서는 `export PATH="$JAVA_HOME/bin:$PATH"`로 설정한 뒤 `java --version`, `javac --version`, `./gradlew --version`을 다시 확인한다.
+
+[Gradle](../../build.gradle)은 하위 모듈의 컴파일과 시험에 JDK 25 툴체인을 사용한다. [프로젝트 생성기](../../scripts/project-composer-preflight.mjs)가 다른 버전의 실행 JVM에 경고만 표시해도 빌드에는 JDK 25가 필요하다. 환경을 바꿨다면 실행 중인 생성기를 다시 시작한다. [이관 작업공간](migration-workspace-guide.md)은 지정한 실행 파일이 Java 25인지 별도로 검사한다.
+
 ### Java IDE 진단
 
 VS Code/Antigravity의 Java 확장은 Eclipse JDT로, Gradle은 JDK 25의 javac로 소스를 검사한다. 따라서 Gradle 컴파일이 통과해도 IDE의 null 계약·미사용 항목 진단은 남을 수 있다. 로컬 `java.compile.nullAnalysis.mode`는 `automatic`으로 유지하고, 수정한 파일에 이전 진단이 남으면 명령 팔레트에서 `Java: Reload Projects`를 실행한다.
