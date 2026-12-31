@@ -12,9 +12,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 /**
  * V2_133 이 동시 수정이 덮이던 10개 표에 낙관적 잠금 버전 컬럼을 더하는지 본다.
@@ -243,7 +246,29 @@ class OptimisticVersionColumnsMigrationIntegrationTest extends SharedPostgresMig
             s.executeUpdate(updatePost.formatted("NULL"));
             s.executeUpdate(updateApproval.formatted("-1"));
 
-            flyway(MigrationVersion.fromVersion("2.200")).migrate();
+            var stage = flyway(MigrationVersion.fromVersion("2.200"));
+            assertThatThrownBy(stage::migrate).rootCause().hasMessageContaining("tb_bbs_item.version");
+            s.executeUpdate(updatePost.formatted("-1"));
+            assertThatThrownBy(stage::migrate).rootCause().hasMessageContaining("tb_bbs_item.version");
+            s.executeUpdate(updatePost.formatted("0"));
+            assertThatThrownBy(stage::migrate).rootCause().hasMessageContaining("tb_ifml_atrz_info.version");
+            s.executeUpdate(updateApproval.formatted("0"));
+            assertThat(count(s, "SELECT count(*) FROM pg_constraint WHERE conname IN"
+                    + " ('ck_tb_bbs_item_version_nn', 'ck_tb_bbs_item_version', 'ck_tb_ifml_atrz_info_version')")).isZero();
+
+            // 사전 조회 때는 보이지 않던 쓰기가 ALTER 잠금 직전에 커밋되는 경우를 재현한다.
+            try (var executor = Executors.newSingleThreadExecutor()) {
+                c.setAutoCommit(false);
+                s.executeUpdate(updatePost.formatted("NULL"));
+                s.executeUpdate(updateApproval.formatted("-1"));
+                var migration = executor.submit(stage::migrate);
+                await().pollInSameThread().atMost(15, TimeUnit.SECONDS).until(() ->
+                        count(s, "SELECT count(*) FROM pg_locks WHERE relation = 'tb_bbs_item'::regclass"
+                                + " AND mode = 'AccessExclusiveLock' AND NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))") > 0);
+                c.commit();
+                c.setAutoCommit(true);
+                migration.get(15, TimeUnit.SECONDS);
+            }
             assertRejected(s, updatePost.formatted("NULL"), "23514");
             assertRejected(s, updatePost.formatted("-1"), "23514");
             assertRejected(s, updateApproval.formatted("-1"), "23514");
