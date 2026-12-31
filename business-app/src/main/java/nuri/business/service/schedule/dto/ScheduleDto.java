@@ -1,5 +1,6 @@
 package nuri.business.service.schedule.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import nuri.business.domain.schedule.SchedulePeriod;
 import nuri.business.domain.schedule.ScheduleReminder;
 import nuri.foundation.core.validation.Ymd;
@@ -17,8 +18,9 @@ import lombok.NoArgsConstructor;
 
 @Data
 @Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@NoArgsConstructor(onConstructor_ = @JsonCreator)
+// ConstructorProperties must not turn READ_ONLY fields into JSON creator inputs.
+@AllArgsConstructor(onConstructor_ = @JsonCreator(mode = JsonCreator.Mode.DISABLED))
 @YmdRange(start = "schdlBgngYmd", end = "schdlEndYmd")
 public class ScheduleDto {
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)

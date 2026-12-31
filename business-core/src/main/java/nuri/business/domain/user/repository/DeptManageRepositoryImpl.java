@@ -10,7 +10,9 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.util.StringUtils;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import nuri.foundation.core.util.LikePatterns;
 import static nuri.business.domain.user.entity.QDeptManage.deptManage;
 
 /**
@@ -63,6 +65,8 @@ public class DeptManageRepositoryImpl implements DeptManageRepositoryCustom {
     }
 
     private BooleanExpression keywordContains(String keyword) {
-        return StringUtils.hasText(keyword) ? deptManage.ognzNm.containsIgnoreCase(keyword) : null;
+        return StringUtils.hasText(keyword)
+                ? deptManage.ognzNm.lower().like("%" + LikePatterns.literal(keyword.toLowerCase(Locale.ROOT)) + "%", LikePatterns.ESCAPE)
+                : null;
     }
 }

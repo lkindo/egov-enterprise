@@ -17,6 +17,7 @@ import { toDisplayYmd } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useKoreanToday } from '@/lib/hooks/use-korean-today';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import {
   EVENT_APPLICATION_STATUS_LABELS,
@@ -56,12 +57,17 @@ export default function EventParticipationClient() {
   const scopeParam = scope === 'ALL' ? undefined : scope;
   const page = Number.isSafeInteger(listState.page) && listState.page > 0 ? listState.page : 1;
 
-  const keyForPage = (next: number) => [...openEventsKey, next, keyword, scope] as const;
+  const today = useKoreanToday();
+  const keyForPage = (next: number) => [...openEventsKey, next, keyword, scope, today] as const;
   const events = useQuery({
     queryKey: keyForPage(page),
-    // 같은 검색어·범위의 쪽 이동에서만 이전 쪽과 페이지네이션 초점을 유지한다. 조건을 바꾸면 이전 결과를 즉시 지운다.
+    // 같은 검색어·범위·날짜의 쪽 이동에서만 이전 쪽과 페이지네이션 초점을 유지한다. 조건이나 날짜가 바뀌면 이전 결과를 즉시 지운다.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[3] === keyword && previousQuery?.queryKey[4] === scope ? previous : undefined,
+      previousQuery?.queryKey[3] === keyword
+      && previousQuery?.queryKey[4] === scope
+      && previousQuery?.queryKey[5] === today
+        ? previous
+        : undefined,
     queryFn: () => eventParticipationService.getOpenEvents({
       page,
       size: PAGE_SIZE,

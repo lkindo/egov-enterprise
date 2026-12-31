@@ -179,6 +179,12 @@ public class MfaService {
     /** 비밀번호 검증 뒤 호출한다. null은 MFA가 필요 없는 현재 자격만 의미한다. */
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public Challenge beginLogin(CustomUserDetails verifiedPrincipal, boolean legacyOtpRequired) {
+        return beginLogin(verifiedPrincipal, legacyOtpRequired, false);
+    }
+
+    /** 비밀번호 또는 OIDC 검증 뒤 호출한다. {@code oidc} 가 참이면 도메인 분리 다이제스트로 기원을 기록한다. */
+    @Transactional(noRollbackFor = MfaRejectedException.class)
+    public Challenge beginLogin(CustomUserDetails verifiedPrincipal, boolean legacyOtpRequired, boolean oidc) {
         User user = lockUser(verifiedPrincipal.getEsntlId());
         if (!Objects.equals(user.getPswd(), verifiedPrincipal.getPassword())) throw new MfaRejectedException();
         MfaCredential credential = lockCredential(user, false);
@@ -196,9 +202,9 @@ public class MfaService {
         settings.cipher();
         if (credential == null) credential = lockCredential(user, true);
         assertNotLocked(credential);
-        if (credential.isActive()) return issueChallenge(user, credential, Purpose.LOGIN, "MFA_REQUIRED");
+        if (credential.isActive()) return issueChallenge(user, credential, Purpose.LOGIN, "MFA_REQUIRED", oidc);
         if (legacyOtpRequired && !credential.requiresEnrollment()) credential.revoke(true);
-        return beginEnrollment(user, credential);
+        return beginEnrollment(user, credential, oidc);
     }
 
     /**
@@ -239,7 +245,7 @@ public class MfaService {
         assertSiteEnabled();
         MfaCredential credential = locked.credential();
         assertPendingEnrollment(credential);
-        verifyTotp(locked.user(), credential, locked.challenge(), code);
+        verifyTotp(locked.user(), credential, locked.challenge(), code, locked.oidc());
         locked.challenge().consume(storedNow());
         credential.activate();
         // 확인 전에 발급한 일반 세션/다른 도전은 새 버전과 맞지 않게 한다.
@@ -248,7 +254,7 @@ public class MfaService {
         refreshTokens.deleteAllByEsntlIdIn(List.of(credential.getSubject()));
         List<String> codes = replaceRecoveryCodes(locked.user(), credential);
         sensitiveAudit.recordMutation("MFA_ENROLL", credential.getSubject());
-        return completed(credential, codes);
+        return completed(credential, codes, locked.oidc());
     }
 
     @Transactional(noRollbackFor = MfaRejectedException.class)
@@ -260,9 +266,9 @@ public class MfaService {
         if (recoveryCode != null) {
             return verifyRecoveryCode(locked, recoveryCode);
         }
-        verifyTotp(locked.user(), credential, locked.challenge(), code);
+        verifyTotp(locked.user(), credential, locked.challenge(), code, locked.oidc());
         locked.challenge().consume(storedNow());
-        return completed(credential, List.of());
+        return completed(credential, List.of(), locked.oidc());
     }
 
     private Completion verifyRecoveryCode(LockedChallenge locked, String recoveryCode) {
@@ -276,19 +282,19 @@ public class MfaService {
             digest = MfaOpaqueTokens.recoveryDigest(credential.getSubject(), credential.getCredentialVersion(), recoveryCode);
         } catch (IllegalArgumentException invalid) {
             fail(credential, locked.challenge());
-            throw new MfaRejectedException(locked.user().getUserId());
+            throw new MfaRejectedException(locked.user().getUserId(), locked.oidc());
         }
         MfaRecoveryCode stored = recoveryCodes.findByCredentialIdAndCodeDigest(credential.getId(), digest).orElse(null);
         if (stored == null || stored.getUsedAt() != null
                 || !credential.getCredentialVersion().equals(stored.getCredentialVersion())) {
             fail(credential, locked.challenge());
-            throw new MfaRejectedException(locked.user().getUserId());
+            throw new MfaRejectedException(locked.user().getUserId(), locked.oidc());
         }
         stored.consume(storedNow());
         revoke(credential, true);
-        Challenge enrollment = beginEnrollment(locked.user(), credential);
+        Challenge enrollment = beginEnrollment(locked.user(), credential, locked.oidc());
         sensitiveAudit.recordMutation("MFA_RECOVERY_CODE_USED", credential.getSubject());
-        return new Completion(credential.getSubject(), credential.getCredentialVersion(), null, List.of(), enrollment);
+        return new Completion(credential.getSubject(), credential.getCredentialVersion(), null, List.of(), enrollment, locked.oidc());
     }
 
     @Transactional(propagation = Propagation.SUPPORTS, noRollbackFor = MfaRejectedException.class)
@@ -480,7 +486,17 @@ public class MfaService {
         String digest;
         try { digest = MfaOpaqueTokens.challengeDigest(token); }
         catch (IllegalArgumentException invalid) { throw new MfaRejectedException(); }
-        String subject = challenges.findSubjectByDigest(digest).orElseThrow(MfaRejectedException::new);
+        boolean oidc = false;
+        String subject = challenges.findSubjectByDigest(digest).orElse(null);
+        if (subject == null && (purpose == Purpose.LOGIN || purpose == Purpose.ENROLL)) {
+            String oidcDigest = MfaOpaqueTokens.oidcChallengeDigest(token);
+            subject = challenges.findSubjectByDigest(oidcDigest).orElse(null);
+            if (subject != null) {
+                digest = oidcDigest;
+                oidc = true;
+            }
+        }
+        if (subject == null) throw new MfaRejectedException();
         if (expectedSubject != null && !expectedSubject.equals(subject)) throw new MfaRejectedException();
         User user = lockUser(subject);
         loginPolicies.validateLoginPolicy(user.getUserId(), clientIp);
@@ -495,15 +511,19 @@ public class MfaService {
                         instant(challenge.getUsedAt()), challenge.failures(), clock.instant())) {
             throw new MfaRejectedException();
         }
-        return new LockedChallenge(user, credential, challenge);
+        return new LockedChallenge(user, credential, challenge, oidc);
     }
 
     private Challenge beginEnrollment(User user, MfaCredential credential) {
+        return beginEnrollment(user, credential, false);
+    }
+
+    private Challenge beginEnrollment(User user, MfaCredential credential, boolean oidc) {
         String version = UUID.randomUUID().toString();
         String encrypted = settings.cipher().encrypt(totp.generateSecret(), user.getEsntlId(), version);
         credential.beginEnrollment(encrypted, version);
         challenges.deleteForCredential(credential.getId());
-        return issueChallenge(user, credential, Purpose.ENROLL, "ENROLLMENT_REQUIRED");
+        return issueChallenge(user, credential, Purpose.ENROLL, "ENROLLMENT_REQUIRED", oidc);
     }
 
     private Enrollment enrollment(User user, MfaCredential credential, String token, Instant expiresAt) {
@@ -515,9 +535,14 @@ public class MfaService {
     }
 
     private Challenge issueChallenge(User user, MfaCredential credential, Purpose purpose, String stage) {
+        return issueChallenge(user, credential, purpose, stage, false);
+    }
+
+    private Challenge issueChallenge(User user, MfaCredential credential, Purpose purpose, String stage, boolean oidc) {
         String token = tokens.challenge();
         Instant now = clock.instant();
-        MfaChallenge challenge = MfaChallenge.create(credential.getId(), MfaOpaqueTokens.challengeDigest(token), purpose,
+        String digest = oidc ? MfaOpaqueTokens.oidcChallengeDigest(token) : MfaOpaqueTokens.challengeDigest(token);
+        MfaChallenge challenge = MfaChallenge.create(credential.getId(), digest, purpose,
                 credential.getCredentialVersion(), ServiceTime.toLocal(now), ServiceTime.toLocal(now.plus(MfaChallengePolicy.LIFETIME)));
         audit(challenge, user);
         challenges.save(challenge);
@@ -535,11 +560,15 @@ public class MfaService {
     }
 
     private void verifyTotp(User user, MfaCredential credential, MfaChallenge challenge, String code) {
+        verifyTotp(user, credential, challenge, code, false);
+    }
+
+    private void verifyTotp(User user, MfaCredential credential, MfaChallenge challenge, String code, boolean oidc) {
         var accepted = totp.verify(decrypt(credential), code, clock.instant(),
                 credential.getLastAcceptedStep() == null ? -1 : credential.getLastAcceptedStep());
         if (accepted.isEmpty()) {
             fail(credential, challenge);
-            throw new MfaRejectedException(user.getUserId());
+            throw new MfaRejectedException(user.getUserId(), oidc);
         }
         credential.accept(accepted.getAsLong(), storedNow());
     }
@@ -592,7 +621,11 @@ public class MfaService {
     }
 
     private Completion completed(MfaCredential credential, List<String> codes) {
-        return new Completion(credential.getSubject(), credential.getCredentialVersion(), clock.instant(), codes, null);
+        return completed(credential, codes, false);
+    }
+
+    private Completion completed(MfaCredential credential, List<String> codes, boolean oidc) {
+        return new Completion(credential.getSubject(), credential.getCredentialVersion(), clock.instant(), codes, null, oidc);
     }
 
     private static void assertPendingEnrollment(MfaCredential credential) {
@@ -667,5 +700,5 @@ public class MfaService {
     private LocalDateTime storedNow() { return ServiceTime.toLocal(clock.instant()); }
     private static Instant instant(LocalDateTime value) { return value == null ? null : ServiceTime.toInstant(value); }
     private record PreverifiedPassword(String observedHash, boolean matched) {}
-    private record LockedChallenge(User user, MfaCredential credential, MfaChallenge challenge) {}
+    private record LockedChallenge(User user, MfaCredential credential, MfaChallenge challenge, boolean oidc) {}
 }

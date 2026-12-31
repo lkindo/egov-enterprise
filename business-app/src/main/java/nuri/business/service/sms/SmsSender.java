@@ -46,4 +46,9 @@ public interface SmsSender {
     default boolean rejectsMessage(String message) {
         return false;
     }
+
+    /** 이 게이트웨이가 해당 발신번호를 거부하는가(예: SENS 사전 등록 발신번호 불일치). */
+    default boolean rejectsSender(String senderPhone) {
+        return false;
+    }
 }

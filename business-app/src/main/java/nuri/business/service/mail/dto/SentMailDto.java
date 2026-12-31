@@ -1,5 +1,6 @@
 package nuri.business.service.mail.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import jakarta.validation.constraints.*;
 
 import nuri.business.domain.mail.SentMail;
@@ -11,8 +12,9 @@ import lombok.NoArgsConstructor;
 
 @Data
 @Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@NoArgsConstructor(onConstructor_ = @JsonCreator)
+// ConstructorProperties must not turn READ_ONLY fields into JSON creator inputs.
+@AllArgsConstructor(onConstructor_ = @JsonCreator(mode = JsonCreator.Mode.DISABLED))
 @Schema(description = "발송 메일 정보")
 public class SentMailDto {
 

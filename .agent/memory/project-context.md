@@ -5,8 +5,8 @@ status: active
 authority: derived-index
 scope: repository
 sensitivity: public-repo-safe
-verified_at: 2026-12-30
-verified_against: a547382ff1626be2c8d8593be57693908da4fcd2
+verified_at: 2026-12-31
+verified_against: 2dea335405a67086832b99dbd0398f9da76a527b
 canonical_sources:
   - ../../AGENTS.md
   - ../../GEMINI.md

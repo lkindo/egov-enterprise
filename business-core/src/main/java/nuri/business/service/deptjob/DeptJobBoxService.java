@@ -83,7 +83,7 @@ public class DeptJobBoxService {
         if (canReadAllBoxes(assignableOnly)) {
             box = deptJobBoxRepository.findById(id)
                     .orElseThrow(() -> new BusinessException(
-                            CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + id));
+                            CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다."));
         } else {
             String esntlId = SecurityUtil.getCurrentEsntlId().filter(cur -> !cur.isBlank()).orElse(null);
             box = esntlId == null
@@ -92,7 +92,7 @@ public class DeptJobBoxService {
             if (box == null) {
                 if (esntlId != null && !deptJobBoxRepository.existsById(id)) {
                     throw new BusinessException(
-                            CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + id);
+                            CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다.");
                 }
                 throw new BusinessException(CommonErrorCode.ACCESS_DENIED, "소속 부서의 업무함만 조회할 수 있습니다.");
             }
@@ -217,7 +217,7 @@ public class DeptJobBoxService {
     private DeptJobBox lockBox(Long boxSn) {
         return deptJobBoxRepository.findByIdForUpdate(Objects.requireNonNull(boxSn))
                 .orElseThrow(() -> new BusinessException(
-                        CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + boxSn));
+                        CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다."));
     }
 
     private static String blankToNull(String value) {

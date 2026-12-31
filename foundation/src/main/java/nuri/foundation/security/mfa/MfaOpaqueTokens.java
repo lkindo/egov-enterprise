@@ -21,6 +21,14 @@ public final class MfaOpaqueTokens {
         return digest("mfa-challenge-v1\n" + token);
     }
 
+    /** OIDC 통합로그인에서 시작한 MFA 도전을 DB 스키마 변경 없이 구분하기 위해 도메인을 분리해 해시한다. */
+    public static String oidcChallengeDigest(String token) {
+        if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) {
+            throw new IllegalArgumentException("Invalid MFA challenge");
+        }
+        return digest("mfa-challenge-oidc-v1\n" + token);
+    }
+
     public static String recoveryDigest(String subject, String version, String code) {
         if (subject == null || subject.isBlank() || subject.length() > 20 || subject.contains("\n")
                 || version == null || !version.matches("[A-Za-z0-9_-]{1,50}")

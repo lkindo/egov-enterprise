@@ -16,7 +16,12 @@ const harness = vi.hoisted(() => ({
   getFaqs: vi.fn(),
   getFaqDetail: vi.fn(),
   getQnas: vi.fn(),
+  getHelpGuides: vi.fn(),
+  getOnlineManuals: vi.fn(),
+  getManualDocuments: vi.fn(),
   toast: vi.fn(),
+  openHelpChat: vi.fn(),
+  user: null as { id: string; permissions?: string[] } | null,
 }));
 
 vi.mock('@/services/business/user/help/HelpUserService', () => ({
@@ -24,7 +29,19 @@ vi.mock('@/services/business/user/help/HelpUserService', () => ({
     getFaqs: harness.getFaqs,
     getFaqDetail: harness.getFaqDetail,
     getQnas: harness.getQnas,
+    getHelpGuides: harness.getHelpGuides,
+    getOnlineManuals: harness.getOnlineManuals,
+    getManualDocuments: harness.getManualDocuments,
   },
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useOptionalAuth: () => (harness.user ? { user: harness.user } : null),
+}));
+
+vi.mock('../chat/help-chat-channel', async (load) => ({
+  ...(await load<typeof import('../chat/help-chat-channel')>()),
+  openHelpChat: harness.openHelpChat,
 }));
 
 vi.mock('@/app/components/ui/toast', () => ({
@@ -45,8 +62,12 @@ describe('HelpClient FAQ detail', () => {
     vi.clearAllMocks();
     // [2026-10-26 ADR-0043 UX-04] 화면이 탭·쪽·검색어를 세션에 기억한다 — 시험마다 새 탭에서 시작한다.
     window.sessionStorage.clear();
+    harness.user = null;
     harness.getFaqs.mockResolvedValue({ list: [FAQ_LIST_ITEM] });
     harness.getQnas.mockResolvedValue({ list: [] });
+    harness.getHelpGuides.mockResolvedValue({ list: [], total: 0 });
+    harness.getOnlineManuals.mockResolvedValue({ list: [], total: 0 });
+    harness.getManualDocuments.mockResolvedValue([]);
   });
 
   it('lazy-loads an answer on expand, exposes loading, and renders response text without markup injection', async () => {
@@ -89,7 +110,8 @@ describe('HelpClient FAQ detail', () => {
     render(<HelpClient />);
 
     const search = screen.getByRole('textbox', { name: '도움말 키워드 검색' });
-    expect(search).toHaveAccessibleDescription('제목에서 대소문자를 구분해 검색합니다.');
+    expect(search).toHaveAccessibleDescription('제목에서 대소문자 구분 없이 검색합니다.');
+    expect(search).toHaveAttribute('placeholder', '제목 검색');
     await user.type(search, '계정');
     await user.click(await screen.findByRole('button', { name: /계정 잠금은 어떻게 해제하나요/ }));
 
@@ -110,5 +132,35 @@ describe('HelpClient FAQ detail', () => {
     await waitFor(() => {
       expect(harness.getFaqs).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '계정' });
     });
+  });
+
+  it('탭마다 실제 검색 방식에 맞는 대소문자 안내 문구를 바꾸고 로그인 시 모바일 매뉴얼 도우미 버튼을 연다', async () => {
+    harness.user = { id: 'USR_1', permissions: [] };
+    const user = userEvent.setup();
+    render(<HelpClient />);
+
+    const search = screen.getByRole('textbox', { name: '도움말 키워드 검색' });
+    expect(search).toHaveAccessibleDescription('제목에서 대소문자 구분 없이 검색합니다.');
+    expect(search).toHaveAttribute('placeholder', '제목 검색');
+
+    await user.click(screen.getByRole('tab', { name: /1:1 Q&A 문의/ }));
+    expect(search).toHaveAccessibleDescription('제목에서 대소문자 구분 없이 검색합니다.');
+    expect(search).toHaveAttribute('placeholder', '제목 검색');
+
+    await user.click(screen.getByRole('tab', { name: /^도움말$/ }));
+    expect(search).toHaveAccessibleDescription('제목에서 대소문자를 구분해 검색합니다.');
+    expect(search).toHaveAttribute('placeholder', '제목 검색(대소문자 구분)');
+
+    await user.click(screen.getByRole('tab', { name: /온라인 매뉴얼/ }));
+    expect(search).toHaveAccessibleDescription('제목에서 대소문자를 구분해 검색합니다.');
+    expect(search).toHaveAttribute('placeholder', '제목 검색(대소문자 구분)');
+
+    const launcher = screen.getByRole('button', { name: '매뉴얼 도우미' });
+    expect(launcher).toHaveClass('md:hidden');
+    expect(launcher).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(launcher).not.toHaveAttribute('aria-controls');
+    await user.click(launcher);
+    expect(harness.openHelpChat).toHaveBeenCalledTimes(1);
+    expect(harness.openHelpChat).toHaveBeenCalledWith(launcher);
   });
 });

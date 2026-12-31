@@ -332,4 +332,46 @@ describe('MFA BFF restricted session boundary', () => {
   it('rejects an already expired challenge returned by upstream', () => {
     expect(() => authenticationResponse(request('verify', {}), { authenticationStage: 'MFA_REQUIRED', mfaChallenge: 'opaque', mfaChallengeExpiresAt: '2000-01-01T00:00:00Z', groups: [], permissions: [], authorizationVersion: 'v1', role: null, accessToken: null })).toThrow();
   });
+
+  it('uses /api/v1/auth cookie path for MFA restricted cookies on the alias route', async () => {
+    const aliasRequest = (path: string, body: unknown, cookie = `mfa_challenge=${challenge}; accessToken=stale-access`) =>
+      new NextRequest(`https://example.test/api/v1/auth/mfa/${path}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://example.test',
+          'X-XSRF-TOKEN': csrfToken,
+          cookie: cookie ? `${cookie}; ${csrfCookie}` : csrfCookie,
+        },
+        body: JSON.stringify(body),
+      });
+
+    const challengeResponse = authenticationResponse(aliasRequest('verify', {}), {
+      authenticationStage: 'MFA_REQUIRED', mfaChallenge: challenge, mfaChallengeExpiresAt: expiry(),
+      groups: [], permissions: [], authorizationVersion: 'v1', role: null, accessToken: null,
+    });
+    const issuedChallenge = challengeResponse.headers.getSetCookie().find(value => value.startsWith(`mfa_challenge=${challenge}`))!;
+    expect(issuedChallenge).toContain('Path=/api/v1/auth');
+    expect(challengeResponse.headers.getSetCookie().find(value => value.startsWith('refreshToken='))).toContain('Path=/api/v1/auth');
+
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: envelope({
+      secret: 'LOCALKEY', otpauthUri: 'otpauth://totp/fixture', challengeToken: replacement, expiresAt: expiry(),
+    }), headers: {} });
+    const startResponse = await POST(
+      aliasRequest('enrollment/start', { password: 'synthetic-password-fixture' }, 'accessToken=session'),
+      ctx('enrollment/start'),
+    );
+    expect(startResponse.status).toBe(200);
+    expect(startResponse.headers.getSetCookie().find(value => value.startsWith(`mfa_challenge=${replacement}`))).toContain('Path=/api/v1/auth');
+    expect(startResponse.headers.getSetCookie().find(value => value.startsWith('mfa_reauth='))).toContain('Path=/api/v1/auth');
+
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: envelope(null), headers: {} });
+    const disableResponse = await POST(
+      aliasRequest('disable', {}, `accessToken=session; mfa_reauth=${'p'.repeat(43)}`),
+      ctx('disable'),
+    );
+    expect(disableResponse.status).toBe(200);
+    expect(disableResponse.headers.getSetCookie().find(value => value.startsWith('mfa_challenge='))).toContain('Path=/api/v1/auth');
+    expect(disableResponse.headers.getSetCookie().find(value => value.startsWith('mfa_reauth='))).toContain('Path=/api/v1/auth');
+  });
 });
