@@ -2,25 +2,36 @@ package nuri.api.schema;
 
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 /**
  * V2_153 세션차수(즉시 토큰 무효화)와 사용자 등록일 정렬 인덱스. 기존 계정은 차수 0 으로 시작해 배포가 기존 세션을 끊지 않고,
  * 차수는 한 문장 증가로만 오르며 음수가 될 수 없다.
  */
 @Tag("schema-validation")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @DisplayName("사용자 세션 차수와 비밀번호 오류 횟수의 스키마 확장")
 class SessionCycleMigrationIntegrationTest extends SharedPostgresMigrationTestSupport {
 
     @Test
+    @Order(1)
     @DisplayName("V2.153 세션 차수를 초기화하고 V2.154에서 기존 계정 상태를 보존한다")
     void addsSessionCycleWithZeroDefaultAndSortIndex() throws Exception {
         AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.152")));
@@ -69,6 +80,151 @@ class SessionCycleMigrationIntegrationTest extends SharedPostgresMigrationTestSu
             assertThat(number(statement, "SELECT count(*) FROM tb_user_info WHERE esntl_id = 'V2153_BEFORE'"
                     + " AND ssn_cycl = 1 AND lck_cnt = 3 AND pswd_fail_nmtm IS NULL"))
                     .as("기존 세션 차수와 실패 이력을 보존하고 새 횟수는 0회에서 시작한다").isEqualTo(1);
+        }
+    }
+
+    @Test
+    @Order(2)
+    @DisplayName("V2_202 는 미사용 pswd_hint·pswd_crans 쓰기를 NOT VALID CHECK 로 차단하고 V2_203 은 기존 행 검증·멱등·누락 실패를 보장한다")
+    void fencesAndValidatesUnusedPasswordHintColumns() throws Exception {
+        AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.201")));
+        String constraint = "ck_tb_user_info_pswd_hint_unused";
+        try (var c = openConnection(); var s = c.createStatement()) {
+            s.executeUpdate("INSERT INTO tb_user_info(esntl_id,user_id,user_nm,pswd,user_stts_cd,lck_yn,sbscrb_ymd,pswd_hint,pswd_crans) "
+                    + "VALUES('V2202_FENCE','v2202-fence','v2202 fixture','!authentication-disabled!','P','N','20261231','legacy-hint',NULL)");
+
+            var stage = flyway(MigrationVersion.fromVersion("2.202"));
+            assertThatThrownBy(stage::migrate).rootCause()
+                    .isInstanceOfSatisfying(SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"))
+                    .hasMessageContaining("pswd_hint/pswd_crans");
+            assertThat(number(s, "SELECT count(*) FROM pg_constraint WHERE conname = '" + constraint + "'")).isZero();
+
+            s.executeUpdate("UPDATE tb_user_info SET pswd_hint = NULL, pswd_crans = 'legacy-answer' WHERE esntl_id = 'V2202_FENCE'");
+            assertThatThrownBy(stage::migrate).rootCause()
+                    .isInstanceOfSatisfying(SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"))
+                    .hasMessageContaining("pswd_hint/pswd_crans");
+            assertThat(number(s, "SELECT count(*) FROM pg_constraint WHERE conname = '" + constraint + "'")).isZero();
+
+            s.executeUpdate("UPDATE tb_user_info SET pswd_crans = NULL WHERE esntl_id = 'V2202_FENCE'");
+
+            // 사전 조회 때는 보이지 않던 비어 있지 않은 쓰기가 ALTER 잠금 직전에 커밋되는 경합을 재현한다.
+            try (var executor = Executors.newSingleThreadExecutor()) {
+                c.setAutoCommit(false);
+                s.executeUpdate("UPDATE tb_user_info SET pswd_hint = 'raced-hint' WHERE esntl_id = 'V2202_FENCE'");
+                var migration = executor.submit(stage::migrate);
+                await().pollInSameThread().atMost(15, TimeUnit.SECONDS).until(() ->
+                        number(s, "SELECT count(*) FROM pg_locks WHERE relation = 'tb_user_info'::regclass"
+                                + " AND mode = 'AccessExclusiveLock' AND NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))") > 0);
+                c.commit();
+                c.setAutoCommit(true);
+                migration.get(15, TimeUnit.SECONDS);
+            }
+
+            assertThat(text(s, "SELECT contype::text || ':' || convalidated::text FROM pg_constraint"
+                    + " WHERE conrelid = 'tb_user_info'::regclass AND conname = '" + constraint + "'")).isEqualTo("c:false");
+            assertRejected(s, "INSERT INTO tb_user_info(esntl_id,user_id,user_nm,pswd,user_stts_cd,lck_yn,sbscrb_ymd,pswd_hint) "
+                    + "VALUES('V2202_BAD1','v2202-bad1','bad1','!authentication-disabled!','P','N','20261231','')", "23514", constraint);
+            assertRejected(s, "INSERT INTO tb_user_info(esntl_id,user_id,user_nm,pswd,user_stts_cd,lck_yn,sbscrb_ymd,pswd_crans) "
+                    + "VALUES('V2202_BAD2','v2202-bad2','bad2','!authentication-disabled!','P','N','20261231','ans')", "23514", constraint);
+            assertRejected(s, "UPDATE tb_user_info SET user_nm = 'renamed' WHERE esntl_id = 'V2202_FENCE'", "23514", constraint);
+            s.executeUpdate("INSERT INTO tb_user_info(esntl_id,user_id,user_nm,pswd,user_stts_cd,lck_yn,sbscrb_ymd) "
+                    + "VALUES('V2202_CLEAN','v2202-clean','clean','!authentication-disabled!','P','N','20261231')");
+            assertThat(number(s, "SELECT count(*) FROM tb_user_info WHERE esntl_id = 'V2202_CLEAN'"
+                    + " AND pswd_hint IS NULL AND pswd_crans IS NULL")).isOne();
+
+            var validate = flyway(MigrationVersion.fromVersion("2.203"));
+            assertThatThrownBy(validate::migrate).rootCause().hasMessageContaining(constraint);
+            assertThat(text(s, "SELECT pswd_hint FROM tb_user_info WHERE esntl_id = 'V2202_FENCE'"))
+                    .as("V2_203 은 기존 값을 자동 삭제하지 않는다").isEqualTo("raced-hint");
+            assertThat(text(s, "SELECT contype::text || ':' || convalidated::text FROM pg_constraint"
+                    + " WHERE conrelid = 'tb_user_info'::regclass AND conname = '" + constraint + "'")).isEqualTo("c:false");
+
+            // V2_203 의 SHARE UPDATE EXCLUSIVE 잠금은 일반 DML 을 막지 않는다.
+            c.setAutoCommit(false);
+            try (var c2 = openConnection(); var s2 = c2.createStatement()) {
+                s.execute("LOCK TABLE tb_user_info IN SHARE UPDATE EXCLUSIVE MODE");
+                s2.execute("SET LOCAL lock_timeout = '5s'");
+                assertThat(s2.executeUpdate("UPDATE tb_user_info SET user_nm = 'dml-during-validate' WHERE esntl_id = 'V2202_CLEAN'"))
+                        .isOne();
+            } finally {
+                c.rollback();
+                c.setAutoCommit(true);
+            }
+
+            s.executeUpdate("UPDATE tb_user_info SET pswd_hint = NULL WHERE esntl_id = 'V2202_FENCE'");
+            validate.migrate();
+
+            assertThat(text(s, "SELECT contype::text || ':' || convalidated::text FROM pg_constraint"
+                    + " WHERE conrelid = 'tb_user_info'::regclass AND conname = '" + constraint + "'")).isEqualTo("c:true");
+            assertThat(number(s, "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema()"
+                    + " AND table_name = 'tb_user_info' AND column_name IN ('pswd_hint', 'pswd_crans')"
+                    + " AND data_type = 'character varying' AND character_maximum_length = 300 AND is_nullable = 'YES'"))
+                    .as("1단계는 Expand 전용이라 두 컬럼이 그대로 남는다").isEqualTo(2);
+
+            s.executeUpdate("UPDATE tb_user_info SET user_nm = 'renamed-clean' WHERE esntl_id = 'V2202_FENCE'");
+            assertRejected(s, "UPDATE tb_user_info SET pswd_hint = 'x' WHERE esntl_id = 'V2202_CLEAN'", "23514", constraint);
+            assertRejected(s, "UPDATE tb_user_info SET pswd_crans = 'y' WHERE esntl_id = 'V2202_CLEAN'", "23514", constraint);
+
+            String v2203 = resource("/db/migration/V2_203__validate_unused_password_hint_fence.sql");
+            c.setAutoCommit(false);
+            try {
+                s.execute(v2203);
+                c.commit();
+            } catch (Exception e) {
+                c.rollback();
+                throw e;
+            } finally {
+                c.setAutoCommit(true);
+            }
+
+            c.setAutoCommit(false);
+            try {
+                s.execute("ALTER TABLE tb_user_info DROP CONSTRAINT " + constraint);
+                assertThatThrownBy(() -> s.execute(v2203))
+                        .isInstanceOf(SQLException.class).hasMessageContaining("없습니다");
+            } finally {
+                c.rollback();
+                c.setAutoCommit(true);
+            }
+
+            c.setAutoCommit(false);
+            try {
+                s.execute("ALTER TABLE tb_user_info DROP CONSTRAINT " + constraint);
+                s.execute("ALTER TABLE tb_user_info ADD CONSTRAINT " + constraint + " CHECK (pswd_hint IS NULL) NOT VALID");
+                assertThatThrownBy(() -> s.execute(v2203))
+                        .isInstanceOf(SQLException.class).hasMessageContaining("정의가 기대와 다릅니다");
+            } finally {
+                c.rollback();
+                c.setAutoCommit(true);
+            }
+
+            c.setAutoCommit(false);
+            try {
+                s.execute("ALTER TABLE tb_user_info DROP CONSTRAINT " + constraint);
+                s.execute("ALTER TABLE tb_user_info ADD CONSTRAINT " + constraint + " CHECK (true)");
+                assertThatThrownBy(() -> s.execute(v2203))
+                        .isInstanceOf(SQLException.class).hasMessageContaining("정의가 기대와 다릅니다");
+            } finally {
+                c.rollback();
+                c.setAutoCommit(true);
+            }
+            assertThat(text(s, "SELECT contype::text || ':' || convalidated::text FROM pg_constraint"
+                    + " WHERE conrelid = 'tb_user_info'::regclass AND conname = '" + constraint + "'")).isEqualTo("c:true");
+        }
+    }
+
+    private static void assertRejected(Statement statement, String sql, String state, String messagePart) {
+        assertThatThrownBy(() -> statement.executeUpdate(sql))
+                .isInstanceOfSatisfying(SQLException.class, error -> {
+                    assertThat(error.getSQLState()).isEqualTo(state);
+                    assertThat(error.getMessage()).contains(messagePart);
+                });
+    }
+
+    private static String resource(String path) throws IOException {
+        try (InputStream stream = SessionCycleMigrationIntegrationTest.class.getResourceAsStream(path)) {
+            assertThat(stream).as("마이그레이션 리소스가 있어야 한다: %s", path).isNotNull();
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
