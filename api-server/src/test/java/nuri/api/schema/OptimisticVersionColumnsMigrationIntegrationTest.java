@@ -247,6 +247,8 @@ class OptimisticVersionColumnsMigrationIntegrationTest extends SharedPostgresMig
             assertRejected(s, updatePost.formatted("NULL"), "23514");
             assertRejected(s, updatePost.formatted("-1"), "23514");
             assertRejected(s, updateApproval.formatted("-1"), "23514");
+            assertRejected(s, "UPDATE tb_bbs_item SET pst_ttl = '변경' WHERE bbs_id = 'VER_TEST'", "23514");
+            assertRejected(s, "UPDATE tb_ifml_atrz_info SET doc_ttl = '변경' WHERE task_se_cd = 'VER_TEST'", "23514");
 
             var validate = flyway(MigrationVersion.fromVersion("2.201"));
             assertThatThrownBy(validate::migrate).rootCause().hasMessageContaining("ck_tb_bbs_item_version_nn");

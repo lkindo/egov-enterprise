@@ -10,6 +10,7 @@ import nuri.business.service.board.dto.BoardSaveRequest;
 import nuri.business.service.board.dto.BoardPostListFilter;
 import nuri.business.service.board.dto.BoardSearchHit;
 import nuri.business.service.user.event.UserDeletionEvent;
+import nuri.foundation.constants.Constants;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.persistence.VendorSqlDialect;
@@ -412,12 +413,32 @@ class BoardSearchAndRevisionIntegrationTest {
             jdbc.update(clearVersion, post);
             events.publishEvent(new UserDeletionEvent(List.of(author)));
 
+            assertThat(jdbc.queryForObject("SELECT user_id FROM tb_bbs_item WHERE pst_sn = ?", String.class, post))
+                    .isEqualTo(Constants.User.SYSTEM_ADMIN_ESNTL_ID);
             assertThat(jdbc.queryForObject("SELECT version FROM tb_bbs_item WHERE pst_sn = ?", Integer.class, post)).isNull();
             actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
             assertCode(() -> edit(post, "고침", "<p>본문</p>", "N"), CommonErrorCode.INVALID_STATE);
         });
         assertThatThrownBy(() -> jdbc.update(clearVersion, post))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("기존 NULL 글이 남아 검증이 멈추면 작성자 삭제도 버전 갱신에서 막힌다")
+    void stagedCheckStopsAccountDeletionOnAnInvalidPost() {
+        Long post = write("옛 글", "<p>본문</p>");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.execute("ALTER TABLE tb_bbs_item ALTER COLUMN version DROP NOT NULL");
+            jdbc.update("UPDATE tb_bbs_item SET version = NULL WHERE pst_sn = ?", post);
+            jdbc.execute("ALTER TABLE tb_bbs_item ADD CONSTRAINT ck_tb_bbs_item_version_nn CHECK (version IS NOT NULL) NOT VALID");
+            assertThatThrownBy(() -> events.publishEvent(new UserDeletionEvent(List.of(author))))
+                    .rootCause().isInstanceOfSatisfying(java.sql.SQLException.class, error -> {
+                        assertThat(error.getSQLState()).isEqualTo("23514");
+                        assertThat(error.getMessage()).contains("ck_tb_bbs_item_version_nn");
+                    });
+        });
+        assertThat(jdbc.queryForObject("SELECT user_id FROM tb_bbs_item WHERE pst_sn = ?", String.class, post)).isEqualTo(author);
     }
 
     private void edit(Long post, String title, String html, String secretYn) {
