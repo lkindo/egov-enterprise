@@ -383,158 +383,23 @@
 
 ## 종료·이전 Gap 기록
 
-아래 문단은 이전 시점의 기록이다. 활성 gap과 비회귀 체크리스트는 [known-gaps.md](../../.agent/memory/known-gaps.md)와 [decisions.md Do-Not-Break 체크리스트](../../.agent/memory/decisions.md#do-not-break-체크리스트-자동-게이트-미커버-확정-규칙)에서 확인하며, 종료·이전된 gap 경계는 아래 보관 기록을 참고한다(별도 `known-gaps-detail.md`는 `DEC-OPS-435`로 통합 폐지).
-
-### GAP-BLOG-001
-
-`GAP-BLOG-001`은 2026-09-08 사용자 요청에 따른 [블로그 도메인 제거 결정(ADR-0012)](../02-architecture/decisions/ADR-0012-retire-blog-domain.md)으로 활성 인덱스에서 종료했다. 종전 유지 결정은 DEC-OPS-073이 대체하며, 과거 구현·스키마 이력은 Git과 Flyway에 보존한다.
-
-### GAP-SEC-006
-
-`GAP-SEC-006`(로그인 정책 보호 계정 가드)은 2026-10-03 종료했다([DEC-OPS-213](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-213)). 로그인 정책 등록·수정·삭제가 보호 계정 가드를 부르고, 접속 제한된 관리자는 마지막 관리자 수에서 빠지며, 인가 정책 원장이 세 경로의 가드 호출을 필수 토큰으로 고정한다(가드를 빼면 하네스가 실패하는 것을 확인했다). 묶음 분류에서는 로그인 정책 권한이 '사용자·조직 관리'로 돌아갔다.
-
-### GAP-PROGRAM-001
-
-`GAP-PROGRAM-001`(레거시 프로그램 원장 잔여)은 2026-10-05 종료했다([DEC-OPS-231·233](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-231)). 앱이 `prgrm_file_nm` 매핑과 chkURL 대체 경로를 걷고, [V2_126](../../api-server/src/main/resources/db/migration/V2_126__backfill_menu_routes_from_legacy_program_names.sql)이 기동 때 하던 경로 보강을 한 번 했으며, [V2_127](../../api-server/src/main/resources/db/migration/V2_127__drop_retired_program_ledger_and_personal_page_contents.sql)이 그 컬럼·외래 키와 `tb_prgrm_lst`, 빈 `tb_indv_pg_conts` 를 지웠다. 선행 Expand 와 같은 릴리스에 실은 것은 사용자가 이 한 건만 승인한 관측 기간 예외다. 이관 대상 카탈로그 `db_columns.json` 은 이미 지운 다른 테이블도 담는 코드젠 스냅샷이라 두었다.
-
-### GAP-REPRO-001
-
-`GAP-REPRO-001`(재사용 DB 번들 seed 행 순서)은 2026-10-16 종료했다. 데이터 seed 는 덤프 직전에 기본 키 순서로 다시 써 같은 구성의 표준 메타 seed 해시를 일치시킨다([덤프 함수](../../scripts/reusable-db-postgres.mjs), [DB 생성 시험](../../scripts/project-composer-db.test.mjs)).
-
-### GAP-FE-002
-
-`GAP-FE-002`(프록시 연결 재사용 경합)는 2026-10-16 종료했다([DEC-OPS-333](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-333)). 미들웨어가 rewrite 요청에 `Connection: close` 를 실어 백엔드 연결을 유휴 재사용하지 않고, 격리 E2E 러너가 Next 서버를 `--keepAliveTimeout 3600000` 으로 띄워 요청 컨텍스트의 유휴 재사용이 서버 종료보다 먼저 닫히지 않는 경합을 없앴다. 격리 재현 전후는 근거 기록(`docs/archived/readiness-followups-closed.md` 「프록시 연결 재사용 경합 (GAP-FE-002, 2026-09-30)」, 2026-11-23 삭제 — Git 이력에 있다)에 있다. CI 의 flaky 감소는 실행 누적으로만 확인되므로, main CI frontend.log 나 Playwright 오류에 `socket hang up`/`ECONNRESET` 이 다시 나오면 이 행을 재개한다.
-
-### GAP-MEMO-001
-
-`GAP-MEMO-001`(메모 보고 지시 작성자)은 2026-10-16 종료했다([DEC-OPS-331](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-331)). 지시는 보고를 받은 사람만 남긴다 — 가드(`MemoReportService.assertRecipient`)와 응답 힌트 `instructable`, 화면의 계산에서 전체 수정 권한(MEMO_RPT_UPDATE_ALL) 우회를 걷었고, 인가 원장이 그 경로를 STRICT_OWNER 로 적어 가드 안의 권한 판정을 막는다. 그 권한은 남의 보고 본문만 대행해 고치게 되어 '다른 사람 업무 자료 대행' 묶음으로 돌아갔고, 생성기 사실 검사가 이 판정을 고정한다. 지시에는 여전히 작성자 칸이 없으므로, 이 변경 전에 수신자가 아닌 사람이 단 지시가 있었는지는 저장소로 가릴 수 없다.
+아래 문단은 외부 문서가 직접 앵커로 참조하거나 고유 감사 확인 기록이 남은 종료 Gap만 유지한다. 활성 gap과 비회귀 체크리스트는 [known-gaps.md](../../.agent/memory/known-gaps.md)와 [decisions.md Do-Not-Break 체크리스트](../../.agent/memory/decisions.md#do-not-break-체크리스트-자동-게이트-미커버-확정-규칙)에서 확인하며, 2026-12-31 정리로 걷은 나머지 33개 종료·이전 Gap 원문(`GAP-UIQ-001`·`GAP-COMPOSE-001`·`GAP-COMPOSE-005` 포함)은 [정리 전 커밋](https://github.com/lkindo/egov-enterprise/blob/a50343abe681f85feb3ff440104653bda48bceb4/docs/archived/operational-decisions-history.md#종료이전-gap-기록)에서 읽는다(별도 `known-gaps-detail.md`는 `DEC-OPS-435`로 통합 폐지).
 
 ### GAP-BASE-002
 
-`GAP-BASE-002`(재사용 생성물의 일반 테스트)는 2026-10-16 종료했다. 수리 뒤 T2 예약 실행 세 번(run 38489580323·38657187882·38825139443)이 31잡 모두 녹색이다. 뒤의 두 번(38657187882·38825139443)은 단독 구성 19개가 서로 다른 레이아웃을 돌아 두 레이아웃을 모두 보았고, 시작 구성 5개는 매번 두 레이아웃을 돌았다. T2 는 required 가 아니므로 다시 붉어지면 원인과 함께 새 gap 으로 연다. core 시작 구성에 소비자 없는 게시판 DTO 3개(요청 2·응답 1)가 남는 것과, 투영 원장이 의도치 않은 연쇄 제거도 적어 시험이 그 부재를 받아들이는 것은 그대로다.
-
-### GAP-BASE-003
-
-`GAP-BASE-003`(결재 구성의 결재 통합 시험 소실)은 2026-10-13 종료했다([DEC-OPS-303](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-303)). 알림 검증 1건은 `ApprovalReferenceNotificationIntegrationTest` 로 분리하고, `ApprovalWorkflowIntegrationTest` 나머지 13건은 알림 리스너 없이 결재 생성물에 남아 `schemaValidationTest`(T1)에서 검증된다.
+`GAP-BASE-002`(재사용 생성물의 일반 테스트)는 2026-10-16 종료했다. 수리 뒤 야간 T2 예약 실행이 두 레이아웃과 시작·단독 구성에서 통과했으며, T2는 required가 아니므로 다시 실패하면 원인과 함께 새 gap으로 연다. `core` 시작 구성의 미소비 게시판 DTO 3개와 투영 원장의 연쇄 제거 수용 경계는 그대로 남는다.
 
 ### GAP-ETL-001
 
-`GAP-ETL-001`(이관 쓰기 단계의 부분 커밋)은 2026-10-14 종료했다([DEC-OPS-310](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-310)). batch 가 실패하면 같은 chunk 를 한 transaction 안에서 행마다 다시 쓰고, 한 행이라도 SQL 오류·재변환 실패·`target_generated` 쓰기 실패가 나면 chunk 전체를 롤백하고 run 을 멈춘다. 종전에는 그 행만 빼고 같은 chunk 의 다른 행과 뒤 chunk·테이블을 커밋했고, PR #894 이후에도 재변환 실패 앞의 행은 행마다 커밋된 채 남았다. 승인된 예외 행만 격리하는 경로는 ADR-0029 L3 에서 L2 원장과 함께 만든다. 이미 커밋된 앞 chunk 는 그대로 남으므로 전체 되돌리기는 여전히 승인된 백업 복원이다([복구 런북](../04-operations/migration-recovery-runbook.md)).
-
-### GAP-SLOT-001
-
-`GAP-SLOT-001`(허브 탭 레지스트리가 하나라 다른 허브의 탭 뷰를 함께 싣는 번들 증가)은 2026-10-16 종료했다([DEC-OPS-334](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-334)). 슬롯을 `hub-tabs-collaboration`·`-knowledge`·`-monitoring` 으로 나눠 허브 셸이 자기 허브의 레지스트리만 import 한다. 같은 방법(라우트 client reference manifest 의 청크 gzip 합)으로 main `c4fd2e14c` 와 비교한 프로덕션 빌드 실측: 협업 허브 691,596→654,958B(−36,638B), 지식 허브 694,150→668,632B(−25,518B), 감시 허브 709,202→679,382B(−29,820B). 최대 청크는 148,518B 로 불변이고 `bundle:check` 는 통과한다(여유 1.0% 경고는 종전과 같은 청크다). 동적 import 는 쓰지 않아 축 3 과 화면 목록의 귀속은 그대로다.
-
-### GAP-BOARD-002
-
-`GAP-BOARD-002`(게시판 유형 이름의 권위 원천)는 2026-10-16 종료했다([DEC-OPS-332](../../.agent/memory/decisions.md)). 사용자가 화면 상수를 정본으로 고르고 데이터 변경을 하지 않기로 했다. 게시판 마스터 목록은 공통코드 COM004 를 조인하지 않고 응답에 유형 이름을 싣지 않으며, 유형 코드·템플릿·이름은 [게시판 유형 표](../../frontend/src/lib/board/board-types.ts) 하나가 정한다 — 생성 마법사와 마스터 목록이 읽는다. 게시판 기능의 공통코드 그룹과 [이관 바인딩](../../migration-tool/src/main/java/nuri/migration/validate/ProductCodeBindings.java)에서 COM004 를 뺐고, [참조 데이터 계약](../../scripts/reusable-reference-data.test.mjs)이 생산 Java 가 COM004 를 다시 읽으면 실패한다. 남은 사실: 시드·라이브 게시판 4개(`R__seed_demo.sql` 의 BBSMSTR_*)는 유형 코드와 템플릿이 정본의 짝이 아니어서 목록에 이름 없이 코드 그대로 보인다. 맞추려면 데이터 변경 승인이 필요하다.
-
-### GAP-DOMAIN-001
-
-`GAP-DOMAIN-001`(도메인 노출·무결성)은 2026-09-26 닫았다. 메일 본문·수신 주소 노출과 논리 삭제 글의 첨부 공유는 [DEC-OPS-134](../../.agent/memory/decisions.md), 포상 승인 필드의 요청 저장과 늘 비던 관리자 댓글 목록은 DEC-OPS-138, 추천 반복·열람 가드 부재와 만족도 다중 평가·점수 검증 부재는 DEC-OPS-139 가 항목마다 붉음 증명과 함께 고쳤다. 추천 1인 1회는 [V2_107](../../api-server/src/main/resources/db/migration/V2_107__add_recommendation_history_and_rating_unique.sql) 의 이력 PK 가, 만족도 1인 1건은 같은 마이그레이션의 UNIQUE 가 DB 에서도 막는다. 이 변경 전의 추천수(like_cnt)는 이력이 없어 그대로다.
-
-### GAP-BOARD-001
-
-`GAP-BOARD-001`·`GAP-CI-001`은 2026-09-27 종료했다([DEC-OPS-178](../../.agent/memory/decisions.md)). [V2_111](../../api-server/src/main/resources/db/migration/V2_111__clear_retired_post_password.sql)이 폐기된 게시글 비밀번호의 값(199건, 모두 '1')을 비웠고, 새 저장은 DEC-OPS-174부터 멈췄으며 읽는 코드는 없다. 컬럼 제거는 스키마 계약 변경이라 하지 않았다. main CI는 커밋마다 `ci-main-<sha>` 그룹에서 취소 없이 끝까지 돈다 — 취소만 끄면 같은 그룹의 대기 실행이 다음 실행으로 교체되므로 그룹을 SHA로 나눴고, [required-check 계약](../../scripts/required-checks-contract.test.mjs)이 그 형태를 고정한다. 이 변경 전에 병합된 커밋 가운데 main 실행이 취소된 것은 재실행으로 확인했다(#787).
-
-### GAP-SEC-005
-
-`GAP-SEC-005`(인증·세션)는 2026-09-25 종료했다. 공개 가입·ID 확인, 재발급의 정책 재검사, OTP 스위치, 실패를 기록하지 않던 로그인 로그는 [DEC-OPS-135](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-135)로, 원문 리프레시 토큰 저장은 [DEC-OPS-136](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-136)(SHA-256 해시 저장·V2_106 이 기존 행 삭제)으로 닫았다. 비밀번호 규칙도 같은 변경에서 네 경로를 하나로 맞췄다.
-
-### GAP-DEP-002
-
-`GAP-DEP-002`는 2026-09-24 종료했다. [ADR-0024](../02-architecture/decisions/ADR-0024-spring-boot-4-two-phase-migration.md) 두 단계로 Spring Boot 4.1.1과 Jackson 3에 올랐고, main에서 수동 실행한 NVD 스캔의 억제되지 않은 CVSS≥7 탐지가 198건에서 0건이 되어 Spring 6.2·6.5 라인의 미수정 CVE가 사라진 것을 확인했다. 남은 spring-retry 유지 판단과 재검토 조건은 [결정 대기 목록](../04-operations/pending-decisions.md)의 남은 실행 조건에 있다. 당시 기록은 [DEC-OPS-125](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-125)와 후속 정리(`docs/archived/readiness-followups-closed.md` 「후속 정리 (2026-09-24)」, 2026-11-23 삭제 — Git 이력에 있다)에 둔다. 4.1 라인의 OSS 지원 종료(2027-07-31)는 다음 minor 결정 시점이다.
-
-### GAP-POLL-001
-
-`GAP-POLL-001`·`GAP-POLICY-001`은 2026-09-22 종료했다. 신규 소실은 각각 [DEC-OPS-082](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-082)와 수정 경로의 기존 값 유지로 이미 닫혀 있었고, 남은 행동이던 기존 NULL 행 백필은 OCI 읽기 실측(온라인 투표 3행 전부 `N`·NULL 0, 로그인 정책 0행)과 재사용 DB 번들이 schema-only라는 사실로 대상이 없다. 로그인 정책 등록 경로는 요청에 값이 없으면 `N`으로 저장하도록 [서비스](../../business-core/src/main/java/nuri/business/service/login/LoginPolicyManageService.java)를 맞췄다 — 종전 gap 행이 전제한 등록 보정은 실제로 없었고 화면 폼이 이 값을 보내지 않아 새 행이 NULL로 시작하고 있었다. 다른 도입 환경의 기존 행 분포는 도입처가 읽기 집계로 확인한다.
-
-### GAP-UIDENSITY-001
-
-`GAP-UIDENSITY-001`은 2026-09-23 닫았다. 공용 컴포넌트·화면별 축·일괄 액션 바·지표 카드에 이어 컨트롤 높이 축을 다섯 차례([DEC-OPS-117~121](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-117))로 옮겨, 밀도 대상 컨트롤의 고정 높이 덮어쓰기는 11건만 남았고 모두 비대상 판단이다(도달 불가 화면 4·테마 CSS 없는 전역 오류 화면 1·의도적 소형 6). [밀도 계약](../../frontend/src/__tests__/work-screen-grammar-contract.test.ts)이 기본 컴포넌트의 토큰 선언과 덮어쓰기의 파일별 수를 exact 로 막는다. 도달 불가 화면은 DEC-OPS-023 ①에 따라 이행하지 않는다.
-
-### GAP-AUTH-002
-
-`GAP-AUTH-002`는 [V2_85](../../api-server/src/main/resources/db/migration/V2_85__add_authority_reference_fks.sql)와 [FK 통합 검증](../../api-server/src/test/java/nuri/api/schema/AuthorityReferenceFkIntegrationTest.java)으로 해결됐다. 2026-09-09 OCI에서 사용자·메뉴·역할 참조 FK가 모두 validated 상태임을 재확인했다.
-
-### GAP-API-001
-
-`GAP-API-001`은 외부 JSON 응답의 `Map`/`Object` census가 0건이 되어 종료했다. [DashboardResponse](../../api-server/src/main/java/nuri/api/controller/business/main/DashboardResponse.java)와 [ResponseContractLinterTest](../../api-server/src/test/java/nuri/api/harness/ResponseContractLinterTest.java)가 정본이다. 대시보드 핵심 필드는 타입화했지만 내부 `DashboardItemProvider`의 Map과 `@JsonAnyGetter` 추가 필드의 wire 호환성은 유지한다. 모든 확장 필드의 타입화나 승인된 binary/stream 전송까지 닫았다는 의미는 아니다.
-
-### GAP-OPS-002
-
-`GAP-OPS-002`(백업·DR), `GAP-SEC-001`(자격 회전), `GAP-DATA-001`(레거시 암호문), `GAP-AUTH-003`(인가 배포 검증)은 2026-09-21 사용자 결정으로 **기관 채택 수명으로 이전**했다(DEC-OPS-107). 원본 저장소에는 운영 환경이 없어 그 증거를 만들 대상 자체가 없고, 의무의 수신자가 원본이 아니라 채택 기관이다. 앞의 셋은 온라인 승인 통제 [`backup-recovery`·`crypto-lifecycle`](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)로 옮겼고, `GAP-AUTH-003`은 새 통제를 만들지 않고 기존 `authorization` 통제의 검토 내용에 배포 시점 확인(앱 버전·구 writer 종료·로그인·복수 그룹·권한 회수·메뉴)으로 편입했다. [승인 검증기](../../scripts/adoption-review.mjs)가 근거 없는 승인을 거부하며, 이전 전 5통제 집합이 더 이상 승인되지 않는 것을 [계약](../../scripts/governance-review.test.mjs)이 대조군으로 고정한다. 원본에서 닫히지 않았다는 사실이 채택 환경에서 면제된다는 뜻은 아니다.
-
-### GAP-SEC-003
-
-`GAP-SEC-003`(첨부 provenance census), `GAP-STORAGE-001`(정기 첨부 점검의 운영 실행·경보), `GAP-OPS-001`(운영 규모 부하·NVD 전량·인증 ZAP)은 2026-09-23 사용자 결정으로 같은 패턴을 따라 **기관 채택 수명으로 이전**했다(DEC-OPS-111). 온라인 승인 통제 [`attachment-operations`·`operational-assurance`](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)가 그 증거를 요구하며, 이전 전 7통제 집합이 더 이상 승인되지 않는 것을 [계약](../../scripts/governance-review.test.mjs)이 대조군으로 고정한다. 원본에 남는 것은 증거가 아니라 설계 결정 둘이다 — 직접 DB 쓰기·import 경로에 첨부 provenance 강제를 둘지, 인증 ZAP context 를 compose seed-dev 계정에 결속할지(저장소 안에서 가능한 별건). 후자는 2026-09-24 주간 ZAP 이 개발 시드 관리자로 로그인해 OpenAPI 로 API 를 스캔하게 되며 닫혔다(DEC-OPS-126).
-
-### GAP-CONTRACT-001 보강 기록
-
-GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Work 보고 13필드와 DeptJob 계열 15필드, 총 28개의 서버 소유·응답 전용 필드를 Jackson/OpenAPI read-only로 고정했다. Work 보고 등록은 [서비스](../../business-app/src/main/java/nuri/business/service/report/WorkReportService.java)가 인증 loginId를 직접 확인하고, 수정·응답의 `rptYmd` 왕복도 복원한다. 이 완료 증거는 남은 미검사 DTO·공백 의미·root validation 사각을 닫았다는 뜻이 아니다.
-
-### GAP-FE-003
-
-`GAP-FE-003`(스트리밍 공개와 하이드레이션)은 2026-10-22 종료했다([DEC-OPS-377](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-377)). 첫 화면 직후 공급자 값 변경과 사이드바 늦은 하이드레이션 불일치를 없애고, 회귀는 공급자 단위 시험·셸 접근성 계약·E2E 공용 대기(`waitForHydration`)로 막는다(상세 trace 분석은 PR #959).
-
-### GAP-BOARD-003
-
-`GAP-BOARD-003`(게시판 가시성 판정 불일치)은 2026-10-23 종료했다([ADR-0040](../02-architecture/decisions/ADR-0040-board-operations-management.md), [설계서 §7](../02-architecture/board-management-expansion-design.md#7-구현-배치와-검증)). A0(#963)이 공개 FAQ 목록·상세와 첨부 판정에 게시 종료일을 넣고, 목록 응답에 게시 기간을 싣고, 만족도 수정·삭제를 평가의 실제 게시판·글과 대조하게 하고, 영구 삭제 단건 판정을 일괄과 같은 질의로 맞췄다. 본문·첨부 판정은 `BoardAttachmentAccessTest`가 대조한다. A2가 사용 안 함 게시판의 등록·수정·삭제·해결 표시와 파일 경로 쓰기를 쓰기 판정(`loadWritableMaster`)으로 닫고, 사용 여부를 커뮤니티 가드보다 먼저 봐 사용 안 함 커뮤니티 게시판의 비회원 요청도 없는 게시판과 같은 404를 받게 했다. 사용 안 함 게시판에서는 작성자의 첨부 소유 근거(열람·삭제)도 닫았다(D1 기각 ②). 기간 조건과 쓰기 판정을 뺀 변이의 red 증명은 각 PR에 있다.
-
-### GAP-MIG-003
-
-`GAP-MIG-003`(독립 이관 제품의 원본 Git 이력 의존)은 2026-10-29 수정했다. [제품 계약](../../scripts/migration-product-contract.test.mjs)이 원본 커밋이 없는 새 저장소에서 내부 계약을 실행하고, 생성 제품의 검증 기록·profile digest·생성 계약 결속 및 위조·누락 거부를 확인한다(검증 경계와 기관 갱신 책임은 [독립 도입 가이드](../03-guides/governance-review-lifecycle.md#4-독립-migration-tool-도입)).
+`GAP-ETL-001`(이관 쓰기 단계의 부분 커밋)은 2026-10-14 종료했다([DEC-OPS-310](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-310)). `EtlChunkWriter`가 batch 실패 시 chunk 단위 재시도 중 오류가 나면 chunk 전체를 롤백(`rollbackAndDiscard`)하고 run을 멈춘다. 이미 커밋된 앞 chunk는 그대로 남으므로 전체 되돌리기는 승인된 백업 복원을 따른다([복구 런북](../04-operations/migration-recovery-runbook.md)).
 
 ### GAP-COMPOSE-003
 
-`GAP-COMPOSE-003`(PostgreSQL 생성물에서 격리 E2E 실행기가 권한 전환 리허설의 Flyway target 2.99 를 찾지 못해 앱 기동에서 멈춤)은 2026-11-07 수정했다. [격리 실행기](../../scripts/run-isolated-e2e.mjs)가 V2 체인(V2_99 있음, V1_0 번들 없음)에서만 리허설을 켜고, 전환을 마친 V1_0 기준선 번들로 시작하는 생성물에서는 끄며, 둘 중 하나로 정해지지 않으면 DB 컨테이너를 만들기 전에 멈춘다. 리허설이 주던 관리자의 공지·FAQ 편집 권한은 벤더 생성물과 같은 대표 픽스처가 준다(일반 계정은 개발 시드에 있어 만들지 않는다). 권한 스키마 경계 검사는 일반 기동에서 그대로 돈다. demo 멀티모듈 PostgreSQL 생성물의 대표 묶음 66건이 통과했다(첫 수정 뒤에는 공지·FAQ 권한이 빠져 62건이었다). 판정·픽스처는 [격리 계약](../../scripts/e2e-isolation.test.mjs)과 [벤더 계약](../../scripts/project-composer-vendor.test.mjs)이 고정한다.
-
-### GAP-ARCH-001
-
-`GAP-ARCH-001`(`business-app` 서비스 계층의 교차 도메인 결합)은 2026-11-09 종료했다. 2026-09-15 마지막 기능 간 결합을 foundation 포트·이벤트로 역전한 뒤로 [결합 원장](../../config/governance/cross-domain-coupling-census.json)에 기능 간 edge 가 없고, 남은 edge 는 모든 구성에 들어가는 공통 핵심(사용자·첨부·공통코드)을 가리키는 허용 방향이다. 그 뒤로 이 행은 부채가 아니라 감시 장치를 설명했는데, 열린 P2 로 남아 아직 결합을 동결만 해 둔 것처럼 읽혔다(2026-11-09 프로젝트 평가가 실제로 그렇게 읽었다).
-
-감시는 그대로다. [CrossDomainCouplingLinterTest](../../api-server/src/test/java/nuri/api/harness/CrossDomainCouplingLinterTest.java)가 코드와 원장의 edge 를 정확 집합으로 대조한다 — 2026-11-09 쪽지 서비스에 메일 기능 타입의 import 를 넣자 "원장에 없는 edge: note->mail" 로 붉었다. 공용 메모리가 원장의 수를 다시 적지 못하게 하는 검출(DEC-OPS-340)도 종료한 gap 의 원장 라벨로 남긴다(재진술 검출 `scripts/ledger-count-restatement.mjs`, 퇴역). 기능 사이에 남은 강한 의존은 업무 사실이며 기능 선언(`config/modules` 의 dependsOn·requires)이 적는다 — 게시판↔댓글, 도움말·커뮤니티·스크랩→게시판, 포상→결재. 이 가운데 게시판↔댓글·스크랩→게시판·포상→결재는 엔티티 연관으로도 남아 [DomainIsolationTest](../../business-app/src/test/java/nuri/business/DomainIsolationTest.java)가 허용 예외로 둔다 — 이번 종료는 서비스 계층에 한정하며, 그 기능을 따로 지워야 하면 그때 분리한다.
-
-### GAP-HELP-001
-
-`GAP-HELP-001`(도움말 센터 1:1 Q&A 탭이 문의가 있으면 목록 응답의 `userId:null`·`useYn:null` 때문에 오류를 보이던 결함)은 2026-11-11 종료했다([DEC-OPS-415](#dec-ops-415) ①). [HelpUserService](../../frontend/src/services/business/user/help/HelpUserService.ts)가 생성 계약대로 두 필드의 부재를 허용하되 `pstSn` 의 양의 안전 정수 검사는 유지하고, [HelpClient](../../frontend/src/app/help/HelpClient.tsx)는 비밀글 여부(`scrtYn`)로 `'1:1 문의'`·`'공개 질문'` 구분을 보인다. 게시판 목록 질의(`BoardRepositoryImpl#searchArticles`)는 내부 식별자 비표시 원칙(ADR-0043 0차)과 목록 투영 범위에 따라 작성자 내부 식별자를 싣지 않으므로 목록만으로는 '내 1:1 문의' 표지를 그리지 않으며, 본인 글·답변 열람은 기존 상세 조회 권한 판정이 맡는다. [도움말 여정 E2E](../../frontend/e2e/journeys/help-content.spec.ts)에 일반 사용자의 1:1 문의 작성·목록·검색 흐름을 더해 [라우트 원장](../../config/ui-route-capabilities.json)의 `help.qna` 와 `/help` 를 `live`(E4)로 결속했다.
-
-### GAP-REQ-001
-
-`GAP-REQ-001`(예전 빌드 검수 CSV 재반영 시 판정 덮어쓰기)은 2026-11-11 종료했다([DEC-OPS-415](#dec-ops-415) ④). [검수 CSV 도구](../../scripts/export-deliverables-workspace.mjs)가 14번째 필수 열 `uatBaseDecisionHash` 를 검증해 불일치·구 13열 입력을 거부하며, 의도한 덮어쓰기만 `--allow-decision-overwrite`(`allowDecisionOverwrite: true`)로 허용한다([CSV 계약 시험](../../scripts/export-deliverables-workspace.test.mjs), [작업공간 엔진 시험](../../tools/requirements-workspace/engine.test.mjs)).
-
-### GAP-AUTH-004
-
-`GAP-AUTH-004`(권한 배정 버전 계산의 순차 스캔)는 2026-11-12 종료했다([DEC-OPS-416](#dec-ops-416) ①). [V2_149](../../api-server/src/main/resources/db/migration/V2_149__add_missing_entity_versions_and_auth_history_index.sql) 가 `ix_tb_authrt_chg_hstry_scrty_dcsn_trgt_id` 복합 인덱스를 추가했고, [스키마 통합 시험](../../api-server/src/test/java/nuri/api/schema/OptimisticVersionColumnsMigrationIntegrationTest.java)이 격리 PostgreSQL `EXPLAIN` 으로 사용을 검증한다.
-
-### GAP-CMTY-001
-
-`GAP-CMTY-001`(커뮤니티 `mngrYn` 을 읽는 인가 판정이 없어 운영자 위임을 두지 않던 문제)은 2026-11-12 종료했다([DEC-OPS-416](#dec-ops-416) ②). 운영자는 사용 중인 커뮤니티의 승인 회원(`P`)이면서 `mngrYn='Y'` 인 사람이고, 개설자는 첫 운영자로 등록된다. 운영자는 자기 커뮤니티에서만 가입 승인·반려, 일반 회원 강제 탈퇴(운영자는 먼저 해제), 운영자 지정·해제, 이름·소개 수정(`@Version`)을 한다 — 다른 커뮤니티의 운영자·신청(`A`)·탈퇴(`W`)·일반 회원은 403 이다. 운영자를 0명으로 만드는 탈퇴·해제는 관리자(`COMMUNITY_UPDATE_ALL`)만 하며, 커뮤니티 행을 잠근 뒤 운영자 수를 세서 판정한다. 화면 진입 권한은 `COMMUNITY_OPERATE`(V2_152 배정)이고 무엇을 할 수 있는지는 서비스가 객체 단위로 판정한다. 사용자 목록의 '내 가입 커뮤니티'는 서버가 승인 회원인 커뮤니티로 거른다. 근거: [서비스](../../business-app/src/main/java/nuri/business/service/community/CommunityService.java), [운영자 범위 시험](../../business-app/src/test/java/nuri/business/service/community/CommunityOperatorServiceTest.java), [업무 흐름 시험](../../frontend/e2e/journeys/community-operators.spec.ts). 남은 경계(생성 후 귀속 변경·게시판 외 회원 전용 자원)는 [known-gaps](../../.agent/memory/known-gaps.md) 「종료한 항목의 남은 경계」에 둔다.
+`GAP-COMPOSE-003`(PostgreSQL 생성물에서 격리 E2E 실행기가 권한 전환 리허설 Flyway target 2.99를 찾지 못하던 문제)은 2026-11-07 종료했다. [격리 실행기](../../scripts/run-isolated-e2e.mjs)는 V2 체인 원본에서만 리허설을 켜고 V1_0 기준선 번들 생성물에서는 끄며, 판정·픽스처는 [격리 계약](../../scripts/e2e-isolation.test.mjs)과 [벤더 계약](../../scripts/project-composer-vendor.test.mjs)이 고정한다.
 
 ### GAP-SEC-007
 
-`GAP-SEC-007`(원본 Git 이력에 커밋됐던 비밀의 폐기·회전 확인 대기)은 2026-11-23 종료했다. 같은 날 저장소 소유자가 직접 확인했다. 폐기·회전을 확인한 자산: 외부 DB(Supabase) 접속 정보, E2E 프로필에 리터럴로 있던 다른 원격 DB 계정, 파일 암호화 키. E2E 프로필의 토큰 서명 비밀은 소유자가 자신의 환경에서 폐기를 확인했고, 저장소의 [e2e 프로필 설정](../../api-server/src/main/resources/application-e2e.yml)에는 같은 값이 `JWT_SECRET` 미지정 시의 기본값으로 남아 있다 — 소유자가 시험 전용 공개 값으로 두기로 했다(CI 와 격리 E2E 실행기는 실행마다 다른 키를 주입해 이 기본값을 쓰지 않는다). 조사 대상 둘의 소유자 판정: E2E 인증 상태 파일(`frontend/playwright/.auth/`)은 그 서명 비밀로 만든 시험 계정의 토큰이라 무효화할 것이 남지 않았고, DB 덤프 파일은 시험·시드 데이터였다. 근거 위치는 2026-07-11 커밋 `71c4332fd`(주 설정·`globals.properties` 의 리터럴 값을 걷고 E2E 프로필의 값은 환경변수의 기본값으로 바꿨다 — 그 DB 기본값은 지금 없고 서명 기본값만 남았다), [주간 이력 감사](../../.github/workflows/secret-scan-history.yml)의 규칙·파일 단위 집계, 소유자의 2026-11-23 확인이다. 비밀 값·접속 주소·키 값은 기록하지 않는다. 남은 경계는 [공용 활성 gap](../../.agent/memory/known-gaps.md)에 둔다 — 이력에서 지우는 것은 회전이 아니고, e2e 프로필은 격리 시험에만 쓰며, 채택 환경의 자격 회전은 기관 `crypto-lifecycle` 통제의 몫이다. 현재 ES256 서명 체계와 `JWT_SECRET` 제거 상태는 [ADR-0060](../02-architecture/decisions/ADR-0060-asymmetric-jwt-signing.md)과 [키 교체 런북](../04-operations/crypto-key-rotation.md)을 정본으로 따른다.
-
-### GAP-BOARD-004
-
-`GAP-BOARD-004`(작성자 이름의 "익명" 대체)는 2026-11-23 종료했다. 동작하지 않던 대체 분기를 걷어 작성자 부재는 `USER_NOT_FOUND`(404·U001), 조회 실패는 원래 예외로 실패한다([작성자 이름 조회](../../business-app/src/main/java/nuri/business/service/board/BoardService.java), [회귀 시험](../../api-server/src/test/java/nuri/api/schema/BoardOperationsPostgresIntegrationTest.java), [문서 계약 시험](../../api-server/src/test/java/nuri/openapi/BoardOpenApiDocumentationTest.java)).
-
-
-### GAP-JWT-001
-
-`GAP-JWT-001`(ADR-0060 전환 기간에 Next 가 HMAC 서명 비밀을 가져 Next 침해가 임의 사용자 토큰 위조로 이어지던 창)은 2026-11-25 종료했다. 1차 병합(2026-11-17) 뒤 재발급 토큰 수명 7일이 지나 2차를 저장소에 반영했다 — 백엔드(`JwtTokenProvider`)와 Next 프록시(`proxy.ts`)가 `HS256/384/512` 토큰을 받지 않고, `JWT_SECRET`·`JWT_ACCEPT_LEGACY_HMAC` 설정과 그 전달(compose 두 파일·`application*.yml`·`scripts/deploy.sh`·CI·격리 실행기·릴리스 스모크의 현재 이미지 단계)을 걷었다. 다시 넣으면 `ConfigSafetyLinterTest`(운영 오버레이 api·frontend·deploy.sh)와 `WorkflowManifestLinterTest`(운영 모드 빌드의 임시 키)가 붉다. 같은 변경에서 저장소에 커밋된 개발용 ES256 키쌍은 `server.address` 가 루프백일 때만 쓰게 좁혔다(개발 compose 만 명시 허용, 호스트에는 루프백으로만 연다). 이 저장소에서 파생한 배포는 자기 1차 시점에서 7일이 지났는지 확인하고 올린다([키 교체 런북 §8.3](../04-operations/crypto-key-rotation.md)). 남은 경계는 없다.
-
-### GAP-UIQ-001
-
-`GAP-UIQ-001`(UI 품질 기준선의 실행 시점 protocol hash 와 수동 접근성 48건 부재)은 2026-12-15 종료했다. r13 권위 실행(빌드 `2f2c3a953`, 상태 96·성능 48 무효 0)과 지정 평가자의 수동 48건(전부 통과)을 protocol hash 를 담은 결합 요약 `72034bc3…`로 발행했고, 저장소 판독(`verifyDurableEvidenceFromRepository`)이 통과해 [시나리오 원장](../../config/ui-quality-scenarios.json)의 8개 시나리오가 `measured`가 됐다([런북 §8](../04-operations/ui-ux-modernization-user-action-runbook.md#8-ua-05--수동-접근성-평가-48건)). 판정은 측정 빌드의 화면에 대한 것이며, `measured` 허위 선언·hash 소급 대입 금지 경계는 [Do-Not-Break 17](../../.agent/memory/decisions.md#do-not-break-체크리스트-자동-게이트-미커버-확정-규칙)에 남는다.
-
-### GAP-COMPOSE-001
-
-`GAP-COMPOSE-001`(기능 저하 생성물에 남는 이름 규칙 밖 경로·간접 상수·문장 속 메뉴 이름)은 2026-12-16 종료했다. 49개 구성(시작 구성 5·단독 기능 22·한 기능 빼기 22)을 생성기와 같은 프런트 투영으로 계산해 남은 `/…` 문자열과 문장을 대조했다. census 밖 화면 경로는 15곳 모두 사용자에게 보이지 않는 값(생성물에서 다시 만드는 화면 목록·아이콘 접두·예시 경로)이라 census 를 넓히지 않았다. 문장은 실제 결함을 고쳤다 — 사용자 삭제 확인이 빠진 기능의 처리를 말하던 것(원본에서도 주소록을 '옮긴다'고 틀렸다, 파기가 맞다), 알림이 없는 구성의 대리결재 알림 문장 두 곳, 결재가 없는 구성의 대리결재 지정 단추와 부재 표시, 도움말이 없는 구성의 게시판 관리 화면 공개 FAQ·1:1 문의 문장, 후속 작업·배너·받는 사람 고르기의 작은 문구 셋. 판정은 그 기능의 마커 블록을 든 배열의 길이와 `hasDeliveryChannel` 이고([재사용 가이드 §3.7 마커 규칙 9](../03-guides/reusable-base-guide.md#37-프런트-마커슬롯-작성-규칙)), 고친 뒤 같은 49개 구성에서 문장·단추가 그 구성의 기능과 모두 맞았다. 그 문장을 단언하는 시험은 투영 원장으로 구성을 갈라 생성물에서도 맞게 했다(재사용 가이드 §4.2). 문장 속 기능 이름은 기계로 대조하지 않는다 — 쓸 때 가르는 것이 남은 한계이고, 서버가 만드는 지정 게시판 영구 삭제 거부 사유는 구성을 모른 채 도움말을 말한다(같은 규칙 9).
-
-### GAP-COMPOSE-005
-
-`GAP-COMPOSE-005`(V1_0 기준선 생성물의 수동 격리 도구 불일치)는 2026-12-16 종료했다. 생성물의 격리 도구와 전역 정리가 구성·배치에 맞춰 동작하고, UIQ 실행기·[보조 접근성 도구](../04-operations/ui-quality-assisted-accessibility.md)·[UIQ 빌드](../../scripts/ui-quality-baseline-build.mjs)가 투영된 시나리오 목록([UIQ 실행 계획](../../frontend/scripts/ui-quality-baseline-core.mjs))과 `business-app` 유무를 따른다.
+`GAP-SEC-007`(원본 Git 이력에 커밋됐던 비밀의 폐기·회전 확인 대기)은 2026-11-23 저장소 소유자의 직접 확인으로 종료했다(외부 DB·파일 암호화 키·E2E 서명 비밀 폐기·회전 확인, [주간 이력 감사](../../.github/workflows/secret-scan-history.yml)). 이력에서 지우는 것은 회전이 아니며 채택 환경의 자격 회전은 기관 `crypto-lifecycle` 통제의 몫이다. 현재 ES256 서명 체계와 `JWT_SECRET` 제거 상태는 [ADR-0060](../02-architecture/decisions/ADR-0060-asymmetric-jwt-signing.md)과 [키 교체 런북](../04-operations/crypto-key-rotation.md)을 따른다.
 
 ## DEC-OPS-436
 
