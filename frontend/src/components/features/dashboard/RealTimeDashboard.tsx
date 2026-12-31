@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { useWebSocket } from '@/contexts/websocket-context';
 import { TrendingUp, Users, Activity } from 'lucide-react';
@@ -57,38 +57,37 @@ export function RealTimeDashboard() {
   const t = useTranslations('home');
   const locale = useLocale();
   const { client, isConnected } = useWebSocket();
-  const [stats, setStats] = useState<RealTimeStats | null>(null);
-  // [2026-11-07 화면 용어 원장 검토] 연결 객체는 첫 연결 전에도 없다. 종전에는 그때도 '연결 끊김' 이라 말해, 연결을 여는
-  //   중인 첫 화면이 끊긴 것처럼 보였다. 이 구역에서 한 번이라도 연결된 뒤에만 끊겼다고 말한다(렌더 중 파생 상태 갱신).
+  // 연결마다 집계하는 서버가 다를 수 있다. 같은 클라이언트가 재연결할 때도 끊긴 시점에 이전 값을 버린다.
+  const [sample, setSample] = useState<{ source: typeof client; stats: RealTimeStats } | null>(null);
+  if (sample && sample.source !== client) setSample(null);
+  const stats = sample?.stats;
+  // 첫 연결을 기다리는 중인지, 연결됐다가 끊겼는지 구분한다.
   const [hasConnected, setHasConnected] = useState(isConnected);
   if (isConnected && !hasConnected) setHasConnected(true);
   const connectionLabel = isConnected ? t('realtimeConnected') : hasConnected ? t('realtimeDisconnected') : t('realtimeConnecting');
 
-  // 실시간 통계 업데이트
-  const handleStatsUpdate = useCallback((data: RealTimeStats) => {
-    setStats(data);
-  }, []);
-
-  // WebSocket 구독
   useEffect(() => {
     if (!client || !isConnected) return;
 
     // 실시간 통계 구독 (인증 사용자 전용). 연결 상태 확인과 SUBSCRIBE 사이에 서버가 소켓을 닫을 수 있다 — 그때 stompjs 는 던진다.
     // 머리글 알림(use-notifications.ts)과 같이 구독을 건너뛰고, 다시 연결되면 연결 상태가 바뀌어 이 effect 가 다시 구독한다.
+    let active = true;
     let statsSubscription: { unsubscribe: () => void } | null = null;
     try {
       statsSubscription = client.subscribe('/topic/dashboard/stats', (message) => {
+        if (!active) return;
         const data = parseStats(message.body);
-        if (data) handleStatsUpdate(data);
+        if (data) setSample({ source: client, stats: data });
       });
     } catch {
       statsSubscription = null;
     }
 
     return () => {
+      active = false;
       statsSubscription?.unsubscribe();
     };
-  }, [client, isConnected, handleStatsUpdate]);
+  }, [client, isConnected]);
 
   // [Phase 2 9단계] 그 집계를 하는 기능(게시판)이 빠진 구성이면 카드를 그리지 않는다 — 세지 않는 값을 '0 · 오늘' 로 약속하지
   //   않는다. 첫 프레임 전에는 알 수 없으므로 종전처럼 '—' 카드를 둔다(원본 제품은 늘 구현이 있어 화면이 같다).

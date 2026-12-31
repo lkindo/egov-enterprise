@@ -81,6 +81,16 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
       .map(row => row.textContent)).toEqual(['장기 점검']);
   });
 
+  it('날짜 이름으로 일정이 있는 날을 구분하고 선택한 뒤에도 표시한다', () => {
+    mocks.rows = [{ ...scheduleFields, schdlSn: 1, schdlNm: '회의', schdlBgngYmd: '20270204', schdlEndYmd: '20270204' }];
+    const { container } = render(<ScheduleCalendarClient initialYmd="20270201" />);
+    const day = (date: string) => within(container.querySelector<HTMLElement>(`[data-day="${date}"]`)!).getByRole('button');
+    expect(day('2027-02-04')).toHaveAccessibleName(/^4 ?일 목요일, 2027년 2월.*일정 있음/);
+    expect(day('2027-02-05')).not.toHaveAccessibleName(/일정 있음/);
+    fireEvent.click(day('2027-02-04'));
+    expect(day('2027-02-04')).toHaveAccessibleName(/선택됨, 일정 있음/);
+  });
+
   it('같은 일정 배열을 재사용해도 월을 이동하면 새 표시월의 마커를 다시 계산한다', () => {
     mocks.rows = [{ ...scheduleFields, schdlSn: 1, schdlNm: '장기 점검', schdlBgngYmd: '20260101', schdlEndYmd: '20281231' }];
     const { container } = render(<ScheduleCalendarClient initialYmd="20270201" />);

@@ -53,6 +53,7 @@ export interface CalendarProps {
   disabled?: DateMatcher
   modifiers?: Record<string, Date[] | ((date: Date) => boolean)>
   modifiersClassNames?: Record<string, string>
+  modifiersLabels?: Record<string, string>
   className?: string
   classNames?: Partial<Record<CalendarClassNameKey, string>>
   labels?: {
@@ -165,6 +166,7 @@ function Calendar({
   disabled,
   modifiers,
   modifiersClassNames,
+  modifiersLabels,
   className,
   classNames,
   labels,
@@ -337,17 +339,18 @@ function Calendar({
                       disabled: isDisabled,
                     }
 
+                    let state = `${isToday ? ", 오늘" : ""}${isSelected ? ", 선택됨" : ""}`
                     if (modifiers) {
                       for (const [key, matcher] of Object.entries(modifiers)) {
                         const matched = matchesDate(date, matcher)
                         dayModifiers[key] = matched
+                        if (matched && modifiersLabels?.[key]) state += `, ${modifiersLabels[key]}`
                         if (matched && modifiersClassNames?.[key]) {
                           customModifierClasses.push(modifiersClassNames[key])
                         }
                       }
                     }
 
-                    const state = `${isToday ? ", 오늘" : ""}${isSelected ? ", 선택됨" : ""}`
                     const explicitLabel = labels?.labelDayButton
                       ? labels.labelDayButton(date, dayModifiers)
                       : !useSrOnlyContentName
