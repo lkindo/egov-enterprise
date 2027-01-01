@@ -114,7 +114,7 @@ export function reissueSession(): Promise<void> {
     .then((res) => {
       const validation = authReissueResponseSchema.safeParse(res.data);
       if (!validation.success || !validation.data.success) throw new Error('Token reissue failed');
-      notifyAuthorizationChanged();
+      notifyAuthorizationChanged('session-reissued');
     })
     .finally(() => {
       inFlightReissue = null;

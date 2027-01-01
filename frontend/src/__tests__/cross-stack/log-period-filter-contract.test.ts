@@ -60,15 +60,14 @@ describe('로그 조회 기간 계약', () => {
   });
 
   it('초기화는 검색어와 함께 기간도 비운다 (DIP C6)', () => {
-    // 종전에는 KeywordFilter 의 초기화가 검색어만 비워, 기간이 남은 채 비운 줄 안 조건이 계속 걸렸다.
-    for (const path of [
-      ...PERIOD_SCREENS.map((item) => item.client),
-      'app/admin/system/monitoring/MonitoringHubClient.tsx',
-      'app/admin/system/logs/LogDashboardClient.tsx',
-    ]) {
+    const monitoring = client('app/admin/system/monitoring/MonitoringHubClient.tsx');
+    expect(monitoring).toMatch(/onReset=\{\(\) => \{[^}]*setPeriod\(EMPTY_PERIOD\)[^}]*\}\}/);
+    for (const path of [...PERIOD_SCREENS.map(item => item.client), 'app/admin/system/logs/LogDashboardClient.tsx']) {
       const source = client(path);
-      expect(source, `${path}: 초기화가 기간을 비우지 않습니다`).toMatch(/onReset=\{\(\) => \{[^}]*setPeriod\(EMPTY_PERIOD\)[^}]*\}\}/);
+      expect(source, path).toContain('onReset={handleResetAll}');
+      expect(source, path).toContain('clearPeriod: () => setPeriod(EMPTY_PERIOD)');
     }
+    expect(client('app/admin/system/logs/log-list-filters.ts')).toMatch(/const handleResetAll = \(\) => \{[^}]*clearPeriod\(\)/);
   });
 
   it('로그 통합 조회도 같은 기간 조건을 서버로 보내고 전체 결과를 반출한다 (DIP C6)', () => {

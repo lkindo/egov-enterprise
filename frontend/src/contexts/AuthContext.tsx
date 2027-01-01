@@ -22,6 +22,8 @@ import { purgeAllHandoffs, setHandoffOwner } from '@/lib/navigation/target-hando
 import {
   purgeBoardDraftStorage,
   purgePersistedBoardDraftStorage,
+  resetBoardDraftStorageForUser,
+  suspendBoardDraftStorage,
 } from '@/lib/drafts/board-draft-storage';
 
 /** 로그인 화면이 넘기는 자격 증명. 아이디·비밀번호 둘 다 있어야 한다(호출부는 모두 이 모양으로 넘긴다). */
@@ -57,10 +59,7 @@ const TRANSPORT_FAILURE_CODES: readonly string[] = ['ERR_NETWORK', 'ECONNABORTED
  * 현재 권한 조회가 답을 받지 못했는가(응답 없는 연결 끊김·시간 초과, 429, 5xx) — 세션이 끝났다는 답(401·403 등)과, 받은 답이
  * 계약에 맞지 않는 경우(응답 형식·식별자 검증 실패)와 가른다. 뒤의 둘은 신뢰할 수 없는 답이라 종전처럼 정리한다.
  *
- * [2026-11-21] 종전에는 어떤 실패든 로그아웃과 같은 정리(조회 캐시·게시글 초안·목록 조건 삭제)를 했다. 창을 다시 볼 때
- * 서버가 한 번 503 을 내면 작성 중이던 초안이 지워지고 비로그인으로 보였다 — 서버 실패로 유효한 입력을 잃지 않는다는
- * 헌법 제7조 2항·제12조 4항과 어긋난다. 권한 판정은 서버가 요청마다 다시 하므로, 같은 계정이라는 것 말고는 바뀐 신호가
- * 없는 일상 확인(포커스·화면 복귀·재시도)에 한해 화면의 권한 표시를 다음 확인까지 유지한다.
+ * 권한은 서버가 요청마다 다시 판정한다. 화면의 권한 표시는 계정·권한 변경 신호가 없는 일상 확인에서만 유지한다.
  */
 export function isTransientAuthCheckFailure(error: unknown): boolean {
   const status = getHttpStatus(error);
@@ -111,7 +110,7 @@ export function AuthProvider({
    */
   const signInCheck = useRef<{ from: UserInfo | null } | null>(null);
   const requestEpoch = useRef(0);
-  const inFlightCheck = useRef<Promise<void> | null>(null);
+  const inFlightCheck = useRef<{ promise: Promise<void>; afterChange: boolean } | null>(null);
   /**
    * 이 탭이 직접 하는 로그인과 그 세대, 그리고 로그인이 끝나면(성공·실패·추가 인증 대기) 풀리는 약속 — 그동안의 일상 확인은 새로
    * 시작하지 않고 이것을 기다린다. 다른 신호·로그아웃이 세대를 넘긴 로그인은 결과를 버리므로 기다리지 않는다.
@@ -152,7 +151,7 @@ export function AuthProvider({
   }, [clearTransientRetry]);
 
   /** {@code signedInHere} 는 이 탭이 직접 한 로그인이 확정한 사용자다 — 로그인 화면이 스스로 전체 문서를 다시 받으므로 다시 열지 않는다. */
-  const commitUser = useCallback((nextUser: UserInfo | null, options?: { signedInHere?: boolean }) => {
+  const commitUser = useCallback((nextUser: UserInfo | null, options?: { signedInHere?: boolean; interruptedReissue?: boolean }) => {
     const previous = currentUser.current;
     const identityChanged = previous?.id !== nextUser?.id || previous?.esntlId !== nextUser?.esntlId;
     const authorizationChanged = previous?.authorizationVersion !== nextUser?.authorizationVersion;
@@ -163,7 +162,9 @@ export function AuthProvider({
       queryClient.clear();
     }
     if (identityChanged || !nextUser) {
-      purgeBoardDraftStorage();
+      if (nextUser) resetBoardDraftStorageForUser(nextUser);
+      else if (!options?.interruptedReissue) purgeBoardDraftStorage();
+      else if (previous) suspendBoardDraftStorage(previous);
       // 목록 조건(검색어 포함)도 사용자 귀속이다 — 다음 사용자가 이어받지 않게 함께 지운다.
       purgeSessionListState();
       // 화면 사이 대상 인계도 이전 계정이 고른 것이다 — 다시 연 화면이 그 대상으로 조회하지 않게 새 계정이 둔 것만 남긴다. 계정을 모르던
@@ -188,21 +189,17 @@ export function AuthProvider({
     setUser(nextUser);
   }, [queryClient]);
 
-  /**
-   * {@code afterChangeSignal} 은 다른 탭의 로그인이나 권한 변경 신호 뒤의 확인이다 — 계정이나 권한이 바뀌었을 수 있으므로
-   * 답을 받지 못해도 이전 사용자를 남기지 않는다(일시 장애 유지는 일상 확인에만 쓴다). 일시 장애였으면 일상 확인과 같은 재시도
-   * 일정에 올려, 회복되면 그때의 사용자를 확정한다(다른 계정이면 그 확정이 문서를 다시 연다).
-   */
-  const runAuthCheck = useCallback((afterChangeSignal: boolean): Promise<void> => {
+  // 재발급도 권한을 다시 확인한다. 일시 장애 때 기존 권한은 버리고 초안만 다음 확인까지 격리한다.
+  const runAuthCheck = useCallback((reason: 'routine' | 'change' | 'reissue'): Promise<void> => {
     if (typeof window === 'undefined') return Promise.resolve();
     if (mfaPending.current || awaitingSignIn.current) return Promise.resolve();
-    if (inFlightCheck.current) return inFlightCheck.current;
+    if (inFlightCheck.current) return inFlightCheck.current.promise;
     // 이 탭의 직접 로그인이 진행 중이면 일상 확인(창 복귀·온라인·화면 표시·재시도)은 새로 시작하지 않고 그 결과를 기다린다 — 새로
     //   시작하면 로그인이 밀려나 세션이 생겼는데도 실패 문구를 그리고 로그인 화면이 이동하지 않는다. 다른 탭의 로그인·로그아웃과 권한
     //   변경 신호 뒤의 확인은 그대로 로그인을 밀어낸다 — 그 신호가 로그인보다 새 사실이다. 이미 밀려난 로그인은 결과를 버리므로 기다리면
     //   그 사이의 확인(신호 뒤 재시도 포함)이 사라진다 — 지금 세대의 로그인만 기다린다.
     const pendingLogin = directLogin.current;
-    if (!afterChangeSignal && pendingLogin && pendingLogin.epoch === requestEpoch.current) return pendingLogin.settled;
+    if (reason === 'routine' && pendingLogin && pendingLogin.epoch === requestEpoch.current) return pendingLogin.settled;
     const epoch = ++requestEpoch.current;
     const pending = (async () => {
       try {
@@ -216,7 +213,7 @@ export function AuthProvider({
         if (isTransientAuthCheckFailure(error)) {
           // 답을 받지 못한 것은 세션이 끝났다는 답이 아니다 — 회복될 때까지 다시 묻는다. 일상 확인은 지금 상태와 작성 중 입력을 둔다.
           //   신호 뒤의 확인은 이전 사용자를 남기지 않되, 다시 묻지 않으면 다음 창 복귀까지 로그아웃된 모습으로 남는다.
-          if (afterChangeSignal) commitUser(null);
+          if (reason !== 'routine') commitUser(null, { interruptedReissue: reason === 'reissue' });
           scheduleTransientRetry();
           return;
         }
@@ -227,22 +224,22 @@ export function AuthProvider({
         if (epoch === requestEpoch.current) setLoading(false);
       }
     })();
-    inFlightCheck.current = pending;
+    inFlightCheck.current = { promise: pending, afterChange: reason === 'change' };
     void pending.finally(() => {
-      if (inFlightCheck.current === pending) inFlightCheck.current = null;
+      if (inFlightCheck.current?.promise === pending) inFlightCheck.current = null;
     });
     return pending;
   }, [clearTransientRetry, commitUser, scheduleTransientRetry]);
 
   const checkAuth = useCallback((options?: AuthCheckOptions): Promise<void> => {
-    if (!options?.afterAuthorizationChange) return runAuthCheck(false);
+    if (!options?.afterAuthorizationChange) return runAuthCheck('routine');
     // 진행 중인 일상 확인이 이 확인을 대신하지 않게 먼저 무효화한다.
     invalidateAuthCheck();
-    return runAuthCheck(true);
+    return runAuthCheck('change');
   }, [invalidateAuthCheck, runAuthCheck]);
 
   useEffect(() => {
-    checkAuthRef.current = () => runAuthCheck(false);
+    checkAuthRef.current = () => runAuthCheck('routine');
   }, [runAuthCheck]);
 
   // 화면 사이 인계는 둔 계정을 싣고 지금 계정의 것만 받는다(target-handoff) — 이 문서가 확정한 사용자를 알린다.
@@ -331,6 +328,7 @@ export function AuthProvider({
       queryClient.clear();
     };
     if (!currentUser.current && !pendingSignIn?.from) {
+      purgeBoardDraftStorage();
       if (pendingSignIn) fetchedWithOtherSession();
       setLoading(false);
       return;
@@ -406,10 +404,12 @@ export function AuthProvider({
     const refreshAuthorization = () => {
       if (document.visibilityState !== 'hidden') void checkAuth();
     };
-    const authorizationChanged = () => {
-      // A check begun before a mutation/403 can contain the old grants. Start a newer check.
+    const authorizationChanged = (event?: Event) => {
+      // 권한 변경을 확인하던 요청이 재발급을 일으켜도 그 확인의 폐기 조건을 유지한다.
+      const reissued = event instanceof CustomEvent && event.detail === 'session-reissued';
+      const afterChange = inFlightCheck.current?.afterChange;
       invalidateAuthCheck();
-      void runAuthCheck(true);
+      void runAuthCheck(reissued && !afterChange ? 'reissue' : 'change');
     };
     // [2026-10-01 결정 17] 다른 탭의 로그인·로그아웃을 따른다. 로그아웃은 '만료' 안내 없이 로그인 화면으로 보낸다 —
     //   사용자가 직접 한 일이다. 다시 로그인했으면 서버에 현재 사용자를 다시 묻는다.
@@ -429,7 +429,10 @@ export function AuthProvider({
         setLoading(true);
         signInCheck.current = { from: signInCheck.current?.from ?? currentUser.current };
         if (currentUser.current) commitUser(null);
-        else advanceAuthorizationRequestEpoch();
+        else {
+          purgeBoardDraftStorage();
+          advanceAuthorizationRequestEpoch();
+        }
         authorizationChanged();
         return;
       }

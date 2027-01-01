@@ -249,8 +249,7 @@ jobs:
   # 로컬 훅과 무관하게 required CI에서 gitleaks를 hard-fail로 실행한다.
   # 라이선스·가변 태그 노출을 피하려고 고정 버전 바이너리를 직접 내려받는다.
   secret-scan:
-    # full run의 초기 작업은 이 job과 분류 직후의 custom 두 layout을 포함해 20-runner 한도 안이다.
-    # 분류 직후 시작해 frontend 뒤 profile이 입장하기 전에 슬롯을 반납한다(ADR-0027).
+    # 분류 직후 실행 대상으로 올린다. 실제 시작 시점은 다른 검증과 공유하는 runner 여유에 달려 있다.
     needs: [change-scope]
     if: always()
     runs-on: ubuntu-latest
@@ -1099,9 +1098,7 @@ jobs:
           retention-days: 7
 
   reusable-custom:
-    # 두 layout은 분류 직후 시작해 frontend 가 끝나기 전까지 비어 있는 runner 를 쓴다(ADR-0027).
-    # 2026-09-30 backend 뒤로 옮긴 근거(secret-scan 과 슬롯 경합)는 secret-scan 이 분류 직후로,
-    # 제품 PIT 가 4슬롯으로 바뀌며 사라졌다. main 처음 5회 중 3회 이상이 15.2분보다 느리면 되돌린다.
+    # 각 조합은 독립된 프로젝트를 생성한다. 기본 두 layout과 결재·설문 런타임은 분류 직후 서로 기다리지 않고 실행할 수 있다.
     needs: [change-scope]
     if: "!cancelled() && needs.change-scope.result == 'success' && needs.change-scope.outputs['reusable-custom'] == 'true'"
     runs-on: ubuntu-latest
@@ -1109,8 +1106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux 실측에서 single-module이 더 길다. runner가 하나씩 열려도 긴 layout을 먼저 시작한다.
-        layout: [single-module, multi-module]
+        scenario: [approval-survey, single-module, multi-module]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -1133,20 +1129,17 @@ jobs:
       - name: Install source frontend tools for contract projection
         run: pnpm install --frozen-lockfile
         working-directory: frontend
-      - name: Generate and verify custom composition
-        run: node scripts/verify-project-composer.mjs --layout ${{ matrix.layout }}
       - name: Install Chromium for the custom runtime scenario
-        if: matrix.layout == 'single-module'
+        if: matrix.scenario == 'approval-survey'
         run: pnpm exec playwright install --with-deps chromium
         working-directory: frontend
-      - name: Generate and run the approval and survey composition
-        if: matrix.layout == 'single-module'
-        run: node scripts/verify-project-composer.mjs --layout single-module --runtime approval-survey
+      - name: Generate and verify custom composition
+        run: node scripts/verify-project-composer.mjs --layout ${{ matrix.scenario == 'approval-survey' && 'single-module --runtime approval-survey' || matrix.scenario }}
       - name: Retain custom composition verification
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: reusable-custom-verification-${{ matrix.layout }}
+          name: reusable-custom-verification-${{ matrix.scenario }}
           path: |
             build/reports/project-composer/*.json
             build/project-composer/jobs/*/report.json
@@ -1719,10 +1712,7 @@ jobs:
       # 슬롯 수와 선언 순서는 검증 강도가 아닌 벽시계 튜닝값이다(ADR-0044). 정본은 이 주석과 실측 profile
       # (config/pit-duration-profile.json)이고, 바꾸면 PR 설명에 실측 run id 를 남긴다 — ADR·DEC 는 만들지 않는다.
       # 필수 체크 계약은 max-parallel 이 양의 정수로 한 번 선언됐는지와 선언 순서가 profile 의 긴 순서인지만 본다.
-      # 6슬롯 근거: PIT 21범위 구성 뒤 full 실행 7건(39197910752·39211581858·39213303597·39241700358·39243734759·
-      # 39291663884·39294207891)에서 이 잡이 매번 마지막이었고(종료 중앙값 16.7분, 2등 reusable-base 14.9분), 9분 이후
-      # 꼬리 구간에는 runner 가 14개 이상 비어 있는데 PIT 는 4~6개만 돌았다. 종전 4슬롯은 분류 직후 custom 두 layout 이
-      # 입장할 슬롯을 남기려던 것(ADR-0027)인데 custom 은 약 7.8분에 끝나 꼬리가 아니다.
+      # 6슬롯은 긴 범위가 끝날 때까지 남는 runner를 활용한다(실측 39197910752·39211581858·39213303597·39241700358·39243734759·39291663884·39294207891).
       max-parallel: 6
       # 한 스코프가 깨져도 나머지를 끝까지 돌린다 — 어디까지 무너졌는지 한 번에 봐야 한다.
       fail-fast: false

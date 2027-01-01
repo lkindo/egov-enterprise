@@ -197,7 +197,7 @@ const SystemLogsPrivacyClient = () => {
                     resetOnEscape
                     showDraftNotice
                     onSearch={(keyword) => { setSearchKeyword(keyword); resetToPageOne(makeFilterKey(keyword, period, pageSize, sort)); }}
-                    onReset={() => { setSearchKeyword(''); setPeriod(EMPTY_PERIOD); setResetToken((token) => token + 1); resetToPageOne(makeFilterKey('', EMPTY_PERIOD, pageSize, sort)); }}
+                    onReset={handleResetAll}
                 >
                     <PeriodFilter
                         label="조회 기간(조회일시)"

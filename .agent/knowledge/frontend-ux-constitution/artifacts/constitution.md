@@ -34,7 +34,8 @@
 5. **초기 데이터 전략**: 인증된 초기 핵심 데이터는 TTFB, 최초 데이터 표시, loading 노출 시간, 중복 요청, route JavaScript와 캐시 회복을 비교해 이익이 있을 때 서버 prefetch 및 hydration을 사용한다. 상호작용 후 필요하거나 비핵심인 데이터는 client fetch를 사용할 수 있으며, 임의의 hydration 개수 quota를 두지 않는다. Server Component에서 클라이언트 훅을 직접 호출하지 않는다.
 6. **인증 세션 보안 모델 (Authentication Session Security)**: 프론트엔드가 소유하는 `accessToken`의 저장·전송·검증은 다음 규범을 준수하여 URL·클라이언트 저장소로의 자격증명 누출을 차단한다. 속성 예외는 아래 ①에 명시한 명시적 평문 local loopback 개발·검증의 `Secure` 미설정뿐이며 다른 환경으로 확대하지 않는다.
    - **① 토큰 저장소 격리**: `accessToken`은 모든 환경에서 `HttpOnly` + `SameSite=Strict`인 쿠키에만 저장한다. `Secure`는 기본값이자 운영·preview·staging·공유 개발 등 배포 환경의 필수 속성이다. `development`·`test` 실행이 서버 전용 opt-in을 명시하고 내부 URL, 원 요청 `Host`, forwarding protocol·host·접속자 주소가 모두 단일 평문 local loopback(`localhost`, `127.0.0.1`, `[::1]`)으로 일치할 때만 생략할 수 있으며, 증거가 누락·모호하면 `Secure`를 유지한다. `localStorage`·`sessionStorage` 등 JavaScript로 접근 가능한 저장소에 토큰을 보관하는 것을 엄격히 금지한다(XSS를 통한 토큰 탈취 차단).
-   - **② Same-Origin 프록시 경유**: 브라우저에서 백엔드로의 모든 API 호출은 동일 출처(same-origin) 프록시(클라이언트 `baseURL='/api/v1'` + `next.config.ts`의 `rewrites`)를 경유하며, 토큰은 미들웨어(`frontend/src/proxy.ts`)가 `Authorization: Bearer` 헤더로 주입한다. 브라우저 코드가 토큰 문자열을 직접 읽어 헤더에 싣지 않는다.
+   - **② Same-Origin 프록시 경유**: 브라우저의 백엔드 호출은 동일 출처로만 보낸다. 일반 API는 `/api/v1`에서 `proxy.ts`와 `next.config.ts`의 fallback rewrite를 거치고, 인증·세션은 전용 Route Handler가 처리한다. 세션의 Bearer 헤더는 서버에서만 구성하며 브라우저 코드가 토큰을 직접 읽지 않는다.
+     - 대용량 업로드는 일반 프록시의 본문 버퍼링을 피하도록 지정된 경로에서만 [스트리밍 처리기](../../../../frontend/src/lib/bff/streaming-multipart-proxy.ts)를 쓴다. 본문을 읽기 전에 출처·`Sec-Fetch-Dest`·인증·쿠키 요청의 CSRF·multipart 형식·선언 크기를 검사하고, 읽는 중에도 실제 크기 상한을 강제한다. 접속 주소는 일반 경로와 같은 신뢰 규칙으로 전달하고 백엔드 인가를 유지한다. [경로 검사](../../../../frontend/src/__tests__/cross-stack/server-upload-limits-contract.test.ts)는 각 경로의 파일이 있어도 공용 처리기를 실제로 거치는지까지 보장하지 않는다.
    - **③ 미들웨어 서명 검증(심층 방어)**: 페이지 접근 게이트인 미들웨어(`frontend/src/proxy.ts`)는 `accessToken` JWT의 서명과 만료(`exp`)를 Web Crypto(`crypto.subtle.verify`)로 실제 검증한다. 서명은 ES256 이며 개인키는 백엔드에만 두고 프록시에는 검증용 공개키(kid 키링)를 둔다([ADR-0060](../../../../docs/02-architecture/decisions/ADR-0060-asymmetric-jwt-signing.md)). `alg`는 `ES256` 하나만 받아 `alg=none` 및 대칭·비대칭 혼동(confusion) 공격을 차단한다. 2차 배포(2026-11-25)로 두 쪽의 HMAC 수용과 공유 비밀(`JWT_SECRET`)을 걷어 프록시에는 서명 비밀이 없다. 미들웨어 검증은 위조 토큰의 관리자 UI 셸 열람을 막는 심층 방어 계층이며, 토큰의 authoritative(최종 권위) 재검증은 백엔드가 수행한다. 또한 프록시(`frontend/src/proxy.ts`, Next 16의 구 미들웨어)는 `/admin` 의 모든 화면과 기능 권한이 등록된 화면을 서버가 돌려준 현재 권한 스냅샷과 등록된 정책으로 판정하며, 이 판정 대상 가운데 등록되지 않은 경로는 열지 않는다. 그 밖의 화면은 인증만으로 열린다. 이 화면 진입 게이트는 API 인가를 대체하지 않는다([ADR-0016](../../../../docs/02-architecture/decisions/ADR-0016-explicit-permissions-and-multiple-groups.md)).
    - **④ 쓰기 요청의 CSRF 토큰**: 쿠키 자격을 실은 쓰기 요청은 `XSRF-TOKEN` 쿠키와 같은 값을 `X-XSRF-TOKEN` 헤더로 보낸다([ADR-0038](../../../../docs/02-architecture/decisions/ADR-0038-credential-cookie-csrf-token.md)). 이 토큰 쿠키는 같은 출처 스크립트가 읽어야 하므로 `HttpOnly` 가 아니다 — ①의 `accessToken` 과 다른 쿠키이며 ①의 규범을 완화하지 않는다. `SameSite=Strict` 이고 `Secure` 는 세션 쿠키와 같은 설정을 따른다. SockJS 전송(`/ws/**`)은 사용자 정의 헤더를 실을 수 없어 이 요구에서 빠지며 서버가 허용 Origin 으로 검사한다. 서버 렌더링만 거친 화면의 첫 쓰기가 토큰 없이 나가지 않도록, 문서 응답에 토큰 쿠키가 없으면 프록시가 만든다.
 
@@ -54,7 +55,7 @@
 
 ### 제7조 (폼 및 데이터 입력)
 1. 저장·전송되는 데이터 입력 폼은 label, instruction, 유효성 검사, 오류 연결·발화, 제출 중복 방지, 입력 보존과 서버 계약 호환성을 갖춰야 한다. 프로젝트 표준 form hook/schema는 해당 조건에 맞는 mutation·복합 검증 폼에 사용하며 단순 검색·필터까지 기계적으로 강제하지 않는다.
-2. 오류는 문제가 있는 필드와 프로그램적으로 연결하고, 무엇이 잘못됐는지와 사용자가 할 수 있는 다음 행동을 명확히 제공한다. 서버 실패나 재인증 때문에 사용자의 유효한 입력을 소실해서는 안 된다.
+2. 오류는 문제가 있는 필드와 프로그램적으로 연결하고, 무엇이 잘못됐는지와 사용자가 할 수 있는 다음 행동을 명확히 제공한다. 같은 사용자와 세션이 유지되는 동안 서버 실패나 일시적 통신 장애로 유효한 입력을 잃지 않게 한다. 게시글 초안은 현재 문서의 메모리에만 두고 세션 만료·로그아웃·계정 전환 시 폐기한다. 토큰 재발급 성공 직후 사용자 확인이 일시적으로 끊기면 권한과 조회 캐시는 비우고 초안은 격리한다. 같은 계정·권한 버전을 확인한 경우에만 복구한다. 별도의 로그인·권한 변경 신호 뒤 사용자 확인에 실패하면 폐기한다([인증 상태 시험](../../../../frontend/src/contexts/__tests__/AuthContext.test.tsx)).
 
 ---
 
@@ -101,7 +102,7 @@
 1. 클라이언트 컴포넌트 렌더링 오류나 API 통신 장애 시, 전체 화면 백화현상(White Screen of Death)을 방어하기 위해 Error Boundary를 설치하되 위젯 단위의 과도한 파편화(에러 스파게티 UI)는 전면 금지한다.
 2. 경계는 route 수나 파일 수가 아니라 독립 복구 단위, query reset 범위, 인증·권한 경계와 사용자 과업의 연속성에 맞춘다. 동일한 복구 의미의 페이지별 복제를 금지한다.
 3. 재시도는 영향을 받은 query 또는 작업만 대상으로 하며, 완료된 mutation의 중복 실행이나 무관한 데이터의 전역 재요청을 일으켜서는 안 된다. 새 경계는 주입된 throw, reset, retry와 focus 복귀의 실행 테스트를 동반한다.
-4. initial empty, filtered-zero, 권한 없음, offline, 부분 실패, 서버 오류, unavailable 상태를 서로 구분한다. 실패를 데이터 없음으로 위장하거나 기존 유효 데이터와 작성 중 입력을 불필요하게 지우지 않는다.
+4. initial empty, filtered-zero, 권한 없음, offline, 부분 실패, 서버 오류, unavailable 상태를 서로 구분한다. 실패를 데이터 없음으로 위장하거나 기존 유효 데이터와 작성 중 입력을 불필요하게 지우지 않는다. 입력 보존 범위는 제7조 제2항을 따른다.
 
 ### 제13조 (낙관적 UI 및 Validation 거울 동기화)
 1. 낙관적 UI는 작업이 가역적이고 충돌·실패를 사용자가 이해할 수 있으며 안전하게 롤백할 수 있을 때만 사용한다. 권한·보안 설정, 파괴적·비가역 작업, 중복 실행 위험이 큰 작업은 명시적 근거가 없는 한 서버 확인 후 반영한다.

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RichTextEditorProps } from '@/components/ui/RichTextEditor';
 import { createBoardMediaFile, getBoardMediaReferences, type BoardMediaReference } from '@/lib/attachments/board-media';
 import { htmlToSemanticPlainText } from '@/lib/html-to-text';
-import { boardDraftMemoryStorage, buildBoardDraftStorageKey } from '@/lib/drafts/board-draft-storage';
+import { boardDraftMemoryStorage, buildBoardDraftStorageKey, suspendBoardDraftStorage, resetBoardDraftStorageForUser } from '@/lib/drafts/board-draft-storage';
 import { BoardRegistClient } from '../BoardRegistClient';
 
 const mocks = vi.hoisted(() => ({
@@ -185,7 +185,40 @@ afterEach(() => {
   boardDraftMemoryStorage.clear();
 });
 
+const writer = { id: 'writer', esntlId: 'writer-owner', authorizationVersion: 'test-v1' };
+
 describe('BoardRegistClient 본문 미디어 저장', () => {
+  it('재발급 뒤 사용자 재확인 중 격리한 본문 파일은 복구 후 자동 저장과 제출에도 남는다', async () => {
+    vi.useFakeTimers();
+    const key = buildBoardDraftStorageKey({
+      ownerId: writer.esntlId, boardId: 'BBSMSTR_AAAAAAAAAAAA', action: 'create', recordId: 'new',
+    });
+    const view = renderSubject();
+    const redraw = () => view.rerender(<QueryClientProvider client={view.client}>
+      <BoardRegistClient bbsId="BBSMSTR_AAAAAAAAAAAA" />
+    </QueryClientProvider>);
+    await act(async () => {});
+    fillTitle();
+    addMedia([picture()]);
+    await act(async () => { vi.advanceTimersByTime(3000); });
+    const file = boardDraftMemoryStorage.getFiles(key)[0];
+    expect(file).toBeInstanceOf(File);
+
+    suspendBoardDraftStorage(writer);
+    mocks.authenticated = false;
+    redraw();
+    expect(boardDraftMemoryStorage.getFiles(key)).toEqual([]);
+    resetBoardDraftStorageForUser(writer);
+    mocks.authenticated = true;
+    redraw();
+    await act(async () => { vi.advanceTimersByTime(3000); });
+    expect(boardDraftMemoryStorage.getFiles(key)[0]).toBe(file);
+    restoreRealTimers();
+    submit();
+    await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1));
+    expect(submittedMultipartData().getAll('files')[0]).toBe(file);
+  });
+
   it('SSR 초기값만 있는 비활성 상세 캐시도 수정 결과를 조회해 갱신한 뒤 이동하며 기존 첨부에 새 파일만 추가한다', async () => {
     const bbsId = 'BBSMSTR_AAAAAAAAAAAA';
     const pstSn = 7;
@@ -357,7 +390,7 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
     expect(screen.getByRole('textbox', { name: '게시글 제목' })).toHaveValue('기존 사용자 초안');
   });
 
-  it.each([true, false])('초안 복구 응답(%s)을 6초 기다려도 원본 파일을 보존하고 응답 뒤 저장을 재개한다', async (restore) => {
+  it.each([[true, false], [false, false], [true, true]])('초안 복구 응답(%s)과 격리(%s) 중 원본 파일을 보존하고 응답 뒤 저장을 재개한다', async (restore, interrupt) => {
     vi.useFakeTimers();
     let decide!: (value: boolean) => void;
     mocks.confirm.mockReturnValueOnce(new Promise<boolean>(resolve => { decide = resolve; }));
@@ -373,8 +406,22 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
     const initialData = { pstSn: 7, userId: 'writer-owner', pstTtl: '서버에 저장된 제목', pstCn: '<p>서버에 저장된 본문</p>' };
     boardDraftMemoryStorage.setItem(key, JSON.stringify(draft));
     boardDraftMemoryStorage.setFiles(key, [media.file]);
-    renderSubject({ pstSn: 7, initialData });
+    const view = renderSubject({ pstSn: 7, initialData });
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    if (interrupt) {
+      const redraw = () => view.rerender(<QueryClientProvider client={view.client}>
+        <BoardRegistClient bbsId="BBSMSTR_AAAAAAAAAAAA" pstSn={7} initialData={initialData} />
+      </QueryClientProvider>);
+      suspendBoardDraftStorage(writer);
+      mocks.authenticated = false;
+      redraw();
+      await act(async () => { decide(false); });
+      mocks.confirm.mockReturnValueOnce(new Promise<boolean>(resolve => { decide = resolve; }));
+      resetBoardDraftStorageForUser(writer);
+      mocks.authenticated = true;
+      redraw();
+      expect(mocks.confirm).toHaveBeenCalledTimes(2);
+    }
 
     await act(async () => { vi.advanceTimersByTime(6000); });
 

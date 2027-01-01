@@ -1,15 +1,11 @@
 package nuri.business.service.code;
 
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import nuri.business.core.service.BaseAbstractService;
 import nuri.business.domain.code.CommonCodeChange;
 import nuri.business.domain.code.CommonCodeChangeRepository;
-import nuri.business.domain.user.entity.User;
-import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.domain.user.repository.UserNameReader;
 import nuri.business.service.code.dto.CommonCodeChangeDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -21,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * 공통코드 변경 이력 조회(2026-09-27 DIP B5 F11). 기록은 {@link CommonCodeService} 가 변경과 같은 트랜잭션에서 한다.
+ * 공통코드 변경 이력 조회. 기록은 {@link CommonCodeService} 가 변경과 같은 트랜잭션에서 한다.
  *
  * <p>변경자는 이력의 esntlId 로 이름을 한 번에 찾는다(페이지 단위 한 번 조회). 연락처는 싣지 않는다.</p>
  */
@@ -30,11 +26,11 @@ import org.springframework.util.StringUtils;
 public class CommonCodeChangeService extends BaseAbstractService {
 
     private final CommonCodeChangeRepository changeRepository;
-    private final UserRepository userRepository;
+    private final UserNameReader userNames;
 
-    public CommonCodeChangeService(CommonCodeChangeRepository changeRepository, UserRepository userRepository) {
+    public CommonCodeChangeService(CommonCodeChangeRepository changeRepository, UserNameReader userNames) {
         this.changeRepository = required(changeRepository, "CommonCodeChangeRepository 는 null 일 수 없습니다");
-        this.userRepository = required(userRepository, "UserRepository 는 null 일 수 없습니다");
+        this.userNames = required(userNames, "UserNameReader 는 null 일 수 없습니다");
     }
 
     /**
@@ -52,15 +48,8 @@ public class CommonCodeChangeService extends BaseAbstractService {
                 : byClassification
                         ? changeRepository.findByChgTrgtTypeCdAndClsfCdOrderByCrtDtDescComCdChgHstrySnDesc("CLSF", clsfCd.trim(), pageable)
                         : changeRepository.findAllByOrderByCrtDtDescComCdChgHstrySnDesc(pageable);
-        List<String> actors = page.getContent().stream()
-                .map(CommonCodeChange::getChgUserIdntfr)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        Map<String, String> names = actors.isEmpty() ? Map.of()
-                : userRepository.findByEsntlIdIn(actors).stream()
-                        .filter(user -> user.getUserNm() != null)
-                        .collect(Collectors.toMap(User::getEsntlId, User::getUserNm, (first, ignored) -> first));
+        Map<String, String> names = userNames.findRecordedNames(
+                page.stream().map(CommonCodeChange::getChgUserIdntfr).toList());
         Function<CommonCodeChange, CommonCodeChangeDto> toDto = change -> new CommonCodeChangeDto(
                 change.getComCdChgHstrySn(), change.getChgTrgtTypeCd(), change.getChgTypeCd(),
                 change.getClsfCd(), change.getCdId(), change.getDtlCd(), change.getChgArtclNm(),
