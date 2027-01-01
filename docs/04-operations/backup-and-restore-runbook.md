@@ -483,6 +483,7 @@ docker run --rm --network none -i --entrypoint sh "$API_IMAGE_REF" \
   -c 'tar tzf - >/dev/null' < "$BACKUP_DIR/files.tar.gz"
 
 # 2) 애플리케이션만 내린다(DB 는 살려 둔다).
+#    api·frontend·edge 모두 restart: always이므로 5단계 전에 호스트나 Docker가 재시작됐으면 앱을 다시 내리고, 셸이 끝났으면 잠금을 다시 잡아 0)부터, 아니면 2)부터 다시 한다.
 "${COMPOSE[@]}" stop frontend api
 
 # 3) 백업 이후 생긴 객체가 남지 않도록 대상 DB를 새로 만든 뒤 복원한다.

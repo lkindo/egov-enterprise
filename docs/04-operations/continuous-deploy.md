@@ -229,6 +229,7 @@ svc() { docker ps -aq --filter "label=com.docker.compose.project=egov-service" -
    와 달리 데이터 본문까지 읽어, 잘린 덤프를 DB 를 지우기 전에 잡는다.
 4. **쓰기를 멈춘다.** `docker stop $(svc frontend)`·`docker stop $(svc api)` 를 따로 실행하고,
    `docker ps --filter label=com.docker.compose.project=egov-service` 에 api·frontend 가 없음을 확인한다.
+   api·frontend·edge 모두 `restart: always`이므로 4~6단계 도중 호스트나 Docker가 재시작됐으면 1단계의 백업 잠금을 다시 잡고 4단계부터 다시 한다. 6단계를 시작한 뒤였으면 5단계는 건너뛰고 6단계를 처음부터 한다.
 5. **지금 DB 를 떠 둔다.** 쓰기가 멈춘 뒤라 이 안전 덤프가 지금 상태 전부다.
    `docker exec "$(svc db)" sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > /opt/egov-service/backups/<KST 시각>-before-db-restore.dump`
    가 성공하고 파일이 비어 있지 않은지 본다. 이때 `deploy-state.json` 의 `current` 커밋도 적어 둔다.
