@@ -456,6 +456,46 @@ class InformalSanctionServiceTest {
         verify(commonCodeService).getCodesByGroup("COM075");
     }
 
+    @Test
+    @DisplayName("반려 처리는 병렬 결재자·신청자·참조자를 esntlId 오름차순으로 한 번에 먼저 잠근다")
+    void rejectionLocksPeerApplicantAndReferenceInAscendingOrder() {
+        InformalSanction sanction = InformalSanction.builder()
+                .ifmlAtrzSn(10L).aplcntId("USR_M").aprvrId("USR_Z").taskSeCd("C1")
+                .reqYmd("20260908").docTtl("반려 잠금 검증").aprvYn("A").atrzCycl(java.math.BigDecimal.ONE).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(sanction, "version", 1);
+        nuri.business.domain.informalsanction.InformalSanctionHistory history =
+                nuri.business.domain.informalsanction.InformalSanctionHistory.create(sanction);
+        nuri.business.domain.informalsanction.InformalSanctionDetail ownLine =
+                nuri.business.domain.informalsanction.InformalSanctionDetail.create(
+                        new nuri.business.domain.informalsanction.InformalSanctionDetailId(
+                                10L, java.math.BigDecimal.ONE, java.math.BigDecimal.ONE, "USR_Z"),
+                        nuri.business.domain.informalsanction.ApprovalStageKind.AGREEMENT, true);
+        nuri.business.domain.informalsanction.InformalSanctionDetail peerLine =
+                nuri.business.domain.informalsanction.InformalSanctionDetail.create(
+                        new nuri.business.domain.informalsanction.InformalSanctionDetailId(
+                                10L, java.math.BigDecimal.ONE, java.math.BigDecimal.ONE, "USR_A"),
+                        nuri.business.domain.informalsanction.ApprovalStageKind.AGREEMENT, true);
+        nuri.business.domain.informalsanction.InformalSanctionReference reference =
+                nuri.business.domain.informalsanction.InformalSanctionReference.designate(
+                        sanction, "USR_C", "USR_M", "owner-login", java.time.LocalDateTime.of(2026, 9, 8, 9, 0));
+
+        securityUtilMock.when(SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of("USR_Z"));
+        given(informalSanctionRepository.findByIdForUpdate(10L)).willReturn(Optional.of(sanction));
+        given(detailRepository.findRevision(10L, java.math.BigDecimal.ONE)).willReturn(List.of(ownLine, peerLine));
+        given(historyRepository.findById(new nuri.business.domain.informalsanction.InformalSanctionHistoryId(
+                10L, java.math.BigDecimal.ONE))).willReturn(Optional.of(history));
+        given(referenceRepository.findForDocuments(List.of(10L))).willReturn(List.of(reference));
+        given(userRepository.findByEsntlIdForUpdate(anyString())).willReturn(Optional.empty());
+
+        informalSanctionService.confirmInformalSanction(10L, "R", "보완 필요", 1);
+
+        org.mockito.InOrder order = inOrder(userRepository, eventPublisher);
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_A");
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_C");
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_M");
+        order.verify(eventPublisher).publishEvent(any(nuri.business.service.informalsanction.event.SanctionStatusChangedEvent.class));
+    }
+
     /** 권한 보유자 조회 스텁 — 실제 저장소처럼 넘긴 후보 가운데 보유자만 돌려준다(후보 인자를 잘못 넘기면 시험이 붉어지게, 2026-11-25 Codex 검토). */
     private static org.mockito.stubbing.Answer<java.util.List<String>> holdersAmong(java.util.Collection<String> holders) {
         return invocation -> {

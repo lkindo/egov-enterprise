@@ -202,6 +202,13 @@ class ApprovalReferenceNotificationIntegrationTest {
             }
             return result;
         }).when(users).findAllById(any());
+        org.mockito.Mockito.doAnswer(call -> {
+            String id = call.getArgument(0);
+            Integer rows = jdbc.queryForObject("SELECT count(*) FROM tb_user_info WHERE esntl_id=?", Integer.class, id);
+            return rows != null && rows > 0
+                    ? java.util.Optional.of(User.builder().esntlId(id).userId(id).userNm(id).userSttsCd("P").build())
+                    : java.util.Optional.empty();
+        }).when(users).findByEsntlIdForUpdate(any());
     }
 
     private int notificationCount(String receiver) {

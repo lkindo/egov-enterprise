@@ -77,6 +77,16 @@
       ]
     },
     {
+      "file": "board/listener/BoardEventListener.java",
+      "owner": "board",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
       "file": "board/listener/BoardUserDeletionCleanupListener.java",
       "owner": "board",
       "target": "user",
@@ -142,7 +152,6 @@
       "target": "user",
       "module": "business-core",
       "types": [
-        "nuri.business.domain.user.entity.User",
         "nuri.business.domain.user.repository.UserRepository"
       ]
     },
@@ -239,16 +248,6 @@
       "module": "business-core",
       "types": [
         "nuri.business.service.user.dto.UserSearchDto"
-      ]
-    },
-    {
-      "file": "informalsanction/InformalSanctionNotifier.java",
-      "owner": "informalsanction",
-      "target": "user",
-      "module": "business-core",
-      "types": [
-        "nuri.business.domain.user.entity.User",
-        "nuri.business.domain.user.repository.UserRepository"
       ]
     },
     {

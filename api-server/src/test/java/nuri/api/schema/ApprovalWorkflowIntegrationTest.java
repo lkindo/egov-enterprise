@@ -105,6 +105,10 @@ class ApprovalWorkflowIntegrationTest {
             }
             return result;
         });
+        when(users.findByEsntlIdForUpdate(any())).thenAnswer(call -> {
+            String id = call.getArgument(0);
+            return java.util.Optional.of(User.builder().esntlId(id).userId(id).userNm(id).userSttsCd("P").build());
+        });
         // 결재선 검증은 결재자의 결재 권한(APPROVAL_APPROVE)도 본다.
         when(users.findActiveEsntlIdsHoldingPermissionAmong(org.mockito.ArgumentMatchers.eq("APPROVAL_APPROVE"), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(holdersAmong(List.of(FIRST, SECOND, FINAL)));
         // 참조자는 결재 조회 권한으로 판정한다 — 결재자들도 조회 권한은 있다.
