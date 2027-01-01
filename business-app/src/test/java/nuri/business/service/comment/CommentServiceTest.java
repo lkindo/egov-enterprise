@@ -294,6 +294,10 @@ class CommentServiceTest {
 
         // then
         assertThat(id).isEqualTo(1L);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(eventPublisher, commentRepository);
+        order.verify(eventPublisher).publishEvent(any(nuri.foundation.core.event.PostCommentedEvent.class));
+        order.verify(commentRepository).save(any(Comment.class));
+        order.verify(eventPublisher).publishEvent(any(PostCommentCountChangedEvent.class));
     }
 
     @Test

@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import nuri.business.domain.community.CommunityRepository;
+import nuri.business.domain.community.CommunityUser;
 import nuri.business.domain.community.CommunityUserId;
 import nuri.business.domain.community.CommunityUserRepository;
 import nuri.business.domain.user.repository.UserRepository;
@@ -90,10 +91,20 @@ class CommunityDecisionConcurrencyIntegrationTest {
         SecurityContextHolder.clearContext();
         jdbc.update("DELETE FROM tb_cmnty_user_map WHERE cmnty_sn=?", community);
         jdbc.update("DELETE FROM tb_cmnty_info WHERE cmnty_sn=?", community);
-        if (deletedMember != null) jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", deletedMember);
-        if (operator != null) jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", operator);
-        for (String extra : extraUsers) jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", extra);
+        boolean hasNotificationTable = VendorTestSql.tableExists(jdbc, "tb_user_noti");
+        if (deletedMember != null) deleteFixtureUser(deletedMember, hasNotificationTable);
+        if (operator != null) deleteFixtureUser(operator, hasNotificationTable);
+        for (String extra : extraUsers) deleteFixtureUser(extra, hasNotificationTable);
         extraUsers.clear();
+    }
+
+    private void deleteFixtureUser(String esntlId, boolean hasNotificationTable) {
+        if (hasNotificationTable) {
+            jdbc.update(VendorTestSql.sql(jdbc,
+                    "DELETE FROM tb_sys_job WHERE job_se_nm='NOTIFICATION_DELIVERY' AND job_cn::jsonb->>'receiver'=?"), esntlId);
+            jdbc.update("DELETE FROM tb_user_noti WHERE rcvr_id=?", esntlId);
+        }
+        jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", esntlId);
     }
 
     @Test
@@ -124,20 +135,96 @@ class CommunityDecisionConcurrencyIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_cmnty_info WHERE cmnty_sn=?", Integer.class, community)).isEqualTo(1);
     }
 
+    @ParameterizedTest(name = "decision approves={0} while applicant is being deleted")
+    @ValueSource(booleans = {true, false})
+    void decisionWaitsForApplicantDeletionWithoutDeadlockOrFkError(boolean approve) throws Exception {
+        String applicant = "CA" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        extraUsers.add(applicant);
+        jdbc.update("""
+                INSERT INTO tb_user_info (esntl_id,user_id,pswd,user_nm,user_stts_cd,lck_yn)
+                VALUES (?,?,'unused-fixture-password','가입 신청자','P','N')
+                """, applicant, applicant.toLowerCase());
+        jdbc.update("""
+                INSERT INTO tb_cmnty_user_map (cmnty_sn,user_id,mbr_stts_cd,mngr_yn,use_yn)
+                VALUES (?,?,'A','N','Y')
+                """, community, applicant);
+
+        var locked = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        String session = "cmnty-dec-del-" + UUID.randomUUID();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<Void> deleting = executor.submit(() -> {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    userRepository.lockForDeletion(applicant);
+                    locked.countDown();
+                    await(resume);
+                    eventPublisher.publishEvent(new nuri.business.service.user.event.UserDeletionEvent(List.of(applicant)));
+                    jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", applicant);
+                });
+                return null;
+            });
+            assertThat(locked.await(15, TimeUnit.SECONDS)).as("applicant row lock is held").isTrue();
+            Future<RuntimeException> decision = executor.submit(() -> {
+                authenticate(approve);
+                try {
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        VendorTestSql.nameSession(jdbc, session);
+                        VendorTestSql.boundLockWait(jdbc, "20s");
+                        if (approve) service.approveMember(community, applicant);
+                        else service.rejectMember(community, applicant);
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                int waiting;
+                do {
+                    waiting = VendorTestSql.waitingSessions(jdbc, session);
+                    if (waiting == 0) Thread.sleep(20);
+                } while (waiting == 0 && System.nanoTime() < deadline);
+                assertThat(waiting).as("decision waits on tb_user_info row before locking membership").isEqualTo(1);
+            } finally {
+                resume.countDown();
+            }
+            deleting.get(20, TimeUnit.SECONDS);
+            RuntimeException failure = decision.get(20, TimeUnit.SECONDS);
+            assertThat(failure).isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_info WHERE esntl_id=?", Integer.class, applicant)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id=?",
+                Integer.class, community, applicant)).isZero();
+    }
+
     @Test
     void lateFirstJoinCannotReplaceACommittedApprovalOrCommitAnotherRequest() throws Exception {
-        // This scenario starts before any membership exists. The other tests begin with a request row.
-        // Use a community whose membership key never existed: a just-deleted row can stay behind as a ghost
-        // record that a locking read locks (SQL Server, measured 2026-11-04), which would queue the second
-        // join behind the paused first one instead of letting it commit first.
+        // Competing first joins for the same applicant serialize on the applicant's tb_user_info lock,
+        // so the second join sees the committed 'A' membership and fails with duplicate (409) without
+        // committing a duplicate operator notification.
         jdbc.update("DELETE FROM tb_cmnty_user_map WHERE cmnty_sn=?", community);
         jdbc.update("DELETE FROM tb_cmnty_info WHERE cmnty_sn=?", community);
         community = VendorTestSql.insertKey(jdbc, """
                 INSERT INTO tb_cmnty_info (cmnty_nm, reg_se_cd, use_yn)
                 VALUES ('최초 가입 경합', 'REGC01', 'Y')
                 """, "cmnty_sn");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_cmnty_user_map WHERE cmnty_sn=?", Integer.class, community))
-                .as("no membership row ever existed for this community").isZero();
+        operator = "OP" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+        jdbc.update("""
+                INSERT INTO tb_user_info (esntl_id,user_id,pswd,user_nm,user_stts_cd,lck_yn)
+                VALUES (?,?,'unused-fixture-password','가입 알림 운영자','P','N')
+                """, operator, operator.toLowerCase());
+        jdbc.update("""
+                INSERT INTO tb_cmnty_user_map (cmnty_sn,user_id,mbr_stts_cd,mngr_yn,use_yn)
+                VALUES (?,?,'P','Y','Y')
+                """, community, operator);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id=?",
+                Integer.class, community, USER_ID))
+                .as("no membership row ever existed for this applicant in this community").isZero();
         var absent = new CountDownLatch(1);
         var resumeLateJoin = new CountDownLatch(1);
         var id = new CommunityUserId(community, USER_ID);
@@ -166,8 +253,8 @@ class CommunityDecisionConcurrencyIntegrationTest {
         var lateService = new CommunityService(communityRepository, observedMemberships, queryFactory,
                 userRepository, templateAssignmentPolicy, observedPublisher);
 
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            Future<RuntimeException> lateJoin = executor.submit(() -> {
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<RuntimeException> firstJoin = executor.submit(() -> {
                 authenticateApplicant();
                 try {
                     new TransactionTemplate(transactionManager).executeWithoutResult(
@@ -181,33 +268,154 @@ class CommunityDecisionConcurrencyIntegrationTest {
             });
             try {
                 boolean ready = absent.await(15, TimeUnit.SECONDS);
-                if (!ready && lateJoin.isDone()) lateJoin.get(1, TimeUnit.SECONDS);
+                if (!ready && firstJoin.isDone()) firstJoin.get(1, TimeUnit.SECONDS);
                 assertThat(ready).as("the first join has finished its actual absence query").isTrue();
 
-                // These two proxied service calls each commit before the late request can save.
-                authenticateApplicant();
-                service.joinCommunity(community, USER_ID);
-                authenticate(true);
-                service.approveMember(community, USER_ID);
-                var approved = jdbc.queryForMap(
+                String competingSession = "community-competing-first-join";
+                Future<RuntimeException> competingJoin = executor.submit(() -> {
+                    authenticateApplicant();
+                    try {
+                        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                            VendorTestSql.nameSession(jdbc, competingSession);
+                            VendorTestSql.boundLockWait(jdbc, "20s");
+                            service.joinCommunity(community, USER_ID);
+                        });
+                        return null;
+                    } catch (RuntimeException failure) {
+                        return failure;
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+                try {
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                    int waiting;
+                    do {
+                        waiting = VendorTestSql.waitingSessions(jdbc, competingSession);
+                        if (waiting == 0) Thread.sleep(20);
+                    } while (waiting == 0 && System.nanoTime() < deadline);
+                    assertThat(waiting).as("the competing join waits on tb_user_info behind the first join").isEqualTo(1);
+                } finally {
+                    resumeLateJoin.countDown();
+                }
+
+                assertThat(firstJoin.get(20, TimeUnit.SECONDS)).isNull();
+                RuntimeException failure = competingJoin.get(20, TimeUnit.SECONDS);
+                var saved = jdbc.queryForMap(
                         "SELECT * FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id=?", community, USER_ID);
-                assertThat(approved.get("mbr_stts_cd")).isEqualTo("P");
-
-                resumeLateJoin.countDown();
-                RuntimeException failure = lateJoin.get(20, TimeUnit.SECONDS);
-
-                assertThat(jdbc.queryForMap(
-                        "SELECT * FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id=?", community, USER_ID))
-                        .as("the approved row and its audit must survive the late first join")
-                        .isEqualTo(approved);
+                assertThat(saved.get("mbr_stts_cd")).isEqualTo("A");
                 new ConflictResponseProbe().assertDuplicate(failure);
                 assertThat(committedLateRequests)
-                        .as("the rejected late join must not commit another notification request").isEmpty();
+                        .as("only the first join may commit notification requests for the operator")
+                        .allSatisfy(event -> assertThat(event.content()).contains("최초 가입 경합"))
+                        .filteredOn(event -> operator.equals(event.receiverEsntlId()))
+                        .hasSize(1);
+                // Verify the real operator received exactly one durable notification (not 0 vacuously, not 2 duplicated).
+                if (VendorTestSql.tableExists(jdbc, "tb_user_noti")) {
+                    Integer noticeCount = jdbc.queryForObject(
+                            "SELECT count(*) FROM tb_user_noti WHERE rcvr_id=? AND noti_ttl_nm='커뮤니티 가입 신청이 들어왔습니다' AND noti_cn LIKE '%최초 가입 경합%'",
+                            Integer.class, operator);
+                    assertThat(noticeCount).as("exactly one operator notification committed").isEqualTo(1);
+                }
             } finally {
                 resumeLateJoin.countDown();
                 SecurityContextHolder.clearContext();
             }
         }
+    }
+
+    @Test
+    void newCommunityUserEntityForcesInsertInsteadOfMergingOverExistingApprovedMembership() {
+        jdbc.update("UPDATE tb_cmnty_user_map SET mbr_stts_cd='P', mngr_yn='Y', use_yn='Y' WHERE cmnty_sn=? AND user_id=?",
+                community, USER_ID);
+        CommunityUser duplicate = CommunityUser.builder()
+                .id(new CommunityUserId(community, USER_ID))
+                .mngrYn("N")
+                .mbrSttsCd("A")
+                .useYn("Y")
+                .build();
+        assertThat(duplicate.isNew()).isTrue();
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+                status -> memberships.saveAndFlush(duplicate)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .satisfies(failure -> assertThat(
+                        VendorTestSql.isUniqueViolation((DataIntegrityViolationException) failure)).isTrue());
+        var saved = jdbc.queryForMap(
+                "SELECT mbr_stts_cd, mngr_yn FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id=?",
+                community, USER_ID);
+        assertThat(saved.get("mbr_stts_cd")).isEqualTo("P");
+        assertThat(saved.get("mngr_yn")).isEqualTo("Y");
+    }
+
+    @Test
+    void rejoinWaitsForBatchUserDeletionInAscendingUserOrderWithoutDeadlock() throws Exception {
+        String approver = "0A" + UUID.randomUUID().toString().replace("-", "").substring(0, 14); // '0A' < 'CA'
+        String applicant = "CA" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+        extraUsers.addAll(List.of(approver, applicant));
+        jdbc.update("""
+                INSERT INTO tb_user_info (esntl_id,user_id,pswd,user_nm,user_stts_cd,lck_yn)
+                VALUES (?,?,'unused-fixture-password','승인자','P','N'),
+                       (?,?,'unused-fixture-password','재가입자','P','N')
+                """, approver, approver.toLowerCase(), applicant, applicant.toLowerCase());
+        jdbc.update(VendorTestSql.sql(jdbc, """
+                INSERT INTO tb_cmnty_user_map (cmnty_sn,user_id,mbr_stts_cd,mngr_yn,use_yn,whdwl_ymd)
+                VALUES (?,?,'P','Y','Y',NULL),
+                       (?,?,'W','N','N',to_char(CURRENT_DATE,'YYYYMMDD'))
+                """), community, approver, community, applicant);
+
+        var locked = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        String session = "cmnty-rejoin-del-" + UUID.randomUUID();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            Future<Void> deleting = executor.submit(() -> {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    userRepository.lockForDeletion(approver);
+                    userRepository.lockForDeletion(applicant);
+                    locked.countDown();
+                    await(resume);
+                    eventPublisher.publishEvent(new nuri.business.service.user.event.UserDeletionEvent(List.of(approver, applicant)));
+                    jdbc.update("DELETE FROM tb_user_info WHERE esntl_id IN (?, ?)", approver, applicant);
+                });
+                return null;
+            });
+            assertThat(locked.await(15, TimeUnit.SECONDS)).as("batch deletion holds both user locks in order").isTrue();
+            Future<RuntimeException> rejoin = executor.submit(() -> {
+                var principal = CustomUserDetails.builder().userId(applicant.toLowerCase()).esntlId(applicant)
+                        .enabled(true).permissions(List.of()).build();
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+                try {
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        VendorTestSql.nameSession(jdbc, session);
+                        VendorTestSql.boundLockWait(jdbc, "20s");
+                        service.joinCommunity(community, applicant);
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                int waiting;
+                do {
+                    waiting = VendorTestSql.waitingSessions(jdbc, session);
+                    if (waiting == 0) Thread.sleep(20);
+                } while (waiting == 0 && System.nanoTime() < deadline);
+                assertThat(waiting).as("rejoin waits on tb_user_info before locking membership").isEqualTo(1);
+            } finally {
+                resume.countDown();
+            }
+            deleting.get(20, TimeUnit.SECONDS);
+            RuntimeException failure = rejoin.get(20, TimeUnit.SECONDS);
+            // Both accounts were deleted before rejoin got the lock: expect FK rejection (409), never deadlock (40P01).
+            assertThat(failure).isInstanceOf(DataIntegrityViolationException.class);
+            assertThat(failure.getMessage()).doesNotContain("40P01");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id IN (?, ?)",
+                Integer.class, community, approver, applicant)).isZero();
     }
 
     @ParameterizedTest(name = "first decision approves={0}")
