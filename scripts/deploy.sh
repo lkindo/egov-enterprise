@@ -378,6 +378,23 @@ if docker inspect egov-api >/dev/null 2>&1; then
     fi
 fi
 
+# 새 API 는 기동하면서 마이그레이션을 적용하고, 끝나야 정상이 된다. 마이그레이션이 바뀐 전환은 그 문장의 가장 긴 상한(30분)보다 길게
+# 기다린다. 그 밖의 전환은 기본 유예를 써서, 떠 있지만 응답하지 않는 앱을 일찍 실패로 판정하고 수신기가 직전 가동본으로 되돌리게 한다.
+# 정상인 가동본만 자기 마이그레이션을 모두 마쳤다고 볼 수 있다. 가동본이 없거나 정상이 아니거나 커밋을 비교하지 못하면 길게 기다린다.
+if [ -z "${API_HEALTH_START_PERIOD:-}" ]; then
+    read -r RUNNING_HEALTH RUNNING_REVISION RUNNING_GRACE <<< "$(docker inspect egov-api --format \
+        '{{.State.Health.Status}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.Config.Healthcheck.StartPeriod}}' 2>/dev/null)"
+    if [ "$RUNNING_HEALTH" = healthy ] && [ "$RUNNING_REVISION" = "$MANIFEST_REVISION" ]; then
+        # 같은 릴리스를 다시 올릴 때(재실행·자동 되돌리기) 유예가 달라지면 Compose 가 정상인 API 를 다시 만든다. 단위 없는 값은 나노초다.
+        [[ $RUNNING_GRACE == *[!0-9]* ]] || RUNNING_GRACE+=ns
+        export API_HEALTH_START_PERIOD=$RUNNING_GRACE
+    elif [ "$RUNNING_HEALTH" != healthy ] || ! git diff --quiet "$RUNNING_REVISION" "$MANIFEST_REVISION" -- \
+            ':(glob)**/src/main/resources/db/migration/**' 2>/dev/null; then
+        export API_HEALTH_START_PERIOD=35m
+        echo "마이그레이션이 바뀌었거나 가동본을 판정할 수 없어 API 시작 유예를 ${API_HEALTH_START_PERIOD}으로 늘립니다."
+    fi
+fi
+
 # 4. 검증한 immutable release 이미지로 Docker Compose 기동
 echo -e "${GREEN}Starting Verified Release Containers...${NC}"
 # docker-compose(v1) 는 GitHub 러너·최신 Docker 배포에서 제거됐다 — v2 서브커맨드를 쓴다.

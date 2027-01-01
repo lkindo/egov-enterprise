@@ -274,3 +274,44 @@ test('DEPLOY_DB_MODE=managed 는 번들 DB 덤프를 건너뛰고 managed 오버
   assert.equal(existsSync(join(fBad.root, 'docker.log')), false, '잘못된 모드는 docker 에 닿지 않는다');
   assert.deepEqual(fBad.deploys(), []);
 });
+
+test('deploy.sh 는 마이그레이션이 바뀌었거나 가동본을 믿을 수 없을 때만 API 시작 유예를 늘린다', { skip }, (t) => {
+  const f = fixture(t);
+  const read = name => readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const source = read('./deploy.sh');
+  const start = source.indexOf('if [ -z "${API_HEALTH_START_PERIOD:-}" ]; then'), end = source.indexOf('\nfi\n', start) + 4;
+  assert.ok(start > 0 && end > start && end < source.indexOf('up --no-build -d --wait'), '기동 전에 유예를 정한다');
+  // 가짜 조회는 형식 문자열의 자리를 채워 돌려준다(형식이 틀리면 자리가 남는다). 고른 값은 compose 처럼 자식 프로세스에서 읽는다.
+  const grace = (running, revision, preset) => {
+    const [health = '', label = '', period = '45s'] = running.split(' ');
+    const env = { ...process.env, HEALTH: health, LABEL: label, PERIOD: period, MANIFEST_REVISION: revision };
+    delete env.API_HEALTH_START_PERIOD;
+    if (preset) env.API_HEALTH_START_PERIOD = preset;
+    const result = spawnSync('bash', ['-c', `set -euo pipefail
+docker() {
+  [ "$1 $2 $3" = "inspect egov-api --format" ] && [ -n "$HEALTH" ] || return 1
+  printf '%s\\n' "$4" | sed -e "s/{{[.]State[.]Health[.]Status}}/$HEALTH/" -e "s/{{[.]Config[.]Healthcheck[.]StartPeriod}}/$PERIOD/" \\
+    -e "s/{{index [.]Config[.]Labels \\"org[.]opencontainers[.]image[.]revision\\"}}/$LABEL/"
+}
+${source.slice(start, end)}
+printf '\\n'; bash -c 'printf %s "\${API_HEALTH_START_PERIOD-default}"'`], { cwd: join(f.root, 'work'), encoding: 'utf8', env });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.split('\n').at(-1);
+  };
+  const c4 = f.addMain('c4', 'V2_1__slow.sql'), c5 = f.addMain('c5');
+  assert.equal(grace(`healthy ${f.c2}`, f.c3), 'default', '마이그레이션이 그대로면 응답 없는 앱을 일찍 판정한다');
+  assert.equal(grace(`healthy ${f.c3}`, c4), '35m');
+  assert.equal(grace(`healthy ${c4}`, c5), 'default');
+  // 유예가 바뀌면 compose 가 컨테이너를 다시 만든다. 같은 릴리스를 다시 올려도 정상인 API 는 그대로 둔다.
+  assert.equal(grace(`healthy ${c4} 35m0s`, c4), '35m0s');
+  assert.equal(grace(`healthy ${c4} 2100000000000`, c4), '2100000000000ns');
+  mkdirSync(join(f.root, 'work/api-server/src/main/resources/db/migration-tool'));
+  const tool = f.addMain('tool', '../migration-tool/V1__state.sql');
+  assert.equal(grace(`healthy ${c5}`, tool), 'default', '운영 Flyway 가 읽지 않는 폴더는 세지 않는다');
+  // 앞선 시도가 마이그레이션을 마치지 못했으면 커밋이 같아도 다시 돈다.
+  for (const running of [`starting ${c4}`, `unhealthy ${c4}`, `unhealthy ${c5}`, '', 'healthy ', `healthy ${'0'.repeat(40)}`]) assert.equal(grace(running, c5), '35m', running);
+  assert.equal(grace(`healthy ${f.c3}`, c4, '50m'), '50m', '운영자가 정한 값을 따른다');
+  for (const file of ['../docker-compose.prod.yml', '../docker-compose.observability.yml']) {
+    assert.match(read(file), /\/actuator\/health [^\n]*\n(?: {6}[^\n]*\n)*? {6}start_period: \$\{API_HEALTH_START_PERIOD:-45s\}\n/u, file);
+  }
+});
