@@ -177,7 +177,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 45s
+      # 마이그레이션은 기동 중에 돈다. 마이그레이션이 바뀐 배포는 scripts/deploy.sh 가 이 값을 늘린다.
+      start_period: ${API_HEALTH_START_PERIOD:-45s}
     # 운영 로그는 stdout 단독(logback-spring.xml)이며 외부 수집 스택 선택 전까지 json-file 롤링으로 디스크 고갈을 막는다(PD-OPS-001).
     logging:
       driver: json-file
