@@ -229,9 +229,10 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' })).toBeEnabled());
     });
 
-    it('접힘 상태에서는 적용된 조건 칩을 보여 주고 해제할 수 있다', async () => {
-      renderWithClient(<Component />);
+    it('2페이지에서 접힌 검색어 칩을 해제하면 기간을 유지하고 1페이지 이동까지 조회와 반출을 막는다', async () => {
+      const view = renderWithClient(<Component />);
       const input = await screen.findByRole('textbox', { name: label });
+      fireEvent.click(screen.getByRole('button', { name: '최근 1주' }));
       fireEvent.change(input, { target: { value: '칩테스트' } });
       fireEvent.click(screen.getByRole('button', { name: '조회' }));
 
@@ -240,9 +241,27 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
       details!.open = false;
       fireEvent(details!, new Event('toggle'));
 
-      const chipClear = await screen.findByRole('button', { name: '검색어: 칩테스트 해제' });
-      fireEvent.click(chipClear);
+      mocks.page = 2;
+      view.rerenderNode(<Component />);
+      const download = screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' });
+      await waitFor(() => expect(download).toBeEnabled());
+      const request = mocks[method].mock.calls.at(-1)?.[0];
+      expect(request).toMatchObject({
+        page: 2, [searchField]: '칩테스트', searchKeywordFrom: expect.any(String), searchKeywordTo: expect.any(String),
+      });
+      mocks[method].mockClear();
+      mocks.setPage.mockClear();
+
+      fireEvent.click(await screen.findByRole('button', { name: '검색어: 칩테스트 해제' }));
       await waitFor(() => expect(input).toHaveValue(''));
+      expect(mocks.setPage).toHaveBeenCalledWith(1);
+      expect(mocks[method]).not.toHaveBeenCalled();
+      expect(download).toBeDisabled();
+
+      mocks.page = 1;
+      view.rerenderNode(<Component />);
+      await waitFor(() => expect(mocks[method]).toHaveBeenCalledWith({ ...request, page: 1, [searchField]: '' }));
+      await waitFor(() => expect(download).toBeEnabled());
     });
   });
 
