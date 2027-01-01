@@ -121,10 +121,11 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
      160MiB(edge `/tmp` 128MB + 32MiB) 아래로 내리면 `deploy.sh` 가 배포를 멈춘다 — edge 가 받는 중인 요청 본문이 그 메모리에
      들어, 상한이 `/tmp` 에 가까우면 겹친 업로드에서 edge 가 OOM 으로 종료된다([실측](deployment-topology-boundary.md#4-업로드-본문과-컨테이너-메모리)).
      1GB 서버에서는 API 기동이 스왑 탓에 8~15분 걸려 기본 상태 점검(시작 유예 45초 뒤 10초 간격으로 12번 연속 실패하면 비정상,
-     약 165초)을 넘으므로, 이 파일에 `API_HEALTH_START_PERIOD=35m` 을 두고(overlay 에 `healthcheck.start_period` 가 있으면 그쪽이
-     우선한다) 아래 5번의 overlay 에서 api 의 `JAVA_OPTS` 로 힙을 물리 여유에 맞춰 줄인다(예: `-XX:MaxRAMPercentage=50
-     -XX:+UseSerialGC -XX:TieredStopAtLevel=1`) — 큰 힙이 스왑되면 GC 가 그것을 훑느라 기동이 더 늦어진다. 그래도 기동 검사의
-     5초 질의 제한을 넘겨 API 가 한 번 재시작되면 그 배포 잡은 실패하니, API 가 healthy 가 된 뒤 그 잡을 다시 돌린다.
+     약 165초)을 넘으므로, 이 파일에 `API_HEALTH_START_PERIOD=35m` 을 두고 아래 5번의 overlay 에서 api 의 `JAVA_OPTS` 로 힙을
+     물리 여유에 맞춰 줄인다(예: `-XX:MaxRAMPercentage=50 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`) — 큰 힙이 스왑되면 GC 가
+     그것을 훑느라 기동이 더 늦어진다. overlay 에 이미 둔 `healthcheck.start_period` 는 이 변수보다 우선하며, 변수를 모르는 앞선
+     릴리스로 되돌릴 수 있는 동안은 지우지 않는다. 그래도 기동 검사의 5초 질의 제한을 넘겨 API 가 한 번 재시작되면 그 배포 잡은
+     실패하니, API 가 healthy 가 된 뒤 그 잡을 다시 돌린다.
 5. 같은 서버의 다른 컨테이너와 컨테이너 이름·호스트 포트가 겹치면 서버에만 둔 overlay 를 `DEPLOY_COMPOSE_OVERLAY` 로
    지정한다(deploy.sh 와 수신기가 저장소 compose 뒤에 겹친다). API 컨테이너 이름(`egov-api`)은 deploy.sh 의 첨부 저장소
    검사가 찾는 이름이라 바꾸지 않는다. 예: 이미 `egov-postgres`·5432 를 쓰는 DB 가 있을 때
