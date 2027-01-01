@@ -177,6 +177,23 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
       });
     });
 
+    it.each(['검색어 지우기', '기간 필터 해제'])('0건 복구에서 %s는 다른 조건을 보존한다', async (action) => {
+      mocks[method].mockResolvedValue(makePage([]));
+      renderWithClient(<Component />);
+      const input = await screen.findByRole('textbox', { name: label });
+      const week = screen.getByRole('button', { name: '최근 1주' });
+      fireEvent.click(week);
+      fireEvent.change(input, { target: { value: '없음' } });
+      fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+      const recovery = await screen.findByTestId('empty-recovery-bar');
+      fireEvent.click(within(recovery).getByRole('button', { name: action }));
+
+      const keepPeriod = action === '검색어 지우기';
+      await waitFor(() => expect(input).toHaveValue(keepPeriod ? '' : '없음'));
+      expect(week).toHaveAttribute('aria-pressed', String(keepPeriod));
+    });
+
     it('전체 건수가 0이 아닌 빈 페이지(예: 범위 밖 목록 응답)에서는 복구 막대를 띄우지 않는다', async () => {
       mocks.page = 1;
       mocks[method].mockResolvedValue({ list: [], total: 25, page: 1, size: 10, totalPage: 3 });
