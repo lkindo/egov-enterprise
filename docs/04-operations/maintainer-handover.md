@@ -33,7 +33,7 @@
 |---|---|---|
 | 마이그레이션·엔티티·쿼리·빌드 파일을 바꾼다 | 인증 벤더의 증거가 낡는다(`VENDOR_EVIDENCE_STALE`). 바꾼 것을 모아 한 번에 증거를 다시 기록한다(벤더마다 수십 분). 2026-11-21 부터 PostgreSQL 외 인증을 멈춰 걸리지 않는다([중단과 재개](vendor-rerecord-batch.md#인증-중단과-재개)) | [다중 DB 설계 §7](../02-architecture/multi-database-composer-design.md#7-인증과-검증d-9-d-10), [벤더 원장](../../config/db-vendors.json) |
 | 새 Flyway 마이그레이션을 공유 OCI DB 에 적용한다 | 적용마다 승인을 받고 결과를 적용 로그에 남긴다 | [shared-oci-migration-apply-log.md](shared-oci-migration-apply-log.md) |
-| 운영 배포의 Flyway 기록 초안이 필요하다 | 커밋과 태그를 최신화한 뒤 연속된 실제 배포 두 건으로 `node scripts/migration-release-draft.mjs <직전_job_ID> <대상_job_ID>`를 실행한다(GitHub CLI 로그 읽기 필요). 수신기 완료 커밋을 대조해 추가 파일과 잡 종료 시각(UTC)을 출력한다. 대상 커밋의 버전 태그가 하나일 때만 표 초안을 제시한다. 실제 적용과 7일 관측은 별도 확인한다 | [릴리스 기록 규칙](migration-release-log.md#기록-규칙) |
+| 운영 배포의 Flyway 기록 초안이 필요하다 | 커밋과 태그를 최신화한 뒤 연속된 실제 배포 두 건으로 `node scripts/migration-release-draft.mjs <직전_job_ID> <대상_job_ID>`를 실행한다(GitHub CLI 로그 읽기 필요). 대상 ID만 주면 [배포 시점 DB 요약](continuous-deploy.md)을 확인한다. 두 ID를 주면 추가 파일과 잡 종료 시각(UTC)도 출력한다. 버전 태그 1개·추가 파일 중 최고 버전과 실측 일치·실패 이력과 미검증 CHECK 0건을 모두 확인해야 표 초안을 제시한다. 실제 적용과 7일 관측은 별도 확인한다 | [릴리스 기록 규칙](migration-release-log.md#기록-규칙) |
 | 게이트가 붉은데 원인을 모른다 | 검증 사각지대 런북의 판정 절차를 따른다. 로컬 훅은 빠른 피드백이고 병합 권위는 required CI 다 | [verification-blindspots.md](verification-blindspots.md), [.githooks/README.md](../../.githooks/README.md) |
 | 비밀 키를 바꾼다(JWT·암호화·MFA) | 키 교체 절차와 백업을 따른다 — 잃으면 암호문을 읽지 못한다 | [crypto-key-rotation.md](crypto-key-rotation.md), [mfa-operations.md](mfa-operations.md) |
 | 백업·복원 | 앱을 멈추지 않고 첨부 삭제만 보류한 한 스냅숏의 세트(덤프·첨부·manifest)로 받고(정지형은 선택) 훈련 도구로 복원을 확인한다 | [backup-and-restore-runbook.md](backup-and-restore-runbook.md) |
