@@ -120,8 +120,9 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    - 메모리가 작은 서버는 `API_MEM_LIMIT`(힙은 그 70%)·`FRONTEND_MEM_LIMIT`·`DB_MEM_LIMIT` 를 줄인다. `EDGE_MEM_LIMIT` 는
      160MiB(edge `/tmp` 128MB + 32MiB) 아래로 내리면 `deploy.sh` 가 배포를 멈춘다 — edge 가 받는 중인 요청 본문이 그 메모리에
      들어, 상한이 `/tmp` 에 가까우면 겹친 업로드에서 edge 가 OOM 으로 종료된다([실측](deployment-topology-boundary.md#4-업로드-본문과-컨테이너-메모리)).
-     1GB 서버에서는 API 기동이 스왑 탓에 8~15분 걸려 헬스 판정(30초 × 10회)을 넘으므로, 아래 5번의 overlay 에서 api 에
-     `healthcheck.start_period`(예: `25m`)를 주고 `JAVA_OPTS` 로 힙을 물리 여유에 맞춰 줄인다(예: `-XX:MaxRAMPercentage=50
+     1GB 서버에서는 API 기동이 스왑 탓에 8~15분 걸려 기본 상태 점검(시작 유예 45초 뒤 10초 간격으로 12번 연속 실패하면 비정상,
+     약 165초)을 넘으므로, 이 파일에 `API_HEALTH_START_PERIOD=35m` 을 두고(overlay 에 `healthcheck.start_period` 가 있으면 그쪽이
+     우선한다) 아래 5번의 overlay 에서 api 의 `JAVA_OPTS` 로 힙을 물리 여유에 맞춰 줄인다(예: `-XX:MaxRAMPercentage=50
      -XX:+UseSerialGC -XX:TieredStopAtLevel=1`) — 큰 힙이 스왑되면 GC 가 그것을 훑느라 기동이 더 늦어진다. 그래도 기동 검사의
      5초 질의 제한을 넘겨 API 가 한 번 재시작되면 그 배포 잡은 실패하니, API 가 healthy 가 된 뒤 그 잡을 다시 돌린다.
 5. 같은 서버의 다른 컨테이너와 컨테이너 이름·호스트 포트가 겹치면 서버에만 둔 overlay 를 `DEPLOY_COMPOSE_OVERLAY` 로
@@ -176,6 +177,13 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 실패로 끝낸다. 단 이번 전환에 마이그레이션(`api-server/src/main/resources/db/migration`)이 바뀌었으면 DB 가 이미 앞으로 갔을 수
 있어 앱만 되돌리지 않는다 — 그때는 4.1 절대로 DB 를 먼저 되돌린다. 첫 배포는 되돌릴 가동본이 없어 실패로만 끝난다. 자동
 되돌리기마저 실패했거나 마이그레이션 때문에 멈췄으면 아래 `--restore deployed` 로 맞춘다.
+
+API 의 시작 유예는 기본 45초다. 마이그레이션이 바뀐 전환, 첫 배포, 가동본이 정상이 아닌 전환은 `deploy.sh` 가 35분으로 늘린다 —
+마이그레이션 문장의 가장 긴 상한이 30분이라 그보다 길게 둔다. 더 긴 상한을 쓰는 마이그레이션을 넣으면 `deploy.sh` 의 값도 함께
+늘린다. 유예는 상한일 뿐이라 API 가 정상이 되면 바로 다음 단계로 가고, 마이그레이션이 실패해 API 가 종료되면 곧 실패로 끝난다.
+`deploy.env` 에 `API_HEALTH_START_PERIOD` 를 두면 모든 배포가 그 값을 쓴다. `deploy` 잡의 제한 45분에는 잠금 대기·덤프·이미지
+받기도 들어간다. 그 시간을 넘겨 실패했으면 마이그레이션이 아직 돌고 있을 수 있으니, DB 를 되돌리기 전에
+[오래 걸리는 마이그레이션의 확인 순서](database-optimization-guide.md#db-오류-응답과-timeout)를 먼저 따른다.
 
 - **배포가 실패해 서비스가 반쯤 바뀐 채일 때** — 마지막 성공 배포로 다시 맞춘다.
   `sudo -u egov-deploy /usr/local/bin/egov-deploy-receiver --restore deployed`

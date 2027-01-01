@@ -220,9 +220,10 @@ PostgreSQL 연결 풀에는 멈춘 연결을 놓아주는 소켓 읽기 제한(`
 
 - 기동 때 Flyway 가 쓰는 연결에서는 이 제한을 푼다([FlywayConnectionConfig](../../api-server/src/main/java/nuri/api/config/FlywayConnectionConfig.java)).
   마이그레이션 문장의 상한은 그 파일이 `statement_timeout` 으로 정하고, 정하지 않은 파일은 상한이 없다.
-- 마이그레이션이 길어져 api 상태 점검이 `unhealthy` 가 되면 `deploy.sh` 는 실패로 끝난다. API 컨테이너는 남아서 마이그레이션을 계속하고,
-  끝나면 `healthy` 로 바뀐다. 그동안 컨테이너를 다시 만들지 말고 `flyway_schema_history` 에 적용이 끝난 것을 확인한 뒤 배포를 다시
-  실행한다. 자동 배포가 되돌리는 조건은 [지속 배포 4절](continuous-deploy.md#4-되돌리기)에 있다.
+- 마이그레이션이 바뀐 배포에서 `deploy.sh` 는 API 시작 유예를 35분으로 늘린다. 그보다 길어져 api 상태 점검이 `unhealthy` 가 되면
+  `deploy.sh` 는 실패로 끝난다. API 컨테이너는 남아서 마이그레이션을 계속하고, 끝나면 `healthy` 로 바뀐다. 그동안 컨테이너를 다시
+  만들지 말고 `flyway_schema_history` 에 적용이 끝난 것을 확인한 뒤 배포를 다시 실행한다. 자동 배포가 되돌리는 조건은
+  [지속 배포 4절](continuous-deploy.md#4-되돌리기)에 있다.
 - 기동이 멈췄는데 `pg_stat_activity` 에 마이그레이션 문장이 없으면 DB 와의 연결이 응답 없이 끊긴 것이다. 그때는 API 컨테이너를 다시 시작한다.
 
 ### 변경 전후 비교
