@@ -21,6 +21,10 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    서버의 [수신기](../../scripts/deploy-receiver.sh)가 검증한 뒤 같은 커밋의 compose 파일로 번들 DB 를 덤프하고
    [deploy.sh](../../scripts/deploy.sh) 를 실행한다. 새 API 는 기동하면서 Flyway 마이그레이션을 적용한다.
 
+번들 PostgreSQL에서는 이미지와 서비스 상태를 확인한 뒤 읽기 전용으로 `public`의 Flyway 최신 성공 버전(설치 순서 기준)과 `installed_on` 원래 시각(시간대 정보 없음), 실패 이력 건수, 미검증 CHECK 수를 배포 리비전과 함께 남긴다.
+`node scripts/migration-release-draft.mjs <deploy_job_ID>`로 수신기의 완료 리비전과 대조한다. 관리형 DB, 과거 로그, 조회 실패, 중복·불일치 시 실측은 미확인이며 이 명령은 실패한다. 조회 실패만으로 서버를 되돌리지는 않는다.
+실패 이력이나 미검증 제약이 있으면 적용 상태를 별도 확인한다. 요약은 개별 제약의 정의·최초 적용 시각·7일 관측을 증명하지 않는다([릴리스 기록](migration-release-log.md#기록-규칙)).
+
 운영 시크릿(JWT·MFA·주민번호 키링, DB 비밀번호 등)은 서버 파일에만 있고 GitHub 에는 없다. 배포 키는 서버에서 수신기만
 실행하게 묶여 있고, 수신기는 main 이력에 있는 커밋과 이 저장소 소유자의 GHCR 이미지(`egov-api`·`egov-frontend`)만
 받는다. 첫 배포는 그때의 main 끝 커밋만 받고, 그 뒤로는 지금까지 배포한 가장 새 커밋보다 과거인 커밋을 건너뛴다. 그래서

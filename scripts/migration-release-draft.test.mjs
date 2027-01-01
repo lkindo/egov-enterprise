@@ -38,3 +38,16 @@ test('UTC 날짜와 근거 링크가 있는 검토용 초안만 만들고 순서
   assert.throws(() => draft(before, after, ['V1__bad|column.sql'], []));
   assert.throws(() => draft(before, after, [], []));
 });
+
+test('같은 리비전의 번들 DB 실측 한 건만 표시하고 과거 로그와 조회 실패는 미확인으로 둔다', () => {
+  const facts = 'latest=2.203 installed_on=2027-01-01T00:00:00 failed=0 unvalidated_checks=0';
+  const line = 'Flyway (public) ' + sha + ' ' + facts;
+  const read = text => deployment(job, run, text + '\n' + marker).database;
+  assert.equal(read('deploy\tstep\t2027-01-01T00:00:00Z ' + line + '\r'), facts);
+  assert.equal(read(line.replace('failed=0', 'failed=1')), facts.replace('failed=0', 'failed=1'));
+  for (const invalid of ['', 'unavailable', line.replace(sha, before.sha), line + '\n' + line,
+    line + ' extra', line.replace('2027-01-01', 'x'), line.replace('2.203', 'bad'), line.replace('failed=0', 'failed=-1')]) {
+    assert.equal(read(invalid), undefined);
+  }
+  assert.equal(deployment(job, run, marker + '\n' + line).database, undefined);
+});

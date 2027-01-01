@@ -1,4 +1,4 @@
-// GitHub 배포 잡의 완료 근거와 Git 파일 차이를 대조한다. DB 적용 여부는 운영자가 따로 확인한다.
+// 배포 시점의 DB 상태만으로 최초 적용 시각이나 관측 기간을 추론하지 않는다.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { versionTagsByCommit } from './release-main-history.mjs';
@@ -13,7 +13,12 @@ export function deployment(job, run, log) {
       || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+\/job\/\d+$/.test(job.html_url)) {
     throw new Error('수신기의 배포 완료 커밋과 성공한 main 배포 잡을 대조할 수 없습니다.');
   }
-  return { sha: job.head_sha, time: job.completed_at, url: job.html_url };
+  const reports = log.split(/\r?\n/).filter(line => line.includes('Flyway (public) '));
+  const report = reports.length === 1 && log.indexOf(reports[0]) < markers[0].index
+    ? reports[0].match(/(?:^|[ \t])Flyway \(public\) ([0-9a-f]{40}) (latest=\d+(?:\.\d+)* installed_on=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d failed=\d+ unvalidated_checks=\d+)$/)
+    : null;
+  const database = report?.[1] === job.head_sha ? report[2] : undefined;
+  return { sha: job.head_sha, time: job.completed_at, url: job.html_url, database };
 }
 
 export function draft(before, after, files, tags) {
@@ -24,6 +29,7 @@ export function draft(before, after, files, tags) {
   const list = files.join(', ');
   const evidence = '[배포 잡](' + after.url + ')';
   const lines = ['검토용 초안 — 두 배포의 연속 여부는 검사하지 않습니다. 중간 배포가 없는지, DB 최초 적용과 관측 완료 여부를 별도로 확인하세요.', before.sha + ' → ' + after.sha, after.time + ' ' + after.url];
+  lines.push('Flyway (public) ' + (after.database ?? '미확인'));
   const versions = tags.filter(tag => /^v\d+\.\d+\.\d+$/.test(tag));
   if (versions.length === 1) {
     lines.push(['', versions[0], after.time.slice(0, 10), 'production', list, evidence, ''].join(' | ').trim());
@@ -45,10 +51,16 @@ function readJob(id) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    const ids = process.argv.slice(2);
-    if (ids.length !== 2 || !ids.every(id => /^\d+$/.test(id))) {
-      throw new Error('사용법: node scripts/migration-release-draft.mjs <직전 배포 job ID> <대상 배포 job ID>');
+  function main(ids) {
+    if (![1, 2].includes(ids.length) || !ids.every(id => /^\d+$/.test(id))) {
+      throw new Error('사용법: node scripts/migration-release-draft.mjs [직전 배포 job ID] <대상 배포 job ID>');
+    }
+    if (ids.length === 1) {
+      const { sha, time, url, database } = readJob(ids[0]);
+      console.log(time, sha, url);
+      if (!database) throw new Error('Flyway (public) 미확인');
+      console.log('Flyway (public)', database);
+      return;
     }
     const [before, after] = ids.map(readJob);
     read('git', 'merge-base', '--is-ancestor', before.sha, after.sha);
@@ -56,6 +68,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const names = read('git', 'diff', '--name-only', '-z', '--diff-filter=A', '--relative=' + dir, before.sha, after.sha,
       '--', dir + '/V*.sql').split('\0').filter(Boolean);
     console.log(draft(before, after, names, versionTagsByCommit().get(after.sha) ?? []));
+  }
+  try {
+    main(process.argv.slice(2));
   } catch (error) {
     console.error(error.code || 'status' in error ? 'Git 이력과 배포 잡·로그 열람 가능 여부를 확인하세요.' : error.message);
     process.exitCode = 1;

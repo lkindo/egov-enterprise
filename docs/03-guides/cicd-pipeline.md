@@ -82,7 +82,7 @@ dependency-submission.yml (pull_request, contents:read)
 모집단과 점수를 근거로 두 scope를 분리했다. 상한 확대 대신 각 scope의 하한을 독립 적용한다.
 
 제품 PIT를 CI와 같은 조건으로 실행하려면 [CI 행렬](../../.github/workflows/ci.yml)의 `scope`·`classes`·`tests`·`threshold`를 그대로 쓴다.
-게시판은 `PIT_SCOPE`에 따라 자식 JVM의 컴파일 설정이 달라진다. 하한을 빼면 75%가 적용돼 게시판의 86% 기준을 재현하지 못한다.
+게시판·발송 및 운영·업무 처리 범위는 `PIT_SCOPE`에 따라 [자식 JVM의 컴파일 설정](../02-architecture/pitest-mutation-testing.md)이 달라진다. 하한을 빼면 75%가 적용돼 게시판의 86% 기준을 재현하지 못한다.
 
 ```powershell
 $env:PIT_SCOPE = 'business-app-board'
