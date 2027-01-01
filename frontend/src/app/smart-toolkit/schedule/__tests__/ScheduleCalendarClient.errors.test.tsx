@@ -80,7 +80,7 @@ vi.mock('@/app/components/ui/standard-modal', () => ({
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/services/business/schedule/deptScheduleService', () => ({
-  getDeptScheduleMonthList: vi.fn(),
+  deptScheduleService: { getDeptScheduleByRange: vi.fn() },
   getDeptSchedule: async (schdlSn: number) => mocks.scheduleRows.find((row) => row.schdlSn === schdlSn),
   createDeptSchedule: mocks.createSchedule,
   updateDeptSchedule: mocks.updateSchedule,

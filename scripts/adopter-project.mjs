@@ -2,7 +2,7 @@
 /** Explicit local registration; never modifies the original lock, projection or approval records. */
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, mkdirSync, readdirSync, openSync, readFileSync, renameSync, rmdirSync, writeFileSync, unlinkSync } from 'node:fs';
-import { dirname, resolve, sep } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADOPTION_REVIEW_PATH, UPSTREAM_INHERITED, adopterRegistrationSha256, assertRelinquishmentTarget, containedFile, generatedLockSha256,
   readVerifiedRelinquishment, upstreamInheritanceErrors, upstreamRelinquished } from './adoption-review.mjs';
@@ -191,8 +191,8 @@ function readDomainTree(directory, module, parts = []) {
 }
 
 // 사전 확인과 복사 직전에 같은 경로 검사를 한다. created를 넘긴 복사 단계에서만 폴더를 만든다.
-function domainDestination(root, { module, pkg }, created) {
-  const base = `${module}/src/main/java`;
+function domainDestination(root, { module, pkg, sourceSet = 'main' }, created) {
+  const base = `${module}/src/${sourceSet}/java`;
   let directory = root;
   for (const segment of [...base.split('/'), ...pkg.split('.')]) {
     directory = resolve(directory, segment);
@@ -213,7 +213,7 @@ function scaffoldDomain(name) {
   // 접미사를 붙여 Java 예약어와 Windows 장치명이 패키지 경로가 되지 않게 한다.
   const pkg = `local.${name.toLowerCase()}domain`;
   const java = (suffix, body) => ({ name: `${name}${suffix}.java`, content: `package ${pkg};\n\n${body}\n` });
-  return { module: 'business-app', pkg, sources: [
+  const main = { module: 'business-app', pkg, sources: [
     java('Draft', `public record ${name}Draft(String title) {
     public ${name}Draft {
         if (title == null || title.isBlank()) {
@@ -239,6 +239,38 @@ public final class ${name}Service {
     }
 }`),
   ] };
+  const tests = { module: main.module, pkg, sourceSet: 'test', sources: [
+    java('ServiceTest', `import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ${name}ServiceTest {
+    private final List<${name}Draft> saved = new ArrayList<>();
+    private final ${name}Service service = new ${name}Service(draft -> {
+        saved.add(draft);
+        return draft;
+    });
+
+    @Test
+    void savesOneDraftWithTrimmedTitle() {
+        var result = service.create("  Example  ");
+        assertEquals("Example", result.title());
+        assertEquals(List.of(result), saved);
+    }
+
+    @Test
+    void rejectsMissingTitleBeforeSaving() {
+        assertThrows(IllegalArgumentException.class, () -> service.create(null));
+        assertThrows(IllegalArgumentException.class, () -> service.create("  "));
+        assertTrue(saved.isEmpty());
+    }
+}`),
+  ] };
+  return [main, tests];
 }
 
 /** 여러 패키지를 한 번에 등록한다. 일부만 남으면 패키지 사이 참조가 끊어진다. */
@@ -247,7 +279,7 @@ export function addIndependentDomain(root, source, reason, moduleSources = [], t
   const register = copied => extendIndependentJava(root, reason, undefined, undefined, new Set(copied));
   if (scaffold !== undefined) {
     check(!source && !moduleSources.length && !trees.length, 'Cannot combine --scaffold with imports');
-    return installDomain(root, register, [scaffoldDomain(scaffold)]);
+    return installDomain(root, register, scaffoldDomain(scaffold));
   }
   return importDomain(root, register, source, moduleSources, trees);
 }
@@ -276,11 +308,12 @@ function importDomain(root, register, source, moduleSources = [], trees = []) {
 }
 
 function installDomain(root, register, packages) {
-  check(new Set(packages.map(entry => entry.pkg)).size === packages.length,
+  check(new Set(packages.map(entry => `${entry.sourceSet ?? 'main'}:${entry.pkg}`)).size === packages.length,
     'Specify distinct Java packages');
   for (const entry of packages) domainDestination(root, entry);
   const created = [];
   const copied = [];
+  const addedTests = [];
   try {
     // 부모를 먼저 복사해야 새 하위 패키지를 기존 파일로 오인하지 않는다.
     for (const entry of packages.sort((a, b) => a.pkg.length - b.pkg.length)) {
@@ -289,9 +322,13 @@ function installDomain(root, register, packages) {
         const target = resolve(directory, name);
         writeFileSync(target, content, { flag: 'wx' });
         copied.push(target);
+        if (entry.sourceSet === 'test') addedTests.push(target);
       }
     }
-    return register(copied);
+    // 시험도 실패 시 함께 철회한다. 운영 소스 등록에는 넣지 않는다.
+    if (!addedTests.length) return register(copied);
+    const paths = addedTests.map(file => relative(root, file).split(sep).join('/'));
+    return { ...register(copied.filter(file => !addedTests.includes(file))), addedTests: paths };
   } catch (error) {
     for (const file of copied) unlinkSync(file);
     for (const dir of created.reverse()) {

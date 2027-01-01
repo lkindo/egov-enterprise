@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   uploadFiles: vi.fn(),
   getFileList: vi.fn(),
   downloadFile: vi.fn(),
-  getDeptScheduleMonthList: vi.fn(),
+  getDeptScheduleByRange: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -32,7 +32,7 @@ vi.mock('@/services/foundation/file/FileService', () => ({
   },
 }));
 vi.mock('@/services/business/schedule/deptScheduleService', () => ({
-  getDeptScheduleMonthList: mocks.getDeptScheduleMonthList,
+  deptScheduleService: { getDeptScheduleByRange: mocks.getDeptScheduleByRange },
   createDeptSchedule: vi.fn(),
   updateDeptSchedule: vi.fn(),
   deleteDeptSchedule: vi.fn(),
@@ -66,7 +66,7 @@ describe('Schedule attachments', () => {
       { atchFileSn: 91, fileSn: 1, fileExtsn: 'pdf', fileMg: 1024, orignlFileNm: '회의자료.pdf' },
     ]);
     mocks.downloadFile.mockResolvedValue(undefined);
-    mocks.getDeptScheduleMonthList.mockResolvedValue([
+    mocks.getDeptScheduleByRange.mockResolvedValue([
       {
         schdlSn: 10,
         schdlNm: '분기 보고',
@@ -174,6 +174,7 @@ describe('Schedule attachments', () => {
     renderWithQuery(<ScheduleCalendarClient initialYmd="20261116" />);
 
     const rowButton = await screen.findByRole('button', { name: '분기 보고 일정 상세 보기' });
+    expect(mocks.getDeptScheduleByRange).toHaveBeenCalledWith('20261101', '20261212');
     fireEvent.click(rowButton);
 
     expect(await screen.findByText('회의자료.pdf')).toBeInTheDocument();

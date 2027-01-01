@@ -218,8 +218,9 @@ function javaProject(t) {
   return { root, file, get, put, java, add, hash, initialProfileText, manifest, lock, original };
 }
 
-test('업무 뼈대는 결속 해제 뒤 세 자료형만 등록하고 실패하면 추가 파일을 남기지 않는다', t => {
-  const { root, file, get, java, add, manifest, lock, original } = javaProject(t);
+test('업무 뼈대는 운영 자료형 세 개만 등록하고 서비스 시험까지 함께 만들거나 함께 철회한다', t => {
+  const { root, file, get, put, java, add, manifest, lock, original } = javaProject(t);
+  const testPath = 'business-app/src/test/java/local/expenseclaimdomain/ExpenseClaimServiceTest.java';
   const cli = fileURLToPath(new URL('./adopter-project.mjs', import.meta.url));
   const scaffold = (name, ...args) => JSON.parse(execFileSync(process.execPath,
     [cli, 'add-domain', '--root', root, '--scaffold', name, '--reason', '기관 경비 신청 업무의 초안과 서비스를 추가한다', ...args],
@@ -233,6 +234,7 @@ test('업무 뼈대는 결속 해제 뒤 세 자료형만 등록하고 실패하
   add('Unrelated');
   assert.throws(() => scaffold('ExpenseClaim'), /unrelated/i);
   assert.equal(existsSync(file('business-app/src/main/java/local/expenseclaimdomain')), false);
+  assert.equal(existsSync(file('business-app/src/test/java/local/expenseclaimdomain')), false);
   assert.deepEqual([get(REVIEW), get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], before);
   rmSync(file(java('Unrelated')));
   const result = scaffold('ExpenseClaim');
@@ -241,6 +243,15 @@ test('업무 뼈대는 결속 해제 뒤 세 자료형만 등록하고 실패하
   assert.match(get(paths[0]), /public record ExpenseClaimDraft\(String title\)/);
   assert.match(get(paths[1]), /ExpenseClaimDraft save\(ExpenseClaimDraft draft\)/);
   assert.match(get(paths[2]), /repository.save\(new ExpenseClaimDraft\(title\)\)/);
+  assert.deepEqual(result.addedTests, [testPath]);
+  assert.match(get(testPath), /class ExpenseClaimServiceTest/);
+  assert.match(get(testPath), /new ExpenseClaimService\(/);
+  assert.match(get(testPath), /assertThrows\(IllegalArgumentException.class/);
+  const collision = 'business-app/src/test/java/local/orderdomain/OrderServiceTest.java';
+  put(collision, '// existing test');
+  assert.throws(() => scaffold('Order'), /already exists/);
+  assert.equal(get(collision), '// existing test');
+  assert.equal(existsSync(file('business-app/src/main/java/local/orderdomain')), false);
   assert.equal(result.certificationEligible, false);
   assert.equal(result.environmentApproved, false);
   assert.throws(() => scaffold('ExpenseClaim'), /already exists/);
