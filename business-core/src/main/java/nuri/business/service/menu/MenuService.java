@@ -327,18 +327,6 @@ public class MenuService {
         return page.map(this::toManageDto);
     }
 
-    public List<MenuDto> selectMenuManageList(@NonNull BaseSearchDto searchVO) {
-        return selectMenuManagePage(searchVO).getContent();
-    }
-
-
-    public int selectMenuManageListTotCnt(@NonNull BaseSearchDto searchVO) {
-        String keyword = normalizedSearchKeyword(searchVO);
-        return (int) (keyword.isEmpty()
-                ? menuRepository.count()
-                : menuRepository.countByMenuNmContainingIgnoreCase(keyword));
-    }
-
     private static String normalizedSearchKeyword(BaseSearchDto searchVO) {
         String keyword = searchVO.getSearchKeyword();
         return keyword == null || keyword.isBlank() ? "" : keyword.trim();

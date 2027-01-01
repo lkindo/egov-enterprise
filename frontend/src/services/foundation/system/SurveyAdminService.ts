@@ -123,9 +123,10 @@ class SurveyAdminService extends ApiService {
   }
 
   /** 설문 삭제 */
-  async deleteSurvey(srvySn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deleteSurvey(srvySn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deleteSurveyOperation, {
       path: { srvySn },
+      query: { version },
       config,
     });
   }
@@ -169,9 +170,10 @@ class SurveyAdminService extends ApiService {
     });
   }
 
-  async deleteTemplate(srvyTmpltSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deleteTemplate(srvyTmpltSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deleteTemplateOperation, {
       path: { srvyTmpltSn },
+      query: { version },
       config,
     });
   }

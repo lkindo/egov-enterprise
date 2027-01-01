@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { getHttpStatus } from '@/lib/query/list-query-defaults';
+import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
 import { summarizeError } from '@/lib/safe-error-log';
 import { PagePagination } from '@/components/common/PagePagination';
 import { communityAdminService, type Community } from '@/services/foundation/system/CommunityAdminService';
@@ -209,6 +209,11 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
 
   const handleClose = async (community: Community) => {
     if (!canDelete || community.deletable !== true) return;
+    const { version } = community;
+    if (typeof version !== 'number') {
+      toast('커뮤니티 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      return;
+    }
     await closeFlight.runFor(community.cmntySn, async () => {
       try {
         const ok = await confirm({
@@ -218,12 +223,17 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
           variant: 'destructive',
         });
         if (!ok) return;
-        await communityAdminService.deleteCommunity(community.cmntySn);
+        await communityAdminService.deleteCommunity(community.cmntySn, version);
         toast('커뮤니티를 폐쇄했습니다.', 'success');
         if (editing?.cmntySn === community.cmntySn) startCreate();
         invalidate();
       } catch (error) {
         toast(extractErrorMessage(error, '커뮤니티 폐쇄에 실패했습니다.'), 'error');
+        if (isConflictError(error)) {
+          // 저장의 충돌 처리와 같다 — 그 변경 전에 떠난 목록 조회의 옛 버전을 남기지 않는다.
+          await queryClient.cancelQueries({ queryKey: communityKeys.adminListAll() });
+          invalidate();
+        }
       }
     });
   };

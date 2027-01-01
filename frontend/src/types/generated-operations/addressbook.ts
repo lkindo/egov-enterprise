@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { AddressBookDtoRequestSchema, AddressBookDtoResponseSchema, ApiResponseAddressBookDtoResponseSchema, ApiResponsePageResponseAddressBookDtoResponseSchema, ApiResponsePageResponseAddressBookUserSelectionDtoResponseSchema, PageResponseAddressBookDtoResponseSchema, PageResponseAddressBookUserSelectionDtoResponseSchema } from '../generated-zod/addressbook';
+import { AddressBookDeleteRequestRequestSchema, AddressBookDtoRequestSchema, AddressBookDtoResponseSchema, ApiResponseAddressBookDtoResponseSchema, ApiResponsePageResponseAddressBookDtoResponseSchema, ApiResponsePageResponseAddressBookUserSelectionDtoResponseSchema, PageResponseAddressBookDtoResponseSchema, PageResponseAddressBookUserSelectionDtoResponseSchema } from '../generated-zod/addressbook';
 
 export const getAddressBookOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -51,13 +51,13 @@ export const deleteAddressBookOperation = /*#__PURE__*/ (() => {
   id: "deleteAddressBook",
   method: "delete",
   path: "/api/v1/address-books/{adbkSn}",
-  requestKind: "none",
+  requestKind: "json",
   responseKind: "void",
-  requestRequired: false,
+  requestRequired: true,
   multipartParts: null,
   pathSchema: z.object({ "adbkSn": z.number().int() }).strict(),
   querySchema: null,
-  requestSchema: null,
+  requestSchema: AddressBookDeleteRequestRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],

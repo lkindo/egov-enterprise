@@ -157,7 +157,7 @@ class BoardMasterRepositoryTest {
 
         // 1. 화면은 검색 조건 없이 검색어만 보낸다 — 종전에는 이 경우 검색어가 무시돼 두 행이 모두 나왔다.
         BoardMasterSearchCondition condition = new BoardMasterSearchCondition();
-        condition.setSearchWrd("Searchable");
+        condition.setSearchWrd("sEARCHABLE");
         Page<BoardMasterSearchResult> results = boardMasterRepository.searchBoardMasters(condition, PageRequest.of(0, 10));
         assertThat(results.getContent()).extracting(BoardMasterSearchResult::getBbsId).containsExactly("BBS_TEST_002");
         assertThat(results.getTotalElements()).isEqualTo(1);

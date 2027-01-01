@@ -60,6 +60,7 @@ const POLL = {
   pollEndYmd: '20260831',
   pollKndCd: '001',
   pollDsuseYn: 'N',
+  version: 3,
   pollArticles: [
     { pollSn: 7, pollArtclSn: 71, pollArtclNm: '매우 만족', pollIemCo: 3 },
     { pollSn: 7, pollArtclSn: 72, pollArtclNm: '불만족', pollIemCo: 1 },
@@ -254,6 +255,16 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '설문 삭제' })).toBeEnabled());
   });
 
+  it('읽은 뒤 다른 사람이 고쳐 삭제가 거절되면(409) 최신 내용을 다시 읽고 화면에 머문다', async () => {
+    mocks.deletePoll.mockRejectedValueOnce({ response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } });
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '설문 삭제' }));
+
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.'));
+    await waitFor(() => expect(mocks.getPollDetail).toHaveBeenCalledTimes(2));
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
   it('삭제에 성공하면 목록으로 돌아간다 — 사라진 설문의 상세에 머무르지 않는다', async () => {
     const { client } = renderClient();
     const keys = [['admin-polls', 2], ['admin-survey-stats', 1], ['polls', 'participate', 'list']];
@@ -261,7 +272,7 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '설문 삭제' }));
 
-    await waitFor(() => expect(mocks.deletePoll).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(mocks.deletePoll).toHaveBeenCalledWith(7, 3));
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/admin/survey/hub?tab=manage'));
     for (const key of [...keys, ['poll-detail', 7]]) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
     expect(mocks.getPollDetail).toHaveBeenCalledTimes(1);

@@ -281,7 +281,7 @@ describe('온라인 투표 관리 — 수정·폐기·삭제', () => {
     expect(screen.getByRole('button', { name: '워크숍 장소 투표 수정' })).toBeDisabled();
     fireEvent.click(pending);
     expect(mocks.deletePoll).toHaveBeenCalledTimes(1);
-    expect(mocks.deletePoll).toHaveBeenCalledWith(7);
+    expect(mocks.deletePoll).toHaveBeenCalledWith(7, 3);
 
     rejectDelete(new Error('삭제 권한이 없습니다.'));
 
@@ -290,6 +290,15 @@ describe('온라인 투표 관리 — 수정·폐기·삭제', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("'점심 메뉴 투표' 투표를 삭제하지 못했습니다. 삭제 권한이 없습니다.");
     expect(mocks.success).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByRole('button', { name: '점심 메뉴 투표 삭제' })).toBeEnabled());
+  });
+
+  it('읽은 뒤 다른 사람이 고쳐 삭제가 거절되면(409) 목록을 다시 읽는다', async () => {
+    mocks.deletePoll.mockRejectedValueOnce({ response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } });
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '점심 메뉴 투표 삭제' }));
+
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.'));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
   });
 
   it('삭제에 성공하면 알리고 관리 목록과 참여 목록을 다시 읽는다 — 앞선 실패 안내는 걷힌다', async () => {
@@ -303,7 +312,7 @@ describe('온라인 투표 관리 — 수정·폐기·삭제', () => {
     fireEvent.click(screen.getByRole('button', { name: '점심 메뉴 투표 삭제' }));
 
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('투표를 삭제했습니다.'));
-    expect(mocks.deletePoll).toHaveBeenLastCalledWith(7);
+    expect(mocks.deletePoll).toHaveBeenLastCalledWith(7, 3);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await waitFor(() => {
       const keys = invalidatedKeys(invalidate);

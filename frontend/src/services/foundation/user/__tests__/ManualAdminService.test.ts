@@ -87,7 +87,7 @@ describe('ManualAdminService generated operation 계약', () => {
     const manual = makeManual({ onlnMnlSn: 55, onlnMnlNm: '수정된 매뉴얼' });
 
     await manualAdminService.updateManual(55, manual);
-    await manualAdminService.deleteManual(55);
+    await manualAdminService.deleteManual(55, 2);
 
     expect(client.requestRaw).toHaveBeenNthCalledWith(1, {
       url: 'help/manuals/55',
@@ -97,6 +97,7 @@ describe('ManualAdminService generated operation 계약', () => {
     expect(client.requestRaw).toHaveBeenNthCalledWith(2, {
       url: 'help/manuals/55',
       method: 'delete',
+      params: { version: 2 },
     });
   });
 

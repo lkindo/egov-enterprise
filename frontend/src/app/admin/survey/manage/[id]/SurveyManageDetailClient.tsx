@@ -16,6 +16,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { SurveyFormDialog } from '../SurveyFormDialog';
 import { failureMessage } from '@/lib/safe-error-log';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useAuth } from '@/contexts/AuthContext';
 import { canManagePoll } from '../../poll-permissions';
 import { getPollStatus, POLL_STATUS_LABEL, type PollPeriod } from '@/lib/poll-status';
@@ -87,6 +88,12 @@ export default function SurveyManageDetailClient() {
      */
     const handleDelete = async () => {
         if (deleteFlight.isRunning() || isEditing) return;
+        // 확인 창이 말한 내용의 버전이다 — 확인하는 동안 다시 읽은 값으로 바꾸지 않는다.
+        const version = poll?.version;
+        if (typeof version !== 'number') {
+            toastError('설문 버전 정보를 확인할 수 없습니다. 화면을 새로고침한 뒤 다시 시도해 주세요.');
+            return;
+        }
 
         const ok = await confirm({
             title: '설문 삭제',
@@ -99,7 +106,7 @@ export default function SurveyManageDetailClient() {
         await deleteFlight.run(async () => {
             setDeleteError(null);
             try {
-                await pollUserService.deletePoll(pollSn);
+                await pollUserService.deletePoll(pollSn, version);
                 success('설문을 삭제했습니다.');
                 // 목록으로 이동하기 전에 활성 상세 조회를 제거하면 다시 마운트되며 삭제된 설문을 조회한다.
                 const detail = { queryKey: surveyKeys.pollDetail(pollSn), exact: true };
@@ -110,6 +117,7 @@ export default function SurveyManageDetailClient() {
                 ]);
                 router.push('/admin/survey/hub?tab=manage');
             } catch (e) {
+                if (isConflictError(e)) void refetch();
                 const message = failureMessage(e, '설문 삭제에 실패했습니다.');
                 setDeleteError(message);
                 toastError(message);

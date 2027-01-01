@@ -150,6 +150,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         assertThat(complete.complete()).isTrue();
         assertThat(complete.groups()).hasSize(2);
         assertThat(service.users("T_",0,1).getContent()).hasSize(1);
+        assertThat(service.users("t_multi_user",0,10).getTotalElements()).isEqualTo(1);
         assertThatThrownBy(() -> service.replaceMemberships("T_MULTI_USER",new ReplaceGroups(assignments(List.of("T_MULTI_A")),"시험 사유",complete.version(),false)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(service.memberships("T_MULTI_USER")).isEqualTo(complete);
@@ -500,17 +501,8 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         long auditsBeforeInvalid=jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry",Long.class);
         assertThatThrownBy(() -> service.replaceGrants(group,new ReplaceGrants(List.of(operation,childGrant,leafGrant),"시험 사유",beforeInvalid.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
-        assertThatThrownBy(() -> service.replaceNavigationGrants(group,List.of(child,leaf),beforeInvalid.version()))
-                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(service.group(group)).isEqualTo(beforeInvalid);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry",Long.class)).isEqualTo(auditsBeforeInvalid);
-
-        replaceGrants(group,complete);
-        long beforeCompatibility=jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry WHERE authrt_cd=? AND chg_type_cd='REMOVE'",Long.class,group);
-        service.replaceNavigationGrants(group,List.of(child,leaf),service.group(group).version());
-        assertThat(service.group(group).grants()).containsExactly(operation);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry WHERE authrt_cd=? AND chg_type_cd='REMOVE'",Long.class,group))
-                .isEqualTo(beforeCompatibility+3);
 
         replaceGrants(group,complete);
         jdbc.update("UPDATE tb_menu_info SET use_yn='N' WHERE menu_sn=?",root);
@@ -519,8 +511,6 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         assertThat(service.group(group).grants()).containsExactlyInAnyOrderElementsOf(withAnotherOperation);
         assertThat(jdbc.queryForObject("SELECT use_yn FROM tb_menu_info WHERE menu_sn=?",String.class,root)).isEqualTo("N");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_cd=? AND authrt_type_cd='NAVIGATION'",Long.class,group)).isEqualTo(3);
-        service.replaceNavigationGrants(group,List.of(root,child,leaf),service.group(group).version());
-        assertThat(service.group(group).grants()).containsExactlyInAnyOrderElementsOf(withAnotherOperation);
 
         var beforeMove=service.group(group);
         List<Grant> afterMove=withAnotherOperation.stream().filter(grant -> !grant.equals(childGrant)).toList();
@@ -559,7 +549,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
     private void verifyExplicitMenuGrantCreationRevocationAndDeletion() {
         var before=service.group("ROLE_ADMIN");
         List<Grant> operations=before.grants().stream().filter(grant -> "OPERATION".equals(grant.type())).toList();
-        service.replaceNavigationGrants("ROLE_ADMIN",List.of(),before.version());
+        replaceGrants("ROLE_ADMIN",operations);
         assertThat(service.group("ROLE_ADMIN").grants()).containsExactlyElementsOf(operations);
         Long menu=transaction.execute(status -> {
             Long id=VendorTestSql.insertKey(jdbc,"INSERT INTO tb_menu_info(menu_nm,menu_ordr,use_yn) VALUES('권한 전환 시험 메뉴',1,'Y')","menu_sn");

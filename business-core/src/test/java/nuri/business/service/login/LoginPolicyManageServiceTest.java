@@ -483,8 +483,7 @@ class LoginPolicyManageServiceTest {
         updateVersioned(LoginPolicyDto.builder().userId("USER1").lmtYn("N").otpUseYn("N").build());
         verify(sensitiveAudit).recordMutation("LOGIN_POLICY_UPDATE", "ESNTL_USER1");
 
-        given(loginPolicyRepository.existsById("USER1")).willReturn(true);
-        loginPolicyManageService.deleteLoginPolicy(LoginPolicyDto.builder().userId("USER1").build());
+        loginPolicyManageService.deleteLoginPolicy(LoginPolicyDto.builder().userId("USER1").version(0).build());
         verify(sensitiveAudit).recordMutation("LOGIN_POLICY_DELETE", "ESNTL_USER1");
 
         // 사용자는 있지만 정책이 이미 없는 멱등 삭제(두 관리자가 함께 해제한 경우)는 변경이 아니다.
@@ -967,16 +966,22 @@ class LoginPolicyManageServiceTest {
     }
 
     @Test
-    @DisplayName("삭제: 사용자 ID 로 실제 삭제를 호출한다")
-    void deleteRemovesPolicyById() {
+    @DisplayName("삭제: 화면이 읽은 버전이 없거나(400) 낡았으면(409) 지우지 않고, 지금 버전이면 지운다")
+    void deleteRemovesOnlyTheVersionTheOperatorSaw() {
         authenticate("policy-manager", "LOGIN_POL_DELETE");
-        LoginPolicyDto dto = LoginPolicyDto.builder().userId("tester").build();
+        givenPolicyUser("tester");
+        LoginPolicy policy = versioned(LoginPolicy.builder().userId("tester").lmtYn("Y").otpUseYn("N").build());
+        given(loginPolicyRepository.findById("tester")).willReturn(Optional.of(policy));
 
-        loginPolicyManageService.deleteLoginPolicy(dto);
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, assertThrows(BusinessException.class, () -> loginPolicyManageService
+                .deleteLoginPolicy(LoginPolicyDto.builder().userId("tester").build())).getErrorCode());
+        assertEquals(CommonErrorCode.CONCURRENT_MODIFICATION, assertThrows(BusinessException.class, () -> loginPolicyManageService
+                .deleteLoginPolicy(LoginPolicyDto.builder().userId("tester").version(1).build())).getErrorCode());
+        verify(loginPolicyRepository, never()).delete(any());
+        verifyNoInteractions(sensitiveAudit);
 
-        // `removed call to deleteById` 뮤턴트가 여기서 죽는다 —
-        // 호출이 사라지면 "삭제했다" 는 응답과 달리 정책이 그대로 남는다.
-        verify(loginPolicyRepository).deleteById("tester");
+        loginPolicyManageService.deleteLoginPolicy(LoginPolicyDto.builder().userId("tester").version(0).build());
+        verify(loginPolicyRepository).delete(policy);
     }
 
     @ParameterizedTest
@@ -1088,15 +1093,17 @@ class LoginPolicyManageServiceTest {
     @DisplayName("정확한 삭제 permission은 다른 사용자의 로그인 정책 삭제를 허용한다")
     void deleteAllowsExactPermissionForAnotherUsersPolicy() {
         authenticate("policy-manager", "LOGIN_POL_DELETE");
-        LoginPolicyDto dto = LoginPolicyDto.builder().userId("policy-target").build();
+        LoginPolicyDto dto = LoginPolicyDto.builder().userId("policy-target").version(0).build();
         given(userRepository.findByUserId("policy-target")).willReturn(Optional.of(
                 User.builder().userId("policy-target").esntlId("ESNTL_policy-target").userNm("대상").build()));
+        LoginPolicy policy = versioned(LoginPolicy.builder().userId("policy-target").lmtYn("Y").otpUseYn("N").build());
+        given(loginPolicyRepository.findById("policy-target")).willReturn(Optional.of(policy));
 
         loginPolicyManageService.deleteLoginPolicy(dto);
 
-        // [2026-11-25] 실제로 지운 경우만 커밋 감사를 남기므로 지우기 전에 행이 있었는지 본다.
-        verify(loginPolicyRepository).existsById("policy-target");
-        verify(loginPolicyRepository).deleteById("policy-target");
+        // 실제로 지운 경우만 커밋 감사를 남기므로 지우기 전에 행을 읽는다.
+        verify(loginPolicyRepository).findById("policy-target");
+        verify(loginPolicyRepository).delete(policy);
         verifyNoMoreInteractions(loginPolicyRepository);
         // [GAP-SEC-006] 대상 사용자가 있으면 그 사용자 식별자로 보호 계정 가드를 부른다. 삭제는 제한을 풀 뿐이라
         //   활성 권한관리자를 줄이지 않으므로 마지막 관리자 보호(managerCount)는 부르지 않는다.
@@ -1208,13 +1215,15 @@ class LoginPolicyManageServiceTest {
         BusinessException denied = assertThrows(BusinessException.class, () -> loginPolicyManageService.deleteLoginPolicy(
                 LoginPolicyDto.builder().userId(PROTECTED_LOGIN).build()));
         assertEquals(CommonErrorCode.ACCESS_DENIED, denied.getErrorCode());
-        verify(loginPolicyRepository, never()).deleteById(any());
+        verifyNoInteractions(loginPolicyRepository);
 
-        loginPolicyManageService.deleteLoginPolicy(LoginPolicyDto.builder().userId(ORDINARY_LOGIN).build());
+        LoginPolicy ordinary = versioned(LoginPolicy.builder().userId(ORDINARY_LOGIN).lmtYn("Y").otpUseYn("N").build());
+        given(loginPolicyRepository.findById(ORDINARY_LOGIN)).willReturn(Optional.of(ordinary));
+        loginPolicyManageService.deleteLoginPolicy(LoginPolicyDto.builder().userId(ORDINARY_LOGIN).version(0).build());
 
         var order = inOrder(protectedAccountGuard, loginPolicyRepository);
         order.verify(protectedAccountGuard).authorizeProtectedAccountChange(ORDINARY_ESNTL);
-        order.verify(loginPolicyRepository).deleteById(ORDINARY_LOGIN);
+        order.verify(loginPolicyRepository).delete(ordinary);
         verify(protectedAccountGuard).authorizeProtectedAccountChange(PROTECTED_ESNTL);
         verifyNoMoreInteractions(protectedAccountGuard);
     }
@@ -1245,7 +1254,7 @@ class LoginPolicyManageServiceTest {
 
         assertDoesNotThrow(() -> loginPolicyManageService.deleteLoginPolicy(LoginPolicyDto.builder().userId("ghost").build()));
 
-        verify(loginPolicyRepository).deleteById("ghost");
+        verifyNoInteractions(loginPolicyRepository);
         verifyNoInteractions(protectedAccountGuard);
     }
 

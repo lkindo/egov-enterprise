@@ -7,5 +7,5 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface SurveyTemplateRepository extends JpaRepository<SurveyTemplate, Long> {
-    Page<SurveyTemplate> findBySrvyTmpltTypeCdContaining(String keyword, Pageable pageable);
+    Page<SurveyTemplate> findBySrvyTmpltTypeCdContainingIgnoreCase(String keyword, Pageable pageable);
 }

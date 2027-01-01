@@ -121,7 +121,7 @@ class SentMailRepositoryTest {
     @Test
     @DisplayName("발송 메일 검색 테스트 - 제목 (1)")
     void searchSentMails_Subject() {
-        Page<SentMail> result = sentMailRepository.searchSentMails(null, "1", "Subject", null, PageRequest.of(0, 10));
+        Page<SentMail> result = sentMailRepository.searchSentMails(null, "1", "sUBJECT", null, PageRequest.of(0, 10));
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getEmlTtl()).contains("Subject");
     }
@@ -129,7 +129,7 @@ class SentMailRepositoryTest {
     @Test
     @DisplayName("발송 메일 검색 테스트 - 내용 (2)")
     void searchSentMails_Content() {
-        Page<SentMail> result = sentMailRepository.searchSentMails(null, "2", "Special", null, PageRequest.of(0, 10));
+        Page<SentMail> result = sentMailRepository.searchSentMails(null, "2", "sPECIAL", null, PageRequest.of(0, 10));
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getEmlCn()).contains("Special");
     }
@@ -137,7 +137,7 @@ class SentMailRepositoryTest {
     @Test
     @DisplayName("발송 메일 검색 테스트 - 발신자 (3)")
     void searchSentMails_Sender() {
-        Page<SentMail> result = sentMailRepository.searchSentMails(null, "3", "Manager", null, PageRequest.of(0, 10));
+        Page<SentMail> result = sentMailRepository.searchSentMails(null, "3", "mANAGER", null, PageRequest.of(0, 10));
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getSndptyNm()).isEqualTo("Manager");
     }

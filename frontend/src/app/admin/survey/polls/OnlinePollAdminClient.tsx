@@ -59,6 +59,7 @@ import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canManagePoll } from '../poll-permissions';
 import { failureMessage } from '@/lib/safe-error-log';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { pollListKeys, pollStatusDay, surveyKeys } from '@/queries/survey-keys';
 
 /**
@@ -299,6 +300,11 @@ export default function OnlinePollAdminClient() {
   const handleDelete = async (poll: OnlinePollDto) => {
     const pollSn = poll.pollSn;
     if (pollSn === undefined || !canDelete || editing) return;
+    const { version } = poll;
+    if (typeof version !== 'number') {
+      toastError('투표 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.');
+      return;
+    }
     await deleteFlight.runFor(pollSn, async () => {
       setDeleteError(null);
       try {
@@ -310,10 +316,11 @@ export default function OnlinePollAdminClient() {
           variant: 'destructive',
         });
         if (!ok) return;
-        await pollUserService.deletePoll(pollSn);
+        await pollUserService.deletePoll(pollSn, version);
         success('투표를 삭제했습니다.');
         await refreshPollLists();
       } catch (e) {
+        if (isConflictError(e)) void refreshPollLists();
         const message = failureMessage(e, '투표 삭제에 실패했습니다.');
         setDeleteError(`'${poll.pollNm}' 투표를 삭제하지 못했습니다. ${message}`);
         toastError(message);

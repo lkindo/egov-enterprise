@@ -1,6 +1,7 @@
 package nuri.api.controller.foundation.controller.system.service.survey;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.survey.SurveyService;
@@ -11,6 +12,7 @@ import nuri.business.service.survey.dto.SurveyQuestionDto;
 import nuri.business.service.survey.dto.SurveyChildWriteResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -125,11 +127,15 @@ public class SurveyApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "설문 정보 삭제")
+    @Operation(summary = "설문 정보 삭제", description = "문항·항목·응답도 함께 지웁니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{srvySn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyApiController#deleteSurvey')")
-    public ResponseEntity<ApiResponse<Void>> deleteSurvey(@PathVariable Long srvySn) {
-        surveyService.deleteSurvey(srvySn);
+    public ResponseEntity<ApiResponse<Void>> deleteSurvey(
+            @PathVariable Long srvySn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        surveyService.deleteSurvey(srvySn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
@@ -143,11 +149,15 @@ public class SurveyApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "설문 템플릿 삭제")
+    @Operation(summary = "설문 템플릿 삭제", description = "이 템플릿으로 만든 설문이 있으면 지울 수 없습니다(409 C014). 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013) 또는 이 템플릿으로 만든 설문이 있음 (code: C014)")
     @DeleteMapping("/templates/{srvyTmpltSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyApiController#deleteTemplate')")
-    public ResponseEntity<ApiResponse<Void>> deleteTemplate(@PathVariable Long srvyTmpltSn) {
-        surveyService.deleteTmplat(srvyTmpltSn);
+    public ResponseEntity<ApiResponse<Void>> deleteTemplate(
+            @PathVariable Long srvyTmpltSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        surveyService.deleteTmplat(srvyTmpltSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

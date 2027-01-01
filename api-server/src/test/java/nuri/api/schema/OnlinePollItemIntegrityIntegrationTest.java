@@ -247,8 +247,10 @@ class OnlinePollItemIntegrityIntegrationTest {
                 boolean ready = editPrepared.await(15, TimeUnit.SECONDS);
                 if (!ready && editing.isDone()) editing.get();
                 assertThat(ready).isTrue();
+                // 잠금을 얻은 뒤의 버전과 대조하므로 앞선 수정이 커밋하며 올릴 버전을 보낸다.
+                Integer afterEdit = jdbc.queryForObject("SELECT version + 1 FROM tb_onln_poll_manage WHERE poll_sn=?", Integer.class, poll);
                 deleting = executor.submit(() -> transaction(application, () -> {
-                    service.deletePoll(poll);
+                    service.deletePoll(poll, afterEdit);
                     return "deleted";
                 }));
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
@@ -273,7 +275,7 @@ class OnlinePollItemIntegrityIntegrationTest {
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_onln_poll_manage WHERE poll_sn=?", Long.class, poll)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_onln_poll_artcl WHERE poll_sn=?", Long.class, poll)).isZero();
-        service.deletePoll(poll);
+        service.deletePoll(poll, 0);
     }
 
     private OnlinePollManageDto update(String firstName) {

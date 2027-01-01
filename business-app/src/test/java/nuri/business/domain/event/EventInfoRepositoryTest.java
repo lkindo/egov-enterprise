@@ -154,6 +154,7 @@ class EventInfoRepositoryTest {
         assertThat(adminSpecFor("100%_a\\b", "RECRUITING"))
                 .containsExactly("이스케이프 100%_a\\b", "일반 본문");
         assertThat(adminSpecFor("alpha mixed", "RECRUITING")).containsExactly("Alpha Mixed");
+        assertThat(adminSpecFor("alpha mixed", null)).containsExactly("Alpha Mixed");
         assertThat(adminSpecFor("BETA CONTENT", "RECRUITING")).containsExactly("Alpha Mixed");
     }
 }

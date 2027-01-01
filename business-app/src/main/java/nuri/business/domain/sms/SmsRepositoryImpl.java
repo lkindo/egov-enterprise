@@ -73,7 +73,7 @@ public class SmsRepositoryImpl implements SmsRepositoryCustom {
                 return Expressions.FALSE.isTrue();
             }
             return QSms.sms.frstRgtrId.eq(senderLoginId)
-                    .and(QSms.sms.sndngCn.contains(searchKeyword));
+                    .and(QSms.sms.sndngCn.containsIgnoreCase(searchKeyword));
         }
 
         return null;

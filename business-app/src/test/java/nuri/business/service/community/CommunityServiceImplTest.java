@@ -467,16 +467,33 @@ class CommunityServiceImplTest {
                 .cmntySn(101L)
                 .useYn("Y")
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(community, "version", 0);
         given(communityRepository.findByIdForUpdate(101L)).willReturn(Optional.of(community));
         
         // when
-        communityService.deleteCommunity(101L, "user1");
+        communityService.deleteCommunity(101L, "user1", 0);
         
         // then
         assertThat(community.getUseYn()).isEqualTo("N");
         verify(communityRepository, never()).findById(any());
     }
     
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = 1)
+    @DisplayName("커뮤니티 삭제 - 화면이 읽은 버전이 없거나(400) 낡았으면(409) 지우지 않는다")
+    void deleteCommunity_rejectsMissingOrStaleVersion(Integer read) {
+        Community community = Community.builder().cmntySn(101L).useYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(community, "version", 0);
+        given(communityRepository.findByIdForUpdate(101L)).willReturn(Optional.of(community));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> communityService.deleteCommunity(101L, "user1", read))
+                .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", read == null
+                        ? nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE : nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION);
+        assertThat(community.getUseYn()).isEqualTo("Y");
+    }
+
     @Test
     @DisplayName("포틀릿용 커뮤니티 목록 조회 - 활성 정규 커뮤니티만 최대 10건 조회한다")
     void getCommunityListPortlet() {

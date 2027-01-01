@@ -11,8 +11,6 @@ import java.util.List;
 @org.springframework.stereotype.Repository("popupPopupDomainRepository")
 public interface PopupDomainRepository extends JpaRepository<Popup, Long> {
 
-    Page<Popup> findByPopupTtlNmContaining(String popupTtlNm, Pageable pageable);
-
     @Query("""
             SELECT p FROM PopupDomain p
             WHERE (:keywordPattern IS NULL OR LOWER(p.popupTtlNm) LIKE :keywordPattern ESCAPE '!')

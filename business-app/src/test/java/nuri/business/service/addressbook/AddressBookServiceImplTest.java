@@ -114,8 +114,9 @@ class AddressBookServiceImplTest {
     void deleteAddressBook() {
         AddressBook entity = AddressBook.builder().useYn("Y").adbkSn(1L).adbkNm("Book").useYn("Y").build();
         given(addressBookRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
+        given(addressBookRepository.findById(1L)).willReturn(Optional.of(entity));
 
-        addressBookService.deleteAddressBook(1L);
+        addressBookService.deleteAddressBook(1L, addressBookService.getAddressBook(1L).getEditToken());
 
         assertThat(entity.getUseYn()).isEqualTo("N");
     }

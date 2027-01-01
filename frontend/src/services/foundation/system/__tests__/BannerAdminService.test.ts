@@ -333,19 +333,19 @@ describe('BannerAdminService — 배너 관리자 API 계약', () => {
     });
 
     it('배너 삭제는 지정한 bnrSn 경로로만 DELETE 하고 컬렉션 전체를 대상으로 하지 않는다', async () => {
-      await bannerAdminService.deleteBanner(7);
+      await bannerAdminService.deleteBanner(7, 2);
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, undefined);
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { params: { version: 2 } });
       // 경로 변수가 비면 컬렉션 전체 삭제로 나간다 — 되돌릴 수 없는 사고다.
-      expect(client.delete).not.toHaveBeenCalledWith(BASE, undefined);
+      expect(client.delete).not.toHaveBeenCalledWith(BASE, expect.anything());
     });
 
     it('배너 삭제 시에도 config(signal)가 보존된다', async () => {
       const { signal } = new AbortController();
 
-      await bannerAdminService.deleteBanner(7, { signal });
+      await bannerAdminService.deleteBanner(7, 2, { signal });
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { signal });
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { params: { version: 2 }, signal });
     });
   });
 
@@ -369,7 +369,7 @@ describe('BannerAdminService — 배너 관리자 API 계약', () => {
       await bannerAdminService.getBanner(7);
       await bannerAdminService.createBanner({ bnrNm: '신규 배너' });
       await bannerAdminService.updateBanner(7, { bnrNm: '이름만 수정' });
-      await bannerAdminService.deleteBanner(7);
+      await bannerAdminService.deleteBanner(7, 2);
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>
         fn.mock.calls.map((call) => String(call[0]))

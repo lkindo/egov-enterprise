@@ -43,7 +43,7 @@ public class BoardMasterRepositoryImpl implements BoardMasterRepositoryCustom {
          * 아예 무시됐다. 유형 이름의 정본은 이제 화면 상수(frontend/src/lib/board/board-types.ts)라 서버는 코드만 다룬다.
          */
         if (StringUtils.hasText(condition.getSearchWrd())) {
-            builder.and(boardMaster.bbsTtl.contains(condition.getSearchWrd()));
+            builder.and(boardMaster.bbsTtl.containsIgnoreCase(condition.getSearchWrd()));
         }
 
         if (StringUtils.hasText(condition.getTrgtId())) {

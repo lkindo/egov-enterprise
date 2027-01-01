@@ -189,6 +189,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
 
 const banner = {
   bnrSn: 101,
+  version: 4,
   bnrNm: '메인 배너',
   linkUrl: '/main',
   sortOrdr: 2,
@@ -199,6 +200,7 @@ const banner = {
 };
 const popup = {
   popupSn: 202,
+  version: 5,
   popupTtlNm: '긴급 공지',
   ntceBgnde: '2026-08-20',
   ntceEndde: '2026-08-31',
@@ -270,7 +272,7 @@ describe('BannerAdminClient', () => {
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
 
     fireEvent.click(screen.getByRole('button', { name: '메인 배너 배너 삭제' }));
-    await waitFor(() => expect(mocks.deleteBanner).toHaveBeenCalledWith(null, 101));
+    await waitFor(() => expect(mocks.deleteBanner).toHaveBeenCalledWith(null, { id: 101, version: 4 }));
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('메인 배너') }));
 
     fireEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
@@ -349,7 +351,7 @@ describe('BannerAdminClient', () => {
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
 
     fireEvent.click(screen.getByRole('button', { name: '긴급 공지 팝업 삭제' }));
-    await waitFor(() => expect(mocks.deletePopup).toHaveBeenCalledWith(null, 202));
+    await waitFor(() => expect(mocks.deletePopup).toHaveBeenCalledWith(null, { id: 202, version: 5 }));
 
     fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
     fireEvent.click(screen.getByRole('button', { name: '테스트 파일 선택' }));
@@ -378,7 +380,7 @@ describe('BannerAdminClient', () => {
       editName: '메인 배너 배너 수정',
       createName: /신규 배너 등록/,
       deleteMock: mocks.deleteBanner,
-      expectedId: 101,
+      expected: { id: 101, version: 4 },
     },
     {
       label: '팝업',
@@ -388,7 +390,7 @@ describe('BannerAdminClient', () => {
       editName: '긴급 공지 팝업 수정',
       createName: /신규 팝업 등록/,
       deleteMock: mocks.deletePopup,
-      expectedId: 202,
+      expected: { id: 202, version: 5 },
     },
   ])('$label 삭제는 같은 tick 중복 실행을 막고 pending·실패를 안내한다', async ({
     query,
@@ -397,7 +399,7 @@ describe('BannerAdminClient', () => {
     editName,
     createName,
     deleteMock,
-    expectedId,
+    expected,
   }) => {
     const pending = deferred<{ success: boolean; message: string }>();
     deleteMock.mockReturnValueOnce(pending.promise);
@@ -411,7 +413,7 @@ describe('BannerAdminClient', () => {
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(deleteMock).toHaveBeenCalledTimes(1));
-    expect(deleteMock).toHaveBeenCalledWith(null, expectedId);
+    expect(deleteMock).toHaveBeenCalledWith(null, expected);
     const pendingButton = screen.getByRole('button', { name: pendingName });
     expect(pendingButton).toBeDisabled();
     expect(pendingButton).toHaveAttribute('aria-busy', 'true');

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { expect,test } from '../fixtures/api-test';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 const USER_AUTH = path.join(__dirname, '..', '..', 'playwright', '.auth', 'user.json');
 const ADMIN_AUTH = path.join(__dirname, '..', '..', 'playwright', '.auth', 'admin.json');
 // [2026-07-28 정정] 백엔드 주소를 하드코딩하고 있었다. auth.setup.ts·cleanup-db.ts 는 이미
@@ -107,7 +108,7 @@ test.describe('IDOR (authenticated non-owner)', () => {
                 data: { adbkNm: `${adbkNm}_HACKED`, rlsScopeCd: 'G', editToken: currentOwnerBook.editToken },
             });
             expect(write.status(), '남의 주소록이 수정됐다').toBe(403);
-            const del = await request.delete(`${ADBK_API}/${adbkSn}`, { headers: asAttacker });
+            const del = await request.delete(`${ADBK_API}/${adbkSn}`, { headers: asAttacker, data: { editToken: currentOwnerBook.editToken } });
             expect(del.status(), '남의 주소록이 삭제됐다').toBe(403);
             // ── 5) 차단만으로는 부족하다 — 원본이 그대로인지 소유자로 확인한다.
             //    403 을 돌려주면서 side effect 는 남기는 구현이 실재하므로(가드가 저장 뒤에 있으면)
@@ -137,7 +138,7 @@ test.describe('IDOR (authenticated non-owner)', () => {
         }
         finally {
             if (adbkSn !== undefined)
-                await request.delete(`${ADBK_API}/${adbkSn}`, { headers: asVictim });
+                await deleteOwnedVersionedFixture(request, `${ADBK_API}/${adbkSn}`, asVictim);
             if (attackerCreated) {
                 await request.delete(`${API}/admin/system/users/${attackerId}`, { headers: asAdmin });
             }

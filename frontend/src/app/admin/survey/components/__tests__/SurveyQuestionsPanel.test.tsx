@@ -964,10 +964,13 @@ describe('SurveyQuestionsPanel 설문지 등록·삭제', () => {
 
     fireEvent.click(pending);
     expect(mocked.deleteSurvey).toHaveBeenCalledTimes(1);
+    expect(mocked.deleteSurvey).toHaveBeenCalledWith(201, 3);
 
+    const reads = mocked.getSurveyList.mock.calls.length;
     await act(async () => {
-      rejectDelete(new Error('연결된 응답이 있어 삭제할 수 없습니다.'));
+      rejectDelete({ response: { status: 409, data: { message: '연결된 응답이 있어 삭제할 수 없습니다.' } } });
     });
+    await waitFor(() => expect(mocked.getSurveyList.mock.calls.length).toBeGreaterThan(reads));
 
     expect(await screen.findByText('연결된 응답이 있어 삭제할 수 없습니다.')).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('연결된 응답이 있어 삭제할 수 없습니다.');
@@ -1752,6 +1755,29 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     await waitFor(() => expect(mocked.updateSurvey).toHaveBeenCalledTimes(1));
     expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: '설문지 공개' }));
     expect(mocked.updateSurvey.mock.calls[0]![1]).toMatchObject({ rlsYn: 'Y', version: 4 });
+  });
+
+  it('삭제도 화면 문항의 버전과 설문지 행의 버전이 다르면 보내지 않고, 다시 읽은 문항을 확인한 뒤 그 버전으로 보낸다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocked.deleteSurvey.mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    renderPanel(queryClient);
+    await selectSurvey(user);
+    await screen.findByRole('button', { name: '예 항목 삭제' });
+
+    // 다른 관리자가 문항을 고쳐 버전이 4 가 됐고, 이 화면은 설문지 목록만 다시 읽었다.
+    mocked.getSurveyList.mockResolvedValue(surveysAt(4) as never);
+    mocked.getQuestions.mockResolvedValue(questionsAt(4) as never);
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }); });
+
+    await user.click(screen.getByRole('button', { name: '설문지 삭제' }));
+    expect(await screen.findByText('설문 내용이 바뀌어 삭제하지 않았습니다. 바뀐 문항을 확인한 뒤 다시 삭제해 주세요.')).toBeVisible();
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(mocked.deleteSurvey).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await user.click(screen.getByRole('button', { name: '설문지 삭제' }));
+    await waitFor(() => expect(mocked.deleteSurvey).toHaveBeenCalledWith(201, 4));
   });
 
   /*

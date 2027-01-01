@@ -205,7 +205,7 @@ class RewardManageServiceTest {
     void getRewardList_SearchByName() {
         // Given
         RewardManage entity = RewardManage.builder().rwrdSn(1L).rwrdNm("Gold Prize").build();
-        given(rewardManageRepository.findByRwrdNmContaining("Gold", ORDERED))
+        given(rewardManageRepository.findByRwrdNmContainingIgnoreCase("Gold", ORDERED))
                 .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
 
         // When
@@ -216,7 +216,7 @@ class RewardManageServiceTest {
         // 공백뿐인 검색어는 검색어가 없는 것과 같다.
         given(rewardManageRepository.findAll(ORDERED)).willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
         assertThat(rewardManageService.getRewardList("   ", PAGEABLE).getContent()).hasSize(1);
-        verify(rewardManageRepository, never()).findByRwrdNmContaining(org.mockito.ArgumentMatchers.eq("   "), any());
+        verify(rewardManageRepository, never()).findByRwrdNmContainingIgnoreCase(org.mockito.ArgumentMatchers.eq("   "), any());
     }
 
     @Test

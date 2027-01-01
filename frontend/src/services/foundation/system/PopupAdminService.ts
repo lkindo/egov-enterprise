@@ -67,9 +67,10 @@ class PopupAdminService extends ApiService {
   }
 
   /** 팝업창 삭제 */
-  async deletePopup(popupSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deletePopup(popupSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deletePopupOperation, {
       path: { popupSn },
+      query: { version },
       config,
     });
   }

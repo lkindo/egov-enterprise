@@ -1,6 +1,7 @@
 package nuri.api.controller.business.admin.content.banner;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.promotion.banner.BannerService;
@@ -68,11 +69,15 @@ public class BannerApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "배너 삭제", description = "등록된 배너 정보를 삭제합니다.")
+    @Operation(summary = "배너 삭제", description = "등록된 배너 정보를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{bnrSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.banner.BannerApiController#deleteBanner')")
-    public ResponseEntity<ApiResponse<Void>> deleteBanner(@PathVariable Long bnrSn) {
-        bannerService.deleteBanner(bnrSn);
+    public ResponseEntity<ApiResponse<Void>> deleteBanner(
+            @PathVariable Long bnrSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        bannerService.deleteBanner(bnrSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

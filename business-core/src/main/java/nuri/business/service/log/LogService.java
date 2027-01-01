@@ -1,13 +1,10 @@
 package nuri.business.service.log;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
 import nuri.business.core.service.BaseAbstractService;
 import nuri.business.domain.log.LoginLog;
 import nuri.business.domain.log.LoginLogRepository;
-import nuri.business.service.log.dto.LogDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -17,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 로그인 로그 기록(비동기·best-effort)과 최근 로그인 로그 조회. */
+/** 로그인 로그 기록(비동기·best-effort). */
 @Service
 @Transactional(readOnly = true)
 public class LogService extends BaseAbstractService {
@@ -80,22 +77,5 @@ public class LogService extends BaseAbstractService {
     /** 시험·운영 점검용 유실 누계. 외부 관측은 {@link #DROP_METRIC} 메트릭을 쓴다. */
     public long getPersistFailureCount() {
         return persistFailureCount.get();
-    }
-
-    public List<LogDto> getRecentLoginLogs() {
-        return loginLogRepository.findTop100ByOrderByCrtDtDesc().stream()
-                .map(this::convertToDto)
-                .collect(Collectors.toList());
-    }
-
-    private LogDto convertToDto(LoginLog log) {
-        return LogDto.builder()
-                .lgnSn(log.getLgnSn())
-                .conectMthd(log.getCntnMthdCd())
-                .conectId(log.getUserId())
-                .conectIp(log.getLgnIpAddr())
-                .creatDt(log.getCrtDt())
-                .errOccrrAt(log.getErrOcrnYn())
-                .build();
     }
 }

@@ -33,8 +33,8 @@ keywords:
 
 | 대상 | 상태 판정 | 정렬 기준 | 낙관적 잠금·삭제 |
 |---|---|---|---|
-| 배너 | `rfltYn`: `Y`(`게시 중`) / `N`(`대기 중`) | `sortOrdr ASC, bnrSn ASC` | `PUT` 시 `version` 필수(`409`). `DELETE`는 **물리 삭제** + 미참조 첨부 해제 |
-| 팝업 | `ntceYn` + 한국 오늘 + 기간 종합(`게시 중`/`게시 예정`/`게시 종료`/`대기 중`/`기간 미지정`/`확인 중`) | `ntceBgnde DESC NULLS LAST, popupSn DESC` | `PUT` 시 `version` 필수(`409`). `DELETE`는 **물리 삭제** + 미참조 첨부 해제 |
+| 배너 | `rfltYn`: `Y`(`게시 중`) / `N`(`대기 중`) | `sortOrdr ASC, bnrSn ASC` | `PUT`·`DELETE` 시 `version` 필수(`409`). `DELETE`는 **물리 삭제** + 미참조 첨부 해제 |
+| 팝업 | `ntceYn` + 한국 오늘 + 기간 종합(`게시 중`/`게시 예정`/`게시 종료`/`대기 중`/`기간 미지정`/`확인 중`) | `ntceBgnde DESC NULLS LAST, popupSn DESC` | `PUT`·`DELETE` 시 `version` 필수(`409`). `DELETE`는 **물리 삭제** + 미참조 첨부 해제 |
 
 모든 저장·삭제는 서버 액션으로 `/`와 `/admin/system/banner` 캐시를 즉시 재검증합니다.
 

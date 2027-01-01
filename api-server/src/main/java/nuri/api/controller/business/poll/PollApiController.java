@@ -1,6 +1,7 @@
 package nuri.api.controller.business.poll;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.survey.OnlinePollService;
@@ -71,11 +72,15 @@ public class PollApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "설문 삭제", description = "설문을 삭제합니다.")
+    @Operation(summary = "설문 삭제", description = "설문과 모인 투표 결과를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{pollSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.poll.PollApiController#deletePoll')")
-    public ResponseEntity<ApiResponse<Void>> deletePoll(@PathVariable Long pollSn) {
-        pollService.deletePoll(pollSn);
+    public ResponseEntity<ApiResponse<Void>> deletePoll(
+            @PathVariable Long pollSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        pollService.deletePoll(pollSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

@@ -71,7 +71,8 @@ async function seedCommunityData(apiUrl, credentials) {
   });
   const cmnty3Sn = extractId(c3Res, 'cmntySn');
   if (cmnty3Sn) {
-    await api.call('DELETE', `/admin/content/community/${cmnty3Sn}`, { token: adminToken }).catch(() => null);
+    // 방금 만든 커뮤니티라 버전은 0 이다.
+    await api.call('DELETE', `/admin/content/community/${cmnty3Sn}?version=0`, { token: adminToken }).catch(() => null);
   }
 
   if (!cmnty1Sn || !cmnty2Sn) throw fail('커뮤니티 시드 ID 를 받지 못했습니다.');

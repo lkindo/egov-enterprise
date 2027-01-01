@@ -62,7 +62,8 @@ class BannerApiControllerTest extends BaseControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(delete("/api/v1/admin/system/banners/1")).andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/admin/system/banners/1").param("version", "2")).andExpect(status().isOk());
+        org.mockito.Mockito.verify(bannerService).deleteBanner(1L, 2);
     }
 
     @Test

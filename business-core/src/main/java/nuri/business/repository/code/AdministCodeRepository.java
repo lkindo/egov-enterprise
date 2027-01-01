@@ -10,8 +10,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface AdministCodeRepository extends JpaRepository<AdministCode, String>, AdministCodeRepositoryCustom {
-    Page<AdministCode> findByAdmdstZoneNmContaining(String admdstZoneNm, Pageable pageable);
-
     /**
      * 행정구역명 또는 식별 코드 대소문자 무시 부분 일치와 구분·사용 여부 필터를 함께 적용한다.
      * 와일드카드 문자는 호출부에서 {@code !} 로 이스케이프해 전달한다.

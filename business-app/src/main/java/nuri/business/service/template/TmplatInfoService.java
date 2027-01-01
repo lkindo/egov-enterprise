@@ -120,10 +120,11 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
      * 거부한다. 게시판 도메인을 직접 import 하지 않는 이유는 GAP-ARCH-001 결합 동결이다.
      */
     @Transactional
-    public void deleteTmplatInfo(String tmplatId) {
+    public void deleteTmplatInfo(String tmplatId, Integer version) {
         SecurityUtil.assertPermission("TEMPLATE_DELETE");
         Template template = templateRepository.findByIdForUpdate(required(tmplatId, "템플릿 ID 는 null 일 수 없습니다"))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        nuri.foundation.core.util.EntityVersions.assertCurrent(version, template.getVersion());
         assertNotReferenced(template.getTmpltId());
         templateRepository.delete(template);
     }

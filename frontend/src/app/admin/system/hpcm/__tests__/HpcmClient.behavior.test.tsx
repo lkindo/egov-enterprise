@@ -287,9 +287,11 @@ describe('도움말 콘텐츠 — 수정과 삭제', () => {
     fireEvent.click(pending);
     expect(mocks.remove).toHaveBeenCalledTimes(1);
 
-    rejectDelete(new Error('도움말 삭제 권한이 없습니다.'));
+    const reads = mocks.list.mock.calls.length;
+    rejectDelete({ response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } });
 
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('도움말 삭제 권한이 없습니다.', 'error'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.', 'error'));
+    await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(reads));
     // 실패했으므로 다시 시도할 수 있어야 한다.
     await waitFor(() => expect(screen.getByRole('button', { name: '게시판 삭제 가이드 삭제' })).toBeEnabled());
   });

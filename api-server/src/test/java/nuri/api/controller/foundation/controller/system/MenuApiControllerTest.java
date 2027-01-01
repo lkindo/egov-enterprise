@@ -47,7 +47,6 @@ class MenuApiControllerTest extends BaseControllerTest {
         mockMvc.perform(get("/api/v1/admin/system/menus"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
-        verify(menuService, never()).selectMenuManageListTotCnt(any());
     }
 
     @Test

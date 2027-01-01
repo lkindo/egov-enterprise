@@ -237,7 +237,7 @@ class NoteServiceImplTest {
     }
 
     @Test
-    @DisplayName("빈·공백 검색어는 null 로 정규화하고 %, _, ! 와일드카드는 ESCAPE '!' 로 감싼다")
+    @DisplayName("빈·공백 검색어는 null 로 정규화하고 %, _, ! 와일드카드는 ESCAPE '!' 로 감싸며 소문자로 바꾼다")
     void search_normalizesBlankAndEscapesWildcards() {
         Pageable pageable = PageRequest.of(0, 10);
         given(noteRecptnRepository.searchNoteRecptns(any(), eq("user1"), eq(false), eq(pageable))).willReturn(Page.empty());
@@ -250,8 +250,8 @@ class NoteServiceImplTest {
         verify(noteRecptnRepository, times(3)).searchNoteRecptns(isNull(), eq("user1"), eq(false), eq(pageable));
         verify(noteTrnsmitRepository, times(3)).searchNoteTrnsmits(isNull(), eq("user1"), eq(pageable));
 
-        noteService.getReceivedNotes("user1", "  100%_a!b  ", pageable);
-        noteService.getSentNotes("user1", "  100%_a!b  ", pageable);
+        noteService.getReceivedNotes("user1", "  100%_A!b  ", pageable);
+        noteService.getSentNotes("user1", "  100%_A!b  ", pageable);
         verify(noteRecptnRepository).searchNoteRecptns(eq("%100!%!_a!!b%"), eq("user1"), eq(false), eq(pageable));
         verify(noteTrnsmitRepository).searchNoteTrnsmits(eq("%100!%!_a!!b%"), eq("user1"), eq(pageable));
     }

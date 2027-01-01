@@ -1,6 +1,7 @@
 package nuri.api.controller.business.admin.content.popup;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.promotion.popup.PopupService;
@@ -74,12 +75,15 @@ public class PopupApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "팝업 삭제", description = "등록된 팝업을 삭제합니다.")
+    @Operation(summary = "팝업 삭제", description = "등록된 팝업을 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{popupSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.popup.PopupApiController#deletePopup')")
     public ResponseEntity<ApiResponse<Void>> deletePopup(
-            @Parameter(description = "팝업 일련번호") @PathVariable Long popupSn) {
-        popupService.deletePopup(popupSn);
+            @Parameter(description = "팝업 일련번호") @PathVariable Long popupSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        popupService.deletePopup(popupSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

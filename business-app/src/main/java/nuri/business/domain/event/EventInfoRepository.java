@@ -17,10 +17,6 @@ public interface EventInfoRepository extends JpaRepository<EventInfo, Long>, Jpa
     @Query("select e from EventInfo e where e.evntSn = :evntSn")
     Optional<EventInfo> findByIdForUpdate(@Param("evntSn") Long evntSn);
     
-    @Query("SELECT e FROM EventInfo e WHERE " +
-           "(:searchWrd IS NULL OR e.evntCn LIKE %:searchWrd% OR e.evntNm LIKE %:searchWrd%)")
-    Page<EventInfo> findBySearchWrd(@Param("searchWrd") String searchWrd, Pageable pageable);
-
     /**
      * [V2_152] 사용자 행사 목록 — 지금 신청을 받는 행사(담당자가 정한 신청 마감일이 오늘(yyyyMMdd)이거나 그 뒤)와, 내가 신청한 적이
      * 있고 아직 끝나지 않은 행사다(마감 뒤에도 본인 취소·처리 결과 확인이 이어진다). 내 신청은 마감일을 묻지 않는다 — 담당자가 신청을

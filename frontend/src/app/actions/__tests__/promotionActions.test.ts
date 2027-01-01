@@ -160,11 +160,12 @@ describe('promotionActions', () => {
 
   describe('배너 삭제', () => {
     it('id 로 삭제하고 관리자 화면을 재검증한다', async () => {
-      const result = await deleteBannerAction(null, 7);
+      const result = await deleteBannerAction(null, { id: 7, version: 3 });
 
       expect(client.requestRaw).toHaveBeenCalledWith({
         url: 'admin/system/banners/7',
         method: 'delete',
+        params: { version: 3 },
         ...AUTH,
       });
       expect(revalidatePath).toHaveBeenCalledWith(ADMIN_PATH);
@@ -172,7 +173,7 @@ describe('promotionActions', () => {
     });
 
     it("삭제도 공개 경로('/')를 재검증한다 — 지운 배너가 첫 화면에 남으면 안 된다", async () => {
-      await deleteBannerAction(null, 7);
+      await deleteBannerAction(null, { id: 7, version: 3 });
 
       // [2026-08-09 정정] 종전에는 저장만 '/' 를 재검증하고 삭제는 하지 않는 비대칭이 있었다.
       //   그래서 배너를 지워도 공개 첫 화면에는 캐시가 만료될 때까지 계속 보였다.
@@ -183,9 +184,18 @@ describe('promotionActions', () => {
     it('삭제 실패는 메시지로 돌려준다', async () => {
       vi.mocked(client.requestRaw).mockRejectedValueOnce({});
 
-      const result = await deleteBannerAction(null, 7);
+      const result = await deleteBannerAction(null, { id: 7, version: 3 });
 
       expect(result).toEqual({ success: false, message: '삭제 중 오류 발생' });
+    });
+
+    it('그 사이 다른 사람이 고쳐 거절되면(409) 화면이 목록을 다시 읽도록 알린다', async () => {
+      const stale = { response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } };
+      vi.mocked(client.requestRaw).mockRejectedValueOnce(stale).mockRejectedValueOnce(stale);
+
+      expect(await deleteBannerAction(null, { id: 7, version: 3 })).toMatchObject({ success: false, conflict: true });
+      expect(await deletePopupAction(null, { id: 3, version: 2 })).toMatchObject({ success: false, conflict: true });
+      expect(revalidatePath).not.toHaveBeenCalled();
     });
   });
 
@@ -218,11 +228,12 @@ describe('promotionActions', () => {
     });
 
     it('팝업 삭제도 공개 경로를 재검증한다', async () => {
-      await deletePopupAction(null, 3);
+      await deletePopupAction(null, { id: 3, version: 2 });
 
       expect(client.requestRaw).toHaveBeenCalledWith({
         url: 'admin/system/popups/3',
         method: 'delete',
+        params: { version: 2 },
         ...AUTH,
       });
       expect(revalidatePath).toHaveBeenCalledWith(ADMIN_PATH);

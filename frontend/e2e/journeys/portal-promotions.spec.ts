@@ -5,6 +5,7 @@ import { expect,test } from '../fixtures/browser-test';
 import { PromotionPage } from '../pages/PromotionPage';
 import { screenDate } from '../helpers/screen-date';
 import { trackApiRequests } from '../fixtures/hydration';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1').replace(/\/$/, '');
 /**
  * 이 spec 이 UI 로 만든 홍보물(팝업·배너)을 제목으로 찾아 지운다.
@@ -49,7 +50,7 @@ async function deletePromotionByTitle(request: APIRequestContext, kind: 'popups'
             const id = row?.[idField];
             if (id === undefined || id === null)
                 continue;
-            const del = await request.delete(`${API_BASE}/admin/system/${kind}/${id}`, { headers });
+            const del = await request.delete(`${API_BASE}/admin/system/${kind}/${id}`, { headers, params: { version: Number(row.version) } });
             if (!del.ok()) {
                 console.warn(`>>> [cleanup] ${kind} ${id} 삭제 실패(${del.status()}) — 잔존분이 누적됩니다.`);
             }
@@ -141,7 +142,7 @@ test.describe('Public Engagement & Experience', () => {
             try {
                 await adminPage.goto('about:blank');
             } finally {
-                const cleanup = await adminRequest.delete(`${endpoint}/${id}`);
+                const cleanup = await deleteOwnedVersionedFixture(adminRequest, `${endpoint}/${id}`);
                 expect(cleanup.status(), '이 시험이 만든 비게시 팝업만 정리한다').toBe(200);
             }
         }

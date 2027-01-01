@@ -111,6 +111,25 @@ class AddressBookSnapshotConflictTest {
     }
 
     @Test
+    void deletionNeedsTheSnapshotTheReaderSaw() {
+        String seen = service.getAddressBook(1L).getEditToken();
+        current.add(AddressBookUser.builder().adbkMbrSn(13L).addressBook(book).nm("새 연락처").build());
+
+        for (String token : new String[] {null, seen}) {
+            assertThatThrownBy(() -> service.deleteAddressBook(1L, token)).isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        }
+        assertThat(book.getUseYn()).isEqualTo("Y");
+
+        String fresh = service.getAddressBook(1L).getEditToken();
+        service.deleteAddressBook(1L, fresh);
+        assertThat(book.getUseYn()).isEqualTo("N");
+        // 이미 삭제한 주소록은 충돌이 아니라 없는 주소록이다.
+        assertThatThrownBy(() -> service.deleteAddressBook(1L, fresh)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
     void freshReadAllowsExplicitNewIntentAndOmittedUseYnIsPreserved() {
         AddressBookDto earlier = service.getAddressBook(1L);
         earlier.getAdbkMan().get(0).setNm("첫 변경");

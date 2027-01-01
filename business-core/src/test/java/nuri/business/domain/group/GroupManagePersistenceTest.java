@@ -73,17 +73,18 @@ class GroupManagePersistenceTest extends PersistenceTestSupport {
         // given
         groupManageRepository.save(GroupManage.builder()
                 .groupId("GROUP_02")
-                .groupNm("검색용 그룹")
+                .groupNm("Team 검색용 그룹")
                 .build());
         groupManageRepository.flush();
         entityManager.clear();
 
         // when
-        Page<GroupManage> result = groupManageRepository.searchByKeyword("검색", PageRequest.of(0, 10));
+        Page<GroupManage> result = groupManageRepository.searchByKeyword("tEAM 검색", PageRequest.of(0, 10));
 
         // then
         assertThat(result.getContent()).isNotEmpty();
         assertThat(result.getContent().get(0).getGroupNm()).contains("검색");
+        assertThat(groupManageRepository.countByKeyword("tEAM 검색")).isEqualTo(result.getTotalElements());
     }
 
     @ParameterizedTest

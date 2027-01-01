@@ -362,8 +362,13 @@ export function usePopupAssetsPanel({
   };
 
   /** [P1-9] 확인 본문에 대상 식별자(명칭)를 노출해 오삭제를 막는다. */
-  const handleDelete = async (id: string | number, name: string) => {
+  const handleDelete = async (item: Popup) => {
+    const { popupSn: id, popupTtlNm: name, version } = item;
     if (writeLocked() || isModalOpen) return;
+    if (typeof version !== 'number') {
+      toast('팝업 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      return;
+    }
     deletePendingRef.current = true;
     const assetKey = `popup:${id}`;
     setDeletingAssetKey(assetKey);
@@ -378,12 +383,13 @@ export function usePopupAssetsPanel({
 
       if (!ok) return;
 
-      const res = await deletePopupAction(null, Number(id));
+      const res = await deletePopupAction(null, { id, version });
 
       if (res.success) {
         toast(res.message, 'success');
         if (canReadPopupsRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-popups'] });
       } else {
+        if (res.conflict && canReadPopupsRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-popups'] });
         toast(res.message, 'error');
       }
     } catch {
@@ -530,7 +536,7 @@ export function usePopupAssetsPanel({
               aria-busy={deletingAssetKey === `popup:${item.popupSn}` || undefined}
               disabled={isAssetWritePending || isModalOpen}
               className="size-8 rounded-md border border-destructive/30 text-destructive-emphasis hover:bg-destructive/10"
-              onClick={() => handleDelete(item.popupSn, item.popupTtlNm)}
+              onClick={() => handleDelete(item)}
             >
               {deletingAssetKey === `popup:${item.popupSn}`
                 ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />

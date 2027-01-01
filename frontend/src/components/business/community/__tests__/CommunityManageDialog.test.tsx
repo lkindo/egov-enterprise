@@ -399,7 +399,7 @@ describe('CommunityManageDialog', () => {
     fireEvent.click(closeButton);
 
     await waitFor(() => expect(mocks.deleteCommunity).toHaveBeenCalledTimes(1));
-    expect(mocks.deleteCommunity).toHaveBeenCalledWith(11);
+    expect(mocks.deleteCommunity).toHaveBeenCalledWith(11, 0);
     expect(closeButton).toBeDisabled();
     expect(closeButton).toHaveAttribute('aria-busy', 'true');
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: '커뮤니티 폐쇄', confirmText: '폐쇄', variant: 'destructive' }));
@@ -409,6 +409,16 @@ describe('CommunityManageDialog', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
     expect(within(list).getByText('독서 모임')).toBeInTheDocument();
     await waitFor(() => expect(within(list).getByRole('button', { name: '독서 모임 폐쇄' })).not.toBeDisabled());
+  });
+
+  it('그 사이 다른 운영자가 고쳐 폐쇄가 거절되면(409) 목록을 다시 읽는다', async () => {
+    const user = userEvent.setup();
+    mocks.deleteCommunity.mockRejectedValueOnce({ response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } });
+    renderDialog();
+    const list = await screen.findByRole('list', { name: '커뮤니티 목록' });
+    await user.click(within(list).getByRole('button', { name: '독서 모임 폐쇄' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.', 'error'));
+    await waitFor(() => expect(mocks.getCommunityList).toHaveBeenCalledTimes(2));
   });
 
   it('폐쇄 성공은 토스트를 내고 목록을 다시 읽는다', async () => {

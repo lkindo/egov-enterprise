@@ -349,42 +349,42 @@ describe('HpcmAdminService — 도움말(HPCM) 관리 API 계약', () => {
 
   describe('도움말 삭제 (deleteHpcm)', () => {
     it('지정한 hlpSn 경로로만 DELETE 하고 컬렉션 전체를 대상으로 하지 않는다', async () => {
-      await hpcmAdminService.deleteHpcm(7);
+      await hpcmAdminService.deleteHpcm(7, 2);
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, undefined);
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { params: { version: 2 } });
       // 경로 변수가 사라지면 컬렉션 전체에 대한 DELETE 가 된다 — 되돌릴 수 없는 사고다.
-      expect(client.delete).not.toHaveBeenCalledWith(BASE, undefined);
+      expect(client.delete).not.toHaveBeenCalledWith(BASE, expect.anything());
     });
 
     it('다른 hlpSn 으로 새어 나가지 않는다', async () => {
-      await hpcmAdminService.deleteHpcm(7);
+      await hpcmAdminService.deleteHpcm(7, 2);
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, undefined);
-      expect(client.delete).not.toHaveBeenCalledWith(`${BASE}/8`, undefined);
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { params: { version: 2 } });
+      expect(client.delete).not.toHaveBeenCalledWith(`${BASE}/8`, expect.anything());
     });
 
     it('hlpSn 0 도 경로 세그먼트로 남는다 — falsy 라고 컬렉션 경로로 축약하지 않는다', async () => {
       // `hlpSn ? `/${hlpSn}` : ''` 같은 truthiness 가드가 끼어들면 단건 삭제가 전체 삭제 요청으로
       // 바뀐다. 0 은 실 데이터에 없지만(PK 는 1부터 채번) 계산 실수로 흘러들 수 있는 값이다.
-      await hpcmAdminService.deleteHpcm(0);
+      await hpcmAdminService.deleteHpcm(0, 2);
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/0`, undefined);
-      expect(client.delete).not.toHaveBeenCalledWith(BASE, undefined);
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/0`, { params: { version: 2 } });
+      expect(client.delete).not.toHaveBeenCalledWith(BASE, expect.anything());
     });
 
     it('삭제 시 config(signal)가 유실되지 않는다', async () => {
       const { signal } = new AbortController();
 
-      await hpcmAdminService.deleteHpcm(7, { signal });
+      await hpcmAdminService.deleteHpcm(7, 2, { signal });
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { signal });
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { params: { version: 2 }, signal });
     });
 
     it('클라이언트는 삭제 가능 여부를 자체 판단하지 않는다 — 서버 오류를 그대로 전파한다', async () => {
       const failure = new Error('참조 중인 도움말은 삭제할 수 없습니다');
       client.delete.mockRejectedValueOnce(failure);
 
-      await expect(hpcmAdminService.deleteHpcm(7)).rejects.toBe(failure);
+      await expect(hpcmAdminService.deleteHpcm(7, 2)).rejects.toBe(failure);
     });
   });
 
@@ -399,7 +399,7 @@ describe('HpcmAdminService — 도움말(HPCM) 관리 API 계약', () => {
     it('같은 hlpSn 에 대한 조회·수정·삭제는 동일한 경로를 겨눈다', async () => {
       await hpcmAdminService.getHpcm(7);
       await hpcmAdminService.updateHpcm(7, { ...validHpcm, hlpDfn: '수정' });
-      await hpcmAdminService.deleteHpcm(7);
+      await hpcmAdminService.deleteHpcm(7, 2);
 
       expect(client.get.mock.calls.map((call) => call[0])).toEqual(['help/hpcm/7']);
       expect(client.put.mock.calls.map((call) => call[0])).toEqual(['help/hpcm/7']);
@@ -412,7 +412,7 @@ describe('HpcmAdminService — 도움말(HPCM) 관리 API 계약', () => {
       await hpcmAdminService.getHpcm(7);
       await hpcmAdminService.createHpcm({ ...validHpcm, hlpSn: undefined, hlpDfn: '신규' });
       await hpcmAdminService.updateHpcm(7, { ...validHpcm, hlpDfn: '수정' });
-      await hpcmAdminService.deleteHpcm(7);
+      await hpcmAdminService.deleteHpcm(7, 2);
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>
         fn.mock.calls.map((call) => String(call[0]))

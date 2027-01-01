@@ -23,7 +23,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import type { NameCard } from '@/types/business/addressbook';
 import { AddressBookMemberDialog } from '../../AddressBookMemberDialog';
-import { AddressBookConflictNotice, isAddressBookConflict } from '../../AddressBookConflictNotice';
+import { AddressBookConflictNotice, isAddressBookConflict, isStaleAddressBook } from '../../AddressBookConflictNotice';
 import {
     addressBookEditFormSchema,
     addressBookEditValidationLabels,
@@ -157,7 +157,7 @@ const SelectAddressBookDetailClient = () => {
     });
 
     const deleteMutation = useMutation({
-        mutationFn: () => addressbookUserService.deleteAddressBook(adbkSn),
+        mutationFn: (editToken: string) => addressbookUserService.deleteAddressBook(adbkSn, editToken),
         onSuccess: () => {
             toast('주소록이 삭제되었습니다.', 'success');
             leftAfterWriteRef.current = true;
@@ -184,6 +184,12 @@ const SelectAddressBookDetailClient = () => {
 
     const handleDelete = async () => {
         if (!canDeleteCurrentBook || deletePendingRef.current || updatePendingRef.current || memberRemovePendingRef.current || memberRefreshPendingRef.current || conflict) return;
+        // 확인 창이 말한 내용의 토큰이다 — 확인하는 동안 바뀌면 서버가 409 로 거절한다.
+        const editToken = data?.editToken;
+        if (!editToken) {
+            toast('주소록의 최신 내용을 다시 불러온 뒤 삭제해 주세요.', 'error');
+            return;
+        }
         const originUserId = user?.id;
         const originAuthVersion = user?.authorizationVersion;
         deletePendingRef.current = true;
@@ -208,9 +214,10 @@ const SelectAddressBookDetailClient = () => {
                 || permissionRef.current.userId !== originUserId
                 || permissionRef.current.authVersion !== originAuthVersion
             ) return;
-            await deleteMutation.mutateAsync();
-        } catch {
-            toast('삭제에 실패했습니다.', 'error');
+            await deleteMutation.mutateAsync(editToken);
+        } catch (deleteError: unknown) {
+            if (isStaleAddressBook(deleteError)) void refetch();
+            toast(extractErrorMessage(deleteError, '삭제에 실패했습니다.'), 'error');
         } finally {
             if (confirmAbortRef.current === controller) {
                 confirmAbortRef.current = null;

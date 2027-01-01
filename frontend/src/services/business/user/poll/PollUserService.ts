@@ -61,9 +61,10 @@ export class PollUserService extends ApiService {
   }
 
   /** 설문 삭제 */
-  async deletePoll(pollSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deletePoll(pollSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deletePollOperation, {
       path: { pollSn },
+      query: { version },
       config,
     });
   }

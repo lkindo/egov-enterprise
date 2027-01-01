@@ -2,7 +2,6 @@ package nuri.business.service.log;
 
 import nuri.business.domain.log.LoginLog;
 import nuri.business.domain.log.LoginLogRepository;
-import nuri.business.service.log.dto.LogDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -89,60 +88,6 @@ class LogServiceTest {
             var tx = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
             assertNotNull(tx, "클래스의 readOnly 기본값에 합류하지 않도록 메서드에서 명시해야 한다");
             assertEquals(org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED, tx.propagation());
-        }
-    }
-
-    @Nested
-    @DisplayName("Get recent login logs test")
-    class GetRecentLoginLogsTests {
-
-        @Test
-        @DisplayName("Get recent login logs success")
-        void testGetRecentLoginLogs_Success() {
-            // Given
-            LoginLog log1 = LoginLog.builder()
-                    .lgnSn(1L)
-                    .userId("user01")
-                    .lgnIpAddr("127.0.0.1")
-                    .cntnMthdCd("LOGIN")
-                    .build();
-            log1.setCrtDt(LocalDateTime.now());
-
-            LoginLog log2 = LoginLog.builder()
-                    .lgnSn(2L)
-                    .userId("user02")
-                    .lgnIpAddr("127.0.0.1")
-                    .cntnMthdCd("LOGIN")
-                    .build();
-            log2.setCrtDt(LocalDateTime.now().minusMinutes(1));
-
-            when(loginLogRepository.findTop100ByOrderByCrtDtDesc()).thenReturn(Arrays.asList(log1, log2));
-
-            // When
-            List<LogDto> result = logService.getRecentLoginLogs();
-
-            // Then
-            assertNotNull(result);
-            assertEquals(2, result.size());
-            assertEquals(1L, result.get(0).getLgnSn());
-            assertEquals("user01", result.get(0).getConectId());
-            assertEquals(2L, result.get(1).getLgnSn());
-            assertEquals("user02", result.get(1).getConectId());
-            verify(loginLogRepository, times(1)).findTop100ByOrderByCrtDtDesc();
-        }
-
-        @Test
-        @DisplayName("Get recent login logs returns empty list when no logs")
-        void testGetRecentLoginLogs_Empty() {
-            // Given
-            when(loginLogRepository.findTop100ByOrderByCrtDtDesc()).thenReturn(List.of());
-
-            // When
-            List<LogDto> result = logService.getRecentLoginLogs();
-
-            // Then
-            assertNotNull(result);
-            assertTrue(result.isEmpty());
         }
     }
 }

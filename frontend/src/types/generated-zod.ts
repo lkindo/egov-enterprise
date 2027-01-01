@@ -1321,6 +1321,8 @@ export { PageResponseAddressBookUserSelectionDtoSchema } from './generated-zod/a
 export type { PageResponseAddressBookUserSelectionDto } from './generated-zod/addressbook';
 export { ScheduleFollowingRequestSchema } from './generated-zod/schedule';
 export type { ScheduleFollowingRequest } from './generated-zod/schedule';
+export { AddressBookDeleteRequestSchema } from './generated-zod/addressbook';
+export type { AddressBookDeleteRequest } from './generated-zod/addressbook';
 export { WorkRequestUpdateRequestRequestSchema } from './generated-zod/work-request';
 export { WorkRequestUpdateRequestResponseSchema } from './generated-zod/work-request';
 export { ApiResponseVoidRequestSchema } from './generated-zod/_shared';
@@ -2639,3 +2641,5 @@ export { PageResponseAddressBookUserSelectionDtoRequestSchema } from './generate
 export { PageResponseAddressBookUserSelectionDtoResponseSchema } from './generated-zod/addressbook';
 export { ScheduleFollowingRequestRequestSchema } from './generated-zod/schedule';
 export { ScheduleFollowingRequestResponseSchema } from './generated-zod/schedule';
+export { AddressBookDeleteRequestRequestSchema } from './generated-zod/addressbook';
+export { AddressBookDeleteRequestResponseSchema } from './generated-zod/addressbook';

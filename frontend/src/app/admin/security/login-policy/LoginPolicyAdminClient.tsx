@@ -232,6 +232,11 @@ export default function LoginPolicyAdminClient() {
 
   const handleRelease = async (policy: LoginPolicy) => {
     if (form.formState.isSubmitting) return;
+    const { version } = policy;
+    if (typeof version !== 'number') {
+      toast('로그인 정책 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      return;
+    }
     await releaseFlight.runFor(policy.userId, async () => {
       try {
         const ok = await confirm({
@@ -243,10 +248,11 @@ export default function LoginPolicyAdminClient() {
         });
         if (!ok) return;
 
-        await loginPolicyAdminService.deleteLoginPolicy(policy.userId);
+        await loginPolicyAdminService.deleteLoginPolicy(policy.userId, version);
         toast('로그인 정책을 해제했습니다.', 'success');
         queryClient.invalidateQueries({ queryKey: LOGIN_POLICIES_QUERY_KEY });
       } catch (releaseError: unknown) {
+        if (isConflictError(releaseError)) void queryClient.invalidateQueries({ queryKey: LOGIN_POLICIES_QUERY_KEY });
         toast(extractErrorMessage(releaseError, '정책 해제 중 오류가 발생했습니다.'), 'error');
       }
     });

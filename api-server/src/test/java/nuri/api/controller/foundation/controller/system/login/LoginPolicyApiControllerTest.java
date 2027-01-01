@@ -154,9 +154,10 @@ class LoginPolicyApiControllerTest {
     @DisplayName("로그인 정책 삭제 성공")
     void testDeleteLoginPolicy() throws Exception {
         // When & Then
-        mockMvc.perform(delete("/api/v1/admin/system/login-policies/user01"))
+        mockMvc.perform(delete("/api/v1/admin/system/login-policies/user01").param("version", "2"))
                 .andExpect(status().isOk());
 
-        verify(loginPolicyManageService, times(1)).deleteLoginPolicy(any(LoginPolicyDto.class));
+        verify(loginPolicyManageService, times(1)).deleteLoginPolicy(org.mockito.ArgumentMatchers.argThat(
+                dto -> "user01".equals(dto.getUserId()) && Integer.valueOf(2).equals(dto.getVersion())));
     }
 }

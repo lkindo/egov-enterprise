@@ -115,10 +115,6 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
             @Param("keyword") String keyword, @Param("fromYmd") String fromYmd, @Param("toYmd") String toYmd,
             @Param("status") String status, Pageable pageable);
 
-    @Query("select count(s) from InformalSanction s where " + PENDING_WITH_SUBSTITUTION)
-    long countPendingWithSubstitution(@Param("userId") String aprvrId,
-            @Param("delegators") Collection<String> delegators);
-
     @Query("select s from InformalSanction s where " + PROCESSED + PROCESSED_LIST_FILTER)
     Page<InformalSanction> findProcessed(@Param("userId") String aprvrId,
             @Param("aprvYns") Collection<String> aprvYns,
@@ -149,9 +145,4 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from InformalSanction s where s.ifmlAtrzSn = :id")
     Optional<InformalSanction> findByIdForUpdate(@Param("id") Long id);
-
-    @Query("select count(s) from InformalSanction s where s.aprvYn = 'A' and exists "
-            + "(select d.id from InformalSanctionDetail d where d.id.ifmlAtrzSn = s.ifmlAtrzSn "
-            + "and d.id.atrzCycl = s.atrzCycl and d.id.userId = :aprvrId and d.aprvYn = 'A')")
-    long countPending(@Param("aprvrId") String aprvrId);
 }

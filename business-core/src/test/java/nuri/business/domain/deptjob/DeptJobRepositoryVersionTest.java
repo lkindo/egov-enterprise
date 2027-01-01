@@ -198,7 +198,7 @@ class DeptJobRepositoryVersionTest {
         entityManager.clear();
 
         PageRequest page = PageRequest.of(0, 10);
-        for (String[] expected : new String[][]{{"10%", "할인 10%"}, {"a_b", "a_b"}}) {
+        for (String[] expected : new String[][]{{"10%", "할인 10%"}, {"A_b", "a_b"}}) {
             String keyword = LikePatterns.literal(expected[0]);
             assertThat(deptJobBoxRepository.findByKeyword(keyword, page)).extracting(DeptJobBox::getDeptTaskBoxNm).containsExactly(expected[1]);
             assertThat(deptJobBoxRepository.findByDeptIdAndKeyword("DEPT_LIKE", keyword, page))

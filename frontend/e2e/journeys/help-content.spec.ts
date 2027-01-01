@@ -22,6 +22,7 @@ import type { Page, APIRequestContext } from '@playwright/test';
 
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests, waitForHydration } from '../fixtures/hydration';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 import { KnowledgePage } from '../pages/KnowledgePage';
 import { SupportPage } from '../pages/SupportPage';
 test.describe('공개 포털', () => {
@@ -422,7 +423,7 @@ test.describe('도움말 관리', () => {
                     expect(owned.status()).toBe(200);
                     for (const item of (await owned.json()).data.list as { hlpSn: number; hlpDfn: string }[]) {
                         if (!item.hlpDfn.includes(stamp)) continue;
-                        expect((await adminRequest.delete(`${hpcmApi}/${item.hlpSn}`)).status()).toBe(200);
+                        expect((await deleteOwnedVersionedFixture(adminRequest, `${hpcmApi}/${item.hlpSn}`)).status()).toBe(200);
                     }
                 }
             }

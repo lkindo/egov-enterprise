@@ -197,10 +197,11 @@ public class PopupService {
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
-    public void deletePopup(Long popupSn) {
+    public void deletePopup(Long popupSn, Integer version) {
         SecurityUtil.assertPermission("POPUP_DELETE");
         Runnable action = () -> {
             Popup popup = findPopup(popupSn);
+            EntityVersions.assertCurrent(version, popup.getVersion());
             Long atchFileSn = parsePersistedAttachmentId(popup.getFileUrl());
             popupRepository.delete(popup);
             if (atchFileSn != null) {

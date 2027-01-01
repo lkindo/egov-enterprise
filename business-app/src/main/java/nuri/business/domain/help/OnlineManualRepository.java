@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * 온라인 매뉴얼 Repository
  */
 public interface OnlineManualRepository extends JpaRepository<OnlineManual, Long> {
-    Page<OnlineManual> findByOnlnMnlNmContaining(String onlnMnlNm, Pageable pageable);
+    Page<OnlineManual> findByOnlnMnlNmContainingIgnoreCase(String onlnMnlNm, Pageable pageable);
 
     List<OnlineManual> findTop200ByOrderByOnlnMnlNmAscOnlnMnlSnAsc();
 }
