@@ -24,6 +24,8 @@ services:
       - no-new-privileges:true
 
   api:
+    # base의 on-failure는 정상 종료(0)와 데몬 재시작 뒤의 복구를 보장하지 않는다. 운영은 db·frontend·edge와 같은 정책을 쓴다.
+    restart: always
     # 8080은 호스트 루프백에만 연다(브라우저는 edge → Next → api 경유; 직접 공개 시 API_HOST_BIND=0.0.0.0과 방화벽·TLS 함께 판정).
     # compose는 ports를 이어붙이므로 `!override`로 base 목록을 교체한다.
     ports: !override
