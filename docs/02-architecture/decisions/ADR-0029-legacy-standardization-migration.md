@@ -6,7 +6,7 @@
 - 승인 범위: 사용자 결정(2026-10-13 — 설계 초안을 ADR 로 채택, 결정 대기 Q1~Q4, 같은 날 17:50 의 Q5 제어 테이블 변경 승인과 Q8~Q10)과
   위임 결정(Q5 의 표현 방식·Q6·Q7, 표준 스키마 메타 불일치의 gap 등록 — Claude 권고안).
 - 대체: 없음. [ADR-0008](ADR-0008-multi-source-approved-migration-workflow.md)의 경계 위에 표준화 단계를 더한다.
-- 관련: [레거시 표준화 이관 설계](../../archived/legacy-standardization-migration-design.md)(진단·방법론 정본), [레거시 이관 도구 설계](../legacy-migration-tool-design.md),
+- 관련: [표준용어 식별 방법론](../../archived/legacy-standardization-migration-design.md), [레거시 이관 도구 설계](../legacy-migration-tool-design.md),
   [DB 헌법](../../../.agent/knowledge/db-standard-constitution/artifacts/constitution.md), [ADR-0018](ADR-0018-governance-review-lifecycle-and-adoption.md),
   [ADR-0014](ADR-0014-deferred-standard-design-alignment.md)
 
@@ -133,6 +133,6 @@ PIT 범위를 지키고, 새 패키지는 PIT 대상 범위([분류기](../../..
 
 - 이 ADR 은 결정과 단계만 정한다. 각 단계의 구현·검증은 그 단계의 변경과 결정 행이 기록한다.
 - 진단은 2026-10-13 main 의 정적 조사다. 테스트·DB 실측은 L1 부터 단계마다 한다.
-- 설계 문서의 결정 대기(§9 Q1~Q7)와, L1 준비 중 사용자에게 따로 물은 Q8~Q10(설계 문서 §9 밖)은 이 ADR 이 닫는다. 설계 문서는 진단·방법론의 정본으로 남는다.
+- 이 ADR에서 설계 초안의 Q1~Q7과 L1 준비 중 추가한 Q8~Q10을 확정했다.
 - L1 준비 중 확인한 표준 스키마의 메타 불일치(2026-10-13 OCI 읽기 — `tb_` 컬럼 996개 중 표준 용어 없음 276, 용어 도메인과 물리 타입 다름 26)는
   위임에 따라 [GAP-STD-001](../../../.agent/memory/known-gaps.md)로 둔다. 원인은 온라인 스키마 쪽이며 이관 도구가 고칠 대상이 아니다.
