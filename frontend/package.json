@@ -106,14 +106,22 @@
     "vitest": "^4.1.12"
   },
   "pnpm": {
-    "comment": "전이 의존성은 취약한 버전 범위에만 같은 메이저의 수정 버전을 적용하고, 상위 패키지가 안전한 버전을 요구하면 해당 항목을 제거한다. @redocly/openapi-core는 js-yaml 4의 types.merge가 필요하다. 직접 의존성은 선언 범위와 잠금 파일을 함께 갱신한다. 자동 설치되는 peer인 vite는 devDependencies에서 관리한다. @next/eslint-plugin-next의 fast-glob만 tinyglobby로 대체해 braces 유입을 막는다. 플러그인이 globSync만 쓰고 settings.next.rootDir가 없어야 한다(src/__tests__/eslint-next-plugin-glob-override.test.ts). fast-glob 의존이 사라지거나 braces 패치가 나오면 대체 설정과 시험을 함께 재검토한다.",
+    "comment": [
+      "각 보안 패치는 키에 적힌 버전 범위에만 적용한다. 모든 유입 경로가 사라지거나 안전한 버전만 요구하면 그 항목을 제거하고 잠금 파일·감사·호환 시험을 확인한다.",
+      "직접 의존성은 선언 범위와 잠금 파일을 함께 갱신한다. 자동 설치되는 peer인 vite는 devDependencies에서 관리한다.",
+      "faye-websocket → websocket-driver, cross-env·eslint → cross-spawn(Windows 명령 주입 방지).",
+      "minimatch → brace-expansion은 1·2의 메이저를 유지한다. 3·4는 상위 메이저인 5로 올리는 예외다. @ts-morph/common·@typescript-eslint/typescript-estree → minimatch는 11만 패치한다.",
+      "@eslint/eslintrc·@redocly/openapi-core → js-yaml은 4만 패치한다. Redocly는 4의 types.merge가 필요하다.",
+      "next → postcss·sharp, postcss → nanoid·source-map-js, @babel/helper-compilation-targets → browserslist.",
+      "solid-js → seroval(역직렬화), isomorphic-dompurify → dompurify.",
+      "@next/eslint-plugin-next의 fast-glob만 tinyglobby로 대체해 braces 유입을 막는다. 디렉터리 처리 차이 때문에 플러그인이 globSync만 쓰고 settings.next.rootDir가 없어야 한다(src/__tests__/eslint-next-plugin-glob-override.test.ts). fast-glob 의존이 사라지거나 braces 패치가 나오면 대체 설정과 시험을 함께 재검토한다."
+    ],
     "overrides": {
       "websocket-driver@<0.8.1": "0.8.3",
       "brace-expansion@<1.1.21": "1.1.21",
       "brace-expansion@>=2.0.0 <2.1.7": "2.1.7",
       "brace-expansion@>=3.0.0 <5.0.12": "5.0.12",
       "cross-spawn@>=7.0.0 <7.1.1": "7.1.1",
-      "fast-uri@>=3.0.0 <3.1.9": "3.1.9",
       "js-yaml@>=4.0.0 <4.3.3": "4.3.3",
       "minimatch@>=11.0.0 <11.0.25": "11.0.25",
       "postcss@<=8.5.22": "8.5.23",
