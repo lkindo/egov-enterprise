@@ -14,9 +14,13 @@ public interface HelpChatLlmPort {
     record ChatTurn(String role, String content) {
     }
 
+    /** @param truncated 길이 제한에 걸려 뒷부분을 잃은 답인지. 이때 {@code text}는 끝난 줄이나 문장까지만 담는다 */
+    record GeneratedAnswer(String text, boolean truncated) {
+    }
+
     boolean isConfigured();
 
     String providerLabel();
 
-    Optional<String> generateAnswer(String systemPrompt, List<ChatTurn> history, String userPrompt);
+    Optional<GeneratedAnswer> generateAnswer(String systemPrompt, List<ChatTurn> history, String userPrompt);
 }

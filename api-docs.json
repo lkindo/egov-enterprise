@@ -56655,7 +56655,7 @@
           },
           "notice": {
             "type": "string",
-            "description": "폴백·범위 외 안내 문구(선택)"
+            "description": "폴백·범위 외·잘린 답 안내 문구(선택)"
           },
           "citations": {
             "type": "array",

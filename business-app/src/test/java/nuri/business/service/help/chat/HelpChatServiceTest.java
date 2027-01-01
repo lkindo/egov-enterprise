@@ -9,6 +9,7 @@ import nuri.business.service.help.chat.dto.HelpChatTurnRequest;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.help.HelpChatLlmPort;
+import nuri.foundation.core.help.HelpChatLlmPort.GeneratedAnswer;
 import nuri.foundation.core.help.HelpKnowledgeEntry;
 import nuri.foundation.core.ratelimit.InMemoryUserRateLimitStore;
 import nuri.foundation.security.service.CustomUserDetails;
@@ -83,7 +84,7 @@ class HelpChatServiceTest {
         authenticate("USR_1", List.of(), List.of("ROLE_USER"));
         when(llmPort.isConfigured()).thenReturn(true);
         when(llmPort.providerLabel()).thenReturn("integrate.api.nvidia.com/qwen/qwen4-35b-a3b");
-        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of("내 정보에서 변경하세요."));
+        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of(new GeneratedAnswer("내 정보에서 변경하세요.", false)));
 
         HelpChatResponse response = service.ask(new HelpChatRequest(
                 "비밀번호 변경 문의 user@example.com",
@@ -120,6 +121,22 @@ class HelpChatServiceTest {
     }
 
     @Test
+    @DisplayName("길이 제한에 걸린 AI 답은 일부만 안내한다고 알린다")
+    void tellsWhenLlmAnswerIsTruncated() {
+        authenticate("USR_1", List.of(), List.of("ROLE_USER"));
+        when(llmPort.isConfigured()).thenReturn(true);
+        when(llmPort.generateAnswer(anyString(), anyList(), anyString()))
+                .thenReturn(Optional.of(new GeneratedAnswer("내 정보를 엽니다.", true)));
+
+        HelpChatResponse response = service.ask(new HelpChatRequest("비밀번호 변경", null, null));
+
+        assertThat(response.mode()).isEqualTo("LLM");
+        assertThat(response.answer()).isEqualTo("내 정보를 엽니다.");
+        assertThat(response.notice()).contains("일부만 안내합니다");
+        assertThat(response.citations()).isNotEmpty();
+    }
+
+    @Test
     @DisplayName("LLM 미설정·실패 시 RETRIEVAL_ONLY로 폴백한다")
     void fallsBackToRetrievalOnly() {
         authenticate("USR_1", List.of(), List.of("ROLE_USER"));
@@ -147,7 +164,7 @@ class HelpChatServiceTest {
                 new HelpKnowledgeRetriever(List.of(() -> List.of(overview, steps))), llmPort, rateLimiter, true);
 
         when(llmPort.isConfigured()).thenReturn(true);
-        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of("답"));
+        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of(new GeneratedAnswer("답", false)));
         assertThat(manualService.ask(new HelpChatRequest("비밀번호 바꾸는 법", null, null)).citations())
                 .as("검색 점수는 개요가 높다").extracting(HelpChatCitation::documentPath).containsExactly("/help/manuals/account#section-1");
 
@@ -220,7 +237,7 @@ class HelpChatServiceTest {
         authenticate("USR_PII", List.of(), List.of("ROLE_USER"));
         when(llmPort.isConfigured()).thenReturn(true);
         when(llmPort.providerLabel()).thenReturn("stub");
-        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of("안내입니다."));
+        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of(new GeneratedAnswer("안내입니다.", false)));
 
         piiService.ask(new HelpChatRequest("비밀번호 문의", "/users/user@example.com", null));
 
@@ -272,7 +289,7 @@ class HelpChatServiceTest {
         authenticate("USR_BIG", List.of(), List.of("ROLE_USER"));
         when(llmPort.isConfigured()).thenReturn(true);
         when(llmPort.providerLabel()).thenReturn("stub");
-        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of("ok"));
+        when(llmPort.generateAnswer(anyString(), anyList(), anyString())).thenReturn(Optional.of(new GeneratedAnswer("ok", false)));
 
         List<HelpChatTurnRequest> history = new java.util.ArrayList<>();
         history.add(null);
