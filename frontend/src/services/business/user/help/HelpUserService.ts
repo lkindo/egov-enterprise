@@ -275,7 +275,7 @@ class HelpUserService extends ApiService {
     return this.executeGenerated(getManualShotOperation, { path: { documentId, shotId }, config });
   }
 
-  /** 매뉴얼·도움말·공개 FAQ·시스템 정책 근거 경량 RAG 채팅 질의. 서버 폴백(기본 10초)을 기다리도록 브라우저 타임아웃을 25초로 둔다. */
+  /** 매뉴얼·도움말·공개 FAQ·시스템 정책 근거 경량 RAG 채팅 질의. 서버 폴백(기본 20초)을 기다리도록 브라우저 타임아웃을 25초로 둔다. */
   async askHelpChat(body: HelpChatRequestBody, config?: AxiosRequestConfig): Promise<HelpChatResponse> {
     return this.executeGenerated(askHelpChatOperation, {
       body,

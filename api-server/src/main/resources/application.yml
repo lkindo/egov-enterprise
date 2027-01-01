@@ -281,7 +281,7 @@ nuri:
         base-url: ${AI_CHAT_BASE_URL:}
         api-key: ${AI_CHAT_API_KEY:}
         model: ${AI_CHAT_MODEL:}
-        timeout-ms: ${AI_CHAT_TIMEOUT_MS:10000}
+        timeout-ms: ${AI_CHAT_TIMEOUT_MS:20000}
         max-tokens: ${AI_CHAT_MAX_TOKENS:1024}
         temperature: ${AI_CHAT_TEMPERATURE:0.2}
         allow-dev-endpoint-in-prod: ${AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD:false}
