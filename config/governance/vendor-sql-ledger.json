@@ -184,6 +184,15 @@
       }
     },
     {
+      "path": "business-app/src/main/java/nuri/business/domain/report/WorkReportRepositoryImpl.java",
+      "treatment": "portable-as-is",
+      "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076). 제목의 pg_trgm 색인을 타려고 쓴다",
+      "test": "business-app/src/test/java/nuri/business/domain/report/WorkReportRepositoryTest.java",
+      "frozen": {
+        "ilike": 1
+      }
+    },
+    {
       "path": "business-app/src/main/java/nuri/business/domain/memoreport/MemoReportRepository.java",
       "treatment": "portable-as-is",
       "reason": "ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",

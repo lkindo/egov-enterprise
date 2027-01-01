@@ -26,8 +26,8 @@ public interface NoteTrnsmitDomainRepository extends JpaRepository<NoteTrnsmit, 
     long countByNoteNoteSn(Long noteSn);
 
     // [2026-09-02] ORDER BY 를 명시한다(수신함과 같은 이유 — 종전엔 DB 임의 순서였다).
-    @Query(value = "SELECT t FROM NoteTrnsmit t JOIN FETCH t.note n WHERE t.sndrId = :dsptchUserId AND (:searchWrd IS NULL OR n.noteTtl ILIKE :searchWrd ESCAPE '!' OR n.noteCn ILIKE :searchWrd ESCAPE '!') AND t.delYn = 'N' ORDER BY t.noteSndngSn DESC",
-           countQuery = "SELECT count(t) FROM NoteTrnsmit t WHERE t.sndrId = :dsptchUserId AND (:searchWrd IS NULL OR t.note.noteTtl ILIKE :searchWrd ESCAPE '!' OR t.note.noteCn ILIKE :searchWrd ESCAPE '!') AND t.delYn = 'N'")
+    @Query(value = "SELECT t FROM NoteTrnsmit t JOIN FETCH t.note n WHERE t.sndrId = :dsptchUserId AND (:searchWrd IS NULL OR LOWER(n.noteTtl) LIKE :searchWrd ESCAPE '!' OR LOWER(n.noteCn) LIKE :searchWrd ESCAPE '!') AND t.delYn = 'N' ORDER BY t.noteSndngSn DESC",
+           countQuery = "SELECT count(t) FROM NoteTrnsmit t WHERE t.sndrId = :dsptchUserId AND (:searchWrd IS NULL OR LOWER(t.note.noteTtl) LIKE :searchWrd ESCAPE '!' OR LOWER(t.note.noteCn) LIKE :searchWrd ESCAPE '!') AND t.delYn = 'N'")
     Page<NoteTrnsmit> searchNoteTrnsmits(@Param("searchWrd") String searchWrd,
             @Param("dsptchUserId") String dsptchUserId, Pageable pageable);
 

@@ -42,7 +42,7 @@ public interface SurveyResultRepository extends JpaRepository<SurveyResult, Long
     @Query("""
             SELECT r FROM SurveyResult r
             WHERE (:srvySn IS NULL OR r.srvySn = :srvySn)
-              AND (:keyword IS NULL OR :keyword = '' OR r.rspnsNm ILIKE CONCAT('%', :keyword, '%') ESCAPE '!')
+              AND (:keyword IS NULL OR :keyword = '' OR LOWER(r.rspnsNm) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!')
             """)
     Page<SurveyResult> searchResponses(@Param("srvySn") Long srvySn, @Param("keyword") String keyword, Pageable pageable);
 

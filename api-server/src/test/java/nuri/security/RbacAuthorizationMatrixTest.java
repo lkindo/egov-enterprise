@@ -212,12 +212,13 @@ class RbacAuthorizationMatrixTest {
                          "bgngTm":"08:00","endTm":"18:00","otpUseYn":"N","version":0}
                         """))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
-        mockMvc.perform(get(path).with(user(explicit(List.of("POLICY_READERS"), List.of("LOGIN_POL_READ")))))
+        var updated = mockMvc.perform(get(path).with(user(explicit(List.of("POLICY_READERS"), List.of("LOGIN_POL_READ")))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.ipAddr").value("192.0.2.2"))
                 .andExpect(jsonPath("$.data.lmtYn").value("Y"))
-                .andExpect(jsonPath("$.data.dpcnPrmYn").value("Y"));
+                .andExpect(jsonPath("$.data.dpcnPrmYn").value("Y")).andReturn();
+        Integer current = com.jayway.jsonpath.JsonPath.read(updated.getResponse().getContentAsString(), "$.data.version");
 
-        mockMvc.perform(delete(path).with(user(explicit("policy_remover", List.of("POLICY_OPERATORS"),
+        mockMvc.perform(delete(path).param("version", current.toString()).with(user(explicit("policy_remover", List.of("POLICY_OPERATORS"),
                         List.of("LOGIN_POL_DELETE")))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
         mockMvc.perform(get(path).with(user(explicit(List.of("POLICY_READERS"), List.of("LOGIN_POL_READ")))))

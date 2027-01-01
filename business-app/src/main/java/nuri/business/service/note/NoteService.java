@@ -60,11 +60,12 @@ public class NoteService {
     private final UserRepository userRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
+    /** 질의가 소문자로 바꾼 제목·내용과 견주므로 검색어도 소문자로 바꾼다. */
     static String toLikePattern(String searchWrd) {
         if (searchWrd == null) {
             return null;
         }
-        String trimmed = searchWrd.trim();
+        String trimmed = searchWrd.trim().toLowerCase(java.util.Locale.ROOT);
         if (trimmed.isEmpty()) {
             return null;
         }
