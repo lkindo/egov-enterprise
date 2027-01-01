@@ -44,6 +44,7 @@
     "scripts/impact-tests.mjs",
     "scripts/integration-precheck.mjs",
     "scripts/menu-census.mjs",
+    "scripts/migration-release-draft.mjs",
     "scripts/node-test-junit-reporter.mjs",
     "scripts/observability-alert-rules-contract.mjs",
     "scripts/operational-contracts-runner.mjs",
@@ -439,6 +440,11 @@
     {
       "file": "scripts/merge-main-regenerate.test.mjs",
       "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
+      "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
+    },
+    {
+      "file": "scripts/migration-release-draft.test.mjs",
+      "reason": "원본 저장소의 배포 잡과 릴리스 이력으로 초안을 만드는 도구의 시험이다.",
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
     },
     {
