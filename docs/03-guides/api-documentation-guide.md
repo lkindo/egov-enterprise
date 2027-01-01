@@ -1,6 +1,6 @@
-# API 문서화 가이드 (OpenAPI 3.0 / Swagger)
+# API 문서화 가이드 (OpenAPI 3.1 / Swagger)
 
-본 프로젝트는 SpringDoc OpenAPI 3.0 을 사용하여 API 문서를 자동 생성합니다.
+본 프로젝트는 SpringDoc 으로 OpenAPI 3.1 API 문서를 자동 생성합니다.
 
 > 컨트롤러·DTO가 계약의 상류이며 [`OpenApiConfig.java`](../../api-server/src/main/java/nuri/api/config/OpenApiConfig.java), `api-docs.json`, 생성 TypeScript/Zod가 이어진다. 그룹·경로·보안 스키마의 현재 값은 코드와 생성물을 확인하고, 이 문서의 목록만으로 현재 API 존재를 단정하지 않는다.
 
