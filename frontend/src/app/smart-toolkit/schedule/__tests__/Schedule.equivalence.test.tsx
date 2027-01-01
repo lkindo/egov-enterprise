@@ -17,7 +17,7 @@ const WORK_REPORT = '/smart-toolkit/work-report';
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
-  getMonth: vi.fn(),
+  getRange: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -39,7 +39,7 @@ vi.mock('@/contexts/AuthContext', () => {
 });
 vi.mock('@/services/business/user/MenuService', () => ({ menuService: { getHeadMenus: async () => [] } }));
 vi.mock('@/services/business/schedule/deptScheduleService', () => ({
-  getDeptScheduleMonthList: mocks.getMonth,
+  deptScheduleService: { getDeptScheduleByRange: mocks.getRange },
   createDeptSchedule: vi.fn(),
   updateDeptSchedule: vi.fn(),
   deleteDeptSchedule: vi.fn(),
@@ -77,7 +77,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.sessionStorage.clear();
   window.localStorage.clear();
-  mocks.getMonth.mockResolvedValue([
+  mocks.getRange.mockResolvedValue([
     { schdlSn: 7, schdlNm: '분기 점검 회의', schdlBgngYmd: '20260910', schdlEndYmd: '20260910', editable: true, deletable: true },
   ]);
 });
@@ -92,7 +92,7 @@ describe('일정 화면 동등성', () => {
     expect(screen.getByText('2026년 9월 기준')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: '2026년 9월 전체 일정' })).toBeInTheDocument();
     expect(await screen.findByText('분기 점검 회의')).toBeInTheDocument();
-    expect(mocks.getMonth).toHaveBeenCalledWith({ yearMonth: '202609' });
+    expect(mocks.getRange).toHaveBeenCalledWith('20260830', '20261010');
   });
 
   it('탭 줄: 이름·순서·선택, 탭 id 와 aria-controls, tabpanel 의 aria-labelledby', async () => {
@@ -137,7 +137,7 @@ describe('일정 화면 동등성', () => {
   it('내가 주관하거나 초대받은 일정은 공유 범위와 무관하게 한 번씩 남고 함께 보기는 타인의 공유만 바꾼다', async () => {
     const base = { schdlBgngYmd: '20260910', schdlEndYmd: '20260910', schdlSeCd: '1' };
     const trip = { ...base, schdlSn: 1, schdlNm: '공유한 출장', schdlPicId: 'writer', reptSchdlSn: 1 };
-    mocks.getMonth.mockResolvedValue([
+    mocks.getRange.mockResolvedValue([
       trip, trip,
       { ...trip, schdlSn: 2, schdlNm: '다음 출장', schdlSeCd: '3' },
       { ...base, schdlSn: 3, schdlNm: '팀 공지', schdlPicId: 'other', editable: true },
@@ -166,7 +166,7 @@ describe('일정 화면 동등성', () => {
     toggle('부서 함께 보기');
     expect(screen.getByText('팀 공지')).toBeVisible();
     expect(screen.queryByText('회사 공지')).toBeNull();
-    expect(mocks.getMonth).toHaveBeenCalledTimes(1);
+    expect(mocks.getRange).toHaveBeenCalledTimes(1);
     view.unmount();
     await renderScreen();
     expect(await screen.findByText('팀 공지')).toBeVisible();
@@ -181,7 +181,7 @@ describe('일정 화면 동등성', () => {
   it('대신 등록한 공식 일정은 초대받아야 내 일정에 남고 내가 등록에서 찾을 수 있다', async () => {
     const official = { schdlBgngYmd: '20260910', schdlEndYmd: '20260910', schdlSeCd: '1',
       psnSeCd: '2', schdlPicId: 'writer', frstRgtrId: 'writer' };
-    mocks.getMonth.mockResolvedValue([
+    mocks.getRange.mockResolvedValue([
       { ...official, schdlSn: 1, schdlNm: '대신 등록' },
       { ...official, schdlSn: 2, schdlNm: '나도 참석', myAtndRspnsCd: 'ACCEPT' },
     ]);
@@ -197,7 +197,7 @@ describe('일정 화면 동등성', () => {
   it('인수한 공식 일정을 내 참석이나 최초 등록으로 세지 않고 담당자와 이름으로 찾는다', async () => {
     const base = { schdlBgngYmd: '20260910', schdlEndYmd: '20260910', schdlSeCd: '1',
       psnSeCd: '2', frstRgtrId: 'other', authorNm: '전임자' };
-    mocks.getMonth.mockResolvedValue([
+    mocks.getRange.mockResolvedValue([
       { ...base, schdlSn: 1, schdlNm: '인수한 교육', schdlPicId: 'writer', managerNm: '후임자' },
       { ...base, schdlSn: 3, schdlNm: '내 출장', psnSeCd: '1', frstRgtrId: 'writer', schdlPicId: 'writer' },
       { ...base, schdlSn: 2, schdlNm: '다른 교육', schdlPicId: 'other', managerNm: '전임자' },
@@ -220,7 +220,7 @@ describe('일정 화면 동등성', () => {
   });
 
   it('월간 클라이언트 구분·검색 필터와 선택 날짜 0건 빈 상태 복구가 동작한다', async () => {
-    mocks.getMonth.mockResolvedValue([
+    mocks.getRange.mockResolvedValue([
       { schdlSn: 7, schdlNm: '개인 회의', schdlSeCd: '2', schdlPlcNm: '소회의실', authorNm: '홍길동', schdlBgngYmd: '20260910', schdlEndYmd: '20260910', editable: true, deletable: true },
       { schdlSn: 8, schdlNm: '부서 워크숍', schdlSeCd: '1', schdlPlcNm: '대회의실', authorNm: '김철수', schdlBgngYmd: '20260911', schdlEndYmd: '20260911', editable: false, deletable: false },
     ]);
