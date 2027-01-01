@@ -98,6 +98,6 @@ export function assertRequestAllowedWhileSignedOut(url: string | undefined): voi
 }
 
 /** A signal carries no identity, tokens or client-supplied grants. Consumers re-fetch /auth/me. */
-export function notifyAuthorizationChanged(): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(AUTHORIZATION_CHANGED_EVENT));
+export function notifyAuthorizationChanged(reason?: 'session-reissued'): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(AUTHORIZATION_CHANGED_EVENT, { detail: reason }));
 }

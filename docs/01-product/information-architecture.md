@@ -190,7 +190,7 @@ source가 여럿이라는 사실은 live 메뉴 중복의 증거가 아니다. �
 
 | 가설 역할 | top-task 후보/완료 결과 | 현재 route 후보 | 현재 shell 관측 | 현재 한계와 연구 질문 |
 |---|---|---|---|---|
-| 익명 사용자 | 로그인 후 안전한 원래 시작점 도달 | `/login` → `/` 또는 허용된 내부 목적지 | public → authenticated/admin-system | `redirect`가 안전한 canonical 목적지만 담는지, 오류·재인증 후 입력과 초점이 복원되는지 검증한다. |
+| 익명 사용자 | 로그인 후 안전한 원래 시작점 도달 | `/login` → `/` 또는 허용된 내부 목적지 | public → authenticated/admin-system | `redirect`가 안전한 canonical 목적지만 담는지, 일시 장애 때 입력을 보존하고 만료 때 게시글 초안을 폐기하며 재인증 뒤 초점이 복원되는지 검증한다. |
 | 일반 인증 사용자 | 오늘의 업무·보고·일정을 확인하고 다음 action 수행 | `/`, `/admin/work-hub`, `/smart-toolkit/dept-job`, `/smart-toolkit/schedule`, `/smart-toolkit/work-report` | authenticated | route role과 live action은 대부분 미검증이다. 실제 첫 과업과 “업무” 용어를 조사한다. |
 | 일반 인증 사용자 | 쪽지·주소록·메일·스크랩으로 협업 결과 전달 | `/note`, `/admin/collaboration/*` | authenticated | `/admin` 명명과 기능 label의 발견 가능성, owner-only action과 privacy를 검증한다. |
 | 일반 인증 사용자/관리자 | 역할에 맞는 메뉴·게시글·사용자를 통합 검색 | `/search`와 role-filtered command search | authenticated | route는 partial이다. 사용자 검색은 인증 사용자용 최소 사용자 검색 API로 partial, menu shortcut은 머리 메뉴 API로 partial(2026-11-08 정정), article search는 기능별 판정 전까지 unavailable로 적으며 `q`가 URL에 있다. 실패≠0건, role별 source와 label/count 비노출을 검증한다. |

@@ -4,20 +4,43 @@ const LEGACY_BOARD_DRAFT_PREFIX = 'egov-draft-board_';
 const LEGACY_BOARD_AUTOSAVE_KEY = 'autosave_bbs_write';
 
 // 업무 본문은 브라우저 영속 저장소에 쓰지 않는다. 현재 문서의 메모리에서만 유지한다.
-const drafts = new Map<string, string>();
-const draftFiles = new Map<string, File[]>();
+let drafts = new Map<string, string>();
+let draftFiles = new Map<string, File[]>();
+let suspended: { owner: string; drafts: typeof drafts; files: typeof draftFiles } | null = null;
 let draftEpoch = 0;
 export const boardDraftMemoryStorage = {
   getItem: (key: string): string | null => drafts.get(key) ?? null,
   setItem: (key: string, value: string): void => { drafts.set(key, value); },
   removeItem: (key: string): void => { drafts.delete(key); draftFiles.delete(key); },
-  clear: (): void => { drafts.clear(); draftFiles.clear(); draftEpoch += 1; },
+  clear: (): void => { suspended = null; drafts.clear(); draftFiles.clear(); draftEpoch += 1; },
   getFiles: (key: string): File[] => [...(draftFiles.get(key) ?? [])],
   setFiles: (key: string, files: readonly File[]): void => {
     if (drafts.has(key)) draftFiles.set(key, [...files]);
   },
 };
 export const getBoardDraftEpoch = (): number => draftEpoch;
+
+type DraftOwner = { id: string; esntlId?: string; authorizationVersion: string };
+const ownerKey = (user: DraftOwner) => JSON.stringify([user.id, user.esntlId, user.authorizationVersion]);
+
+/** 재발급 후 사용자 확인이 끊기면 편집기와 늦은 쓰기에서 초안·첨부를 격리한다. */
+export function suspendBoardDraftStorage(user: DraftOwner): void {
+  suspended = { owner: ownerKey(user), drafts, files: draftFiles };
+  drafts = new Map();
+  draftFiles = new Map();
+  draftEpoch += 1;
+  purgePersistedBoardDraftStorage();
+}
+
+/** 로그아웃·만료·문서 이탈은 clear로 격리본도 폐기한다. 같은 사용자와 권한이 확인돼야 돌려놓는다. */
+export function resetBoardDraftStorageForUser(user: DraftOwner): void {
+  const pending = suspended;
+  purgeBoardDraftStorage();
+  if (pending && user.authorizationVersion && pending.owner === ownerKey(user)) {
+    drafts = pending.drafts;
+    draftFiles = pending.files;
+  }
+}
 
 export interface BoardDraftScope {
   /** 현재 인증 사용자/세션의 불투명 식별자. 익명·빈 값은 허용하지 않는다. */

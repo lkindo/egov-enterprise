@@ -592,6 +592,46 @@ describe('AuthContext', () => {
     }
   });
 
+  it.each(['같은 계정', '다른 계정', '다른 내부 ID', '권한 변경', '401', '다른 탭 로그아웃', '다른 탭 로그인'])(
+    '재발급 후 일시 장애 때 권한과 초안을 숨기고 재확인 결과에 따라 처리한다 — %s', async (outcome) => {
+      const user = { id: 'u1', esntlId: 'A', name: 'User', groups: ['USER'], permissions: [], authorizationVersion: 'v1' };
+      const key = buildBoardDraftStorageKey({ ownerId: 'A', boardId: 'BBS-1', action: 'create', recordId: 'new' });
+      const file = new File(['test'], 'test.png');
+      const me = vi.mocked(authService.getCurrentUser).mockReset().mockResolvedValueOnce(user);
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.user?.id).toBe('u1'));
+      drafts.setItem(key, 'draft');
+      drafts.setFiles(key, [file]);
+      queryClient.setQueryData(['private-records'], ['previous-account']);
+
+      me.mockRejectedValueOnce({ response: { status: 503 } });
+      await act(async () => { window.dispatchEvent(new CustomEvent(AUTHORIZATION_CHANGED_EVENT, { detail: 'session-reissued' })); });
+      expect(result.current.user).toBeNull();
+      expect(queryClient.getQueryData(['private-records'])).toBeUndefined();
+      expect(drafts.getItem(key)).toBeNull();
+      expect(drafts.getFiles(key)).toHaveLength(0);
+
+      if (outcome === '다른 탭 로그아웃') {
+        act(() => { sessionBroadcast.handler?.({ type: 'signed-out' }); });
+      } else if (outcome === '401') {
+        me.mockRejectedValueOnce({ response: { status: 401 } });
+        await act(async () => { await result.current.checkAuth(); });
+      }
+      const next = { ...user };
+      if (outcome === '다른 계정') next.id = 'u2';
+      if (outcome === '다른 내부 ID') next.esntlId = 'B';
+      if (outcome === '권한 변경') next.authorizationVersion = 'v2';
+      me.mockResolvedValueOnce(next);
+      await act(async () => {
+        if (outcome === '다른 탭 로그인') sessionBroadcast.handler?.({ type: 'signed-in' });
+        else await result.current.checkAuth();
+      });
+      expect(result.current.user?.id).toBe(next.id);
+      expect(drafts.getItem(key)).toBe(outcome === '같은 계정' ? 'draft' : null);
+      expect(drafts.getFiles(key)).toEqual(outcome === '같은 계정' ? [file] : []);
+    },
+  );
+
   it('세션이 끝났다는 답(401)이면 사용자·조회 캐시와 게시글 초안을 지운다', async () => {
     const signedIn = { id: 'u1', name: 'User', groups: ['USER'], permissions: [], authorizationVersion: 'v1' };
     vi.mocked(authService.getCurrentUser).mockReset().mockResolvedValueOnce(signedIn);
