@@ -1,9 +1,15 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
 
 export function isAddressBookConflict(error: unknown): boolean {
   return typeof error === 'object' && error !== null
     && (error as { response?: { status?: number } }).response?.status === 409;
+}
+
+/** 지우려던 주소록이 그 사이 바뀌었거나(409) 이미 지워졌다(404) — 화면이 보이는 자료가 낡았으므로 다시 읽는다. */
+export function isStaleAddressBook(error: unknown): boolean {
+  return isAddressBookConflict(error) || getHttpStatus(error) === 404;
 }
 
 /** 최신 조회와 변경 재적용을 별도 선택으로 둔다. 조회만으로 편집 기준을 바꾸지 않는다. */

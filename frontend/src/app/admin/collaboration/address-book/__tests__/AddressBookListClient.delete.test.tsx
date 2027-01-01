@@ -179,6 +179,17 @@ describe('AddressBookListClient delete guard', () => {
     await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(1));
   });
 
+  it('다른 사람이 먼저 지운 주소록이면(404) 사유를 알리고 목록을 다시 읽는다', async () => {
+    mocks.getAddressBook.mockRejectedValueOnce({ response: { status: 404, data: { message: '주소록을 찾을 수 없습니다.' } } });
+    renderClient();
+
+    fireEvent.click(screen.getByRole('button', { name: '보존할 주소록 주소록 삭제' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('주소록을 찾을 수 없습니다.', 'error'));
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(1));
+  });
+
   it('읽는 동안 삭제 권한을 잃으면 확인 창을 열지 않는다', async () => {
     let finishRead!: (value: unknown) => void;
     mocks.getAddressBook.mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve; }));

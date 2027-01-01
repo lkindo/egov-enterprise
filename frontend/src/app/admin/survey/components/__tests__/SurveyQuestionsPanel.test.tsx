@@ -1757,6 +1757,29 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     expect(mocked.updateSurvey.mock.calls[0]![1]).toMatchObject({ rlsYn: 'Y', version: 4 });
   });
 
+  it('삭제도 화면 문항의 버전과 설문지 행의 버전이 다르면 보내지 않고, 다시 읽은 문항을 확인한 뒤 그 버전으로 보낸다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocked.deleteSurvey.mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    renderPanel(queryClient);
+    await selectSurvey(user);
+    await screen.findByRole('button', { name: '예 항목 삭제' });
+
+    // 다른 관리자가 문항을 고쳐 버전이 4 가 됐고, 이 화면은 설문지 목록만 다시 읽었다.
+    mocked.getSurveyList.mockResolvedValue(surveysAt(4) as never);
+    mocked.getQuestions.mockResolvedValue(questionsAt(4) as never);
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }); });
+
+    await user.click(screen.getByRole('button', { name: '설문지 삭제' }));
+    expect(await screen.findByText('설문 내용이 바뀌어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 삭제해 주세요.')).toBeVisible();
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(mocked.deleteSurvey).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await user.click(screen.getByRole('button', { name: '설문지 삭제' }));
+    await waitFor(() => expect(mocked.deleteSurvey).toHaveBeenCalledWith(201, 4));
+  });
+
   /*
     문항이 없으면 버전을 실을 행이 없다. 설문지 목록의 버전을 쓰면 그 목록만 다시 읽힌 사이 다른 관리자가 더한 첫 문항을 모른 채 같은
     문항을 또 더한다 — 설문을 먼저 읽고 문항을 다시 읽어 그 버전을 쓴다.

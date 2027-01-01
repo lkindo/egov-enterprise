@@ -23,7 +23,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import type { NameCard } from '@/types/business/addressbook';
 import { AddressBookMemberDialog } from '../../AddressBookMemberDialog';
-import { AddressBookConflictNotice, isAddressBookConflict } from '../../AddressBookConflictNotice';
+import { AddressBookConflictNotice, isAddressBookConflict, isStaleAddressBook } from '../../AddressBookConflictNotice';
 import {
     addressBookEditFormSchema,
     addressBookEditValidationLabels,
@@ -216,7 +216,7 @@ const SelectAddressBookDetailClient = () => {
             ) return;
             await deleteMutation.mutateAsync(editToken);
         } catch (deleteError: unknown) {
-            if (isAddressBookConflict(deleteError)) void refetch();
+            if (isStaleAddressBook(deleteError)) void refetch();
             toast(extractErrorMessage(deleteError, '삭제에 실패했습니다.'), 'error');
         } finally {
             if (confirmAbortRef.current === controller) {

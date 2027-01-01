@@ -11,6 +11,7 @@ import { ENTERPRISE_TASKS, EnterpriseObservation, LAB_CONTEXT, persistTaskMeasur
   type CacheMode, type EnterpriseTask } from '../helpers/enterprise-task-observation';
 import { screenYmd } from '../helpers/screen-date';
 import { deleteDepartment } from '../helpers/department-delete';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 
 const USERS = '/api/v1/admin/system/users';
 const DEPARTMENTS = '/api/v1/admin/system/departments';
@@ -55,6 +56,9 @@ async function poll(verify: () => Promise<boolean>) {
 }
 async function safeDelete(api: APIRequestContext, route: string) {
   expect((await api.delete(route)).status(), 'Owned task fixture delete status').toBe(200);
+}
+async function safeDeleteVersioned(api: APIRequestContext, route: string) {
+  expect((await deleteOwnedVersionedFixture(api, route)).status(), 'Owned task fixture delete status').toBe(200);
 }
 async function safeDeleteSchedule(api: APIRequestContext, id: number) {
   const detail = await api.get(`/api/v1/schedules/${id}`);
@@ -418,12 +422,12 @@ async function surveyWorkflow(context: Context): Promise<Workflow> {
   await created(api, `${SURVEYS}/templates`, { srvyTmpltTypeCd: templateCode, srvyTmpltExpln: '격리 설문 과업' });
   const templates = await read<{ list: { srvyTmpltSn: number; srvyTmpltTypeCd: string }[] }>(api, `${SURVEYS}/templates?keyword=${templateCode}&page=1&size=10`);
   const template = templates.list.find(row => row.srvyTmpltTypeCd === templateCode)!; expect(template).toBeTruthy();
-  defer(async () => { await safeDelete(api, `${SURVEYS}/templates/${template.srvyTmpltSn}`); });
+  defer(async () => { await safeDeleteVersioned(api, `${SURVEYS}/templates/${template.srvyTmpltSn}`); });
   const title = `Lab Survey ${suffix}`; const year = Number(screenYmd().slice(0, 4));
   await created(api, SURVEYS, { srvyTtl: title, srvyTmpltSn: template.srvyTmpltSn, srvyBgngYmd: `${year - 1}0101`, srvyEndYmd: `${year + 1}1231` });
   const surveys = await read<{ list: { srvySn: number; srvyTtl: string; version: number }[] }>(api, `${SURVEYS}?keyword=${encodeURIComponent(title)}&page=1&size=10`);
   const survey = surveys.list.find(row => row.srvyTtl === title)!; expect(survey).toBeTruthy();
-  defer(async () => { await safeDelete(api, `${SURVEYS}/${survey.srvySn}`); });
+  defer(async () => { await safeDeleteVersioned(api, `${SURVEYS}/${survey.srvySn}`); });
   const choices: { question: number; item: number; label: string }[] = [];
   // 문항·선택 항목 쓰기는 읽은 설문 버전(srvyVersion)을 싣고, 오른 버전을 돌려받아 다음 쓰기에 잇는다.
   let surveyVersion = survey.version;

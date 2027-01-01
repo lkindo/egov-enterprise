@@ -234,6 +234,12 @@ export function useSurveyQuestionsMutations({
       setError('설문지 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.');
       return;
     }
+    // 삭제는 문항까지 지운다. 설문지 목록만 다시 읽혀 버전이 앞서면 화면의 문항은 그 전 내용이라 그 버전을 보내지 않는다.
+    if (questionsVersion != null && questionsVersion !== version) {
+      setError('설문 내용이 바뀌어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 삭제해 주세요.');
+      void invalidate();
+      return;
+    }
     const ok = await confirm({
       title: '설문지 삭제',
       message: `'${target?.srvyTtl ?? srvySn}' 설문지를 삭제하시겠습니까? 이 설문지의 문항·선택 항목과 이미 모인 응답이 함께 사라지며 되돌릴 수 없습니다.`,

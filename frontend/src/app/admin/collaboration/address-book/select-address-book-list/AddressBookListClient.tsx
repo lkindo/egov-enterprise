@@ -3,7 +3,7 @@
 import React, { use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AddressBookCreateDialog } from '../AddressBookCreateDialog';
-import { isAddressBookConflict } from '../AddressBookConflictNotice';
+import { isStaleAddressBook } from '../AddressBookConflictNotice';
 import { addressbookUserService, AddressBook } from '@/services/business/user/addressbook/AddressbookUserService';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -362,7 +362,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         toast('주소록이 삭제되었습니다.', 'success');
         await refetchShown();
       } catch (error: unknown) {
-        if (isAddressBookConflict(error)) void refetchShown();
+        if (isStaleAddressBook(error)) void refetchShown();
         toast(extractErrorMessage(error, '삭제에 실패했습니다.'), 'error');
       } finally {
         if (deleteConfirmAbortRef.current === controller) {
