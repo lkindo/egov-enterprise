@@ -81,11 +81,11 @@ dependency-submission.yml (pull_request, contents:read)
 취소된 뒤 빠른 단위 테스트가 식별자·정렬 경계의 변이를 보완했고, 2026-09-29 성공 보고서의 validate·verify
 모집단과 점수를 근거로 두 scope를 분리했다. 상한 확대 대신 각 scope의 하한을 독립 적용한다.
 
-CI 에서만 붉어지지 않도록, 한 범위를 CI 와 같은 하한으로 로컬에서 돌릴 때는 그 범위의 matrix 값(`classes`·`tests`·`threshold`)을
-그대로 넘긴다. 하한을 빼면 build.gradle 이 헌법 하한 75 로 돌아가 큰 범위의 판정이 CI 보다 느슨해진다.
+제품 PIT를 CI와 같은 조건으로 실행하려면 [CI 행렬](../../.github/workflows/ci.yml)의 `scope`·`classes`·`tests`·`threshold`를 그대로 쓴다.
+게시판은 `PIT_SCOPE`에 따라 자식 JVM의 컴파일 설정이 달라진다. 하한을 빼면 75%가 적용돼 게시판의 86% 기준을 재현하지 못한다.
 
 ```powershell
-# 예: business-app-board(2026-11-19 값, ADR-0061 결정 2 로 tests 를 좁혔다) — 범위의 값은 ci.yml 의 그 matrix 항목이 정본이니 돌리기 전에 거기서 복사한다
+$env:PIT_SCOPE = 'business-app-board'
 $env:PIT_TARGET_CLASSES = 'nuri.business.domain.board.*,nuri.business.service.board.*,nuri.business.service.comment.*'
 $env:PIT_TARGET_TESTS = 'nuri.business.domain.board.*,nuri.business.service.board.*,nuri.business.service.comment.*'
 $env:STRICT_MUTATION = 'true'
@@ -93,8 +93,8 @@ $env:PIT_MUTATION_THRESHOLD = '86'
 ./gradlew :business-app:pitest --warning-mode fail --console=plain
 ```
 
-환경변수는 같은 PowerShell 세션에 남으니 다른 범위를 돌릴 때는 네 값을 모두 다시 준다. Git Bash 에서는
-`PIT_TARGET_CLASSES=... PIT_TARGET_TESTS=... STRICT_MUTATION=true PIT_MUTATION_THRESHOLD=... ./gradlew <gradle 값> --warning-mode fail --console=plain` 으로 준다. 하한을 넘지 못하면 PIT 가 `Mutation score of N is below threshold of M` 으로 실패한다 — 하한을 내리지 말고 살아남은 변이에 단언을 더한다.
+PowerShell에서는 다른 제품 범위를 실행할 때 환경변수 다섯 개를 모두 다시 지정한다. Git Bash에서는 한 명령에만 지정할 수 있다.
+`PIT_SCOPE=business-app-board PIT_TARGET_CLASSES=... PIT_TARGET_TESTS=... STRICT_MUTATION=true PIT_MUTATION_THRESHOLD=... ./gradlew <gradle 값> --warning-mode fail --console=plain` 으로 준다. 하한을 넘지 못하면 PIT 가 `Mutation score of N is below threshold of M` 으로 실패한다 — 하한을 내리지 말고 살아남은 변이에 단언을 더한다.
 [JUnit 5 PIT 플러그인](https://github.com/pitest/pitest-junit5-plugin/blob/1.2.1/src/main/java/org/pitest/junit5/JUnit5TestUnit.java)은
 커버리지 측정과 개별 변이 실행에서 클래스 초기화를 다시 수행하므로,
 DB 초기화 비용이 짧은 시험의 시간 예산을 넘을 수 있다. 이 설명이 각 CI 타임아웃의 원인을 확정하지는 않는다.
