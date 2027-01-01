@@ -3,9 +3,9 @@
 import { useMemo, useRef, useState, use } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemLogAdminService } from '@/services/foundation/system/SystemLogAdminService';
-import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
+import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
-import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { PeriodFilter, EMPTY_PERIOD, periodToParams, hasAppliedPeriod, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { useRememberedListConditions } from '@/lib/hooks/use-remembered-list-conditions';
 import { useFullLogExportDialog } from './full-log-export-control';
@@ -18,6 +18,7 @@ import {
   exportUserLogsOperation,
   exportWebLogsOperation,
 } from '@/types/generated-operations';
+import { logListFilters } from './log-list-filters';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { StandardModal } from '@/app/components/ui/standard-modal';
@@ -260,54 +261,13 @@ export default function LogDashboardClient({
   const totalPages = Number(data?.totalPage || 1);
   const category = logCategories.find((c) => c.id === activeCategory);
   const activeLabel = category?.label ?? '';
-  const hasPeriod = hasAppliedPeriod(period);
-  const hasActiveFilter = Boolean(searchKeyword || hasPeriod);
-  const handleResetAll = () => {
-    setSearchKeyword('');
-    setPeriod(EMPTY_PERIOD);
-    setResetToken((token) => token + 1);
-    resetToPageOne(makeFilterKey(activeCategory, '', EMPTY_PERIOD, pageSize));
-  };
-  const activeFilters: ActiveFilterChip[] = [
-    ...(searchKeyword ? [{
-      id: 'keyword',
-      label: `검색어: ${searchKeyword}`,
-      onClear: () => {
-        setSearchKeyword('');
-        setResetToken((token) => token + 1);
-        resetToPageOne(makeFilterKey(activeCategory, '', period, pageSize));
-      },
-    }] : []),
-    ...(hasPeriod ? [{
-      id: 'period',
-      label: `기간: ${period.from} ~ ${period.to}`,
-      onClear: () => {
-        setPeriod(EMPTY_PERIOD);
-        resetToPageOne(makeFilterKey(activeCategory, searchKeyword, EMPTY_PERIOD, pageSize));
-      },
-    }] : []),
-  ];
-  const recoveryActions: EmptyRecoveryAction[] = searchKeyword && hasPeriod
-    ? [
-        {
-          id: 'clear-keyword',
-          label: '검색어 지우기',
-          onClick: () => {
-            setSearchKeyword('');
-            setResetToken((token) => token + 1);
-            resetToPageOne(makeFilterKey(activeCategory, '', period, pageSize));
-          },
-        },
-        {
-          id: 'clear-period',
-          label: '기간 필터 해제',
-          onClick: () => {
-            setPeriod(EMPTY_PERIOD);
-            resetToPageOne(makeFilterKey(activeCategory, searchKeyword, EMPTY_PERIOD, pageSize));
-          },
-        },
-      ]
-    : [];
+  const { hasPeriod, hasActiveFilter, activeFilters, recoveryActions, handleResetAll } = logListFilters({
+    searchKeyword,
+    period,
+    clearKeyword: () => { setSearchKeyword(''); setResetToken((token) => token + 1); },
+    clearPeriod: () => setPeriod(EMPTY_PERIOD),
+    resetPage: (keyword, nextPeriod) => resetToPageOne(makeFilterKey(activeCategory, keyword, nextPeriod, pageSize)),
+  });
 
   const columns = useMemo(() => {
     const commonCols: Column<IntegratedLogRow>[] = [
