@@ -8,8 +8,10 @@ import nuri.business.service.addressbook.dto.AddressBookDto;
 import nuri.business.service.addressbook.dto.AddressBookUserSelectionDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -81,13 +83,23 @@ public class AddressBookApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "주소록 삭제 (사용중지)", description = "주소록을 삭제(사용중지) 상태로 변경 처리합니다.")
+    @Operation(summary = "주소록 삭제 (사용중지)", description = "상세 조회에서 받은 editToken으로 현재 상태를 확인한 뒤 주소록을 삭제(사용중지) 상태로 변경합니다. 그 사이 주소록이나 구성원이 바뀌었으면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("상세 조회 뒤 주소록이나 구성원이 바뀜 (code: C013)")
     @DeleteMapping("/{adbkSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.addressbook.AddressBookApiController#deleteAddressBook')")
     public ResponseEntity<ApiResponse<Void>> deleteAddressBook(
-            @Parameter(description = "주소록 일련번호") @PathVariable Long adbkSn) {
-        addressBookService.deleteAddressBook(adbkSn);
+            @Parameter(description = "주소록 일련번호") @PathVariable Long adbkSn,
+            @Valid @RequestBody AddressBookDeleteRequest request) {
+        addressBookService.deleteAddressBook(adbkSn, request.editToken());
         return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    /** 상세를 읽은 시점의 편집 기준. */
+    public record AddressBookDeleteRequest(
+            // 누락·불일치는 서비스가 인가 판정 뒤 409 로 거부한다(수정과 같다).
+            @Pattern(regexp = "^[a-f0-9]{64}$", message = "수정 상태 토큰이 올바르지 않습니다.")
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "상세 조회에서 받은 editToken", minLength = 64, maxLength = 64)
+            String editToken) {
     }
 
     // [2026-10-18] 구 계약 GET /search-users(로그인 ID·이메일·휴대전화를 ADBK_READ 보유자 누구에게나 반환)를 걷었다.

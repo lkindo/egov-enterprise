@@ -50,7 +50,7 @@ public class HelpService {
     // HPCM (Help)
     public Page<HpcmDto> getHpcmList(String keyword, Pageable pageable) {
         return hpcmRepository
-                .findByHlpDfnContaining(Objects.requireNonNullElse(keyword, ""),
+                .findByHlpDfnContainingIgnoreCase(Objects.requireNonNullElse(keyword, ""),
                         defaultDescIfUnsorted(pageable, "hlpSn"))
                 .map(hpcmMapper::toDto);
     }
@@ -71,7 +71,7 @@ public class HelpService {
     public Page<PublicHpcmDto> getPublicHpcmList(String keyword, Pageable pageable) {
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), PUBLIC_HPCM_ORDER);
         return hpcmRepository
-                .findByHlpDfnContaining(Objects.requireNonNullElse(keyword, ""), ordered)
+                .findByHlpDfnContainingIgnoreCase(Objects.requireNonNullElse(keyword, ""), ordered)
                 .map(PublicHpcmDto::from);
     }
 
@@ -100,16 +100,17 @@ public class HelpService {
      * <b>조용히 200</b> 으로 끝나 화면이 성공 토스트를 띄운다.
      */
     @Transactional
-    public void deleteHpcm(Long hlpSn) {
+    public void deleteHpcm(Long hlpSn, Integer version) {
         SecurityUtil.assertPermission("HELP_DELETE");
         Hpcm entity = findHpcm(hlpSn);
+        EntityVersions.assertCurrent(version, entity.getVersion());
         hpcmRepository.delete(entity);
     }
 
     // Online Manual
     public Page<OnlineManualDto> getOnlineManualList(String keyword, Pageable pageable) {
         return onlineManualRepository
-                .findByOnlnMnlNmContaining(Objects.requireNonNullElse(keyword, ""),
+                .findByOnlnMnlNmContainingIgnoreCase(Objects.requireNonNullElse(keyword, ""),
                         defaultDescIfUnsorted(pageable, "onlnMnlSn"))
                 .map(onlineManualMapper::toDto);
     }
@@ -121,7 +122,7 @@ public class HelpService {
     public Page<PublicOnlineManualDto> getPublicOnlineManualList(String keyword, Pageable pageable) {
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), PUBLIC_MANUAL_ORDER);
         return onlineManualRepository
-                .findByOnlnMnlNmContaining(Objects.requireNonNullElse(keyword, ""), ordered)
+                .findByOnlnMnlNmContainingIgnoreCase(Objects.requireNonNullElse(keyword, ""), ordered)
                 .map(PublicOnlineManualDto::from);
     }
 
@@ -162,9 +163,10 @@ public class HelpService {
 
     /** 존재 확인 — {@link #deleteHpcm} 과 같은 이유. */
     @Transactional
-    public void deleteOnlineManual(Long onlnMnlSn) {
+    public void deleteOnlineManual(Long onlnMnlSn, Integer version) {
         SecurityUtil.assertPermission("HELP_DELETE");
         OnlineManual entity = findOnlineManual(onlnMnlSn);
+        EntityVersions.assertCurrent(version, entity.getVersion());
         onlineManualRepository.delete(entity);
     }
 }

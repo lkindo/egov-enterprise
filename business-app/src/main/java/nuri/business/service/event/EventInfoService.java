@@ -54,10 +54,8 @@ public class EventInfoService {
         String normalizedStatus = normalizeAdminEventStatus(status);
         boolean hasKeyword = searchWrd != null && !searchWrd.trim().isEmpty();
         Page<EventInfo> page;
-        if (normalizedStatus == null && !EventInfoSpecs.hasLikeWildcard(searchWrd)) {
-            page = !hasKeyword
-                    ? eventInfoRepository.findAll(ordered)
-                    : eventInfoRepository.findBySearchWrd(searchWrd, ordered);
+        if (normalizedStatus == null && !hasKeyword) {
+            page = eventInfoRepository.findAll(ordered);
         } else {
             String today = LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
             page = eventInfoRepository.findAll(

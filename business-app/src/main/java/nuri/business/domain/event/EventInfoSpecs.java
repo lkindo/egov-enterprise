@@ -21,11 +21,6 @@ public final class EventInfoSpecs {
     private EventInfoSpecs() {
     }
 
-    /** LIKE 와일드카드({@code \}, {@code %}, {@code _}) 포함 여부. */
-    public static boolean hasLikeWildcard(String value) {
-        return value != null && (value.indexOf('%') >= 0 || value.indexOf('_') >= 0 || value.indexOf('\\') >= 0);
-    }
-
     /** LIKE 와일드카드({@code \}, {@code %}, {@code _})를 이스케이프해 부분 일치 패턴을 만든다. */
     public static String containsPattern(String keyword) {
         String escaped = keyword

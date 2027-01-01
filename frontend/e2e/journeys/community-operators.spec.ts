@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test as baseTest } from '../fixtures/browser-test';
 import { createVisualAdmin } from '../fixtures/visual-admin';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 
 type Actor = Awaited<ReturnType<typeof createVisualAdmin>>;
 
@@ -156,7 +157,7 @@ test.describe('커뮤니티 운영자', () => {
     } finally {
       // fixture teardown 순서상 applicant/operator dispose 가 actorPage 보다 먼저 돌아 사용자가 지워진 뒤 열린 화면의 알림 폴링이 401 을 내지 않게 먼저 비운다.
       await Promise.allSettled(openPages.map(openPage => openPage.goto('about:blank')));
-      for (const id of ids) expect((await adminRequest.delete(`${communities}/${id}`)).ok()).toBe(true);
+      for (const id of ids) expect((await deleteOwnedVersionedFixture(adminRequest, `${communities}/${id}`)).ok()).toBe(true);
     }
   });
 });

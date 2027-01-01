@@ -112,13 +112,6 @@ public class InformalSanctionService {
         return toDtoPage(page, aprvrId, Set.copyOf(delegators));
     }
 
-    public long getPendingApprovalCount(String aprvrId) {
-        assertCurrentParticipant(aprvrId);
-        List<String> delegators = delegatorsToday(aprvrId);
-        return delegators.isEmpty() ? informalSanctionRepository.countPending(aprvrId)
-                : informalSanctionRepository.countPendingWithSubstitution(aprvrId, delegators);
-    }
-
     /** 문서가 계속 결재 중이거나 재상신됐어도 본인이 결정한 라인은 이력에 남는다. */
     public Page<InformalSanctionDto> getProcessedApprovalList(String aprvrId, Pageable pageable) {
         return getProcessedApprovalList(aprvrId, ApprovalListFilter.NONE, pageable);

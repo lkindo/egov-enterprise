@@ -1,6 +1,7 @@
 package nuri.api.controller.business.admin.content.community;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.community.CommunityService;
@@ -72,13 +73,16 @@ public class CommunityApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "커뮤니티 폐쇄/삭제", description = "커뮤니티를 폐쇄 처리하거나 삭제합니다.")
+    @Operation(summary = "커뮤니티 폐쇄/삭제", description = "커뮤니티를 폐쇄 처리하거나 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{cmntySn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.community.CommunityApiController#deleteCommunity')")
     public ResponseEntity<ApiResponse<Void>> deleteCommunity(
             @AuthenticationPrincipal UserDetails userDetails,
-            @Parameter(description = "커뮤니티 일련번호") @PathVariable Long cmntySn) {
-        communityService.deleteCommunity(cmntySn, userDetails.getUsername());
+            @Parameter(description = "커뮤니티 일련번호") @PathVariable Long cmntySn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        communityService.deleteCommunity(cmntySn, userDetails.getUsername(), version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

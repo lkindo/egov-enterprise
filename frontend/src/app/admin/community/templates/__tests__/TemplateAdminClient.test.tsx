@@ -297,7 +297,7 @@ describe('TemplateAdminClient 수정·삭제', () => {
     fireEvent.click(remove);
 
     await waitFor(() => expect(mocks.deleteTemplate).toHaveBeenCalledTimes(1));
-    expect(mocks.deleteTemplate).toHaveBeenCalledWith('TMPLT_1');
+    expect(mocks.deleteTemplate).toHaveBeenCalledWith('TMPLT_1', 0);
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }));
     const busy = screen.getByRole('button', { name: '공지 템플릿 삭제 중' });
@@ -311,6 +311,15 @@ describe('TemplateAdminClient 수정·삭제', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('템플릿 삭제 권한이 없습니다.', 'error'));
     // 실패한 삭제는 목록에서 사라지지 않는다.
     expect(screen.getByText('공지 템플릿')).toBeInTheDocument();
+  });
+
+  it('읽은 뒤 다른 사람이 고쳐 삭제가 거절되면(409) 목록을 다시 읽는다', async () => {
+    mocks.deleteTemplate.mockRejectedValueOnce({ response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } });
+    renderClient([ROW]);
+    fireEvent.click(await screen.findByRole('button', { name: '공지 템플릿 삭제' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.', 'error'));
+    await waitFor(() => expect(mocks.getTemplateList).toHaveBeenCalledTimes(1));
   });
 
   it('확인을 취소하면 delete 를 부르지 않는다', async () => {

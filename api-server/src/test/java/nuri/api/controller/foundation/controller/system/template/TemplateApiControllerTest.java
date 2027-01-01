@@ -174,10 +174,10 @@ class TemplateApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser(role = "ADMIN")
     @DisplayName("템플릿 삭제")
     void deleteTmplatInfoTest() throws Exception {
-        mockMvc.perform(delete("/api/v1/admin/system/templates/T1").with(csrf()))
+        mockMvc.perform(delete("/api/v1/admin/system/templates/T1").param("version", "2").with(csrf()))
                 .andExpect(status().isOk());
 
-        verify(tmplatInfoService).deleteTmplatInfo("T1");
+        verify(tmplatInfoService).deleteTmplatInfo("T1", 2);
     }
 
     // [2026-09-06 감사 D11-02 후속] 참조 중 삭제는 409 — 사유 문구가 그대로 화면 토스트가 된다.
@@ -186,9 +186,9 @@ class TemplateApiControllerTest extends ControllerTestSupport {
     @DisplayName("게시판이 참조 중인 템플릿의 삭제는 409 와 사유로 거절한다")
     void deleteTmplatInfo_inUse() throws Exception {
         willThrow(new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "게시판 2건이 이 템플릿을 사용 중이라 삭제할 수 없습니다."))
-                .given(tmplatInfoService).deleteTmplatInfo("T1");
+                .given(tmplatInfoService).deleteTmplatInfo("T1", 2);
 
-        mockMvc.perform(delete("/api/v1/admin/system/templates/T1").with(csrf()))
+        mockMvc.perform(delete("/api/v1/admin/system/templates/T1").param("version", "2").with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("게시판 2건이 이 템플릿을 사용 중이라 삭제할 수 없습니다."));

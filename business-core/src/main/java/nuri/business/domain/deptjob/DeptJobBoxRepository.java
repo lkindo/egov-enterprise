@@ -29,7 +29,7 @@ public interface DeptJobBoxRepository extends JpaRepository<DeptJobBox, Long> {
     Page<DeptJobBox> findByDeptId(@Param("deptId") String deptId, Pageable pageable);
 
     @Query("SELECT d FROM DeptJobBox d WHERE d.deptId = :deptId " +
-            "AND (:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE CONCAT('%', :keyword, '%') ESCAPE '!') " +
+            "AND (:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm ILIKE CONCAT('%', :keyword, '%') ESCAPE '!') " +
             "ORDER BY d.sortOrdr ASC, d.deptTaskBoxSn ASC")
     Page<DeptJobBox> findByDeptIdAndKeyword(@Param("deptId") String deptId,
             @Param("keyword") String keyword, Pageable pageable);
@@ -65,7 +65,7 @@ public interface DeptJobBoxRepository extends JpaRepository<DeptJobBox, Long> {
             "    AND NULLIF(u.ognzId, '') IS NOT NULL " +
             "    AND u.ognzId = :deptId" +
             ") " +
-            "AND (:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE CONCAT('%', :keyword, '%') ESCAPE '!') " +
+            "AND (:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm ILIKE CONCAT('%', :keyword, '%') ESCAPE '!') " +
             "ORDER BY d.sortOrdr ASC, d.deptTaskBoxSn ASC")
     Page<DeptJobBox> findSameDeptByUserAndDeptIdAndKeyword(@Param("esntlId") String esntlId,
             @Param("deptId") String deptId, @Param("keyword") String keyword, Pageable pageable);
@@ -106,7 +106,7 @@ public interface DeptJobBoxRepository extends JpaRepository<DeptJobBox, Long> {
     long countByDeptId(String deptId);
 
     @Query("SELECT d FROM DeptJobBox d WHERE " +
-            "(:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm LIKE CONCAT('%', :keyword, '%') ESCAPE '!') " +
+            "(:keyword IS NULL OR :keyword = '' OR d.deptTaskBoxNm ILIKE CONCAT('%', :keyword, '%') ESCAPE '!') " +
             "ORDER BY d.sortOrdr ASC, d.deptTaskBoxSn ASC")
     Page<DeptJobBox> findByKeyword(@Param("keyword") String keyword, Pageable pageable);
 }

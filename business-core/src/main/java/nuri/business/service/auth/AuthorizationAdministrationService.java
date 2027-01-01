@@ -642,17 +642,6 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         protectLastManager(managers);
     }
 
-    @Transactional
-    public void replaceNavigationGrants(String group, List<Long> ids, String expectedVersion) {
-        SecurityUtil.assertPermission("AUTHRT_GRANT");
-        var parents=lockMenuParents(); lockAndAuthorize("AUTHRT_GRANT"); var before=readGroup(group); requireVersion(before.version(),expectedVersion);
-        var desired=new TreeSet<Grant>();
-        before.grants().stream().filter(g -> "OPERATION".equals(g.type())).forEach(desired::add);
-        ids.forEach(id -> desired.add(new Grant("NAVIGATION",id.toString())));
-        normalizeNavigationGrants(before.grants(),desired,parents);
-        applyGrants(UUID.randomUUID().toString(),group,before.grants(),desired,"메뉴 표시 저장");
-    }
-
     @Transactional(propagation=Propagation.MANDATORY)
     public void grantNewMenuToCompatibilityAdmin(Long menuId) {
         SecurityUtil.assertPermission("MENU_CREATE");

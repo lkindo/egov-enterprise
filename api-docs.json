@@ -2259,7 +2259,7 @@
           "Poll"
         ],
         "summary": "설문 삭제",
-        "description": "설문을 삭제합니다.",
+        "description": "설문과 모인 투표 결과를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deletePoll",
         "parameters": [
           {
@@ -2269,6 +2269,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -2315,6 +2326,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3403,7 +3424,7 @@
           "Help"
         ],
         "summary": "온라인 매뉴얼 삭제",
-        "description": "온라인 매뉴얼 정보를 삭제합니다.",
+        "description": "온라인 매뉴얼 정보를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteManual",
         "parameters": [
           {
@@ -3413,6 +3434,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -3459,6 +3491,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3669,7 +3711,7 @@
           "Help"
         ],
         "summary": "도움말 삭제",
-        "description": "도움말 정보를 삭제합니다.",
+        "description": "도움말 정보를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteHpcm",
         "parameters": [
           {
@@ -3679,6 +3721,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -3725,6 +3778,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7318,6 +7381,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -7372,7 +7446,7 @@
             }
           },
           "409": {
-            "description": "게시판·커뮤니티 등 다른 기능이 이 템플릿을 참조 중이라 삭제할 수 없음 (code: C014)",
+            "description": "읽은 버전과 다름 (code: C013) 또는 게시판·커뮤니티 등 다른 기능이 이 템플릿을 참조 중이라 삭제할 수 없음 (code: C014)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7980,6 +8054,7 @@
           "Survey"
         ],
         "summary": "설문 정보 삭제",
+        "description": "문항·항목·응답도 함께 지웁니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteSurvey_1",
         "parameters": [
           {
@@ -7989,6 +8064,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -8035,6 +8121,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8242,6 +8338,7 @@
           "Survey"
         ],
         "summary": "설문 정보 삭제",
+        "description": "문항·항목·응답도 함께 지웁니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteSurvey",
         "parameters": [
           {
@@ -8251,6 +8348,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -8297,6 +8405,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8504,6 +8622,7 @@
           "Survey"
         ],
         "summary": "설문 템플릿 삭제",
+        "description": "이 템플릿으로 만든 설문이 있으면 지울 수 없습니다(409 C014). 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteTemplate_1",
         "parameters": [
           {
@@ -8513,6 +8632,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -8559,6 +8689,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013) 또는 이 템플릿으로 만든 설문이 있음 (code: C014)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8766,6 +8906,7 @@
           "Survey"
         ],
         "summary": "설문 템플릿 삭제",
+        "description": "이 템플릿으로 만든 설문이 있으면 지울 수 없습니다(409 C014). 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteTemplate",
         "parameters": [
           {
@@ -8775,6 +8916,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -8821,6 +8973,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013) 또는 이 템플릿으로 만든 설문이 있음 (code: C014)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9396,7 +9558,7 @@
           "Popup"
         ],
         "summary": "팝업 삭제",
-        "description": "등록된 팝업을 삭제합니다.",
+        "description": "등록된 팝업을 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deletePopup",
         "parameters": [
           {
@@ -9407,6 +9569,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -9453,6 +9626,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10170,6 +10353,7 @@
           "LoginPolicy"
         ],
         "summary": "로그인 정책 삭제",
+        "description": "정책이 이미 없으면 아무 일도 하지 않습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteLoginPolicy",
         "parameters": [
           {
@@ -10178,6 +10362,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -10224,6 +10419,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12828,7 +13033,7 @@
           "Banner"
         ],
         "summary": "배너 삭제",
-        "description": "등록된 배너 정보를 삭제합니다.",
+        "description": "등록된 배너 정보를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteBanner",
         "parameters": [
           {
@@ -12838,6 +13043,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -12884,6 +13100,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -14694,7 +14920,7 @@
           "Community"
         ],
         "summary": "커뮤니티 폐쇄/삭제",
-        "description": "커뮤니티를 폐쇄 처리하거나 삭제합니다.",
+        "description": "커뮤니티를 폐쇄 처리하거나 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteCommunity",
         "parameters": [
           {
@@ -14705,6 +14931,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -14751,6 +14988,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -15690,7 +15937,7 @@
           "AddressBook"
         ],
         "summary": "주소록 삭제 (사용중지)",
-        "description": "주소록을 삭제(사용중지) 상태로 변경 처리합니다.",
+        "description": "상세 조회에서 받은 editToken으로 현재 상태를 확인한 뒤 주소록을 삭제(사용중지) 상태로 변경합니다. 그 사이 주소록이나 구성원이 바뀌었으면 409 로 거절합니다.",
         "operationId": "deleteAddressBook",
         "parameters": [
           {
@@ -15704,6 +15951,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressBookDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -15747,6 +16004,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "상세 조회 뒤 주소록이나 구성원이 바뀜 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -76186,6 +76453,21 @@
         "required": [
           "following",
           "version"
+        ]
+      },
+      "AddressBookDeleteRequest": {
+        "type": "object",
+        "properties": {
+          "editToken": {
+            "type": "string",
+            "description": "상세 조회에서 받은 editToken",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "editToken"
         ]
       }
     },

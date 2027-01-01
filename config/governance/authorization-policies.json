@@ -4758,18 +4758,6 @@
       ]
     },
     {
-      "target": "AuthorizationAdministrationService#replaceNavigationGrants",
-      "policy": "ADMIN_OR_SYSTEM",
-      "mechanisms": [
-        {
-          "helper": "assertPermission",
-          "count": 1,
-          "identityAxis": "PERMISSION",
-          "permission": "AUTHRT_GRANT"
-        }
-      ]
-    },
-    {
       "target": "AuthorizationAdministrationService#grantNewMenuToCompatibilityAdmin",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [
@@ -4973,9 +4961,6 @@
           ],
           "AuthorizationAdministrationService#removeDeletedUsers": [
             "USER_DELETE"
-          ],
-          "AuthorizationAdministrationService#replaceNavigationGrants": [
-            "AUTHRT_GRANT"
           ],
           "AuthorizationAdministrationService#grantNewMenuToCompatibilityAdmin": [
             "MENU_CREATE"

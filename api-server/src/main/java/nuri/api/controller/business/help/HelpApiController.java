@@ -1,6 +1,7 @@
 package nuri.api.controller.business.help;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.help.HelpService;
@@ -67,11 +68,15 @@ public class HelpApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "도움말 삭제", description = "도움말 정보를 삭제합니다.")
+    @Operation(summary = "도움말 삭제", description = "도움말 정보를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/hpcm/{hlpSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.help.HelpApiController#deleteHpcm')")
-    public ResponseEntity<ApiResponse<Void>> deleteHpcm(@PathVariable Long hlpSn) {
-        helpService.deleteHpcm(hlpSn);
+    public ResponseEntity<ApiResponse<Void>> deleteHpcm(
+            @PathVariable Long hlpSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        helpService.deleteHpcm(hlpSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
@@ -115,11 +120,15 @@ public class HelpApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "온라인 매뉴얼 삭제", description = "온라인 매뉴얼 정보를 삭제합니다.")
+    @Operation(summary = "온라인 매뉴얼 삭제", description = "온라인 매뉴얼 정보를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/manuals/{onlnMnlSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.help.HelpApiController#deleteManual')")
-    public ResponseEntity<ApiResponse<Void>> deleteManual(@PathVariable Long onlnMnlSn) {
-        helpService.deleteOnlineManual(onlnMnlSn);
+    public ResponseEntity<ApiResponse<Void>> deleteManual(
+            @PathVariable Long onlnMnlSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        helpService.deleteOnlineManual(onlnMnlSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

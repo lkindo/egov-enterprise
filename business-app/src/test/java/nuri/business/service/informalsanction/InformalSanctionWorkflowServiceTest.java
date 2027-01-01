@@ -827,23 +827,11 @@ class InformalSanctionWorkflowServiceTest {
     }
 
     @Test
-    @DisplayName("대기 건수는 본인의 활성 라인을 직접 세며 문서·차수·사용자명 전체를 읽지 않는다")
-    void pendingCountUsesScopedCountWithoutDtoLookups() {
-        actor("first");
-        given(informalSanctionRepository.countPending("first")).willReturn(3L);
-
-        assertThat(service.getPendingApprovalCount("first")).isEqualTo(3L);
-
-        verify(informalSanctionRepository).countPending("first");
-        verifyNoInteractions(detailRepository, historyRepository, userRepository, commonCodeService);
-    }
-
-    @Test
-    @DisplayName("호출자가 다른 사용자의 esntlId를 넘겨도 그 사람의 대기 건수를 조회할 수 없다")
-    void cannotReadAnotherParticipantsPendingCount() {
+    @DisplayName("호출자가 다른 사용자의 esntlId를 넘겨도 그 사람의 대기함을 조회할 수 없다")
+    void cannotReadAnotherParticipantsPendingList() {
         actor("owner");
 
-        assertThatThrownBy(() -> service.getPendingApprovalCount("first"))
+        assertThatThrownBy(() -> service.getPendingApprovalList("first", org.springframework.data.domain.PageRequest.of(0, 10)))
                 .isInstanceOf(BusinessException.class).extracting("errorCode")
                 .isEqualTo(CommonErrorCode.ACCESS_DENIED);
         verifyNoInteractions(informalSanctionRepository, detailRepository, historyRepository);

@@ -80,9 +80,10 @@ class NoteRecptnDomainRepositoryTest {
                 .containsExactly(legacyNull.getNoteRcptnSn(), unread.getNoteRcptnSn());
         assertThat(unreadOnly.getTotalElements()).isEqualTo(2);
 
-        var combined = noteRecptnRepository.searchNoteRecptns("%100!%!_a!!b%", "rcvr1", true, PageRequest.of(0, 10));
+        var combined = noteRecptnRepository.searchNoteRecptns("%100!%!_A!!B%", "rcvr1", true, PageRequest.of(0, 10));
         assertThat(combined.getContent()).extracting(NoteRecptn::getNoteRcptnSn)
                 .containsExactly(unread.getNoteRcptnSn());
         assertThat(combined.getTotalElements()).isEqualTo(1);
+        assertThat(noteTrnsmitRepository.searchNoteTrnsmits("%100!%!_A!!B%", "sender", PageRequest.of(0, 10)).getTotalElements()).isEqualTo(1);
     }
 }

@@ -135,23 +135,23 @@ class ApprovalWorkflowIntegrationTest {
     void waitsForEveryParallelDecisionAndOnlyCountsTheCurrentActors() {
         long id = create(List.of(stage(ApprovalStageKind.AGREEMENT, FIRST, SECOND), stage(ApprovalStageKind.APPROVAL, FINAL)));
         authenticate(FINAL);
-        assertThat(service.getPendingApprovalCount(FINAL)).isZero();
+        assertThat(pendingCount(FINAL)).isZero();
         assertThatThrownBy(() -> service.confirmInformalSanction(id, "C", null, version(id))).isInstanceOf(BusinessException.class);
         // Approve the second participant first: the representative stays FIRST, exercising force-increment.
         authenticate(SECOND);
-        assertThat(service.getPendingApprovalCount(SECOND)).isEqualTo(1);
+        assertThat(pendingCount(SECOND)).isEqualTo(1);
         int readVersion = service.getInformalSanction(id, SECOND).getVersion();
         service.confirmInformalSanction(id, "C", "검토 완료", readVersion);
-        assertThat(service.getPendingApprovalCount(SECOND)).isZero();
+        assertThat(pendingCount(SECOND)).isZero();
         assertThat(service.getProcessedApprovalList(SECOND, org.springframework.data.domain.Pageable.unpaged()).getContent())
                 .extracting(InformalSanctionDto::getIfmlAtrzSn).contains(id);
         authenticate(FIRST);
-        assertThat(service.getPendingApprovalCount(FIRST)).isEqualTo(1);
+        assertThat(pendingCount(FIRST)).isEqualTo(1);
         assertThatThrownBy(() -> service.confirmInformalSanction(id, "C", null, readVersion))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("최신 상태");
         service.confirmInformalSanction(id, "C", null, service.getInformalSanction(id, FIRST).getVersion());
         authenticate(FINAL);
-        assertThat(service.getPendingApprovalCount(FINAL)).isEqualTo(1);
+        assertThat(pendingCount(FINAL)).isEqualTo(1);
         service.confirmInformalSanction(id, "C", null, service.getInformalSanction(id, FINAL).getVersion());
         authenticate(OWNER);
         var result = service.getInformalSanction(id, OWNER);
@@ -279,14 +279,14 @@ class ApprovalWorkflowIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_ifml_atrz_dtl WHERE ifml_atrz_sn=? AND aprv_yn='C'", Integer.class, id))
                 .isEqualTo(1);
         authenticate(FINAL);
-        assertThat(service.getPendingApprovalCount(FINAL)).as("the agreement stage still waits for the loser").isZero();
+        assertThat(pendingCount(FINAL)).as("the agreement stage still waits for the loser").isZero();
         String loser = firstCommitted ? SECOND : FIRST;
         authenticate(loser);
         service.confirmInformalSanction(id, "C", null, service.getInformalSanction(id, loser).getVersion());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_ifml_atrz_dtl WHERE ifml_atrz_sn=? AND aprv_yn='C'", Integer.class, id))
                 .isEqualTo(2);
         authenticate(FINAL);
-        assertThat(service.getPendingApprovalCount(FINAL)).isEqualTo(1);
+        assertThat(pendingCount(FINAL)).isEqualTo(1);
     }
 
     /** Returns true when the decision committed, false when it lost to a concurrent change of the version it read (409). */
@@ -542,7 +542,7 @@ class ApprovalWorkflowIntegrationTest {
         var first = service.getInformalSanction(id, REFERENCE);
         assertThat(first.isReferenceViewer()).isTrue();
         assertThat(first.isCanApprove()).isFalse();
-        assertThat(service.getPendingApprovalCount(REFERENCE)).as("참조자는 결재하지 않는다").isZero();
+        assertThat(pendingCount(REFERENCE)).as("참조자는 결재하지 않는다").isZero();
         assertThat(service.getPendingApprovalList(REFERENCE, PageRequest.of(0, 50)).getContent())
                 .extracting(InformalSanctionDto::getIfmlAtrzSn).doesNotContain(id);
         assertThat(service.getReferencedApprovalList(REFERENCE,
@@ -1062,6 +1062,10 @@ class ApprovalWorkflowIntegrationTest {
     private static nuri.business.service.informalsanction.dto.ApprovalSavedLineRequest savedLineRequest(
             String name, List<ApprovalStageRequest> stages) {
         return nuri.business.service.informalsanction.dto.ApprovalSavedLineRequest.builder().aplnNm(name).stages(stages).build();
+    }
+
+    private long pendingCount(String approver) {
+        return service.getPendingApprovalList(approver, PageRequest.of(0, 1)).getTotalElements();
     }
 
     private int countApprovals() {

@@ -182,8 +182,8 @@ class CommunityAdminService extends ApiService {
   }
 
   /** 커뮤니티 삭제/폐쇄 */
-  async deleteCommunity(cmntySn: number, config?: AxiosRequestConfig): Promise<void> {
-    return this.executeGenerated(deleteCommunityOperation, { path: { cmntySn }, config });
+  async deleteCommunity(cmntySn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
+    return this.executeGenerated(deleteCommunityOperation, { path: { cmntySn }, query: { version }, config });
   }
 
   // ─── 멤버십 ────────────────────────────────────────────────────────

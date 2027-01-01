@@ -36,6 +36,12 @@ interface SaveActionParams<T> {
     id?: number;
 }
 
+/** 지울 대상과 화면이 읽은 버전. */
+interface DeleteActionParams {
+    id: number;
+    version: number;
+}
+
 // Banner Actions
 export async function saveBannerAction(prevState: unknown, { mode, data, id }: SaveActionParams<Banner>): Promise<ActionResponse> {
     try {
@@ -61,13 +67,13 @@ export async function saveBannerAction(prevState: unknown, { mode, data, id }: S
     }
 }
 
-export async function deleteBannerAction(prevState: unknown, bnrSn: number): Promise<ActionResponse> {
+export async function deleteBannerAction(prevState: unknown, { id, version }: DeleteActionParams): Promise<ActionResponse> {
     try {
         const cookieStore = await cookies();
         const accessToken = cookieStore.get('accessToken')?.value;
         const axiosConfig = accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {};
 
-        await bannerAdminService.deleteBanner(bnrSn, axiosConfig);
+        await bannerAdminService.deleteBanner(id, version, axiosConfig);
 
         revalidatePath('/admin/system/banner');
         // [2026-08-09 비대칭 정정] 저장은 '/' 를 재검증하는데 삭제는 하지 않았다.
@@ -76,7 +82,7 @@ export async function deleteBannerAction(prevState: unknown, bnrSn: number): Pro
         return { success: true, message: '배너가 삭제되었습니다.' };
     } catch (error) {
         const errorMessage = extractErrorMessage(error, '삭제 중 오류 발생');
-        return { success: false, message: errorMessage };
+        return { success: false, message: errorMessage, ...(isConflictError(error) ? { conflict: true } : {}) };
     }
 }
 
@@ -105,13 +111,13 @@ export async function savePopupAction(prevState: unknown, { mode, data, id }: Sa
     }
 }
 
-export async function deletePopupAction(prevState: unknown, id: number): Promise<ActionResponse> {
+export async function deletePopupAction(prevState: unknown, { id, version }: DeleteActionParams): Promise<ActionResponse> {
     try {
         const cookieStore = await cookies();
         const accessToken = cookieStore.get('accessToken')?.value;
         const axiosConfig = accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {};
 
-        await popupAdminService.deletePopup(id, axiosConfig);
+        await popupAdminService.deletePopup(id, version, axiosConfig);
 
         revalidatePath('/admin/system/banner');
         // 배너와 같은 비대칭이었다 — 지운 팝업이 공개 화면에 계속 떴다.
@@ -119,6 +125,6 @@ export async function deletePopupAction(prevState: unknown, id: number): Promise
         return { success: true, message: '팝업이 삭제되었습니다.' };
     } catch (error) {
         const errorMessage = extractErrorMessage(error, '삭제 중 오류 발생');
-        return { success: false, message: errorMessage };
+        return { success: false, message: errorMessage, ...(isConflictError(error) ? { conflict: true } : {}) };
     }
 }

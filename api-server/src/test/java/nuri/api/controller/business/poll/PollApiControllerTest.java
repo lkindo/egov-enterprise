@@ -157,13 +157,14 @@ class PollApiControllerTest extends ControllerTestSupport {
     @DisplayName("설문 삭제 성공")
     void deletePoll_Success() throws Exception {
         // Given
-        willDoNothing().given(pollService).deletePoll(1L);
+        willDoNothing().given(pollService).deletePoll(1L, 2);
  
         // When & Then
-        mockMvc.perform(delete("/api/v1/polls/1")
+        mockMvc.perform(delete("/api/v1/polls/1").param("version", "2")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+        org.mockito.Mockito.verify(pollService).deletePoll(1L, 2);
     }
  
     @Test

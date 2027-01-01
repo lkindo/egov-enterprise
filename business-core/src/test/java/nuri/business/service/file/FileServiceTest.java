@@ -536,25 +536,6 @@ class FileServiceTest {
     }
 
     @Test
-    @DisplayName("[IDOR] 단건 상세도 인가 가드를 통과한다")
-    void getFileDetail_passesThroughAccessPolicy() {
-        Long atchFileSn = 123L;
-        FileMaster master = new FileMaster(atchFileSn);
-        FileDetail detail = FileDetail.builder()
-                .fileMaster(master)
-                .atchFileSeq(1)
-                .orgnlFileNm("test.jpg")
-                .build();
-        given(fileDetailRepository.findByFileMasterAtchFileSnAndAtchFileSeq(atchFileSn, 1))
-                .willReturn(Optional.of(detail));
-
-        FileDto result = fileService.getFileDetail(atchFileSn, 1);
-
-        assertThat(result.getOrignlFileNm()).isEqualTo("test.jpg");
-        verify(accessPolicy).assertReadable(master);
-    }
-
-    @Test
     @DisplayName("[IDOR] 가드가 거부하면 저장소 접근으로 넘어가지 않는다 — 거부가 실효적임을 증명")
     void getFileResource_deniedByPolicy_doesNotTouchStorage() {
         Long atchFileSn = 123L;

@@ -346,13 +346,13 @@ public class LoginPolicyManageService {
         //   정책 행도 없어 지울 것이 없으므로 멱등 삭제(없는 행은 아무 일도 하지 않는다)로 둔다.
         Optional<User> policyUser = userRepository.findByUserId(dto.getUserId());
         policyUser.ifPresent(target -> protectedAccountGuard.authorizeProtectedAccountChange(target.getEsntlId()));
-        // 지울 행이 있었는지는 관리 잠금(위 가드) 뒤에 본다 — 사용자가 없으면 FK 때문에 정책도 없다.
-        boolean existed = policyUser.isPresent() && loginPolicyRepository.existsById(dto.getUserId());
-        loginPolicyRepository.deleteById(dto.getUserId());
-        // 실제로 지운 경우만 커밋 감사를 남긴다 — 이미 없는 정책의 멱등 삭제는 변경이 아니다.
-        if (existed) {
-            policyUser.ifPresent(target -> sensitiveAudit.recordMutation("LOGIN_POLICY_DELETE", target.getEsntlId()));
-        }
+        // 지울 행은 관리 잠금(위 가드) 뒤에 읽는다 — 사용자가 없으면 FK 때문에 정책도 없다.
+        policyUser.flatMap(target -> loginPolicyRepository.findById(dto.getUserId())).ifPresent(policy -> {
+            EntityVersions.assertCurrent(dto.getVersion(), policy.getVersion());
+            loginPolicyRepository.delete(policy);
+            // 실제로 지운 경우만 커밋 감사를 남긴다 — 이미 없는 정책의 멱등 삭제는 변경이 아니다.
+            sensitiveAudit.recordMutation("LOGIN_POLICY_DELETE", policyUser.get().getEsntlId());
+        });
     }
 
     /** 로그인할 때마다 인증앱 등록을 요구받는 종전 OTP 표시 계정인지. 로그인이 읽는 것과 같은 표시다. */

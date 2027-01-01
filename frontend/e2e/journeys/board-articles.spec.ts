@@ -26,6 +26,7 @@ import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests, waitForHydration } from '../fixtures/hydration';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { screenYmd } from '../helpers/screen-date';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 test.describe('게시판과 커뮤니티', () => {
     test('템플릿 목록을 보고 새로고침한 결과를 서버 원장과 대조한다', async ({ adminPage, adminRequest }) => {
         const templates = '/api/v1/admin/system/templates';
@@ -60,7 +61,7 @@ test.describe('게시판과 커뮤니티', () => {
             ]));
             await expect(row.getByRole('cell', { name: changedName, exact: true })).toBeVisible();
         } finally {
-            await expect(await adminRequest.delete(endpoint)).toBeOK();
+            await expect(await deleteOwnedVersionedFixture(adminRequest, endpoint)).toBeOK();
         }
     });
 

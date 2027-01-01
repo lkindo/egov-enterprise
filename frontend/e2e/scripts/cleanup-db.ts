@@ -293,7 +293,7 @@ export async function cleanup() {
 
     // reusable-base:survey:start
     // 5. Cleanup Polls (Prefix: E2E Poll, E2E Duplicate Test)
-    interface CleanupPoll { pollSn: number; pollNm?: string }
+    interface CleanupPoll { pollSn: number; pollNm?: string; version: number }
     console.log('>>> Cleaning up test polls (surveys)...');
     try {
       activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'polls-collection' };
@@ -310,7 +310,7 @@ export async function cleanup() {
       for (const poll of testPolls) {
         process.stdout.write('  - Deleting test poll... ');
         activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'poll-item' };
-        await client.delete(`${API_BASE}/polls/${poll.pollSn}`, { headers });
+        await client.delete(`${API_BASE}/polls/${poll.pollSn}`, { headers, params: { version: poll.version } });
         console.log('DONE');
       }
       console.log(`  => ${testPolls.length} poll(s) cleaned.`);
@@ -321,8 +321,8 @@ export async function cleanup() {
     
     // reusable-base:promotion:start
     // 6. Cleanup Popups (Prefix: E2E Popup)
-    interface CleanupPopup { popupSn: number; popupTtlNm?: string }
-    interface CleanupBanner { bnrSn: number; bnrNm?: string }
+    interface CleanupPopup { popupSn: number; popupTtlNm?: string; version: number }
+    interface CleanupBanner { bnrSn: number; bnrNm?: string; version: number }
     console.log('>>> Cleaning up test popups...');
     try {
       activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'popups-collection' };
@@ -335,7 +335,7 @@ export async function cleanup() {
       for (const popup of testPopups) {
         process.stdout.write('  - Deleting test popup... ');
         activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'popup-item' };
-        await client.delete(`${API_BASE}/admin/system/popups/${popup.popupSn}`, { headers });
+        await client.delete(`${API_BASE}/admin/system/popups/${popup.popupSn}`, { headers, params: { version: popup.version } });
         console.log('DONE');
       }
       console.log(`  => ${testPopups.length} popup(s) cleaned.`);
@@ -361,7 +361,7 @@ export async function cleanup() {
       for (const banner of testBanners) {
         process.stdout.write('  - Deleting test banner... ');
         activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'banner-item' };
-        await client.delete(`${API_BASE}/admin/system/banners/${banner.bnrSn}`, { headers });
+        await client.delete(`${API_BASE}/admin/system/banners/${banner.bnrSn}`, { headers, params: { version: banner.version } });
         console.log('DONE');
       }
       console.log(`  => ${testBanners.length} banner(s) cleaned.`);
@@ -408,8 +408,11 @@ export async function cleanup() {
       const testAddresses = addresses.filter((a) => a.adbkNm?.startsWith('Identity_'));
       for (const address of testAddresses) {
         process.stdout.write('  - Deleting test address book entry... ');
+        // 목록에는 편집 토큰이 없어 상세에서 읽는다.
+        activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'address-book-item' };
+        const detail = await client.get<ApiEnvelope<{ editToken: string }>>(`${API_BASE}/address-books/${address.adbkSn}`, { headers });
         activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'address-book-item' };
-        await client.delete(`${API_BASE}/address-books/${address.adbkSn}`, { headers });
+        await client.delete(`${API_BASE}/address-books/${address.adbkSn}`, { headers, data: { editToken: detail.data.data?.editToken } });
         console.log('DONE');
       }
       console.log(`  => ${testAddresses.length} address book entry(ies) cleaned.`);
@@ -420,7 +423,7 @@ export async function cleanup() {
 
     // reusable-base:help:start
     // 10. Cleanup Online Manuals (Prefix: E2E Manual)
-    interface CleanupManual { onlnMnlSn: number; onlnMnlNm?: string }
+    interface CleanupManual { onlnMnlSn: number; onlnMnlNm?: string; version: number }
     console.log('>>> Cleaning up test online manuals...');
     try {
       activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'manuals-collection' };
@@ -433,7 +436,7 @@ export async function cleanup() {
       for (const manual of testManuals) {
         process.stdout.write('  - Deleting test manual... ');
         activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'manual-item' };
-        await client.delete(`${API_BASE}/help/manuals/${manual.onlnMnlSn}`, { headers });
+        await client.delete(`${API_BASE}/help/manuals/${manual.onlnMnlSn}`, { headers, params: { version: manual.version } });
         console.log('DONE');
       }
       console.log(`  => ${testManuals.length} manual(s) cleaned.`);

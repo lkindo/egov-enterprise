@@ -65,9 +65,10 @@ class HpcmAdminService extends ApiService {
   }
 
   /** 도움말 삭제 */
-  async deleteHpcm(hlpSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deleteHpcm(hlpSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deleteHpcmOperation, {
       path: { hlpSn },
+      query: { version },
       config,
     });
   }

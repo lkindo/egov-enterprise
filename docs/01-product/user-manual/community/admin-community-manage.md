@@ -36,7 +36,7 @@ keywords:
 | 현재 상태 | 가능한 동작 | 수행 주체/권한 | 전환 후 상태 | 주요 제약 |
 |---|---|---|---|---|
 | 신규 개설 | `커뮤니티 등록` | `COMMUNITY_CREATE_ALL` | `사용`(`useYn='Y'`) | 개설자는 자동으로 승인 회원(`P`)이자 운영자(`mngrYn='Y'`)로 등록됩니다. |
-| `사용` | `수정 저장` / `폐쇄` | `COMMUNITY_UPDATE_ALL` / `DELETE_ALL` | 수정(`version` `+1`) / `사용 안 함`(`useYn='N'`) | 폐쇄는 **논리 삭제**이며 회원·게시글·템플릿 참조는 보존됩니다. |
+| `사용` | `수정 저장` / `폐쇄` | `COMMUNITY_UPDATE_ALL` / `DELETE_ALL` | 수정(`version` `+1`) / `사용 안 함`(`useYn='N'`) | 폐쇄는 **논리 삭제**이며 회원·게시글·템플릿 참조는 보존됩니다. 수정과 폐쇄는 `version` 불일치 시 409(`C013`). |
 | `사용 안 함`(폐쇄) | `수정`에서 `사용`으로 변경 | `COMMUNITY_UPDATE_ALL` | 재오픈(`useYn='Y'`) | 폐쇄 중에는 가입 승인 불가(409 `C014`), 반려는 허용됩니다. |
 | 가입 신청(`REQUESTED`) | `승인` / `반려` | `COMMUNITY_APPROVE` / `REJECT` | `APPROVED` / 신청 행 삭제 | 폐쇄 상태에서는 `승인` 버튼이 숨겨집니다. |
 | 승인 회원(`APPROVED`) | `탈퇴 처리` | `COMMUNITY_UPDATE_ALL` | `WITHDRAWN`(`mngrYn='N'`) | — |

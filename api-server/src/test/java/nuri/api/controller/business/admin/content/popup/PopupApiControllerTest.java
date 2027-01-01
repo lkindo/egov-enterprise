@@ -73,8 +73,9 @@ class PopupApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser
     void deletePopup_Success() throws Exception {
         // when & then
-        mockMvc.perform(delete("/api/v1/admin/system/popups/1"))
+        mockMvc.perform(delete("/api/v1/admin/system/popups/1").param("version", "2"))
                 .andExpect(status().isOk());
+        org.mockito.Mockito.verify(popupService).deletePopup(1L, 2);
     }
 
     static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> invalidPopupDimensions() {

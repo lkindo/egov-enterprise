@@ -75,7 +75,7 @@ export const deleteLoginPolicyOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: z.object({ "userId": z.string() }).strict(),
-  querySchema: null,
+  querySchema: z.object({ "version": z.number().int().min(0) }).strict(),
   requestSchema: null,
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,

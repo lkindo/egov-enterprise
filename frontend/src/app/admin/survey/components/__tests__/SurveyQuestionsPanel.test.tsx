@@ -964,10 +964,13 @@ describe('SurveyQuestionsPanel 설문지 등록·삭제', () => {
 
     fireEvent.click(pending);
     expect(mocked.deleteSurvey).toHaveBeenCalledTimes(1);
+    expect(mocked.deleteSurvey).toHaveBeenCalledWith(201, 3);
 
+    const reads = mocked.getSurveyList.mock.calls.length;
     await act(async () => {
-      rejectDelete(new Error('연결된 응답이 있어 삭제할 수 없습니다.'));
+      rejectDelete({ response: { status: 409, data: { message: '연결된 응답이 있어 삭제할 수 없습니다.' } } });
     });
+    await waitFor(() => expect(mocked.getSurveyList.mock.calls.length).toBeGreaterThan(reads));
 
     expect(await screen.findByText('연결된 응답이 있어 삭제할 수 없습니다.')).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('연결된 응답이 있어 삭제할 수 없습니다.');

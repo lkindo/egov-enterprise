@@ -142,10 +142,10 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
     await surveyAdminService.getTemplateList();
     await surveyAdminService.getQuestions(7);
     await surveyAdminService.updateSurvey(7, { srvyTtl: '수정', srvyTmpltSn: 3 });
-    await surveyAdminService.deleteSurvey(7);
+    await surveyAdminService.deleteSurvey(7, 2);
     await surveyAdminService.createTemplate({ srvyTmpltTypeCd: '01' });
     await surveyAdminService.updateTemplate(3, { srvyTmpltExpln: '수정' });
-    await surveyAdminService.deleteTemplate(3);
+    await surveyAdminService.deleteTemplate(3, 2);
     await expect(surveyAdminService.createQuestion(7, { qstnCn: '문항' }, 4)).resolves.toEqual({ id: 55, srvyVersion: 5 });
     await surveyAdminService.updateQuestion(7, 55, { qstnCn: '수정 문항' }, 5);
     await surveyAdminService.createItem(55, { artclCn: '항목' }, 6);
@@ -332,7 +332,7 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
     });
 
     it('설문 삭제는 지정한 srvySn 경로로만 DELETE 하고 컬렉션 전체를 대상으로 하지 않는다', async () => {
-      await surveyAdminService.deleteSurvey(7);
+      await surveyAdminService.deleteSurvey(7, 2);
 
       expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, undefined);
       expect(client.delete).not.toHaveBeenCalledWith(BASE, undefined);
@@ -381,7 +381,7 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
     });
 
     it('템플릿 삭제도 templates/{srvyTmpltSn} 로만 DELETE 한다', async () => {
-      await surveyAdminService.deleteTemplate(3);
+      await surveyAdminService.deleteTemplate(3, 2);
 
       expect(client.delete).toHaveBeenCalledWith(`${BASE}/templates/3`, undefined);
       expect(client.delete).not.toHaveBeenCalledWith(`${BASE}/3`, undefined);
@@ -515,7 +515,7 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
       await surveyAdminService.getSurvey(7);
       await surveyAdminService.createTemplate({ srvyTmpltTypeCd: '01' });
       await surveyAdminService.updateItem(900, { artclCn: '보통' }, 4);
-      await surveyAdminService.deleteTemplate(3);
+      await surveyAdminService.deleteTemplate(3, 2);
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>
         fn.mock.calls.map((call) => String(call[0]))

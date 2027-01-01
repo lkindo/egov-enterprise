@@ -63,7 +63,7 @@ class OnlinePollServiceTest {
         var operations = List.<Runnable>of(
                 () -> onlinePollService.insertPoll(OnlinePollManageDto.builder().build()),
                 () -> onlinePollService.updatePoll(OnlinePollManageDto.builder().build()),
-                () -> onlinePollService.deletePoll(1L));
+                () -> onlinePollService.deletePoll(1L, 0));
         var operationPermissions = List.of("POLL_CREATE", "POLL_UPDATE", "POLL_DELETE");
         for (int index = 0; index < operations.size(); index++) {
             String operation = operationPermissions.get(index);
@@ -760,9 +760,10 @@ class OnlinePollServiceTest {
             mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_DELETE")).thenReturn(true);
             mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_READ")).thenReturn(true);
             mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_READ_ALL")).thenReturn(true);
-            given(pollManageRepository.findByIdForUpdate(1L))
-                    .willReturn(Optional.of(OnlinePollManage.builder().pollSn(1L).build()));
-            onlinePollService.deletePoll(1L);
+            OnlinePollManage poll = OnlinePollManage.builder().pollSn(1L).build();
+            org.springframework.test.util.ReflectionTestUtils.setField(poll, "version", 0);
+            given(pollManageRepository.findByIdForUpdate(1L)).willReturn(Optional.of(poll));
+            onlinePollService.deletePoll(1L, 0);
             var order = org.mockito.Mockito.inOrder(pollManageRepository, pollResultRepository);
             order.verify(pollManageRepository).findByIdForUpdate(1L);
             order.verify(pollResultRepository).deleteByPollSn(1L);
@@ -770,12 +771,30 @@ class OnlinePollServiceTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = 1)
+    @DisplayName("투표 삭제 - 화면이 읽은 버전이 없거나(400) 낡았으면(409) 지우지 않는다")
+    void deletePoll_rejectsMissingOrStaleVersion(Integer read) {
+        authenticatePermissions(List.of("POLL_DELETE", "POLL_READ", "POLL_READ_ALL"));
+        OnlinePollManage poll = OnlinePollManage.builder().pollSn(1L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(poll, "version", 0);
+        given(pollManageRepository.findByIdForUpdate(1L)).willReturn(Optional.of(poll));
+
+        assertThatThrownBy(() -> onlinePollService.deletePoll(1L, read))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", read == null
+                        ? CommonErrorCode.INVALID_INPUT_VALUE : CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(pollManageRepository, org.mockito.Mockito.never()).deleteById(any());
+        org.mockito.Mockito.verifyNoInteractions(pollResultRepository);
+    }
+
     @Test
     void deletingAnAbsentPollRemainsAnIdempotentNoOp() {
         authenticatePermissions(List.of("POLL_DELETE", "POLL_READ", "POLL_READ_ALL"));
         given(pollManageRepository.findByIdForUpdate(99L)).willReturn(Optional.empty());
 
-        onlinePollService.deletePoll(99L);
+        onlinePollService.deletePoll(99L, 0);
 
         verify(pollManageRepository).findByIdForUpdate(99L);
         org.mockito.Mockito.verifyNoMoreInteractions(pollManageRepository);
@@ -788,7 +807,7 @@ class OnlinePollServiceTest {
         try (var mockedSecurity = mockStatic(nuri.business.security.util.SecurityUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_DELETE")).thenReturn(false);
             
-            assertThat(assertThrows(BusinessException.class, () -> onlinePollService.deletePoll(1L))
+            assertThat(assertThrows(BusinessException.class, () -> onlinePollService.deletePoll(1L, 0))
                     .getErrorCode()).isEqualTo(CommonErrorCode.ACCESS_DENIED);
         }
     }

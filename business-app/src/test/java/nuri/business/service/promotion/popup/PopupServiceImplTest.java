@@ -589,10 +589,11 @@ class PopupServiceImplTest {
         authenticate("POPUP_DELETE");
         // given
         Popup popup = Popup.builder().popupSn(1L).popupTtlNm("Popup").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(popup, "version", 0);
         given(popupRepository.findById(1L)).willReturn(Optional.of(popup));
 
         // when
-        popupService.deletePopup(1L);
+        popupService.deletePopup(1L, 0);
 
         // then
         verify(popupRepository, times(1)).delete(popup);
@@ -604,11 +605,13 @@ class PopupServiceImplTest {
         authenticate("POPUP_DELETE");
         Popup attached = Popup.builder().popupSn(2L).popupTtlNm("Attached").fileUrl("/api/v1/files/701").build();
         Popup external = Popup.builder().popupSn(3L).popupTtlNm("External").fileUrl("https://cdn.example.test/img.png").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(attached, "version", 0);
+        org.springframework.test.util.ReflectionTestUtils.setField(external, "version", 0);
         given(popupRepository.findById(2L)).willReturn(Optional.of(attached));
         given(popupRepository.findById(3L)).willReturn(Optional.of(external));
 
-        popupService.deletePopup(2L);
-        popupService.deletePopup(3L);
+        popupService.deletePopup(2L, 0);
+        popupService.deletePopup(3L, 0);
 
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(popupRepository, attachmentAssignmentPolicy);
         inOrder.verify(popupRepository).delete(attached);
@@ -616,6 +619,24 @@ class PopupServiceImplTest {
         inOrder.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(701L);
         verify(popupRepository).delete(external);
         org.mockito.Mockito.verifyNoMoreInteractions(attachmentAssignmentPolicy);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = 1)
+    @DisplayName("팝업 삭제 - 화면이 읽은 버전이 없거나(400) 낡았으면(409) 지우지 않는다")
+    void deletePopup_rejectsMissingOrStaleVersion(Integer read) {
+        authenticate("POPUP_DELETE");
+        Popup popup = Popup.builder().popupSn(1L).popupTtlNm("Keep").fileUrl("/api/v1/files/701").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(popup, "version", 0);
+        given(popupRepository.findById(1L)).willReturn(Optional.of(popup));
+
+        assertThatThrownBy(() -> popupService.deletePopup(1L, read))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", read == null
+                        ? CommonErrorCode.INVALID_INPUT_VALUE : CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(popupRepository, org.mockito.Mockito.never()).delete(any());
+        verify(attachmentAssignmentPolicy, org.mockito.Mockito.never()).releaseIfUnreferenced(any());
     }
 
     @Test
@@ -626,7 +647,7 @@ class PopupServiceImplTest {
         given(popupRepository.findById(1L)).willReturn(Optional.empty());
 
         // when & then
-        assertThatThrownBy(() -> popupService.deletePopup(1L))
+        assertThatThrownBy(() -> popupService.deletePopup(1L, 0))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
     }
@@ -641,7 +662,7 @@ class PopupServiceImplTest {
             switch (operation) {
                 case "CREATE" -> popupService.createPopup("operator", request);
                 case "UPDATE" -> popupService.updatePopup(1L, "operator", request);
-                case "DELETE" -> popupService.deletePopup(1L);
+                case "DELETE" -> popupService.deletePopup(1L, 0);
                 default -> throw new IllegalArgumentException(operation);
             }
         });
@@ -658,7 +679,7 @@ class PopupServiceImplTest {
 
         authenticate();
         assertDenied(() -> popupService.updatePopup(1L, "operator", request));
-        assertDenied(() -> popupService.deletePopup(1L));
+        assertDenied(() -> popupService.deletePopup(1L, 0));
         verifyNoInteractions(popupRepository, attachmentAssignmentPolicy);
         assertThat(existing.getPopupTtlNm()).isEqualTo("Original");
 
@@ -669,7 +690,7 @@ class PopupServiceImplTest {
         assertThat(existing.getFrstRgtrId()).isEqualTo("foreign-creator");
 
         authenticate("POPUP_DELETE");
-        popupService.deletePopup(existing.getPopupSn());
+        popupService.deletePopup(existing.getPopupSn(), 0);
         verify(popupRepository).delete(existing);
     }
 

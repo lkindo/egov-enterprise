@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests } from '../fixtures/hydration';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 import { MailPage } from '../pages/MailPage';
 test.describe('Enterprise Mail System E2E', () => {
     test.use({ storageState: 'playwright/.auth/admin.json' });
@@ -210,7 +211,7 @@ test.describe('Enterprise Mail System E2E', () => {
                 await page.goto('about:blank');
             } finally {
                 if (adbkSn !== undefined) {
-                    await adminRequest.delete(`/api/v1/address-books/${adbkSn}`);
+                    await deleteOwnedVersionedFixture(adminRequest, `/api/v1/address-books/${adbkSn}`);
                 }
                 for (const kw of [cardMailSubject, laterMailSubject]) {
                     const res = await adminRequest.get(`/api/v1/mails?searchCondition=1&searchKeyword=${encodeURIComponent(kw)}&page=1&size=20`);

@@ -354,11 +354,11 @@ class EventInfoServiceTest {
     @DisplayName("이벤트 목록 조회는 호출부가 정렬을 주면 기본 정렬로 덮어쓰지 않는다")
     void getEventList_preservesExplicitSort() {
         Pageable explicitSort = PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("evntNm").ascending());
-        given(eventInfoRepository.findBySearchWrd("Spring", explicitSort)).willReturn(Page.empty(explicitSort));
+        given(eventInfoRepository.findAll(org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<EventInfo>>any(), org.mockito.ArgumentMatchers.eq(explicitSort))).willReturn(Page.empty(explicitSort));
 
         eventInfoService.getEventList("Spring", explicitSort);
 
-        verify(eventInfoRepository).findBySearchWrd("Spring", explicitSort);
+        verify(eventInfoRepository).findAll(org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<EventInfo>>any(), org.mockito.ArgumentMatchers.eq(explicitSort));
     }
 
     @Test
@@ -548,7 +548,7 @@ class EventInfoServiceTest {
         verify(eventApplicationRepository, times(1)).countSeatsByEvent(List.of(1L, 2L));
 
         org.mockito.Mockito.clearInvocations(eventApplicationRepository);
-        given(eventInfoRepository.findBySearchWrd(org.mockito.ArgumentMatchers.eq("none"),
+        given(eventInfoRepository.findAll(org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<EventInfo>>any(),
                 any(Pageable.class))).willReturn(Page.empty(pageable));
         assertThat(eventInfoService.getEventList("none", pageable)).isEmpty();
         verify(eventApplicationRepository, org.mockito.Mockito.never()).countSeatsByEvent(any());

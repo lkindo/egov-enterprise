@@ -357,19 +357,19 @@ describe('PopupAdminService — 팝업 관리자 API 계약', () => {
 
   describe('팝업 삭제 (deletePopup)', () => {
     it('지정한 popupSn 경로로만 DELETE 하고 컬렉션 전체를 대상으로 하지 않는다', async () => {
-      await popupAdminService.deletePopup(9);
+      await popupAdminService.deletePopup(9, 2);
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/9`, undefined);
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/9`, { params: { version: 2 } });
       // 경로 변수가 빠지면 컬렉션 경로로 나가 전량 삭제 요청이 된다 — 되돌릴 수 없다.
-      expect(client.delete).not.toHaveBeenCalledWith(BASE, undefined);
+      expect(client.delete).not.toHaveBeenCalledWith(BASE, expect.anything());
     });
 
     it('삭제 시 config(signal)가 유실되지 않는다', async () => {
       const { signal } = new AbortController();
 
-      await popupAdminService.deletePopup(9, { signal });
+      await popupAdminService.deletePopup(9, 2, { signal });
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/9`, { signal });
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/9`, { params: { version: 2 }, signal });
     });
 
     it('클라이언트는 삭제 가능 여부를 자체 판단하지 않는다 — 서버 오류를 그대로 전파한다', async () => {
@@ -377,7 +377,7 @@ describe('PopupAdminService — 팝업 관리자 API 계약', () => {
       const failure = new Error('삭제할 수 없는 팝업입니다');
       client.delete.mockRejectedValueOnce(failure);
 
-      await expect(popupAdminService.deletePopup(9)).rejects.toBe(failure);
+      await expect(popupAdminService.deletePopup(9, 2)).rejects.toBe(failure);
     });
   });
 
@@ -395,7 +395,7 @@ describe('PopupAdminService — 팝업 관리자 API 계약', () => {
     it('쓰기 3종은 HTTP 메서드와 경로가 각각 하나씩만 대응된다', async () => {
       await popupAdminService.createPopup({ popupTtlNm: '신규 팝업' });
       await popupAdminService.updatePopup(7, { popupTtlNm: '제목만 수정' });
-      await popupAdminService.deletePopup(9);
+      await popupAdminService.deletePopup(9, 2);
 
       expect(client.post.mock.calls.map((call) => call[0])).toEqual(['admin/system/popups']);
       expect(client.put.mock.calls.map((call) => call[0])).toEqual(['admin/system/popups/7']);
@@ -408,7 +408,7 @@ describe('PopupAdminService — 팝업 관리자 API 계약', () => {
       await popupAdminService.getPopup(7);
       await popupAdminService.createPopup({ popupTtlNm: '신규 팝업' });
       await popupAdminService.updatePopup(7, { popupTtlNm: '제목만 수정' });
-      await popupAdminService.deletePopup(9);
+      await popupAdminService.deletePopup(9, 2);
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>
         fn.mock.calls.map((call) => String(call[0]))

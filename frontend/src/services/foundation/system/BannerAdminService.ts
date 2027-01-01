@@ -71,8 +71,8 @@ class BannerAdminService extends ApiService {
  }
 
  /** 배너 삭제 */
- async deleteBanner(bnrSn: number, config?: AxiosRequestConfig): Promise<void> {
- return this.executeGenerated(deleteBannerOperation, { path: { bnrSn }, config });
+ async deleteBanner(bnrSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
+ return this.executeGenerated(deleteBannerOperation, { path: { bnrSn }, query: { version }, config });
  }
 }
 

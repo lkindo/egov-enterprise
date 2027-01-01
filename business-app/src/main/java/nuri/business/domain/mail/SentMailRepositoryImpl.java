@@ -54,11 +54,11 @@ public class SentMailRepositoryImpl implements SentMailRepositoryCustom {
         }
 
         if ("1".equals(searchCondition)) { // 제목 (sj)
-            return sentMail.emlTtl.contains(searchKeyword);
+            return sentMail.emlTtl.containsIgnoreCase(searchKeyword);
         } else if ("2".equals(searchCondition)) { // 메일내용 (emailCn)
-            return sentMail.emlCn.contains(searchKeyword);
+            return sentMail.emlCn.containsIgnoreCase(searchKeyword);
         } else if ("3".equals(searchCondition)) { // 발신자 (dsptchPerson)
-            return sentMail.sndptyNm.contains(searchKeyword);
+            return sentMail.sndptyNm.containsIgnoreCase(searchKeyword);
         }
 
         return null;

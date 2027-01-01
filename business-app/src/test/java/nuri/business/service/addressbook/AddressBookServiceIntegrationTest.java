@@ -68,10 +68,10 @@ class AddressBookServiceIntegrationTest extends BusinessIntegrationTestSupport {
         Page<AddressBookDto> res1 = addressBookService.getAddressBookList(userId, null, null, "Integration", PageRequest.of(0, 10));
         
         // 2. searchWrd 있음, searchCnd "0" (adbkNm)
-        Page<AddressBookDto> res2 = addressBookService.getAddressBookList(userId, null, "0", "Integration", PageRequest.of(0, 10));
+        Page<AddressBookDto> res2 = addressBookService.getAddressBookList(userId, null, "0", "iNTEGRATION", PageRequest.of(0, 10));
         
         // 3. searchWrd 있음, searchCnd "1" (wrterId)
-        Page<AddressBookDto> res3 = addressBookService.getAddressBookList(userId, null, "1", "testUser", PageRequest.of(0, 10));
+        Page<AddressBookDto> res3 = addressBookService.getAddressBookList(userId, null, "1", "TESTuser", PageRequest.of(0, 10));
         
         // 4. searchWrd 없음
         Page<AddressBookDto> res4 = addressBookService.getAddressBookList(userId, null, null, "", PageRequest.of(0, 10));

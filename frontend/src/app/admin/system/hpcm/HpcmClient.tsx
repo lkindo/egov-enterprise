@@ -277,6 +277,11 @@ export default function HpcmClient({
 
   const handleDelete = async (item: Hpcm) => {
     if (item.hlpSn === undefined || savingRef.current || deletingRef.current) return;
+    const { version } = item;
+    if (typeof version !== 'number') {
+      toast('도움말 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      return;
+    }
     deletingRef.current = true;
     setDeletingSn(item.hlpSn);
     try {
@@ -289,13 +294,14 @@ export default function HpcmClient({
       });
       if (!ok) return;
 
-      await hpcmAdminService.deleteHpcm(item.hlpSn);
+      await hpcmAdminService.deleteHpcm(item.hlpSn, version);
       toast(`'${item.hlpDfn}' 도움말을 삭제했습니다.`, 'success');
       await Promise.all([
         refetch(),
         queryClient.invalidateQueries({ queryKey: helpKeys.listRoot }),
       ]);
     } catch (error: unknown) {
+      if (isConflictError(error)) void refetch();
       toast(failureMessage(error, '도움말을 삭제하지 못했습니다.'), 'error');
     } finally {
       deletingRef.current = false;

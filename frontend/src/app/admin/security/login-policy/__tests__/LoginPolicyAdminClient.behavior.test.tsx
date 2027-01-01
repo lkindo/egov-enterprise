@@ -81,6 +81,7 @@ const policy = {
   endTm: '18:00',
   otpUseYn: 'Y',
   regYn: 'Y',
+  version: 2,
 };
 
 function renderClient() {
@@ -167,18 +168,21 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     expect(mocks.confirm.mock.calls[0]![0].message).toContain('인증앱 등록 상태는 유지됩니다');
     expect(mocks.confirm.mock.calls[0]![0].message).toContain('2단계 인증');
 
-    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('tester'));
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('tester', 2));
     const pending = screen.getByRole('button', { name: '테스트 사용자 로그인 정책 해제' });
     expect(pending).toBeDisabled();
     expect(pending).toHaveAttribute('aria-busy', 'true');
     fireEvent.click(pending);
     expect(mocks.remove).toHaveBeenCalledTimes(1);
 
-    reject({ response: { data: { message: '정책을 해제하지 못했습니다.' } } });
+    const reads = mocks.list.mock.calls.length;
+    reject({ response: { status: 409, data: { message: '정책을 해제하지 못했습니다.' } } });
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
       expect.stringContaining('정책을 해제하지 못했습니다.'),
       'error',
     ));
+    // 그 사이 바뀐 정책이라면 최신 목록을 다시 읽어야 다음 시도가 새 버전을 보낸다.
+    await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(reads));
   });
 
   it('정책이 없는 사용자에게는 해제를 노출하지 않는다 — 지울 것이 없는 삭제 버튼은 거짓 어포던스다', async () => {

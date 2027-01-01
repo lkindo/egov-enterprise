@@ -29,6 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -126,14 +127,14 @@ class SmsDeliveryStateIntegrationTest {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return SmsGatewayResult.delivered("request-owned", "message-owned");
         });
-        processor.reconcilePending().get(15, TimeUnit.SECONDS);
+        processor.reconcilePendingNow(() -> true);
         assertThat(code()).isEqualTo("S");
         assertThat(stored().messageId()).isEqualTo("message-owned");
         assertThat(service.getSmsRecipients(transmission)).singleElement().satisfies(dto -> {
             assertThat(dto.getRsltCd()).isEqualTo("S");
             assertThat(dto.getRsltMsg()).contains("전달되었습니다").doesNotContain("request-owned", "message-owned", SmsReceiptState.PREFIX);
         });
-        processor.reconcilePending().get(15, TimeUnit.SECONDS);
+        processor.reconcilePendingNow(() -> true);
         verify(sender, times(1)).send(anyString(), anyString(), anyString());
         verify(sender, times(1)).query("request-owned", null, PHONE);
     }
@@ -168,7 +169,7 @@ class SmsDeliveryStateIntegrationTest {
             assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
             return SmsGatewayResult.rejected("request-owned", "message-owned", SmsGatewayResult.Reason.PROVIDER_REJECTED);
         });
-        var polling = processor.reconcilePending();
+        var polling = CompletableFuture.runAsync(() -> processor.reconcilePendingNow(() -> true));
         try {
             assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
             jdbc.update("UPDATE tb_sms_rcptn SET rslt_cd='S',rslt_msg='already settled' WHERE sms_trsm_sn=? AND rcptn_telno=?",
@@ -311,41 +312,11 @@ class SmsDeliveryStateIntegrationTest {
     @Test void persistedCrashedClaimExpiresAsUnknownWithoutAnotherPost() throws Exception {
         String crashed = SmsReceiptState.claim(System.currentTimeMillis() - 180_000).encode();
         jdbc.update("UPDATE tb_sms_rcptn SET rslt_msg=? WHERE sms_trsm_sn=? AND rcptn_telno=?", crashed, transmission, PHONE);
-        processor.reconcilePending().get(15, TimeUnit.SECONDS);
+        processor.reconcilePendingNow(() -> true);
         assertThat(code()).isEqualTo("P");
         assertThat(stored().stage()).isEqualTo(SmsReceiptState.Stage.UNKNOWN);
         assertThat(stored().reason()).isEqualTo(SmsGatewayResult.Reason.EXPIRED);
         processor.sendToRecipient(transmission, PHONE, "0212345678", "body");
-        verifyNoInteractions(sender);
-    }
-
-    @Test void queueRejectionWaitingForRowLockPreservesTheConcurrentAcceptedReceipt() throws Exception {
-        long now = System.currentTimeMillis();
-        String receipt = SmsReceiptState.claim(now).submitted(SmsGatewayResult.accepted("request-owned"), now).encode();
-        try (var blocker = dataSource.getConnection(); var executor = Executors.newSingleThreadExecutor()) {
-            blocker.setAutoCommit(false);
-            int blockerPid = VendorTestSql.sessionId(VendorTestSql.on(blocker));
-            try (var lock = blocker.prepareStatement(VendorTestSql.rowLock("SELECT rslt_cd FROM tb_sms_rcptn WHERE sms_trsm_sn=? AND rcptn_telno=? FOR UPDATE"))) {
-                lock.setLong(1, transmission);
-                lock.setString(2, PHONE);
-                lock.executeQuery().close();
-            }
-            var rejecting = executor.submit(() -> processor.markBatchRejected(transmission));
-            try {
-                org.awaitility.Awaitility.await().atMost(10, TimeUnit.SECONDS).untilAsserted(() ->
-                        assertThat(VendorTestSql.lockWaits(jdbc, "%")).anyMatch(wait -> wait.blockedBy(blockerPid) && wait.touches("tb_sms_rcptn")));
-                try (var update = blocker.prepareStatement("UPDATE tb_sms_rcptn SET rslt_msg=? WHERE sms_trsm_sn=? AND rcptn_telno=?")) {
-                    update.setString(1, receipt);
-                    update.setLong(2, transmission);
-                    update.setString(3, PHONE);
-                    update.executeUpdate();
-                }
-                blocker.commit();
-            } finally { blocker.rollback(); }
-            rejecting.get(10, TimeUnit.SECONDS);
-        }
-        assertThat(code()).isEqualTo("P");
-        assertThat(stored().requestId()).isEqualTo("request-owned");
         verifyNoInteractions(sender);
     }
 
@@ -385,10 +356,10 @@ class SmsDeliveryStateIntegrationTest {
         jdbc.update(VendorTestSql.sql(jdbc, "UPDATE tb_sms_rcptn SET rslt_msg=?,mdfcn_dt=CURRENT_TIMESTAMP + INTERVAL '1' HOUR"
                 + " WHERE sms_trsm_sn=? AND rcptn_telno=?"), valid, transmission, PHONE);
         when(sender.query("request-owned", null, PHONE)).thenReturn(SmsGatewayResult.delivered("request-owned", "message-owned"));
-        processor.reconcilePending().get(30, TimeUnit.SECONDS);
+        processor.reconcilePendingNow(() -> true);
         assertThat(code()).isEqualTo("P");
         verify(sender, never()).query(any(), any(), any());
-        processor.reconcilePending().get(30, TimeUnit.SECONDS);
+        processor.reconcilePendingNow(() -> true);
         assertThat(code()).isEqualTo("S");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_sms_rcptn WHERE sms_trsm_sn=? AND rslt_msg LIKE ?", Long.class,
                 transmission, SmsReceiptState.PREFIX + "UNKNOWN|%")).isEqualTo(200);

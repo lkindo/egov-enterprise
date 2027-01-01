@@ -149,7 +149,7 @@ describe('generated system boundary wave 3', () => {
     await communityAdminService.getCommunity(7);
     await communityAdminService.createCommunity({ cmntyNm: '커뮤니티', cmntyIntrcn: '소개', useYn: 'Y' });
     await communityAdminService.updateCommunity(7, { cmntyNm: '수정', cmntyIntrcn: '소개', useYn: 'Y' });
-    await communityAdminService.deleteCommunity(7);
+    await communityAdminService.deleteCommunity(7, 2);
     await communityAdminService.getCommunityPortlet();
 
     expect(client.getRaw.mock.calls.map(([url]) => url)).toEqual([
@@ -179,7 +179,7 @@ describe('generated system boundary wave 3', () => {
     await bannerAdminService.getBanner(7);
     await bannerAdminService.createBanner({ bnrNm: '배너' });
     await bannerAdminService.updateBanner(7, { bnrNm: '수정' });
-    await bannerAdminService.deleteBanner(7);
+    await bannerAdminService.deleteBanner(7, 2);
 
     expect(client.getRaw.mock.calls.map(([url]) => url)).toEqual([
       'admin/system/banners',

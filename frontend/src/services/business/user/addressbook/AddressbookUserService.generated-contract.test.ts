@@ -61,7 +61,7 @@ describe('AddressbookUserService generated contract', () => {
       rlsScopeCd: 'PUBLIC',
       editToken: addressBook.editToken,
     })).resolves.toBeUndefined();
-    await expect(addressbookUserService.deleteAddressBook(3)).resolves.toBeUndefined();
+    await expect(addressbookUserService.deleteAddressBook(3, addressBook.editToken)).resolves.toBeUndefined();
     await expect(addressbookUserService.searchUserSelections('홍길동')).resolves.toMatchObject({
       list: [selection],
       total: 1,
@@ -88,6 +88,7 @@ describe('AddressbookUserService generated contract', () => {
     expect(client.requestRaw).toHaveBeenNthCalledWith(3, {
       url: 'address-books/3',
       method: 'delete',
+      data: { editToken: addressBook.editToken },
     });
   });
 

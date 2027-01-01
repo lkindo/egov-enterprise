@@ -33,6 +33,7 @@ import { createVisualAdmin } from '../fixtures/visual-admin';
 
 import path from 'path';
 import { expect,test } from '../fixtures/browser-test';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 const USER_AUTH = path.join(__dirname, '..', '..', 'playwright', '.auth', 'user.json');
 // ── 브라우저 카나리아: 실제 브라우저 쿠키가 미들웨어까지 도달하는가 ────────────────
 // 위 매트릭스는 Cookie 헤더를 직접 실어 미들웨어 '판정 로직'을 검증한다. 그 로직이 옳아도
@@ -165,7 +166,7 @@ test.describe('계정과 권한의 변경 결과', () => {
       expect(result.list.length).toBeGreaterThan(0);
       for (const entry of result.list) await expect(page.getByText(entry.userId, { exact: true }).first()).toBeVisible();
     } finally {
-      if (added) await admin.delete(target);
+      if (added) await deleteOwnedVersionedFixture(admin, target);
       await subject.dispose();
       for (const actor of extra) await actor.dispose();
     }

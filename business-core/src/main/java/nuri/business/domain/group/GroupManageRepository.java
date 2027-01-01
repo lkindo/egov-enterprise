@@ -22,10 +22,10 @@ public interface GroupManageRepository extends JpaRepository<GroupManage, String
     List<GroupManage> findAllByGroupIdInOrderByGroupIdAscForUpdate(@Param("groupIds") List<String> groupIds);
 
     /** 이름의 앞부분으로 찾는다. 검색어는 {@link nuri.foundation.core.util.LikePatterns#literal} 로 바꾼 값이다. */
-    @Query("SELECT g FROM GroupManage g WHERE g.groupNm LIKE CONCAT(:searchKeyword, '%') ESCAPE '!'")
+    @Query("SELECT g FROM GroupManage g WHERE g.groupNm ILIKE CONCAT(:searchKeyword, '%') ESCAPE '!'")
     Page<GroupManage> searchByKeyword(@Param("searchKeyword") String searchKeyword, Pageable pageable);
 
     /** {@link #searchByKeyword} 와 같은 조건의 건수. */
-    @Query("SELECT COUNT(g) FROM GroupManage g WHERE g.groupNm LIKE CONCAT(:searchKeyword, '%') ESCAPE '!'")
+    @Query("SELECT COUNT(g) FROM GroupManage g WHERE g.groupNm ILIKE CONCAT(:searchKeyword, '%') ESCAPE '!'")
     long countByKeyword(@Param("searchKeyword") String searchKeyword);
 }

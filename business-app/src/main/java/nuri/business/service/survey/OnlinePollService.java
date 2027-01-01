@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -365,12 +366,14 @@ public class OnlinePollService {
     }
 
     @Transactional
-    public void deletePoll(Long pollSn) {
+    public void deletePoll(Long pollSn, Integer version) {
         SecurityUtil.assertPermission("POLL_DELETE");
         assertManagementReadPermissions();
 
         // 수정/투표와 같은 부모→자식 순서로 잠근다. 없는 ID 삭제는 no-op 이다.
-        if (pollManageRepository.findByIdForUpdate(Objects.requireNonNull(pollSn)).isEmpty()) return;
+        Optional<OnlinePollManage> poll = pollManageRepository.findByIdForUpdate(Objects.requireNonNull(pollSn));
+        if (poll.isEmpty()) return;
+        EntityVersions.assertCurrent(version, poll.get().getVersion());
         // 투표 결과를 먼저 지운다 — fk_tb_onln_poll_rslt_*(V2_6 도입, 현 정의 V2_67, NO ACTION) 때문에 결과가 있는 투표는
         // 그대로 지울 수 없다(항목은 pollArticles cascade 가 정리).
         pollResultRepository.deleteByPollSn(pollSn);

@@ -110,11 +110,12 @@ class HelpApiControllerTest {
     @Test
     @DisplayName("도움말 삭제")
     void deleteHpcmTest() throws Exception {
-        doNothing().when(helpService).deleteHpcm(1L);
+        doNothing().when(helpService).deleteHpcm(1L, 2);
 
-        mockMvc.perform(delete("/api/v1/help/hpcm/1"))
+        mockMvc.perform(delete("/api/v1/help/hpcm/1").param("version", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+        org.mockito.Mockito.verify(helpService).deleteHpcm(1L, 2);
     }
 
     @Test
@@ -171,11 +172,12 @@ class HelpApiControllerTest {
     @Test
     @DisplayName("온라인 매뉴얼 삭제")
     void deleteManualTest() throws Exception {
-        doNothing().when(helpService).deleteOnlineManual(1L);
+        doNothing().when(helpService).deleteOnlineManual(1L, 2);
 
-        mockMvc.perform(delete("/api/v1/help/manuals/1"))
+        mockMvc.perform(delete("/api/v1/help/manuals/1").param("version", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+        org.mockito.Mockito.verify(helpService).deleteOnlineManual(1L, 2);
     }
 
     /**

@@ -16,6 +16,7 @@ import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
 
 import { randomUUID } from 'node:crypto';
 import { expect,test } from '../fixtures/browser-test';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 import { SurveyPage } from '../pages/SurveyPage';
 /** 화면 동작이 부른 응답을 기다리는 상한 — 요청이 나가지 않으면 시험 제한 시간까지 매달리지 않고 실패해 정리가 돈다. */
 const RESPONSE_WAIT = { timeout: 20_000 };
@@ -238,7 +239,7 @@ test.describe('Public Engagement & Experience', () => {
             await userPage.goto('about:blank');
             await adminPage.goto('about:blank');
             if (pollSn !== undefined) {
-                const cleanup = await adminRequest.delete(`/api/v1/polls/${pollSn}`);
+                const cleanup = await deleteOwnedVersionedFixture(adminRequest, `/api/v1/polls/${pollSn}`);
                 expect(cleanup.status(), '이 시험이 만든 온라인 투표를 정리한다').toBe(200);
             }
         }
@@ -353,7 +354,7 @@ test.describe('Public Engagement & Experience', () => {
             removed = true;
             expect((await adminRequest.get(api)).status()).toBe(404);
         } finally {
-            if (!removed) expect((await adminRequest.delete(api)).ok()).toBeTruthy();
+            if (!removed) expect((await deleteOwnedVersionedFixture(adminRequest, api)).ok()).toBeTruthy();
         }
     });
 });

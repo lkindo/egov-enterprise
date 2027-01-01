@@ -96,7 +96,7 @@ public class SurveyService {
         if (keyword == null || keyword.isEmpty()) {
             return tmplatRepository.findAll(page).map(surveyTemplateMapper::toDto);
         }
-        return tmplatRepository.findBySrvyTmpltTypeCdContaining(keyword, page)
+        return tmplatRepository.findBySrvyTmpltTypeCdContainingIgnoreCase(keyword, page)
                 .map(surveyTemplateMapper::toDto);
     }
 
@@ -132,18 +132,18 @@ public class SurveyService {
      * 설문이 템플릿을 가리키므로 설문 건수를 말한다(문항·선택지·응답은 그 설문에 딸려 있다).
      */
     @Transactional
-    public void deleteTmplat(Long srvyTmpltSn) {
+    public void deleteTmplat(Long srvyTmpltSn, Integer version) {
         SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
         Long id = Objects.requireNonNull(srvyTmpltSn);
-        if (!tmplatRepository.existsById(id)) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
-        }
+        SurveyTemplate template = tmplatRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        EntityVersions.assertCurrent(version, template.getVersion());
         long surveys = infoRepository.countBySrvyTmpltSn(id);
         if (surveys > 0) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
                     "이 템플릿으로 만든 설문이 " + surveys + "건 있어 삭제할 수 없습니다. 그 설문을 먼저 삭제하거나 다른 템플릿으로 바꿔 주세요.");
         }
-        tmplatRepository.deleteById(id);
+        tmplatRepository.delete(template);
     }
 
     private static final Set<String> SURVEY_STATUSES = Set.of("ACTIVE", "SCHEDULED", "CLOSED", "DRAFT");
@@ -155,10 +155,8 @@ public class SurveyService {
         boolean noKeyword = keyword == null || keyword.isEmpty();
         Pageable page0 = SurveyPageSort.newestFirst(Objects.requireNonNull(pageable), "srvySn");
         String normalizedStatus = normalizeSurveyStatus(status);
-        if (normalizedStatus == null && responded == null) {
-            Page<SurveyInfoDto> page = (editor
-                    ? (noKeyword ? infoRepository.findAll(page0) : infoRepository.findBySrvyTtlContaining(keyword, page0))
-                    : (noKeyword ? infoRepository.findByRlsYn("Y", page0) : infoRepository.findByRlsYnAndSrvyTtlContaining("Y", keyword, page0)))
+        if (normalizedStatus == null && responded == null && noKeyword) {
+            Page<SurveyInfoDto> page = (editor ? infoRepository.findAll(page0) : infoRepository.findByRlsYn("Y", page0))
                     .map(surveyInfoMapper::toDto);
             markResponded(page.getContent());
             return page;
@@ -199,7 +197,8 @@ public class SurveyService {
                 predicates.add(cb.equal(root.get("rlsYn"), "Y"));
             }
             if (keyword != null) {
-                predicates.add(cb.like(root.get("srvyTtl"), "%" + LikePatterns.literal(keyword) + "%", LikePatterns.ESCAPE));
+                predicates.add(cb.like(cb.lower(root.get("srvyTtl")),
+                        "%" + LikePatterns.literal(keyword.toLowerCase(Locale.ROOT)) + "%", LikePatterns.ESCAPE));
             }
             if (status != null) {
                 Expression<String> bgng = root.get("srvyBgngYmd");
@@ -391,9 +390,9 @@ public class SurveyService {
     }
 
     @Transactional
-    public void deleteSurvey(Long srvySn) {
+    public void deleteSurvey(Long srvySn, Integer version) {
         SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
-        lockSurvey(srvySn);
+        EntityVersions.assertCurrent(version, lockSurvey(srvySn).getVersion());
         // 설문 참조 FK(V2_6·V2_14 도입, 현 정의 V2_68, 모두 NO ACTION) 때문에 자식→부모 순으로 연쇄 정리한다.
         rsltRepository.deleteBySrvySn(srvySn);
         iemRepository.deleteBySrvySn(srvySn);
@@ -590,19 +589,6 @@ public class SurveyService {
     }
 
     // 설문 항목
-    public List<SurveyArticleDto> getItemList(Long srvyQstnSn) {
-        Long id = Objects.requireNonNull(srvyQstnSn);
-        Optional<Long> srvySn = infoRepository.findSurveyIdByQuestionId(id);
-        if (srvySn.isEmpty()) {
-            return List.of(); // 없는 문항의 선택 항목은 빈 목록이다 — 버전을 실을 행이 없다.
-        }
-        Integer srvyVersion = surveyVersionBeforeContent(srvySn);
-        return iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(id).stream()
-                .sorted(ARTICLE_ORDER)
-                .map(item -> toArticleDto(item, srvyVersion))
-                .collect(Collectors.toList());
-    }
-
     @Transactional
     public SurveyChildWriteResult insertItem(SurveyArticleDto dto) {
         SecurityUtil.assertPermission("SURVEY_CREATE_ALL");

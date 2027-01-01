@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   deleteAddressBook: vi.fn(),
   getAddressBooks: vi.fn(),
+  getAddressBook: vi.fn(),
   toast: vi.fn(),
   columnHeaders: [] as unknown[],
   exportHeaders: [] as { label: string; key: string }[],
@@ -28,6 +29,7 @@ vi.mock('@/services/business/user/addressbook/AddressbookUserService', () => ({
   addressbookUserService: {
     deleteAddressBook: mocks.deleteAddressBook,
     getAddressBooks: mocks.getAddressBooks,
+    getAddressBook: mocks.getAddressBook,
   },
 }));
 
@@ -113,6 +115,7 @@ describe('AddressBookListClient delete guard', () => {
     mocks.confirm.mockResolvedValue(true);
     mocks.deleteAddressBook.mockResolvedValue(undefined);
     mocks.getAddressBooks.mockResolvedValue({ list: [addressBook], total: 1, totalPage: 1 });
+    mocks.getAddressBook.mockImplementation(async (adbkSn: number) => ({ ...addressBook, adbkSn, editToken: `token-${adbkSn}` }));
   });
 
   it.each([
@@ -158,9 +161,45 @@ describe('AddressBookListClient delete guard', () => {
 
     rejectDelete(new Error('삭제 서버 오류'));
 
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제에 실패했습니다.', 'error'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제 서버 오류', 'error'));
     expect(screen.getByText('보존할 주소록')).toBeInTheDocument();
     expect(remove).not.toBeDisabled();
+  });
+
+  it('지울 주소록을 먼저 읽어 그 이름으로 확인하고, 확인하는 동안 바뀌어 거절되면(409) 사유를 알리고 목록을 다시 읽는다', async () => {
+    mocks.getAddressBook.mockResolvedValueOnce({ ...addressBook, adbkNm: '방금 바뀐 이름', editToken: 'token-seen' });
+    mocks.deleteAddressBook.mockRejectedValueOnce({ response: { status: 409, data: { message: '주소록이 변경되었습니다.' } } });
+    renderClient();
+
+    fireEvent.click(screen.getByRole('button', { name: '보존할 주소록 주소록 삭제' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('주소록이 변경되었습니다.', 'error'));
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('방금 바뀐 이름') }));
+    expect(mocks.deleteAddressBook).toHaveBeenCalledWith(7, 'token-seen');
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(1));
+  });
+
+  it('읽는 동안 삭제 권한을 잃으면 확인 창을 열지 않는다', async () => {
+    let finishRead!: (value: unknown) => void;
+    mocks.getAddressBook.mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve; }));
+    const initialData = { list: [addressBook], total: 1, totalPage: 1, ownerUserId: 'user-1' };
+    const dataPromise = Object.assign(Promise.resolve(initialData), { status: 'fulfilled' as const, value: initialData });
+    const client = () => (
+      <Suspense fallback={null}>
+        <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 1, searchWrd: '' }} />
+      </Suspense>
+    );
+    const view = render(client());
+    fireEvent.click(screen.getByRole('button', { name: '보존할 주소록 주소록 삭제' }));
+    await waitFor(() => expect(mocks.getAddressBook).toHaveBeenCalledWith(7));
+
+    mocks.permissions = ['ADBK_READ'];
+    mocks.authVersion = 'v2';
+    view.rerender(client());
+    await act(async () => { finishRead({ ...addressBook, editToken: 'token-7' }); });
+
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.deleteAddressBook).not.toHaveBeenCalled();
   });
 
   it('전체 주소록 보기에서 소유자 열을 표시하고 ADBK_DELETE_ALL 없는 계정은 타인 행 삭제를 숨긴다', async () => {
@@ -203,7 +242,7 @@ describe('AddressBookListClient delete guard', () => {
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(
       expect.objectContaining({ message: expect.stringContaining('other-1') }),
     ));
-    await waitFor(() => expect(mocks.deleteAddressBook).toHaveBeenCalledWith(8));
+    await waitFor(() => expect(mocks.deleteAddressBook).toHaveBeenCalledWith(8, 'token-8'));
   });
 
   it('ADBK_DELETE 없이 ADBK_DELETE_ALL 만 있으면 삭제 버튼을 표시하지 않는다', async () => {
@@ -271,6 +310,7 @@ describe('AddressBookListClient delete guard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '전체 주소록' }));
     fireEvent.click(await screen.findByRole('button', { name: '타인 주소록 주소록 삭제' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
 
     mocks.permissions = ['ADBK_READ', 'ADBK_DELETE', 'ADBK_DELETE_ALL'];
     mocks.authVersion = 'v2';
@@ -374,7 +414,7 @@ describe('AddressBookListClient delete guard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '전체 주소록' }));
     fireEvent.click(await screen.findByRole('button', { name: '타인 주소록 주소록 삭제' }));
-    expect(capturedSignal?.aborted).toBe(false);
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(false));
 
     mocks.permissions = ['ADBK_READ', 'ADBK_DELETE', 'ADBK_DELETE_ALL'];
     mocks.authVersion = 'v2';

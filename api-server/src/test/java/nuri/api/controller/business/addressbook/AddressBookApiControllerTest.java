@@ -161,6 +161,19 @@ class AddressBookApiControllerTest extends ControllerTestSupport {
 
     @Test
     @WithMockCustomUser(username = "testUser", esntlId = "testUser")
+    void deletionForwardsTheEditTokenTheReaderSaw() throws Exception {
+        String token = "a".repeat(64);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/address-books/1")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"editToken\":\"%s\"}".formatted(token))).andExpect(status().isOk());
+        org.mockito.Mockito.verify(addressBookService).deleteAddressBook(1L, token);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/address-books/1")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"editToken\":\"other\"}")).andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoMoreInteractions(addressBookService);
+    }
+
+    @Test
+    @WithMockCustomUser(username = "testUser", esntlId = "testUser")
     void explicitEmptyMemberListRetainsItsClearAllMeaning() throws Exception {
         mockMvc.perform(put("/api/v1/address-books/1")
                 .contentType(MediaType.APPLICATION_JSON)

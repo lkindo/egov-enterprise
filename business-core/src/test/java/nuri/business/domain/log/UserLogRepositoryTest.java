@@ -62,7 +62,7 @@ class UserLogRepositoryTest extends PersistenceTestSupport {
         entityManager.clear();
 
         // when
-        Page<UserLog> result = userLogRepository.searchUserLogs("Tester", "2024-04-01", "2024-04-30", PageRequest.of(0, 10));
+        Page<UserLog> result = userLogRepository.searchUserLogs("tESTER", "2024-04-01", "2024-04-30", PageRequest.of(0, 10));
 
         // then
         assertThat(result.getContent()).isNotEmpty();

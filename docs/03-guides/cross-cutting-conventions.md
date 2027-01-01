@@ -114,5 +114,7 @@
 - [ ] **tx 경계**: @Service에 클래스레벨 `@Transactional(readOnly=true)`를 붙였는가? (없으면 `ServiceReadOnlyTransactionalLinterTest` fail)
 - [ ] **tx 경계**: 커밋-후 부수효과를 `TransactionUtils.runAfterCommit`로 감쌌는가? `@Async`+`@TransactionalEventListener` 조합을 피했는가? (조합 시 `AsyncTransactionalListenerArchTest` fail)
 - [ ] **동시성**: 유니크 충돌을 `existsById`+throw 대신 DB 제약+catch로 유도했는가?
+- [ ] **동시성**: 여러 사람이 고치는 자료의 수정·삭제 요청이 화면이 읽은 버전을 받아 `EntityVersions.assertCurrent`로 대조하는가? (게시판 사용 중지·영구 삭제와 게시글 삭제는 [ADR-0040](../02-architecture/decisions/ADR-0040-board-operations-management.md) 결정 10에 따라 받지 않는다)
+- [ ] **목록 검색**: 사람이 읽고 치는 이름·제목·내용·아이디를 대소문자 구분 없이 찾는가? 글자 색인(pg_trgm)이 걸린 열은 `LOWER(열)`이 색인을 타지 못하므로 `ILIKE`로 찾는다. 대량 로그 표에 적힌 값(웹 주소·IP·아이디·서비스명)은 그대로 비교한다.
 - [ ] **PK 채번**: 신규 엔티티에 `@GeneratedValue`를, 수동채번엔 `IdGenerationUtil.generateUniqueId`를 썼는가? (없으면 `PkGenerationStandardLinterTest` fail)
 - [ ] **캐싱**: 캐시명을 리터럴이 아닌 상수로 참조했는가? 교차서비스 evict가 소유 서비스 상수를 인용하는가?

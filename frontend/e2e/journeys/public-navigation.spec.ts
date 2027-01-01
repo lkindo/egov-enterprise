@@ -3,6 +3,7 @@ import type { APIRequestContext, Response as NetworkResponse } from '@playwright
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests, waitForHydration } from '../fixtures/hydration';
 import { screenYmd } from '../helpers/screen-date';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 test.describe('공개 포털', () => {
     test.describe('Public Engagement & Experience', () => {
         test("일반 사용자 설문 목록과 개인 결재함 제목을 표시한다", async ({ userPage }) => {
@@ -502,13 +503,13 @@ test.describe('설문 응답 생명주기', () => {
                 const owned = await readData<Survey>(adminRequest, `${SURVEYS}/${surveyId}`);
                 expect(owned.srvyTtl).toBe(surveyTitle);
                 expect(owned.srvyTmpltSn).toBe(templateId);
-                expect((await adminRequest.delete(`${SURVEYS}/${surveyId}`)).status()).toBe(200);
+                expect((await deleteOwnedVersionedFixture(adminRequest, `${SURVEYS}/${surveyId}`)).status()).toBe(200);
             }
             if (templateId !== undefined) {
                 const owned = await readData<Template>(adminRequest, `${SURVEYS}/templates/${templateId}`);
                 expect(owned.srvyTmpltTypeCd).toBe(templateCode);
                 expect(owned.srvyTmpltExpln).toBe(templateDescription);
-                expect((await adminRequest.delete(`${SURVEYS}/templates/${templateId}`)).status()).toBe(200);
+                expect((await deleteOwnedVersionedFixture(adminRequest, `${SURVEYS}/templates/${templateId}`)).status()).toBe(200);
             }
             if (userCreated) {
                 const owned = await readData<{ userId: string; userNm: string }>(adminRequest, `${users}/${userId}`);
@@ -604,7 +605,7 @@ test.describe('설문 템플릿 관리', () => {
             if (templateId !== undefined && !deleted) {
                 const owned = await readData<Template>(adminRequest, `${templatesApi}/${templateId}`);
                 expect(owned.srvyTmpltTypeCd).toBe(templateCode);
-                expect((await adminRequest.delete(`${templatesApi}/${templateId}`)).status()).toBe(200);
+                expect((await deleteOwnedVersionedFixture(adminRequest, `${templatesApi}/${templateId}`)).status()).toBe(200);
             }
         }
     });

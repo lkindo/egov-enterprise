@@ -138,10 +138,11 @@ public class BannerService {
      * 200 으로 성공처럼 보였다. 팝업 삭제({@code PopupService#deletePopup})와 같은 규칙이다.
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
-    public void deleteBanner(Long bnrSn) {
+    public void deleteBanner(Long bnrSn, Integer version) {
         SecurityUtil.assertPermission("BANNER_DELETE");
         Runnable action = () -> {
             Banner entity = findBanner(bnrSn);
+            EntityVersions.assertCurrent(version, entity.getVersion());
             Long atchFileSn = entity.getAtchFileSn();
             bannerRepository.delete(entity);
             if (atchFileSn != null) {

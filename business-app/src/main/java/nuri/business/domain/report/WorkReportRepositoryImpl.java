@@ -1,6 +1,9 @@
 package nuri.business.domain.report;
 
 import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.StringPath;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -50,11 +53,11 @@ public class WorkReportRepositoryImpl implements WorkReportRepositoryCustom {
         if (StringUtils.hasText(searchWrd)) {
             String likePattern = "%" + escapeLike(searchWrd.trim()) + "%";
             if ("1".equals(searchCnd)) {
-                builder.and(workReport.rptCn.like(likePattern, '!'));
+                builder.and(ilike(workReport.rptCn, likePattern));
             } else if ("2".equals(searchCnd)) {
-                builder.and(workReport.rptTtl.like(likePattern, '!').or(workReport.rptCn.like(likePattern, '!')));
+                builder.and(ilike(workReport.rptTtl, likePattern).or(ilike(workReport.rptCn, likePattern)));
             } else {
-                builder.and(workReport.rptTtl.like(likePattern, '!'));
+                builder.and(ilike(workReport.rptTtl, likePattern));
             }
         }
 
@@ -74,6 +77,11 @@ public class WorkReportRepositoryImpl implements WorkReportRepositoryCustom {
         long total = totalResult != null ? totalResult : 0L;
 
         return new PageImpl<>(Objects.requireNonNull(results), pageable, total);
+    }
+
+    /** 제목의 글자 색인(pg_trgm)은 원래 열에 걸려 있어 {@code lower()} 로 감싸지 않는다. */
+    private static BooleanExpression ilike(StringPath column, String pattern) {
+        return Expressions.booleanTemplate("{0} ilike {1} escape '!'", column, pattern);
     }
 
     private static String escapeLike(String raw) {

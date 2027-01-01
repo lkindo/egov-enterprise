@@ -321,19 +321,19 @@ describe('LoginPolicyAdminService — 로그인 정책 관리자 API 계약', ()
 
   describe('삭제 (deleteLoginPolicy)', () => {
     it('지정한 userId 경로로만 DELETE 하고 컬렉션 전체를 대상으로 하지 않는다', async () => {
-      await loginPolicyAdminService.deleteLoginPolicy(USER_ID);
+      await loginPolicyAdminService.deleteLoginPolicy(USER_ID, 2);
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/${USER_ID}`, undefined);
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/${USER_ID}`, { params: { version: 2 } });
       // 경로 변수가 비면 전체 컬렉션 DELETE 가 된다 — 절대 발생해선 안 된다.
-      expect(client.delete).not.toHaveBeenCalledWith(BASE, undefined);
+      expect(client.delete).not.toHaveBeenCalledWith(BASE, expect.anything());
     });
 
     it('삭제에서도 config 가 그대로 전달된다', async () => {
       const { signal } = new AbortController();
 
-      await loginPolicyAdminService.deleteLoginPolicy(USER_ID, { signal, timeout: 5000 });
+      await loginPolicyAdminService.deleteLoginPolicy(USER_ID, 2, { signal, timeout: 5000 });
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/${USER_ID}`, { signal, timeout: 5000 });
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/${USER_ID}`, { params: { version: 2 }, signal, timeout: 5000 });
     });
   });
 
@@ -342,12 +342,12 @@ describe('LoginPolicyAdminService — 로그인 정책 관리자 API 계약', ()
       // 셋 중 하나만 경로 문법이 달라지면 "조회는 되는데 저장이 404" 같은 증상이 된다.
       await loginPolicyAdminService.getLoginPolicy(USER_ID);
       await loginPolicyAdminService.saveLoginPolicy(USER_ID, { lmtYn: 'Y' });
-      await loginPolicyAdminService.deleteLoginPolicy(USER_ID);
+      await loginPolicyAdminService.deleteLoginPolicy(USER_ID, 2);
 
       const expected = `${BASE}/${USER_ID}`;
       expect(client.get).toHaveBeenCalledWith(expected, undefined);
       expect(client.put).toHaveBeenCalledWith(expected, { lmtYn: 'Y', userId: USER_ID }, undefined);
-      expect(client.delete).toHaveBeenCalledWith(expected, undefined);
+      expect(client.delete).toHaveBeenCalledWith(expected, { params: { version: 2 } });
     });
 
     it('모든 요청 경로는 admin/system/login-policies 접두를 벗어나지 않고 선행 슬래시도 갖지 않는다', async () => {
@@ -355,7 +355,7 @@ describe('LoginPolicyAdminService — 로그인 정책 관리자 API 계약', ()
       await loginPolicyAdminService.getLoginPolicyList();
       await loginPolicyAdminService.getLoginPolicy(USER_ID);
       await loginPolicyAdminService.saveLoginPolicy(USER_ID, { lmtYn: 'Y' });
-      await loginPolicyAdminService.deleteLoginPolicy(USER_ID);
+      await loginPolicyAdminService.deleteLoginPolicy(USER_ID, 2);
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>
         fn.mock.calls.map((call) => String(call[0]))
