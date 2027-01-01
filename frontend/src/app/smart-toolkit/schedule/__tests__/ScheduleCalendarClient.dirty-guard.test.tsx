@@ -99,7 +99,7 @@ vi.mock('@/app/components/ui/standard-modal', () => ({
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/services/business/schedule/deptScheduleService', () => ({
-  getDeptScheduleMonthList: vi.fn(),
+  deptScheduleService: { getDeptScheduleByRange: vi.fn() },
   createDeptSchedule: mocks.createSchedule,
   updateDeptSchedule: mocks.updateSchedule,
   deleteDeptSchedule: mocks.deleteSchedule,

@@ -21,7 +21,7 @@ import { ScheduleDeleteDialog, ScheduleEditDialog, useScheduleEditor } from '@/c
 import { distinctOccurrences, isMySchedule } from '@/components/business/schedule/schedule-view';
 import { SCHEDULE_SCOPE_LABEL, officialScheduleLabel } from '@/components/business/schedule/schedule-time';
 import { useWorkHubTabStrip } from '@/components/business/work-hub/work-hub-tabs';
-import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
+import { deptScheduleService } from '@/services/business/schedule/deptScheduleService';
 import type { DeptSchedule } from '@/types/business/schedule';
 import {
   formatKoreanMonthDayWeekday,
@@ -88,6 +88,13 @@ function parseYmd(ymd?: string | null): Date | null {
     : null;
 }
 
+/** 표시 월(yyyyMM)이나 선택일(yyyyMMdd)에 걸치는 일정만 목록과 건수에 반영한다. */
+function coversPeriod(schedule: DeptSchedule, key: string) {
+  const begin = schedule.schdlBgngYmd?.slice(0, key.length);
+  const end = (schedule.schdlEndYmd || schedule.schdlBgngYmd)?.slice(0, key.length);
+  return !!begin && !!end && begin <= key && key <= end;
+}
+
 export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarClientProps) {
   const queryClient = useQueryClient();
   const tabs = useWorkHubTabStrip(ROUTE);
@@ -135,8 +142,15 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const [createYmd, setCreateYmd] = useState<string | null>(null);
   const isBusy = editor.pendingAction !== null || editor.editing !== null || editor.removing !== null || createYmd !== null;
 
-  // 월별 조회는 하이픈 없는 yyyyMM만 받는다.
+  // 일요일부터 6주를 그린다. 앞뒤 달의 선택 가능한 칸까지 한 번에 읽되 목록은 표시 월에 한정한다.
   const yearMonth = formatYmCompact(currentDate);
+  const grid = useMemo(() => {
+    const start = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+    start.setDate(1 - start.getDay());
+    const end = new Date(start);
+    end.setDate(end.getDate() + 41);
+    return { start, end };
+  }, [currentDate]);
   const {
     data: scheduleData,
     isLoading: isScheduleLoading,
@@ -146,16 +160,15 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   } = useQuery({
     queryKey: [...SCHEDULE_LIST_ROOT, yearMonth],
     enabled: !permissionPending && canReadSchedules,
-    queryFn: () => getDeptScheduleMonthList({ yearMonth }),
+    queryFn: () => deptScheduleService.getDeptScheduleByRange(formatYmdCompact(grid.start), formatYmdCompact(grid.end)),
   });
-  // /monthly 는 PageResponse 가 아니라 배열을 그대로 반환한다. 권한 회수 시 placeholderData/캐시를 즉시 차단한다.
+  // 권한 회수 시 캐시된 일정도 즉시 가린다.
   const schedules: DeptSchedule[] = useMemo(
     () => canReadSchedules ? distinctOccurrences(scheduleData ?? []) : [],
     [canReadSchedules, scheduleData],
   );
 
-  /** 월별 응답 배열에 클라이언트 구분·검색어 필터를 적용한다(Tier A, 0-DB). */
-  const filteredMonthSchedules = useMemo(() => {
+  const filteredSchedules = useMemo(() => {
     return schedules.filter((item) => {
       if (!isMySchedule(item, loginId)) {
         if (item.schdlSeCd === '1' && !showDepartment) return false;
@@ -181,19 +194,12 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   }, [schedules, scheduleScope, trimmedKeyword, showDepartment, showCompany, limitedView, loginId]);
 
   /** 일정이 하나라도 있는 날짜들 — 캘린더 셀에 마커를 찍는 데 쓴다. */
-  const scheduleDates = useMemo(() => {
-    // ko 달력은 일요일 시작·6주 고정이다. 선택 가능한 앞뒤 달 칸도 같은 일정 표시를 받는다.
-    const start = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
-    start.setDate(1 - start.getDay());
-    const end = new Date(start);
-    end.setDate(end.getDate() + 41);
-    return filteredMonthSchedules.flatMap((s) => scheduleSpanDates(s.schdlBgngYmd, s.schdlEndYmd, { start, end }));
-  }, [filteredMonthSchedules, currentDate]);
+  const scheduleDates = useMemo(
+    () => filteredSchedules.flatMap((s) => scheduleSpanDates(s.schdlBgngYmd, s.schdlEndYmd, grid)),
+    [filteredSchedules, grid],
+  );
 
-  /**
-   * 날짜 선택. 앞뒤 달(회색) 칸을 고르면 그 달로 넘어간다 — 일정은 보이는 달과 겹치는 것만 받으므로, 넘어가지 않으면 다음 달에만
-   * 있는 일정이 그 칸에서 '없음'으로 보인다.
-   */
+  /** 앞뒤 달 칸을 고르면 제목·목록·조회 범위가 함께 그 달로 넘어간다. */
   const selectDate = (date: Date | undefined) => {
     if (date && (date.getFullYear() !== currentDate.getFullYear() || date.getMonth() !== currentDate.getMonth())) {
       setCurrentDate(new Date(date.getFullYear(), date.getMonth(), 1));
@@ -201,16 +207,12 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     setSelectedDate(date);
   };
 
-  /** 선택한 날짜의 일정(미선택이면 그 달 전체). 여러 날 일정은 걸치는 날마다 나온다. */
-  const visibleSchedules = useMemo(() => {
-    if (!selectedDate) return filteredMonthSchedules;
-    const key = formatYmdCompact(selectedDate);
-    return filteredMonthSchedules.filter((s) => {
-      const begin = s.schdlBgngYmd?.slice(0, 8);
-      const end = (s.schdlEndYmd || s.schdlBgngYmd)?.slice(0, 8);
-      return !!begin && !!end && begin <= key && key <= end;
-    });
-  }, [filteredMonthSchedules, selectedDate]);
+  const monthTotal = useMemo(() => schedules.filter(s => coversPeriod(s, yearMonth)).length, [schedules, yearMonth]);
+  const listPeriod = selectedDate ? formatYmdCompact(selectedDate) : yearMonth;
+  const visibleSchedules = useMemo(
+    () => filteredSchedules.filter(s => coversPeriod(s, listPeriod)),
+    [filteredSchedules, listPeriod],
+  );
 
   const handleResetFilters = () => {
     updateListState(SCHEDULE_CALENDAR_DEFAULTS);
@@ -445,7 +447,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       toolbarActions={
         <span className="text-[length:var(--font-size-body)] text-muted-foreground">
           {hasAnyFilter && scheduleData !== undefined && !isScheduleError
-            ? `${formatKoreanYearMonth(currentDate)} 기준 (전체 ${schedules.length}건 중 ${visibleSchedules.length}건)`
+            ? `${formatKoreanYearMonth(currentDate)} 기준 (전체 ${monthTotal}건 중 ${visibleSchedules.length}건)`
             : `${formatKoreanYearMonth(currentDate)} 기준`}
         </span>
       }
