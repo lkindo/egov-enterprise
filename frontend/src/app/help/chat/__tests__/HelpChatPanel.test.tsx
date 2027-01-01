@@ -148,6 +148,18 @@ describe('HelpChatPanel', () => {
     expect(screen.queryByRole('img')).toBeNull();
   });
 
+  it('AI 답이 잘렸으면 일부만 안내한다고 보인다', async () => {
+    mocks.askHelpChat.mockResolvedValue({
+      mode: 'LLM', answer: '내 정보를 엽니다.', provider: 'example/model', notice: '답이 길어 일부만 안내합니다.', citations: [],
+    });
+    const user = userEvent.setup();
+    render(<HelpChatPanel />);
+    await user.click(screen.getByRole('button', { name: '비밀번호 변경 방법' }));
+
+    expect(await screen.findByText('답이 길어 일부만 안내합니다.')).toBeInTheDocument();
+    expect(screen.getByText('응답 모델: example/model')).toBeInTheDocument();
+  });
+
   it('RETRIEVAL_ONLY/OUT_OF_SCOPE 안내 배지를 보이고 전송 실패 시 입력값을 보존한다', async () => {
     mocks.askHelpChat
       .mockResolvedValueOnce({

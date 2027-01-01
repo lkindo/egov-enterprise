@@ -20,6 +20,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.LongSupplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.help.HelpChatLlmPort;
@@ -48,6 +49,10 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     private static final Pattern THINK_BLOCK = Pattern.compile("(?is)<think>.*?</think>");
     private static final Pattern THINK_OPEN = Pattern.compile("(?is)<think>");
     private static final Pattern THINK_CLOSE = Pattern.compile("(?is)</think>");
+    /** 문장의 끝. 앞이 숫자면 목록 번호({@code 4.})로 보고 뺀다. */
+    private static final Pattern SENTENCE_END = Pattern.compile("(?<=[^\\d\\s])[.!?][*)\"'”’]*(?=\\s|$)");
+
+    private static final GeneratedAnswer NO_ANSWER = new GeneratedAnswer("", false);
 
     private final ObjectMapper mapper;
     private final HttpClient httpClient;
@@ -148,7 +153,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     }
 
     @Override
-    public Optional<String> generateAnswer(String systemPrompt, List<ChatTurn> history, String userPrompt) {
+    public Optional<GeneratedAnswer> generateAnswer(String systemPrompt, List<ChatTurn> history, String userPrompt) {
         if (!isConfigured() || isResting()) {
             return Optional.empty();
         }
@@ -213,8 +218,8 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                         response.statusCode(), providerLabel);
                 return Optional.empty();
             }
-            String content = extractContent(new String(response.body(), StandardCharsets.UTF_8));
-            return content.isBlank() ? Optional.empty() : Optional.of(content);
+            GeneratedAnswer answer = extractAnswer(new String(response.body(), StandardCharsets.UTF_8));
+            return answer.text().isBlank() ? Optional.empty() : Optional.of(answer);
         } catch (Exception failure) {
             log.warn("[HelpChatLlm] call failed: type={} provider={}",
                     failure.getClass().getSimpleName(), providerLabel);
@@ -235,15 +240,15 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                 timeout.toMillis(), REST_AFTER_TIMEOUT.toSeconds(), providerLabel);
     }
 
-    String extractContent(String responseJson) {
+    GeneratedAnswer extractAnswer(String responseJson) {
         if (responseJson == null || responseJson.isBlank()) {
-            return "";
+            return NO_ANSWER;
         }
         JsonNode root = mapper.readTree(responseJson);
         JsonNode choice = root.path("choices").path(0);
         JsonNode contentNode = choice.path("message").path("content");
         if (!contentNode.isString()) {
-            return "";
+            return NO_ANSWER;
         }
         String text = THINK_BLOCK.matcher(contentNode.asString()).replaceAll("");
         String[] closeParts = THINK_CLOSE.split(text, -1);
@@ -253,13 +258,20 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
         }
         if (THINK_OPEN.matcher(text).find()) {
             // 토큰 한도 등으로 <think>가 닫히지 않으면 추론 원문 노출을 막기 위해 폴백한다.
-            return "";
+            return NO_ANSWER;
         }
-        String finishReason = choice.path("finish_reason").asString("");
-        if ("length".equalsIgnoreCase(finishReason) && text.trim().isEmpty()) {
-            return "";
+        boolean truncated = "length".equalsIgnoreCase(choice.path("finish_reason").asString(""));
+        return new GeneratedAnswer(truncated ? finishedPart(text).trim() : text.trim(), truncated);
+    }
+
+    /** 끝난 줄은 마침표가 없어도 남긴다. 목록을 마침표 없이 쓴 답에서 서론만 남지 않게 한다. */
+    private static String finishedPart(String text) {
+        int end = text.lastIndexOf('\n') + 1;
+        Matcher sentence = SENTENCE_END.matcher(text).region(end, text.length());
+        while (sentence.find()) {
+            end = sentence.end();
         }
-        return text.trim();
+        return text.substring(0, end);
     }
 
     private static URI resolveEndpoint(

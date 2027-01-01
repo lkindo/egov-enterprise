@@ -17,7 +17,7 @@ public record HelpChatResponse(
         @Schema(description = "응답에 사용한 LLM 제공자 표시명(LLM 모드일 때)")
         String provider,
 
-        @Schema(description = "폴백·범위 외 안내 문구(선택)")
+        @Schema(description = "폴백·범위 외·잘린 답 안내 문구(선택)")
         String notice,
 
         @Schema(description = "참조 근거 출처 목록(최대 3건)")

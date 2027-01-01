@@ -52,7 +52,7 @@ class HelpCoreTypesTest {
     }
 
     @Test
-    @DisplayName("HelpKnowledgeSource 기본 isDynamic()은 false이고 ChatTurn 값을 보존한다")
+    @DisplayName("HelpKnowledgeSource 기본 isDynamic()은 false이고 ChatTurn·GeneratedAnswer 값을 보존한다")
     void sourceDefaultsAndChatTurn() {
         HelpKnowledgeSource source = List::of;
         assertThat(source.isDynamic()).isFalse();
@@ -61,6 +61,10 @@ class HelpCoreTypesTest {
         HelpChatLlmPort.ChatTurn turn = new HelpChatLlmPort.ChatTurn("user", "안녕");
         assertThat(turn.role()).isEqualTo("user");
         assertThat(turn.content()).isEqualTo("안녕");
+
+        HelpChatLlmPort.GeneratedAnswer answer = new HelpChatLlmPort.GeneratedAnswer("답", true);
+        assertThat(answer.text()).isEqualTo("답");
+        assertThat(answer.truncated()).isTrue();
     }
 
     @Test

@@ -10554,7 +10554,7 @@ export interface components {
             mode?: string;
             /** @description 응답에 사용한 LLM 제공자 표시명(LLM 모드일 때) */
             provider?: string;
-            /** @description 폴백·범위 외 안내 문구(선택) */
+            /** @description 폴백·범위 외·잘린 답 안내 문구(선택) */
             notice?: string;
             /** @description 참조 근거 출처 목록(최대 3건) */
             citations?: components["schemas"]["HelpChatCitation"][];

@@ -6,11 +6,13 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import nuri.foundation.core.help.HelpChatLlmPort.ChatTurn;
+import nuri.foundation.core.help.HelpChatLlmPort.GeneratedAnswer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -26,6 +28,8 @@ import static org.mockito.Mockito.when;
 
 @DisplayName("OpenAiCompatibleHelpChatLlmAdapter 테스트")
 class OpenAiCompatibleHelpChatLlmAdapterTest {
+
+    private static final GeneratedAnswer OK = new GeneratedAnswer("ok", false);
 
     private final JsonMapper mapper = JsonMapper.builder().configureForJackson2().build();
 
@@ -78,10 +82,32 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
                 5000, 1024, 0.2, false);
 
         String unclosed = "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"<think>잘린 추론\"}}]}";
-        assertThat(adapter.extractContent(unclosed)).isEmpty();
+        assertThat(adapter.extractAnswer(unclosed).text()).isEmpty();
 
         String orphanClose = "{\"choices\":[{\"message\":{\"content\":\"추론 잔여</think>최종 답변입니다.\"}}]}";
-        assertThat(adapter.extractContent(orphanClose)).isEqualTo("최종 답변입니다.");
+        assertThat(adapter.extractAnswer(orphanClose)).isEqualTo(new GeneratedAnswer("최종 답변입니다.", false));
+    }
+
+    @Test
+    @DisplayName("길이 제한에 걸린 답은 끝난 줄이나 문장까지만 남기고, 그런 곳이 없으면 빈 응답으로 폴백한다")
+    void keepsOnlyFinishedPartOfTruncatedAnswer() {
+        OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
+                mapper, mock(HttpClient.class), false, "https://api.example.com/v1", "k", "m", 5000, 512, 0.2, false);
+
+        for (String lost : List.of("", "\n4. 시작 시각을 정하고 **예약", " 1~10단계는 전원 승인 또는")) {
+            assertThat(adapter.extractAnswer(answerJson("length", "1. **예약**을 누릅니다.\n2. 날짜를 고릅니다(오늘이 기본입니다)." + lost)))
+                    .as(lost).isEqualTo(new GeneratedAnswer("1. **예약**을 누릅니다.\n2. 날짜를 고릅니다(오늘이 기본입니다).", true));
+        }
+        assertThat(adapter.extractAnswer(answerJson("length", "순서는 다음과 같습니다.\n1. 날짜 고르기\n2. **예약** 누르기\n3. 시작 시각을")).text())
+                .as("마침표 없이 쓴 목록").isEqualTo("순서는 다음과 같습니다.\n1. 날짜 고르기\n2. **예약** 누르기");
+        assertThat(adapter.extractAnswer(answerJson("length", "1. 시작 시각을 정하고")).text()).isEmpty();
+        assertThat(adapter.extractAnswer(answerJson("stop", "끝까지 쓴 답 - 마침표 없음")))
+                .isEqualTo(new GeneratedAnswer("끝까지 쓴 답 - 마침표 없음", false));
+    }
+
+    private String answerJson(String finishReason, String content) {
+        return mapper.writeValueAsString(Map.of("choices",
+                List.of(Map.of("finish_reason", finishReason, "message", Map.of("content", content)))));
     }
 
     @Test
@@ -103,7 +129,7 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
                 5000, 1024, 0.2, false);
 
         assertThat(adapter.generateAnswer("sys", List.of(new ChatTurn("user", "질문")), "prompt"))
-                .contains("내 정보에서 변경합니다.");
+                .contains(new GeneratedAnswer("내 정보에서 변경합니다.", false));
         ArgumentCaptor<HttpRequest> requestCaptor = ArgumentCaptor.forClass(HttpRequest.class);
         verify(http).sendAsync(requestCaptor.capture(), any(HttpResponse.BodyHandler.class));
         assertThat(requestCaptor.getValue().timeout()).contains(Duration.ofMillis(5000));
@@ -155,11 +181,10 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
                 mapper, http, false, "https://api.example.com/v1", "k", "m", 5000, 512, 0.2, false);
 
-        assertThat(adapter.extractContent(null)).isEmpty();
-        assertThat(adapter.extractContent("   ")).isEmpty();
-        assertThat(adapter.extractContent("{\"choices\":[{\"message\":{\"content\":123}}]}")).isEmpty();
-        assertThat(adapter.extractContent("{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"   \"}}]}")).isEmpty();
-        assertThat(adapter.extractContent("{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"부분 답변\"}}]}")).isEqualTo("부분 답변");
+        assertThat(adapter.extractAnswer(null).text()).isEmpty();
+        assertThat(adapter.extractAnswer("   ").text()).isEmpty();
+        assertThat(adapter.extractAnswer("{\"choices\":[{\"message\":{\"content\":123}}]}").text()).isEmpty();
+        assertThat(adapter.extractAnswer("{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"   \"}}]}").text()).isEmpty();
 
         HttpResponse<byte[]> okResponse = mock(HttpResponse.class);
         when(okResponse.statusCode()).thenReturn(200);
@@ -172,7 +197,7 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         history.add(new ChatTurn("system", "skip"));
         history.add(new ChatTurn("assistant", " "));
         history.add(new ChatTurn("assistant", "keep"));
-        assertThat(adapter.generateAnswer("sys", history, "hi")).contains("ok");
+        assertThat(adapter.generateAnswer("sys", history, "hi")).contains(OK);
 
         CompletableFuture<HttpResponse<byte[]>> interruptedFuture = mock(CompletableFuture.class);
         when(interruptedFuture.get(eq(5000L), eq(TimeUnit.MILLISECONDS))).thenThrow(new InterruptedException("stop"));
@@ -267,7 +292,7 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
                     "http://127.0.0.1:" + port + "/v1", "test-key", "local-model",
                     5000, 256, 0.2, false, 256L, 2, System::nanoTime);
 
-            assertThat(adapter.generateAnswer("sys", List.of(), "hi")).contains("정상");
+            assertThat(adapter.generateAnswer("sys", List.of(), "hi")).contains(new GeneratedAnswer("정상", false));
             responsePayload.set(oversizedBody);
             assertThat(adapter.generateAnswer("sys", List.of(), "hi")).isEmpty();
         } finally {
@@ -301,14 +326,14 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
                 mapper, http, false, "https://api.example.com/v1", "k", "m",
                 5000, 512, 0.2, false, 4096L, 1, now::get);
 
-        CompletableFuture<java.util.Optional<String>> first =
+        CompletableFuture<java.util.Optional<GeneratedAnswer>> first =
                 CompletableFuture.supplyAsync(() -> adapter.generateAnswer("sys", List.of(), "q1"));
         assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(adapter.generateAnswer("sys", List.of(), "q2")).isEmpty();
         verify(http, org.mockito.Mockito.times(1)).sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
 
         release.countDown();
-        assertThat(first.get(5, TimeUnit.SECONDS)).contains("ok");
+        assertThat(first.get(5, TimeUnit.SECONDS)).contains(OK);
 
         CompletableFuture<HttpResponse<byte[]>> timedOutFuture = mock(CompletableFuture.class);
         when(timedOutFuture.get(eq(5000L), eq(TimeUnit.MILLISECONDS))).thenThrow(new TimeoutException("slow"));
@@ -319,7 +344,7 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
                 .thenReturn(CompletableFuture.completedFuture(okResponse));
         assertThat(adapter.generateAnswer("sys", List.of(), "시간 초과 직후")).isEmpty();
         now.addAndGet(OpenAiCompatibleHelpChatLlmAdapter.REST_AFTER_TIMEOUT.toNanos());
-        assertThat(adapter.generateAnswer("sys", List.of(), "q4")).contains("ok");
+        assertThat(adapter.generateAnswer("sys", List.of(), "q4")).contains(OK);
     }
 
     @Test
@@ -348,8 +373,8 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         verify(http, org.mockito.Mockito.times(2)).sendAsync(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
 
         now.addAndGet(1);
-        assertThat(adapter.generateAnswer("sys", List.of(), "다시")).contains("ok");
-        assertThat(adapter.generateAnswer("sys", List.of(), "이어서")).contains("ok");
+        assertThat(adapter.generateAnswer("sys", List.of(), "다시")).contains(OK);
+        assertThat(adapter.generateAnswer("sys", List.of(), "이어서")).contains(OK);
         assertThat(adapter.isConfigured()).isTrue();
     }
 
