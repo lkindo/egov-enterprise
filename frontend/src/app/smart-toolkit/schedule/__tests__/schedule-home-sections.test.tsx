@@ -11,7 +11,7 @@ import { HOME_SECTION_PERMISSIONS, expectedVisibleWhen } from '@/__tests__/cross
  *
  * - 노출: 카드가 부르는 월별 일정 API 의 권한(SCHEDULE_READ)이 있는 주체에게만 보인다. 권한 상태를 모르면 보이지 않는다. 그 권한이
  *   서버 바인딩·기본 그룹과 같은지는 cross-stack/home-section-permission-bindings.test.ts 가 본다(같은 기대값).
- * - 내용: 달력과 같은 월별 조회에서 오늘이 기간 안에 드는 일정만 센다(종료일이 없으면 시작일 하루). 기간 조회(/schedules/range)는
+ * - 내용: 월별 조회에서 오늘이 기간 안에 드는 일정만 센다(종료일이 없으면 시작일 하루). 기간 조회(/schedules/range)는
  *   부르지 않는다. 조회에 실패하면 0건이 아니라 '조회 실패' 다.
  */
 const api = vi.hoisted(() => ({ getDeptScheduleMonthList: vi.fn(), getDeptScheduleByRange: vi.fn() }));

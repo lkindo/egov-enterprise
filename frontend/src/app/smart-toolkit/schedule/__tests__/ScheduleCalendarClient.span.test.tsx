@@ -36,7 +36,7 @@ vi.mock('@/contexts/AuthContext', () => {
   return { useAuth: auth, useOptionalAuth: auth };
 });
 vi.mock('@/services/business/schedule/deptScheduleService', () => ({
-  getDeptScheduleMonthList: vi.fn(),
+  deptScheduleService: { getDeptScheduleByRange: vi.fn() },
   createDeptSchedule: vi.fn(),
   updateDeptSchedule: vi.fn(),
   deleteDeptSchedule: vi.fn(),
@@ -59,8 +59,6 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
     window.localStorage.clear();
-    // 달별 응답을 흉내 낸 시험이 구현을 바꾸므로 매번 되돌린다.
-    mocks.query.mockReset();
     mocks.rows = [];
   });
 
@@ -136,16 +134,14 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
     }
   });
 
-  it('보이는 달과 겹치지 않는 다음 달 일정도 그 날의 앞뒤 달 칸을 고르면 보인다', () => {
-    // 조회는 달마다 그 달과 겹치는 일정만 돌려준다 — 2월에는 3월 5일 일정이 오지 않는다.
-    mocks.query.mockImplementation((options: { queryKey: unknown[] }) => {
-      mocks.rows = options.queryKey[1] === '202703'
-        ? [{ ...scheduleFields, schdlSn: 9, schdlNm: '3월 5일 회의', schdlBgngYmd: '20270305', schdlEndYmd: '20270305' }]
-        : [];
-    });
+  it('다음 달에만 있는 일정은 선택 전에도 표시하고 선택하면 목록에 넣는다', () => {
+    mocks.rows = [{ ...scheduleFields, schdlSn: 9, schdlNm: '3월 5일 회의', schdlBgngYmd: '20270305', schdlEndYmd: '20270305' }];
     const { container } = render(<ScheduleCalendarClient initialYmd="20270201" />);
 
+    expect(markedDaysInMonth(container, '2027-03')).toEqual(['2027-03-05']);
+    expect(screen.queryByText('3월 5일 회의')).not.toBeInTheDocument();
     fireEvent.click(within(container.querySelector<HTMLElement>('[role="gridcell"][data-day="2027-03-05"]')!).getByRole('button'));
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ queryKey: ['work-schedules', '202703'] }));
 
     expect(within(screen.getByRole('list', { name: '표시 일정' })).getAllByRole('listitem')
       .map(row => row.textContent)).toEqual(['3월 5일 회의']);

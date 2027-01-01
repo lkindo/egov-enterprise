@@ -304,6 +304,22 @@ class ScheduleCalendarQueryIntegrationTest {
     }
 
     @Test
+    @DisplayName("6주 달력은 월 조회와 같은 공개 범위와 순서를 지키고 앞뒤 달의 공유 일정도 보여 준다")
+    void sixWeekCalendarIncludesAdjacentSharesWithoutWideningVisibility() throws Exception {
+        long first = createSharedSchedule(colleague, "첫 칸", "20260830");
+        long spanning = createThroughApi(owner, "월 경계", "20260831", "20260902");
+        long shared = createSharedSchedule(colleague, "우리 부서", "20260910");
+        long last = createSharedSchedule(colleague, "마지막 칸", "20261010");
+        createThroughApi(colleague, "동료 개인", "20260830", "");
+        createSharedSchedule(outsider, "타 부서", "20261010");
+        createSharedSchedule(colleague, "범위 밖", "20261011");
+
+        assertThat(monthly(owner, "202609")).containsExactly(spanning, shared);
+        assertThat(range(owner, "20260901", "20260930")).containsExactly(spanning, shared);
+        assertThat(range(owner, "20260830", "20261010")).containsExactly(first, spanning, shared, last);
+    }
+
+    @Test
     void officialScheduleStaysWithTheDepartmentWhileAPersonalShareStaysOnTheOwnersCalendar() throws Exception {
         var manager = CustomUserDetails.builder().esntlId(owner).userId(login(owner)).enabled(true).lockAt("N")
                 .permissions(List.of("SCHEDULE_READ", "SCHEDULE_CREATE", "SCHEDULE_UPDATE_ALL")).build();
