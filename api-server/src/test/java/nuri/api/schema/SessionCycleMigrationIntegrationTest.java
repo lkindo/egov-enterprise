@@ -245,6 +245,19 @@ class SessionCycleMigrationIntegrationTest extends SharedPostgresMigrationTestSu
                 assertThat(number(s, columns)).isEqualTo(2);
                 assertThat(number(s, fence)).isOne();
             }
+            c.setAutoCommit(false);
+            try (var reader = openConnection(); var lock = reader.createStatement()) {
+                reader.setAutoCommit(false);
+                lock.execute("LOCK TABLE tb_user_info IN ACCESS SHARE MODE");
+                assertThatThrownBy(() -> s.execute(sql)).isInstanceOfSatisfying(SQLException.class,
+                        error -> assertThat(error.getSQLState()).isEqualTo("55P03"));
+                reader.rollback();
+            } finally {
+                c.rollback();
+                c.setAutoCommit(true);
+            }
+            assertThat(number(s, columns)).isEqualTo(2);
+            assertThat(number(s, fence)).isOne();
             s.execute("CREATE TEMP TABLE expected_users AS SELECT esntl_id, user_id, pswd, ssn_cycl FROM tb_user_info");
             var contract = flyway(MigrationVersion.fromVersion("2.204"));
             contract.migrate();

@@ -1676,6 +1676,13 @@ class ZeroDowntimeMigrationLinterTest {
         List<String> violations = new ArrayList<>();
         validateExpandPrecedesContract(root, dir, entry, HINT_CONTRACT, "fixture", LocalDate.now(), violations);
         assertThat(violations).anyMatch(v -> v.contains("PD-DB-006"));
+
+        // V2 체인이 빠진 도입 프로젝트는 같은 번호를 새로 쓸 수 있지만 관측 기록은 제출해야 한다.
+        String other = "api-server/src/main/resources/db/migration/V2_205__other.sql";
+        writeFixture(root, other, "ALTER TABLE tb_fixture DROP COLUMN old_value;");
+        violations.clear();
+        validateExpandPrecedesContract(root, dir, entry, other, "fixture", LocalDate.now(), violations);
+        assertThat(violations).singleElement().asString().contains("expandRelease");
     }
 
     /** 지목한 선행 Expand가 실재하며 엄격히 앞선 버전인지 확인한다. 실제 배포·관측 증거는 운영에서 확인한다. */
@@ -1692,14 +1699,11 @@ class ZeroDowntimeMigrationLinterTest {
         }
         // 첫 줄의 예외 마커는 ALTER 문 전체에 작용하므로, 추가 DROP이나 사전 검사 제거도 차단한다.
         boolean hintRemoval = HINT_CONTRACT.equals(waivedPath);
-        boolean hintApproval = "ZDM-2027-0001".equals(entry.path("id").asString(""));
-        if (hintRemoval || hintApproval) {
-            if (!hintRemoval || !hintApproval
-                    || !HINT_EXPAND.equals(entry.path("expandMigration").asString(""))
-                    || !"b2cb54a242806bc19fcecedc2ff2bb06081f022c534e45ad243ae8356d334899".equals(sha256(waivedSql))) {
-                violations.add(label + ": PD-DB-006 즉시 제거 승인 범위와 다릅니다.");
-                return;
-            }
+        if (hintRemoval && (!"ZDM-2027-0001".equals(entry.path("id").asString(""))
+                || !HINT_EXPAND.equals(entry.path("expandMigration").asString(""))
+                || !"b2cb54a242806bc19fcecedc2ff2bb06081f022c534e45ad243ae8356d334899".equals(sha256(waivedSql)))) {
+            violations.add(label + ": PD-DB-006 즉시 제거 승인 범위와 다릅니다.");
+            return;
         }
         if (!isContractPhaseDdl(waivedSql)) {
             return; // Contract 성격이 아니면 선행 Expand 를 요구하지 않는다.
