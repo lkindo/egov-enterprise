@@ -196,6 +196,224 @@ describe('CommentSection Component', () => {
     expect(screen.getByLabelText('새 댓글 작성')).toHaveValue('작성 중');
   });
 
+  it('댓글 100개 글에서 새 댓글을 등록하면 중복 노출 없이 즉시 표시되고 이어서 수정·삭제할 수 있다', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: i + 1, ansCn: `기존 ${i + 1}`,
+    }));
+    let resolveCreate!: (value: { success: boolean; message: string; ansSn?: number }) => void;
+    vi.mocked(commentActions.createComment).mockReturnValueOnce(new Promise(resolve => { resolveCreate = resolve; }));
+    vi.mocked(commentActions.updateComment).mockResolvedValueOnce({ success: true, message: '성공' });
+    vi.mocked(commentActions.deleteComment).mockResolvedValueOnce({ success: true, message: '성공' });
+    confirmHarness.confirm.mockResolvedValueOnce(true);
+
+    const { container, rerender } = render(
+      <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={100} />
+    );
+    let maxConcurrent = 0;
+    const sampleCount = () => {
+      const count = screen.queryAllByText('101번째 새 댓글').length;
+      if (count > maxConcurrent) maxConcurrent = count;
+    };
+    const observer = new MutationObserver(sampleCount);
+    observer.observe(container, { childList: true, subtree: true, characterData: true });
+    try {
+      fireEvent.change(screen.getByLabelText('새 댓글 작성'), { target: { value: '101번째 새 댓글' } });
+      fireEvent.click(screen.getByRole('button', { name: /댓글 등록/ }));
+      expect(await screen.findByText('101번째 새 댓글')).toBeInTheDocument();
+      sampleCount();
+      await act(async () => resolveCreate({ success: true, message: '성공', ansSn: 101 }));
+      sampleCount();
+      expect(maxConcurrent).toBe(1);
+    } finally {
+      observer.disconnect();
+    }
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={101} />);
+    expect(screen.getAllByText('101번째 새 댓글')).toHaveLength(1);
+    expect(screen.getByText('댓글 101개')).toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('comment-edit-button'));
+    fireEvent.change(screen.getByLabelText('댓글 수정 내용'), { target: { value: '101번째 수정 댓글' } });
+    fireEvent.click(screen.getByTestId('edit-save-button'));
+    // jsdom의 controlled textarea가 textContent로도 매칭되므로 편집 폼이 닫힌 뒤 본문(<p>)을 검증한다.
+    await waitFor(() => expect(screen.queryByLabelText('댓글 수정 내용')).toBeNull());
+    expect(screen.getByText('101번째 수정 댓글')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('comment-delete-button'));
+    await waitFor(() => expect(screen.queryByText('101번째 수정 댓글')).toBeNull());
+  });
+
+  it('끝까지 펼친 120개 글에서 내 댓글 등록 후 꼬리 댓글을 지우면 타인 새 댓글이 들어올 때 댓글 더 보기가 다시 뜬다', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: i + 1, ansCn: `앞 ${i + 1}`,
+    }));
+    const tail = Array.from({ length: 20 }, (_, i) => ({
+      ...next, editable: false, deletable: i === 19, ansSn: 101 + i, ansCn: `뒤 ${101 + i}`,
+    }));
+    vi.mocked(commentService.getComments).mockResolvedValueOnce(page(tail));
+    vi.mocked(commentActions.createComment).mockResolvedValueOnce({ success: true, message: '성공', ansSn: 121 });
+    vi.mocked(commentActions.deleteComment).mockResolvedValueOnce({ success: true, message: '성공' });
+    confirmHarness.confirm.mockResolvedValueOnce(true);
+
+    const { rerender } = render(
+      <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={120} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('뒤 120');
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('새 댓글 작성'), { target: { value: '내 댓글 121' } });
+    fireEvent.click(screen.getByRole('button', { name: /댓글 등록/ }));
+    // 낙관적 행이 확정 행으로 교체된 뒤(#120+#121 삭제 버튼 2개) 다음 단계를 검증한다.
+    await waitFor(() => expect(screen.getAllByTestId('comment-delete-button')).toHaveLength(2));
+    expect(screen.getByText('내 댓글 121')).toBeInTheDocument();
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={121} />);
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull();
+
+    // #120 삭제 버튼(121번째 행도 deletable이지만 #120은 첫 번째 삭제 버튼)
+    const deleteButtons = screen.getAllByTestId('comment-delete-button');
+    expect(deleteButtons.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(deleteButtons[0]!);
+    await waitFor(() => expect(screen.queryByText('뒤 120')).toBeNull());
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={120} />);
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull();
+
+    // 타인이 #122를 등록해 총수가 121로 늘면 다시 더 보기가 열려야 한다.
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={121} />);
+    expect(screen.getByRole('button', { name: '댓글 더 보기' })).toBeEnabled();
+  });
+
+  it('타인 삭제가 섞여 총수가 유지된 채 내 등록이 서버에 반영되면(순서 A) 후속 타인 등록 시 댓글 더 보기가 다시 뜬다', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: i + 1, ansCn: `앞 ${i + 1}`,
+    }));
+    const tail = Array.from({ length: 20 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: 101 + i, ansCn: `뒤 ${101 + i}`,
+    }));
+    vi.mocked(commentService.getComments).mockResolvedValueOnce(page(tail));
+    vi.mocked(commentActions.createComment).mockResolvedValueOnce({ success: true, message: '성공', ansSn: 121 });
+
+    const { rerender } = render(
+      <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={120} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('뒤 120');
+
+    fireEvent.change(screen.getByLabelText('새 댓글 작성'), { target: { value: '내 댓글 121' } });
+    fireEvent.click(screen.getByRole('button', { name: /댓글 등록/ }));
+    await waitFor(() => expect(screen.getByTestId('comment-edit-button')).toBeInTheDocument());
+
+    // 타인이 #50을 지우고 내 #121이 서버에 반영되어 첫 쪽이 바뀌고 총수는 120으로 유지된다.
+    const nextFirstPage = [...firstPage.slice(0, 49), ...firstPage.slice(50), tail[0]!];
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={nextFirstPage} totalComments={120} />);
+    // 이어 타인이 #122를 등록해 총수가 121로 늘면 미수신 행이 있으므로 댓글 더 보기가 열려야 한다.
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={nextFirstPage} totalComments={121} />);
+    expect(screen.getByRole('button', { name: '댓글 더 보기' })).toBeEnabled();
+    expect(screen.getByText('댓글 121개')).toBeInTheDocument();
+  });
+
+  it('타인 삭제로 총수가 줄어도 새 댓글이 함께 추가되어 표시 행보다 총수가 크면(순서 B) 댓글 더 보기가 열린다', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: i + 1, ansCn: `앞 ${i + 1}`,
+    }));
+    const tail = Array.from({ length: 20 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: 101 + i, ansCn: `뒤 ${101 + i}`,
+    }));
+    vi.mocked(commentService.getComments).mockResolvedValueOnce(page(tail));
+
+    const { rerender } = render(
+      <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={120} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('뒤 120');
+
+    // 타인이 #50·#51을 지우고 #121을 등록해 첫 쪽이 갱신되고 총수는 119(표시 행 118개)가 된다.
+    const nextFirstPage = [...firstPage.slice(0, 49), ...firstPage.slice(51), tail[0]!, tail[1]!];
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={nextFirstPage} totalComments={119} />);
+    expect(screen.getByRole('button', { name: '댓글 더 보기' })).toBeEnabled();
+    expect(screen.getByText('댓글 119개')).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('나머지 1개');
+  });
+
+  it('타인 삭제로 전체가 첫 쪽 안에 다시 들어오면 방금 등록했다 삭제된 내 댓글도 화면에서 정리된다', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: i + 1, ansCn: `앞 ${i + 1}`,
+    }));
+    vi.mocked(commentActions.createComment).mockResolvedValueOnce({ success: true, message: '성공', ansSn: 101 });
+
+    const { rerender } = render(
+      <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={100} />
+    );
+    fireEvent.change(screen.getByLabelText('새 댓글 작성'), { target: { value: '지워질 내 댓글' } });
+    fireEvent.click(screen.getByRole('button', { name: /댓글 등록/ }));
+    await waitFor(() => expect(screen.getByTestId('comment-edit-button')).toBeInTheDocument());
+    expect(screen.getByText('지워질 내 댓글')).toBeInTheDocument();
+
+    // 타인이 #1과 #101을 지워 첫 쪽이 99개 전체 목록으로 갱신된다.
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage.slice(1)} totalComments={99} />);
+    expect(screen.queryByText('지워질 내 댓글')).toBeNull();
+    expect(screen.getByText('댓글 99개')).toBeInTheDocument();
+  });
+
+  it('댓글 250개 글에서 새 댓글을 등록해도 이어 읽기 커서를 건너뛰지 않고 끝쪽 로드 시 중복 없이 합쳐진다', async () => {
+    const allRows = Array.from({ length: 251 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: i + 1, ansCn: `항목 ${i + 1}`,
+    }));
+    vi.mocked(commentActions.createComment).mockResolvedValueOnce({ success: true, message: '성공', ansSn: 251 });
+    const read = vi.mocked(commentService.getComments)
+      .mockResolvedValueOnce(page(allRows.slice(100, 200)))
+      .mockResolvedValueOnce(page(allRows.slice(200, 251)));
+
+    const { rerender } = render(
+      <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={allRows.slice(0, 100)} totalComments={250} />
+    );
+    fireEvent.change(screen.getByLabelText('새 댓글 작성'), { target: { value: '항목 251' } });
+    fireEvent.click(screen.getByRole('button', { name: /댓글 등록/ }));
+
+    // 낙관적 행 교체 중 노드 언마운트를 피하기 위해 확정 행의 수정 버튼이 나타난 뒤 본문을 검증한다.
+    await waitFor(() => expect(screen.getByTestId('comment-edit-button')).toBeInTheDocument());
+    expect(screen.getByText('항목 251')).toBeInTheDocument();
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={allRows.slice(0, 100)} totalComments={251} />);
+    expect(screen.getByRole('note')).toHaveTextContent('댓글 101개를 표시했습니다. 나머지 150개는 아래에서 더 볼 수 있습니다.');
+
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('항목 200');
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('항목 250');
+
+    expect(read.mock.calls.map(([query]) => query.afterAnsSn)).toEqual([100, 200]);
+    expect(screen.getAllByText('항목 251')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull();
+  });
+
+  it('끝까지 펼친 120개 댓글에서 꼬리 댓글을 지워도 허위 댓글 더 보기가 뜨지 않고 타인 댓글이 늘면 다시 뜬다', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: i + 1, ansCn: `앞 ${i + 1}`,
+    }));
+    const tail = Array.from({ length: 20 }, (_, i) => ({
+      ...next, editable: false, deletable: i === 19, ansSn: 101 + i, ansCn: `뒤 ${101 + i}`,
+    }));
+    vi.mocked(commentService.getComments).mockResolvedValueOnce(page(tail));
+    vi.mocked(commentActions.deleteComment).mockResolvedValueOnce({ success: true, message: '성공' });
+    confirmHarness.confirm.mockResolvedValueOnce(true);
+
+    const { rerender } = render(
+      <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={120} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('뒤 120');
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull();
+
+    fireEvent.click(screen.getByTestId('comment-delete-button'));
+    await waitFor(() => expect(screen.queryByText('뒤 120')).toBeNull());
+
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={119} />);
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull();
+
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={firstPage} totalComments={120} />);
+    expect(screen.getByRole('button', { name: '댓글 더 보기' })).toBeEnabled();
+  });
+
   it('댓글 100개가 99개로 줄어도 작성 중인 초안은 보존한다', () => {
     const rows = Array.from({ length: 100 }, (_, i) => ({ ...next, ansSn: i + 1, editable: false, deletable: false }));
     const view = (list: CommentVO[]) => <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={list} totalComments={list.length} />;
