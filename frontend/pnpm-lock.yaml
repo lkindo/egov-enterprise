@@ -8,17 +8,12 @@ overrides:
   websocket-driver@<0.8.1: 0.8.3
   brace-expansion@<1.1.21: 1.1.21
   brace-expansion@>=2.0.0 <2.1.7: 2.1.7
-  brace-expansion@>=3.0.0 <5.0.12: 5.0.12
   cross-spawn@>=7.0.0 <7.1.1: 7.1.1
   js-yaml@>=4.0.0 <4.3.3: 4.3.3
   minimatch@>=11.0.0 <11.0.25: 11.0.25
-  postcss@<=8.5.22: 8.5.23
-  seroval@>=1.0.0 <1.6.3: 1.6.3
   source-map-js@>=1.0.0 <1.2.2: 1.2.2
   browserslist@<=4.28.6: 4.28.7
   nanoid@<3.3.18: 3.3.18
-  sharp@<0.35.4: 0.35.4
-  dompurify@<3.5.0: 3.5.0
   '@next/eslint-plugin-next>fast-glob': npm:tinyglobby@0.2.17
 
 patchedDependencies:
@@ -3873,7 +3868,7 @@ packages:
     resolution: {integrity: sha512-+reiwp/lYxiyctSrdvX7OQ1YLrcbWYgBiZrhSFL+V43b0/DGRLNVSDyZINbQe+tWplPOI2fw2dPrdv6hcc09kQ==}
     engines: {node: '>=10'}
     peerDependencies:
-      seroval: 1.6.3
+      seroval: ^1.0
 
   seroval@1.6.12:
     resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
