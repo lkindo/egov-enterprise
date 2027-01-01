@@ -290,8 +290,8 @@ test('deploy.sh 는 마이그레이션이 바뀌었거나 가동본을 믿을 �
     const result = spawnSync('bash', ['-c', `set -euo pipefail
 docker() {
   [ "$1 $2 $3" = "inspect egov-api --format" ] && [ -n "$HEALTH" ] || return 1
-  printf '%s\\n' "$4" | sed -e "s/{{.State.Health.Status}}/$HEALTH/" -e "s/{{.Config.Healthcheck.StartPeriod}}/$PERIOD/" \\
-    -e "s/{{index .Config.Labels \\"org.opencontainers.image.revision\\"}}/$LABEL/"
+  printf '%s\\n' "$4" | sed -e "s/{{[.]State[.]Health[.]Status}}/$HEALTH/" -e "s/{{[.]Config[.]Healthcheck[.]StartPeriod}}/$PERIOD/" \\
+    -e "s/{{index [.]Config[.]Labels \\"org[.]opencontainers[.]image[.]revision\\"}}/$LABEL/"
 }
 ${source.slice(start, end)}
 printf '\\n'; bash -c 'printf %s "\${API_HEALTH_START_PERIOD-default}"'`], { cwd: join(f.root, 'work'), encoding: 'utf8', env });
