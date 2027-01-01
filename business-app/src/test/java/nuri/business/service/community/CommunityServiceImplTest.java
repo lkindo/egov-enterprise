@@ -889,10 +889,8 @@ class CommunityServiceImplTest {
         given(communityUserRepository.findByIdCmntySnAndMbrSttsCd(org.mockito.ArgumentMatchers.eq(101L),
                 org.mockito.ArgumentMatchers.eq("A"), any()))
                 .willReturn(new org.springframework.data.domain.PageImpl<>(List.of(requested, orphan)));
-        nuri.business.domain.user.entity.User user = org.mockito.Mockito.mock(nuri.business.domain.user.entity.User.class);
-        given(user.getEsntlId()).willReturn("esntl-1");
-        given(user.getUserNm()).willReturn("홍길동");
-        given(userRepository.findByEsntlIdIn(any())).willReturn(List.of(user));
+        given(userRepository.findRecordedNames(List.of("esntl-1", "esntl-gone")))
+                .willReturn(java.util.Map.of("esntl-1", "홍길동"));
 
         var page = communityService.getMembers(101L,
                 nuri.business.domain.community.CommunityMemberStatus.REQUESTED, PageRequest.of(0, 20));

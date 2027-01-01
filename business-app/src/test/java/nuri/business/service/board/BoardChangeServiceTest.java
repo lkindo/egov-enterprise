@@ -3,8 +3,7 @@ package nuri.business.service.board;
 import nuri.business.domain.board.BoardChange;
 import nuri.business.domain.board.BoardChangeRepository;
 import nuri.business.domain.board.BoardMasterRepository;
-import nuri.business.domain.user.entity.User;
-import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.domain.user.repository.UserNameReader;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.board.dto.BoardChangeDto;
 import nuri.foundation.core.exception.BusinessException;
@@ -31,7 +30,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -48,7 +46,7 @@ class BoardChangeServiceTest {
     @Mock
     private BoardMasterRepository boardMasterRepository;
     @Mock
-    private UserRepository userRepository;
+    private UserNameReader userNames;
     @InjectMocks
     private BoardChangeService service;
 
@@ -71,10 +69,7 @@ class BoardChangeServiceTest {
         security.when(() -> SecurityUtil.hasPermission("BOARD_READ_ALL")).thenReturn(false);
         given(changeRepository.findByBbsIdAndChgTrgtTypeCdOrderByCrtDtDescBbsChgHstrySnDesc("BBS_01", "BBS", PAGE))
                 .willReturn(new PageImpl<>(List.of(change("BBS", null, "USR_A"))));
-        User actor = mock(User.class);
-        given(actor.getEsntlId()).willReturn("USR_A");
-        given(actor.getUserNm()).willReturn("운영자");
-        given(userRepository.findByEsntlIdIn(List.of("USR_A"))).willReturn(List.of(actor));
+        given(userNames.findRecordedNames(List.of("USR_A"))).willReturn(java.util.Map.of("USR_A", "운영자"));
 
         Page<BoardChangeDto> page = service.getChanges("BBS_01", PAGE);
 
@@ -92,7 +87,7 @@ class BoardChangeServiceTest {
         security.when(() -> SecurityUtil.hasPermission("BOARD_READ_ALL")).thenReturn(true);
         given(changeRepository.findByBbsIdOrderByCrtDtDescBbsChgHstrySnDesc("BBS_01", PAGE))
                 .willReturn(new PageImpl<>(List.of(change("PST", 7L, "USR_GONE"), change("BBS", null, null))));
-        given(userRepository.findByEsntlIdIn(List.of("USR_GONE"))).willReturn(List.of());
+        given(userNames.findRecordedNames(List.of("USR_GONE"))).willReturn(java.util.Map.of());
 
         Page<BoardChangeDto> page = service.getChanges("BBS_01", PAGE);
 
@@ -110,7 +105,7 @@ class BoardChangeServiceTest {
         assertThatThrownBy(() -> service.getChanges("NONE", PAGE))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
-        verifyNoInteractions(changeRepository, userRepository);
+        verifyNoInteractions(changeRepository, userNames);
     }
 
     private static BoardChange change(String target, Long pstSn, String actor) {
