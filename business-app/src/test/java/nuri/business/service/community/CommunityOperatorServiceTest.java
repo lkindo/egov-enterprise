@@ -296,18 +296,25 @@ class CommunityOperatorServiceTest {
     @Test
     @DisplayName("가입 신청은 그 커뮤니티의 운영자에게도 알린다 — 신청자 본인과 이미 알린 권한 보유자는 빼고, 링크는 커뮤니티 상세다")
     void joinRequestNotifiesOperators() {
-        when(users.findActiveEsntlIdsHoldingPermission(eq("COMMUNITY_APPROVE"), any(org.springframework.data.domain.Limit.class))).thenReturn(List.of("ESNTL_ADMIN"));
-        when(memberships.findOperatorIds(A)).thenReturn(List.of(OPERATOR, "ESNTL_ADMIN"));
+        when(users.findActiveEsntlIdsHoldingPermission(eq("COMMUNITY_APPROVE"), any(org.springframework.data.domain.Limit.class))).thenReturn(List.of("ESNTL_Z_ADMIN"));
+        when(memberships.findOperatorIds(A)).thenReturn(List.of(OPERATOR, "ESNTL_Z_ADMIN"));
+        when(users.findByEsntlIdForUpdate(any())).thenAnswer(call ->
+                Optional.of(nuri.business.domain.user.entity.User.builder().esntlId(call.getArgument(0)).build()));
 
         service.joinCommunity(A, "ESNTL_NEWCOMER");
 
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(users, memberships);
+        order.verify(users).findByEsntlIdForUpdate("ESNTL_NEWCOMER");
+        order.verify(users).findByEsntlIdForUpdate(OPERATOR);
+        order.verify(users).findByEsntlIdForUpdate("ESNTL_Z_ADMIN");
+        order.verify(memberships).findByIdForUpdate(new CommunityUserId(A, "ESNTL_NEWCOMER"));
         ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
         verify(events, org.mockito.Mockito.times(2)).publishEvent(published.capture());
         List<NotificationRequestedEvent> notices = published.getAllValues().stream()
                 .map(NotificationRequestedEvent.class::cast).toList();
-        assertThat(notices).extracting(NotificationRequestedEvent::receiverEsntlId).containsExactly("ESNTL_ADMIN", OPERATOR);
+        assertThat(notices).extracting(NotificationRequestedEvent::receiverEsntlId).containsExactly(OPERATOR, "ESNTL_Z_ADMIN");
         assertThat(notices).allSatisfy(notice -> assertThat(notice.topic().code()).isEqualTo("CMNTY_APPLY"));
-        assertThat(notices.get(1).linkUrl()).isEqualTo("/cop/cmy/selectCommunityDetail/" + A);
+        assertThat(notices.get(0).linkUrl()).isEqualTo("/cop/cmy/selectCommunityDetail/" + A);
         ArgumentCaptor<CommunityUser> request = ArgumentCaptor.forClass(CommunityUser.class);
         verify(memberships).save(request.capture());
         assertThat(request.getValue().getMbrSttsCd()).isEqualTo(CommunityMemberStatus.REQUESTED.code());

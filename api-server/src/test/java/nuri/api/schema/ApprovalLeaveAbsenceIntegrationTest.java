@@ -282,6 +282,75 @@ class ApprovalLeaveAbsenceIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_info WHERE group_id = ?", Integer.class, group)).isZero();
     }
 
+    @Test
+    @DisplayName("비양식 최종 승인은 참조자 행 삭제를 esntlId 순으로 기다린 뒤 FK 위반 없이 커밋한다")
+    void nonFormFinalApprovalWaitsForReferenceDeletionWithoutFkError() throws Exception {
+        String reference = fixture + "0"; // '0' < 'A'(applicant) 이므로 참조자 ID가 신청자보다 앞선다.
+        jdbc.update(VendorTestSql.sql(jdbc, """
+                INSERT INTO tb_user_info(esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn, sbscrb_ymd)
+                VALUES (?, ?, 'test-only-unusable', '참조 계정', 'P', 'N', to_char(CURRENT_DATE, 'YYYYMMDD'))
+                """), reference, reference.toLowerCase());
+        jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id, authrt_cd, mbr_type_cd, crt_dt, mdfcn_dt)"
+                + " VALUES (?, 'ROLE_USER', 'USR03', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", reference);
+        signIn(applicant, USER);
+        Long sn = approvals.registerInformalSanction(
+                InformalSanctionDto.builder().aplcntId(applicant).taskSeCd("LV").reqYmd(ymd(today))
+                        .docTtl("비양식 참조 결재").docCn("본문").build(),
+                line(), List.of(reference));
+        signIn(approver, USER);
+        InformalSanctionDto seen = approvals.getInformalSanction(sn, approver);
+
+        RuntimeException outcome = whileOtherTransactionHolds(() -> users.lockForDeletion(reference),
+                () -> {
+                    jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id = ?", reference);
+                    publisher.publishEvent(new UserDeletionEvent(List.of(reference)));
+                    jdbc.update("DELETE FROM tb_user_info WHERE esntl_id = ?", reference);
+                }, () -> {
+                    signIn(approver, USER);
+                    approvals.confirmInformalSanction(sn, "C", null, seen.getVersion());
+                });
+
+        assertThat(outcome).isNull();
+        assertThat(jdbc.queryForObject("SELECT aprv_yn FROM tb_ifml_atrz_info WHERE ifml_atrz_sn = ?", String.class, sn))
+                .isEqualTo("C");
+        if (VendorTestSql.tableExists(jdbc, "tb_user_noti")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_noti WHERE rcvr_id = ?", Integer.class, reference))
+                    .isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("반려 처리는 다른 현직 결재자와 신청자를 esntlId 오름차순으로 잠가 다중 계정 삭제와 교착하지 않는다")
+    void rejectionLocksActivePeersAndApplicantInAscendingOrder() throws Exception {
+        String otherApprover = fixture + "0"; // '0' < 'A'(applicant) 이므로 다른 결재자 ID가 신청자보다 앞선다.
+        jdbc.update(VendorTestSql.sql(jdbc, """
+                INSERT INTO tb_user_info(esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn, sbscrb_ymd)
+                VALUES (?, ?, 'test-only-unusable', '병렬 결재자', 'P', 'N', to_char(CURRENT_DATE, 'YYYYMMDD'))
+                """), otherApprover, otherApprover.toLowerCase());
+        jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id, authrt_cd, mbr_type_cd, crt_dt, mdfcn_dt)"
+                + " VALUES (?, 'ROLE_USER', 'USR03', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", otherApprover);
+        signIn(applicant, USER);
+        // 'otherApprover' 는 ROLE_USER 배정으로 APPROVAL_APPROVE 권한을 갖고 결재선 검증을 통과한다.
+        Long sn = approvals.registerInformalSanction(
+                InformalSanctionDto.builder().aplcntId(applicant).taskSeCd("LV").reqYmd(ymd(today))
+                        .docTtl("병렬 반려 결재").docCn("본문").build(),
+                List.of(new ApprovalStageRequest(ApprovalStageKind.AGREEMENT, List.of(otherApprover, approver))));
+        signIn(approver, USER);
+        InformalSanctionDto seen = approvals.getInformalSanction(sn, approver);
+
+        RuntimeException outcome = whileOtherTransactionHolds(
+                () -> users.lockForDeletion(otherApprover),
+                () -> users.lockForDeletion(applicant),
+                () -> {
+                    signIn(approver, USER);
+                    approvals.confirmInformalSanction(sn, "R", "반려", seen.getVersion());
+                });
+
+        assertThat(outcome).isNull();
+        assertThat(jdbc.queryForObject("SELECT aprv_yn FROM tb_ifml_atrz_info WHERE ifml_atrz_sn = ?", String.class, sn))
+                .isEqualTo("R");
+    }
+
     /** 한 트랜잭션이 {@code hold} 로 사용자 행을 잡은 동안 {@code waiter} 가 기다리는 것을 확인한 뒤 {@code finish} 를 하고 커밋한다. */
     private RuntimeException whileOtherTransactionHolds(Runnable hold, Runnable finish, Runnable waiter) throws Exception {
         AtomicInteger holder = new AtomicInteger();

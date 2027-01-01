@@ -3,6 +3,10 @@ package nuri.business.service.board.listener;
 import nuri.business.domain.board.Board;
 import nuri.business.domain.board.BoardRepository;
 import nuri.business.domain.board.exception.BoardErrorCode;
+import nuri.business.domain.user.entity.User;
+import nuri.business.domain.user.repository.UserRepository;
+import java.util.Optional;
+import org.mockito.InOrder;
 import nuri.foundation.core.event.PostCommentCountChangedEvent;
 import nuri.foundation.core.event.PostCommentedEvent;
 import nuri.foundation.core.exception.BusinessException;
@@ -30,6 +34,9 @@ class BoardEventListenerTest {
 
     @Mock
     private BoardRepository boardRepository;
+
+    @Mock
+    private UserRepository userRepository;
 
     /** 알림은 foundation 이벤트로 요청한다 — board→notification 결합을 만들지 않는다. */
     @Mock
@@ -120,21 +127,45 @@ class BoardEventListenerTest {
     @Test
     @DisplayName("댓글이 달리면 게시글 작성자에게 알림을 요청한다")
     void handlePostCommented_requestsNotificationForAuthor() {
-        given(boardRepository.findById(1L)).willReturn(java.util.Optional.of(
+        given(boardRepository.findById(1L)).willReturn(Optional.of(
                 Board.builder().pstSn(1L).bbsId("BBS_01").pstTtl("연차 신청 안내")
                         .userId("USRCNFRM_AUTHOR").build()));
+        given(userRepository.findByEsntlIdForUpdate("USRCNFRM_AUTHOR"))
+                .willReturn(Optional.of(User.builder().esntlId("USRCNFRM_AUTHOR").build()));
+        given(userRepository.findByEsntlIdForUpdate("USRCNFRM_OTHER"))
+                .willReturn(Optional.of(User.builder().esntlId("USRCNFRM_OTHER").build()));
 
         var event = new PostCommentedEvent("BBS_01", 1L, "USRCNFRM_OTHER", "홍길동");
         boardEventListener.handlePostCommented(event);
 
+        InOrder order = inOrder(userRepository, eventPublisher);
+        order.verify(userRepository).findByEsntlIdForUpdate("USRCNFRM_AUTHOR");
+        order.verify(userRepository).findByEsntlIdForUpdate("USRCNFRM_OTHER");
         org.mockito.ArgumentCaptor<nuri.foundation.core.event.NotificationRequestedEvent> captor =
                 org.mockito.ArgumentCaptor.forClass(nuri.foundation.core.event.NotificationRequestedEvent.class);
-        verify(eventPublisher).publishEvent(captor.capture());
+        order.verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().receiverEsntlId()).isEqualTo("USRCNFRM_AUTHOR");
         assertThat(captor.getValue().topic().code()).isEqualTo("BBS_COMMENT");
         assertThat(captor.getValue().eventId()).isEqualTo(event.eventId());
         assertThat(captor.getValue().content()).contains("홍길동").contains("연차 신청 안내");
         assertThat(captor.getValue().linkUrl()).contains("BBS_01").contains("1");
+    }
+
+    @Test
+    @DisplayName("작성자 ID가 댓글 작성자보다 커도 esntlId 오름차순으로 잠그고, 삭제된 작성자에게는 알리지 않는다")
+    void handlePostCommented_locksInAscendingOrderAndSkipsDeletedAuthor() {
+        given(boardRepository.findById(1L)).willReturn(Optional.of(
+                Board.builder().pstSn(1L).bbsId("BBS_01").pstTtl("제목").userId("USR_Z").build()));
+        given(userRepository.findByEsntlIdForUpdate("USR_A"))
+                .willReturn(Optional.of(User.builder().esntlId("USR_A").build()));
+        given(userRepository.findByEsntlIdForUpdate("USR_Z")).willReturn(Optional.empty());
+
+        boardEventListener.handlePostCommented(new PostCommentedEvent("BBS_01", 1L, "USR_A", "댓글작성자"));
+
+        InOrder order = inOrder(userRepository);
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_A");
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_Z");
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     /**
@@ -176,8 +207,12 @@ class BoardEventListenerTest {
     }
 
     @Test void failedNotificationIntentRollsBackTheCallingCommentTransaction() {
-        given(boardRepository.findById(1L)).willReturn(java.util.Optional.of(
+        given(boardRepository.findById(1L)).willReturn(Optional.of(
                 Board.builder().pstSn(1L).bbsId("BBS_01").userId("author").build()));
+        given(userRepository.findByEsntlIdForUpdate("author"))
+                .willReturn(Optional.of(User.builder().esntlId("author").build()));
+        given(userRepository.findByEsntlIdForUpdate("other"))
+                .willReturn(Optional.of(User.builder().esntlId("other").build()));
         org.mockito.Mockito.doThrow(new IllegalStateException("intent store unavailable"))
                 .when(eventPublisher).publishEvent(any(nuri.foundation.core.event.NotificationRequestedEvent.class));
         assertThatThrownBy(() -> boardEventListener.handlePostCommented(new PostCommentedEvent("BBS_01", 1L, "other", "이름")))
