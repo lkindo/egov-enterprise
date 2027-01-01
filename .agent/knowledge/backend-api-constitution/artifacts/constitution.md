@@ -64,7 +64,7 @@
 4. 권한 배정이 없으면 빈 기능 집합으로 판정하며 암묵적인 USER·ADMIN 폴백을 두지 않는다. 인증과 장기 연결은 현재 계정·DB 권한을 재확인한다. 권한 관리 쓰기와 사용자 상태 변경은 직렬화 잠금 획득 뒤 현재 변경자의 활성 상태·필요 권한을 재검증하며, 마지막 활성 권한관리자를 제거하는 운영 변경을 거부한다. 로그인 실패에 따른 보안 잠금은 별도 방어로 유지한다.
 
 ### 제9조 (안전한 트랜잭션 관리)
-1. 읽기 전용 작업에는 반드시 `@Transactional(readOnly = true)`를 명시하여 성능을 최적화하고 의도치 않은 데이터 변경을 차단한다. `@Service` 클래스는 클래스레벨 `@Transactional(readOnly = true)` 를 기본으로 선언하고 쓰기(변경) 메서드만 메서드레벨 `@Transactional` 로 오버라이드하며, 파일 IO·쓰기 전용 등 정당한 예외는 동결(GRANDFATHERED) 베이스라인으로 관리한다. 집행: `ServiceReadOnlyTransactionalLinterTest` — 신규 `@Service` 의 클래스레벨 선언 누락만 본다(쓰기 메서드의 오버라이드 누락은 보지 못한다).
+1. `@Service`는 클래스에 `@Transactional(readOnly = true)`를 선언하고 DB 쓰기 메서드는 `@Transactional`로 재정의한다. 파일 입출력·외부 통신처럼 DB 연결을 점유할 필요가 없는 구간은 트랜잭션 밖에 두되, 함께 성공하거나 실패해야 하는 쓰기는 하나의 트랜잭션으로 묶는다. 클래스 기본값의 예외는 사유가 확인된 기존 동결 목록에 한한다. [ServiceReadOnlyTransactionalLinterTest](../../../../api-server/src/test/java/nuri/api/harness/ServiceReadOnlyTransactionalLinterTest.java)는 클래스 선언 누락을 검사한다. 쓰기 재정의·실제 트랜잭션 경계와 롤백은 해당 업무 시험으로 확인한다.
 2. 트랜잭션의 범위는 최소한으로 유지하여 DB 커넥션 점유 시간을 단축한다.
 
 ### 제10조 (외부 연동 및 비동기 작업의 안전성)
@@ -106,9 +106,9 @@
 ## 제6장 영속성 무결성 (Persistence Integrity)
 
 ### 제14조 (N+1 방어 전략의 하이브리드화 및 OOM 방어)
-1. JPA Entity 연관 관계 로딩 시 무작정 `Fetch Join`만을 강제할 경우 발생하는 OOM(Out of Memory) 및 다중 컬렉션의 카테시안 곱 에러를 방어하기 위해 다음과 같은 **투트랙 하이브리드 조회 전략**을 엄격히 준수한다.
-   - **XToOne(1:1, N:1) 관계**: 기존과 동일하게 **Fetch Join**을 필수 적용하여 쿼리 폭증(N+1 문제)을 단일 쿼리로 최우선 차단한다.
-   - **XToMany(1:N) 관계 및 페이징 동반 쿼리**: 컬렉션 조회 및 `Pageable` 페이징이 동반된 조회 쿼리에서는 `Fetch Join` 사용을 **절대 금지**하여 메모리 페이징 참사를 막는다. 대신 `application.yml`의 `default_batch_fetch_size` 혹은 엔티티의 `@BatchSize`를 적용한 **In-clause 병합 지연 로딩(Lazy + Batch)** 방식을 표준 방어 기제로 채택한다.
+1. 연관 데이터를 읽을 때 N+1 조회와 행 수 증가에 따른 메모리 고갈을 막는다.
+   - **단건 연관(1:1, N:1)**은 `Fetch Join`이나 DTO 투영 등으로 필요한 값을 함께 읽는다. 페이징에서도 기준 행이 늘거나 의도치 않게 누락되지 않고 목록과 총건수의 조회 범위가 같을 때 허용한다. 정렬은 동률까지 결정적이어야 한다.
+   - **컬렉션 연관**의 `Fetch Join`은 금지한다. `default_batch_fetch_size`·`@BatchSize`를 이용한 일괄 지연 로딩이나 별도 일괄 조회를 사용한다. 페이징은 DB에서 기준 행에 적용하고 메모리에서 자르지 않는다.
 2. 논리 삭제(`use_yn`)는 질의마다 조건을 명시해 가리고 서비스 경계에서 켜는 Hibernate 필터를 두지 않는다 — 삭제 행까지 볼 관리자 경로는 그 조건을 빼는 것을 메서드 이름·인자로 드러낸다. `del_yn` 처럼 도메인이 따로 설계한 삭제 표지의 조회·소유권·수거 조건은 그 도메인이 정한다. 엔티티 수준의 자동 필터(`@SQLRestriction`·Hibernate `@Filter`)를 쓰더라도 논리 삭제 여부가 명시적으로 설계된 도메인 엔티티에 한하며, 물리 삭제(Hard Delete)를 기본으로 설계된 도메인 테이블은 그 대상에서 철저히 제외한다. 논리 삭제의 채택 기준은 [DB 헌법 제8조 2·3항](../../db-standard-constitution/artifacts/constitution.md#제8조-audit-컬럼-및-삭제-규범)을 따른다.
 3. 본 조의 배치-페치/N+1 방어 전략은 `@QueryCountGuard(max = N)` **표적 통합 가드레일**로 회귀 검증한다 — 대표 조회 경로의 쿼리 실행 횟수 상한을 고정하는 스팟체크이며, 전 엔티티를 훑는 보편 ArchUnit 린터가 아니다. 어느 서비스가 표적인지는 이 조문이 아니라 해당 테스트 소스가 정본이다(계측 자체의 검증: `QueryCountGuardrailIntegrationTest`). 신규 컬렉션 조회 경로 추가 시 해당 가드레일 커버리지 확장을 함께 검토한다.
 4. DB 벤더에 따라 달라지는 SQL 구문은 앱 SQL 포트(`VendorSqlDialect`)의 구현에만 둔다 — 정본은 PostgreSQL 이고 다른 DB 는 벤더 어댑터가 맡는다([ADR-0047](../../../../docs/02-architecture/decisions/ADR-0047-multi-database-composer-and-vendor-sql-boundary.md)). 새 질의는 Hibernate 가 벤더 문법을 만들 수 있으면 HQL 로 쓰고, 벤더마다 달라야 하는 것만 포트로 보낸다. 포트 밖에 남은 기존 위치는 [벤더 SQL 원장](../../../../config/governance/vendor-sql-ledger.json)에 처리 방식과 규칙별 개수로 동결돼 있고, [VendorSqlPortabilityLinterTest](../../../../api-server/src/test/java/nuri/api/harness/VendorSqlPortabilityLinterTest.java)가 실제 개수와 원장이 정확히 같은지 본다 — 늘리지 않으며, 줄였으면 같은 변경에서 원장도 낮춘다. 이 게이트는 구문만 보므로 이식 판정은 벤더 DB 실행으로 한다.
@@ -136,7 +136,7 @@
 ## 제8장 부칙 (Supplementary Provisions)
 
 ### 제17조 (명명 규칙과의 동기화)
-1. 백엔드 변수 및 필드 명칭은 **DB 표준화 헌법**에 정의된 용어 사전과 100% 일치해야 한다. (예: DB `crt_dt` -> Java `crtDt`)
+1. 신규 영속 필드는 DB 표준 용어에 맞춰 명명한다(`crt_dt` → `crtDt`). 기존 이름이 다르면 물리 컬럼과의 명시적인 매핑을 유지한다. 업무 계산값·지역 변수는 의미가 드러나게 명명하고 공개 DTO의 이름과 호환성을 지킨다. DB 명명·타입 규정과 제8조의 식별자 구분은 그대로 적용한다.
 
 ### 제18조 (시행일)
 본 헌법은 공포된 즉시 효력을 발생하며, 신규 기능 개발 및 기존 코드 리팩토링 시 최우선 지침으로 적용된다.

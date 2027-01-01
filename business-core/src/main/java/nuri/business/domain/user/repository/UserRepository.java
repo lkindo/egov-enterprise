@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository("userRepository")
-public interface UserRepository extends JpaRepository<User, String>, UserRepositoryCustom {
+public interface UserRepository extends JpaRepository<User, String>, UserRepositoryCustom, UserNameReader {
     Optional<User> findByEsntlId(String esntlId);
     Optional<User> findByUserId(String userId);
 

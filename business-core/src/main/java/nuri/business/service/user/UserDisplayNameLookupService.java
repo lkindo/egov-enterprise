@@ -1,7 +1,7 @@
 package nuri.business.service.user;
 
 import lombok.RequiredArgsConstructor;
-import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.domain.user.repository.UserNameReader;
 import nuri.foundation.core.user.UserDisplayNameLookup;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,7 +17,7 @@ import java.util.Map;
 @Transactional(readOnly = true)
 public class UserDisplayNameLookupService implements UserDisplayNameLookup {
 
-    private final UserRepository userRepository;
+    private final UserNameReader namesReader;
 
     @Override
     public Map<String, String> findDisplayNames(Collection<String> esntlIds) {
@@ -30,9 +30,9 @@ public class UserDisplayNameLookupService implements UserDisplayNameLookup {
             return Map.of();
         }
         var names = new LinkedHashMap<String, String>();
-        for (var user : userRepository.findByEsntlIdIn(ids)) {
-            if (ids.contains(user.getEsntlId()) && StringUtils.hasText(user.getUserNm())) {
-                names.put(user.getEsntlId(), user.getUserNm());
+        for (var user : namesReader.findNamesByEsntlIdIn(ids)) {
+            if (ids.contains(user.esntlId()) && StringUtils.hasText(user.userNm())) {
+                names.put(user.esntlId(), user.userNm());
             }
         }
         return Map.copyOf(names);

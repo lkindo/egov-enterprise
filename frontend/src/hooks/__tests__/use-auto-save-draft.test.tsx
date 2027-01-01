@@ -24,6 +24,8 @@ import {
   buildBoardDraftStorageKey,
   boardDraftMemoryStorage,
   purgeBoardDraftStorage,
+  suspendBoardDraftStorage,
+  resetBoardDraftStorageForUser,
   type BoardDraftScope,
 } from '@/lib/drafts/board-draft-storage';
 
@@ -361,6 +363,20 @@ describe('useAutoSaveDraft', () => {
       expect(current.result.current.hasDraft).toBe(true);
       expect(current.result.current.restoreDraft()).toMatchObject(data);
       expect(onRestoreFiles.mock.calls[0]![0][0]).toBe(file);
+    });
+
+    it('격리 중 도착한 제출 성공은 해당 글만 지우고 복구 때 되살리지 않는다', () => {
+      const owner = { id: SCOPE.ownerId, authorizationVersion: 'v1' };
+      const { result } = setup();
+      act(() => result.current.saveDraft());
+      expect(boardDraftMemoryStorage.getItem(FULL_KEY)).not.toBeNull();
+      const other = buildBoardDraftStorageKey({ ...SCOPE, boardId: 'BBS_002' });
+      boardDraftMemoryStorage.setItem(other, 'other');
+      suspendBoardDraftStorage(owner);
+      act(() => result.current.clearDraft());
+      resetBoardDraftStorageForUser(owner);
+      expect(boardDraftMemoryStorage.getItem(FULL_KEY)).toBeNull();
+      expect(boardDraftMemoryStorage.getItem(other)).toBe('other');
     });
 
     it('정상 제출 뒤 같은 입력을 자동 저장하거나 이탈 경고하지 않는다', () => {

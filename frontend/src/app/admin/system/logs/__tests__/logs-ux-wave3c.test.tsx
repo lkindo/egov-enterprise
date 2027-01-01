@@ -111,7 +111,13 @@ const USER_ROW: UserLog = { ocrnYmd: '20261220', dmndUserId: 'u1', userNm: '홍�
 const WEB_ROW: WebLog = { webLogSn: 1, url: '/api/v1/test', dmndUserId: 'w1', dmndUserIpAddr: '127.0.0.1', occrYmd: '20261220', prcsTm: 15 };
 const PRV_ROW: PrivacyLog = { prvcLogSn: 1, dmndId: 'PRV-1', inqDt: '2026-12-20T10:00:00', srvcNm: 'SvcP', inqInfo: '대상정보', trprId: 's1', dmndUserId: 'p1', dmndUserIpAddr: '127.0.0.1' };
 
-const DEDICATED_SCREENS = [
+const initialSystemLogs = Promise.resolve({ ok: true as const, data: makePage([SYS_ROW], 25) });
+function Dashboard() {
+  return <Suspense><LogDashboardClient systemLogsPromise={initialSystemLogs} /></Suspense>;
+}
+
+const LOG_SCREENS = [
+  { name: '통합 조회 로그인 탭', label: '로그인로그 검색어', method: 'getLoginLogs' as const, searchField: 'searchWrd' as const, Component: Dashboard, row: LOGIN_ROW, hasPageCsv: false },
   { name: '로그인 로그', label: '로그인 ID · 접속 IP', method: 'getLoginLogs' as const, searchField: 'searchWrd' as const, Component: SystemLogsLoginClient, row: LOGIN_ROW, hasPageCsv: true },
   { name: '개인정보 접근 로그', label: '조회 대상 정보', method: 'getPrivacyLogs' as const, searchField: 'searchKeyword' as const, Component: SystemLogsPrivacyClient, row: PRV_ROW, hasPageCsv: false },
   { name: '시스템 로그', label: '서비스 설명 · 요청ID', method: 'getSystemLogs' as const, searchField: 'searchWrd' as const, Component: SystemLogsSystemClient, row: SYS_ROW, hasPageCsv: true },
@@ -134,9 +140,22 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
     mocks.getPrivacyLogs.mockResolvedValue(makePage([PRV_ROW], 25));
   });
 
-  describe.each(DEDICATED_SCREENS)('$name', ({ label, method, searchField, Component, row, hasPageCsv }) => {
+  describe.each(LOG_SCREENS)('$name', ({ label, method, searchField, Component, row, hasPageCsv }) => {
+    beforeEach(() => {
+      if (Component === Dashboard) mocks.cat = 'LGN';
+    });
+
+    async function renderScreen() {
+      let view!: ReturnType<typeof renderWithClient>;
+      await act(async () => {
+        view = renderWithClient(<Component />);
+        if (Component === Dashboard) await initialSystemLogs;
+      });
+      return view;
+    }
+
     it('clearable·미적용 초안 배너·Esc(IME 보호) 초기화를 제공한다', async () => {
-      renderWithClient(<Component />);
+      await renderScreen();
       const input = await screen.findByRole('textbox', { name: label });
 
       fireEvent.change(input, { target: { value: '초안값' } });
@@ -154,7 +173,7 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
       mocks[method].mockImplementation(async (params: { searchKeyword?: string; searchWrd?: string }) =>
         (params.searchKeyword || params.searchWrd) ? makePage([]) : makePage([row]),
       );
-      renderWithClient(<Component />);
+      await renderScreen();
       const input = await screen.findByRole('textbox', { name: label });
 
       fireEvent.click(screen.getByRole('button', { name: '최근 1주' }));
@@ -179,7 +198,7 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
 
     it.each(['검색어 지우기', '기간 필터 해제'])('0건 복구에서 %s는 다른 조건을 보존한다', async (action) => {
       mocks[method].mockResolvedValue(makePage([]));
-      renderWithClient(<Component />);
+      await renderScreen();
       const input = await screen.findByRole('textbox', { name: label });
       const week = screen.getByRole('button', { name: '최근 1주' });
       fireEvent.click(week);
@@ -197,7 +216,7 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
     it('전체 건수가 0이 아닌 빈 페이지(예: 범위 밖 목록 응답)에서는 복구 막대를 띄우지 않는다', async () => {
       mocks.page = 1;
       mocks[method].mockResolvedValue({ list: [], total: 25, page: 1, size: 10, totalPage: 3 });
-      renderWithClient(<Component />);
+      await renderScreen();
       const input = await screen.findByRole('textbox', { name: label });
       fireEvent.change(input, { target: { value: '조건' } });
       fireEvent.click(screen.getByRole('button', { name: '조회' }));
@@ -208,7 +227,7 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
 
     it('2페이지에서 조건을 바꾸면 page=1 커밋 전까지 구 page=2 재조회와 내보내기를 멈춘다', async () => {
       mocks.page = 2;
-      const view = renderWithClient(<Component />);
+      const view = await renderScreen();
       await waitFor(() => expect(mocks[method]).toHaveBeenCalledWith(expect.objectContaining({ page: 2 })));
       mocks[method].mockClear();
 
@@ -229,17 +248,19 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' })).toBeEnabled());
     });
 
-    it('2페이지에서 접힌 검색어 칩을 해제하면 기간을 유지하고 1페이지 이동까지 조회와 반출을 막는다', async () => {
-      const view = renderWithClient(<Component />);
+    it.each(['검색어 칩', '기간 칩', '초기화'])('2페이지에서 %s 사용 후 1페이지 이동까지 조회와 반출을 막는다', async (action) => {
+      const view = await renderScreen();
       const input = await screen.findByRole('textbox', { name: label });
       fireEvent.click(screen.getByRole('button', { name: '최근 1주' }));
       fireEvent.change(input, { target: { value: '칩테스트' } });
       fireEvent.click(screen.getByRole('button', { name: '조회' }));
 
-      const details = input.closest('details');
-      expect(details).not.toBeNull();
-      details!.open = false;
-      fireEvent(details!, new Event('toggle'));
+      if (action !== '초기화') {
+        const details = input.closest('details');
+        expect(details).not.toBeNull();
+        details!.open = false;
+        fireEvent(details!, new Event('toggle'));
+      }
 
       mocks.page = 2;
       view.rerenderNode(<Component />);
@@ -252,15 +273,26 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
       mocks[method].mockClear();
       mocks.setPage.mockClear();
 
-      fireEvent.click(await screen.findByRole('button', { name: '검색어: 칩테스트 해제' }));
-      await waitFor(() => expect(input).toHaveValue(''));
+      const clearKeyword = action !== '기간 칩';
+      const name = action === '초기화' ? '초기화' : clearKeyword ? '검색어: 칩테스트 해제' : /^기간: .* 해제$/;
+      fireEvent.click(await screen.findByRole('button', { name }));
+      await waitFor(() => expect(input).toHaveValue(clearKeyword ? '' : '칩테스트'));
       expect(mocks.setPage).toHaveBeenCalledWith(1);
       expect(mocks[method]).not.toHaveBeenCalled();
       expect(download).toBeDisabled();
 
       mocks.page = 1;
       view.rerenderNode(<Component />);
-      await waitFor(() => expect(mocks[method]).toHaveBeenCalledWith({ ...request, page: 1, [searchField]: '' }));
+      const expected = { ...request, page: 1 };
+      if (clearKeyword) {
+        expected[searchField] = '';
+        if (Component === Dashboard) expected.searchKeyword = '';
+      }
+      if (action !== '검색어 칩') {
+        delete expected.searchKeywordFrom;
+        delete expected.searchKeywordTo;
+      }
+      await waitFor(() => expect(mocks[method]).toHaveBeenCalledWith(expected));
       await waitFor(() => expect(download).toBeEnabled());
     });
   });

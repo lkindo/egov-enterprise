@@ -5,7 +5,7 @@ import nuri.business.domain.event.EventApplicationRepository;
 import nuri.business.domain.event.EventApplicationStatus;
 import nuri.business.domain.event.EventInfo;
 import nuri.business.domain.event.EventInfoRepository;
-import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.domain.user.repository.UserNameReader;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.event.dto.OpenEventDto;
 import nuri.foundation.core.event.NotificationRequestedEvent;
@@ -54,7 +54,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class EventApplicationServiceTest {
     @Mock private EventInfoRepository eventInfoRepository;
     @Mock private EventApplicationRepository applicationRepository;
-    @Mock private UserRepository userRepository;
+    @Mock private UserNameReader names;
     @Mock private ApplicationEventPublisher eventPublisher;
     @InjectMocks private EventApplicationService service;
     private MockedStatic<SecurityUtil> security;
@@ -204,6 +204,30 @@ class EventApplicationServiceTest {
     private static EventInfo openEvent(Long evntSn, String begin) {
         return EventInfo.builder().evntSn(evntSn).evntNm("행사 " + evntSn).evntBgngYmd(begin).evntEndYmd(TOMORROW)
                 .aplyDdlnYmd(TOMORROW).build();
+    }
+
+    @Test
+    void onlyAuthorizedPageApplicantsAreResolved() {
+        var event = EventInfo.builder().evntSn(5L).evntNm("워크숍").build();
+        event.setFrstRgtrId("owner-login");
+        given(eventInfoRepository.findById(5L)).willReturn(Optional.of(event));
+        security.when(() -> SecurityUtil.hasPermission(anyString())).thenReturn(false);
+        var page = PageRequest.of(0, 2);
+        assertThat(error(() -> service.getApplications(5L, null, page)).getErrorCode())
+                .isEqualTo(CommonErrorCode.ACCESS_DENIED);
+        verifyNoInteractions(applicationRepository, names);
+
+        security.when(SecurityUtil::getCurrentLoginId).thenReturn(Optional.of("owner-login"));
+        var rows = List.of(EventApplication.apply(5L, "one", LocalDateTime.now()),
+                EventApplication.apply(5L, "gone", LocalDateTime.now()));
+        given(applicationRepository.findByEvntSn(org.mockito.ArgumentMatchers.eq(5L), any()))
+                .willReturn(new PageImpl<>(rows, page, 7));
+        given(names.findRecordedNames(List.of("one", "gone"))).willReturn(java.util.Map.of("one", "신청자"));
+
+        var result = service.getApplications(5L, null, page);
+        assertThat(result.getTotalElements()).isEqualTo(7);
+        assertThat(result.getContent()).extracting(row -> row.aplcntNm()).containsExactly("신청자", null);
+        verify(names).findRecordedNames(List.of("one", "gone"));
     }
 
     @Test

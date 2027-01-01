@@ -67,9 +67,17 @@ describe('reissueSession 단일 실행', () => {
 
     expect(postMock).toHaveBeenCalledTimes(1);
 
-    gate.resolve({ data: { success: true, data: authorization } });
-    await expect(first).resolves.toBeUndefined();
-    await expect(second).resolves.toBeUndefined();
+    const { AUTHORIZATION_CHANGED_EVENT } = await import('@/lib/auth/authorization-state');
+    const listener = vi.fn();
+    window.addEventListener(AUTHORIZATION_CHANGED_EVENT, listener);
+    try {
+      gate.resolve({ data: { success: true, data: authorization } });
+      await expect(first).resolves.toBeUndefined();
+      await expect(second).resolves.toBeUndefined();
+      expect(listener).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: 'session-reissued' }));
+    } finally {
+      window.removeEventListener(AUTHORIZATION_CHANGED_EVENT, listener);
+    }
   });
 
   it('겹친 호출은 실패도 함께 받는다', async () => {

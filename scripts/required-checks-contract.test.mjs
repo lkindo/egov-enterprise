@@ -218,7 +218,7 @@ function assertRunnerAdmissionControl(content) {
     'frontend failure or skip must not silently suppress selected reusable validation');
   assert.equal(reusable.match(/^ {6}max-parallel:.*$/gm), null,
     'all selected reusable profiles must start together once admitted');
-  // ADR-0027: custom 두 layout 은 분류 직후의 빈 runner 를 쓴다. backend 뒤로 되돌리면 PR 의 마지막 잡이 된다.
+  // ADR-0027: custom 조합은 backend 완료를 기다리지 않는다.
   const custom = jobs.get('reusable-custom') ?? '';
   assert.match(custom, /^ {4}needs: \[change-scope\]$/m,
     'reusable-custom must enter the idle runners right after classification');
@@ -1404,8 +1404,7 @@ test('reusable-base consumes the fail-closed impacted profile matrix', () => {
   assert.match(customJob, /^    needs: \[change-scope\]$/m);
   assert.match(customJob,
     /^    if: "!cancelled\(\) && needs\.change-scope\.result == 'success' && needs\.change-scope\.outputs\['reusable-custom'\] == 'true'"$/m);
-  assert.match(customJob, /^        layout: \[single-module, multi-module\]$/m);
-  assert.match(customJob, /^        run: node scripts\/verify-project-composer\.mjs --layout \$\{\{ matrix\.layout \}\}$/m);
+  // custom 세 조합과 실행 명령은 reusable-verification-contract가 누락·건너뛰기까지 검증한다.
   assert.match(aggregateJob, /EXPECTED_WORK: \$\{\{ needs\.change-scope\.outputs\.reusable \}\}/);
   assert.match(aggregateJob, /EXPECTED_WORK: \$\{\{ needs\.change-scope\.outputs\['reusable-custom'\] \}\}/);
   assert.match(classifierJob, /reusable-vendor: \$\{\{ steps\.scope\.outputs\.reusable_vendor \}\}/);
