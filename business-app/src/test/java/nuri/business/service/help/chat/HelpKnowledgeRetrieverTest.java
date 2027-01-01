@@ -382,6 +382,11 @@ class HelpKnowledgeRetrieverTest {
                         assertThat(hits).first().extracting(HelpKnowledgeEntry::title).asString().contains("쪽지");
                     }
                 });
+        if (source.loadEntries().stream().anyMatch(entry -> entry.title().startsWith("결재 허브"))) {
+            for (String question : List.of("결재 올린 거 취소하려면?", "결재 취소하는 방법")) {
+                assertThat(answer(retriever, question)).as(question).contains("**결재 회수**를 누릅니다");
+            }
+        }
         assertThat(retriever.retrieve("1:1 문의는 어떻게 하나요?", "/", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("도움말 센터");
         assertThat(retriever.retrieve("도움말 센터 이용 방법", "/", false))

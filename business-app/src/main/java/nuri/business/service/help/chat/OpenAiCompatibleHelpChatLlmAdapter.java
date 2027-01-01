@@ -72,7 +72,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             @Value("${nuri.help.chat.llm.base-url:}") String baseUrl,
             @Value("${nuri.help.chat.llm.api-key:}") String apiKey,
             @Value("${nuri.help.chat.llm.model:}") String model,
-            @Value("${nuri.help.chat.llm.timeout-ms:10000}") long timeoutMs,
+            @Value("${nuri.help.chat.llm.timeout-ms:20000}") long timeoutMs,
             @Value("${nuri.help.chat.llm.max-tokens:1024}") int maxTokens,
             @Value("${nuri.help.chat.llm.temperature:0.2}") double temperature,
             @Value("${nuri.help.chat.llm.allow-dev-endpoint-in-prod:false}") boolean allowDevEndpointInProd) {
