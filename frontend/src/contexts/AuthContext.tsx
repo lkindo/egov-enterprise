@@ -110,7 +110,7 @@ export function AuthProvider({
    */
   const signInCheck = useRef<{ from: UserInfo | null } | null>(null);
   const requestEpoch = useRef(0);
-  const inFlightCheck = useRef<Promise<void> | null>(null);
+  const inFlightCheck = useRef<{ promise: Promise<void>; afterChange: boolean } | null>(null);
   /**
    * 이 탭이 직접 하는 로그인과 그 세대, 그리고 로그인이 끝나면(성공·실패·추가 인증 대기) 풀리는 약속 — 그동안의 일상 확인은 새로
    * 시작하지 않고 이것을 기다린다. 다른 신호·로그아웃이 세대를 넘긴 로그인은 결과를 버리므로 기다리지 않는다.
@@ -193,7 +193,7 @@ export function AuthProvider({
   const runAuthCheck = useCallback((reason: 'routine' | 'change' | 'reissue'): Promise<void> => {
     if (typeof window === 'undefined') return Promise.resolve();
     if (mfaPending.current || awaitingSignIn.current) return Promise.resolve();
-    if (inFlightCheck.current) return inFlightCheck.current;
+    if (inFlightCheck.current) return inFlightCheck.current.promise;
     // 이 탭의 직접 로그인이 진행 중이면 일상 확인(창 복귀·온라인·화면 표시·재시도)은 새로 시작하지 않고 그 결과를 기다린다 — 새로
     //   시작하면 로그인이 밀려나 세션이 생겼는데도 실패 문구를 그리고 로그인 화면이 이동하지 않는다. 다른 탭의 로그인·로그아웃과 권한
     //   변경 신호 뒤의 확인은 그대로 로그인을 밀어낸다 — 그 신호가 로그인보다 새 사실이다. 이미 밀려난 로그인은 결과를 버리므로 기다리면
@@ -224,9 +224,9 @@ export function AuthProvider({
         if (epoch === requestEpoch.current) setLoading(false);
       }
     })();
-    inFlightCheck.current = pending;
+    inFlightCheck.current = { promise: pending, afterChange: reason === 'change' };
     void pending.finally(() => {
-      if (inFlightCheck.current === pending) inFlightCheck.current = null;
+      if (inFlightCheck.current?.promise === pending) inFlightCheck.current = null;
     });
     return pending;
   }, [clearTransientRetry, commitUser, scheduleTransientRetry]);
@@ -405,9 +405,11 @@ export function AuthProvider({
       if (document.visibilityState !== 'hidden') void checkAuth();
     };
     const authorizationChanged = (event?: Event) => {
-      // A check begun before a mutation/403 can contain the old grants. Start a newer check.
+      // 권한 변경을 확인하던 요청이 재발급을 일으켜도 그 확인의 폐기 조건을 유지한다.
+      const reissued = event instanceof CustomEvent && event.detail === 'session-reissued';
+      const afterChange = inFlightCheck.current?.afterChange;
       invalidateAuthCheck();
-      void runAuthCheck(event instanceof CustomEvent && event.detail === 'session-reissued' ? 'reissue' : 'change');
+      void runAuthCheck(reissued && !afterChange ? 'reissue' : 'change');
     };
     // [2026-10-01 결정 17] 다른 탭의 로그인·로그아웃을 따른다. 로그아웃은 '만료' 안내 없이 로그인 화면으로 보낸다 —
     //   사용자가 직접 한 일이다. 다시 로그인했으면 서버에 현재 사용자를 다시 묻는다.

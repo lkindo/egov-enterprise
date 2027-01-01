@@ -592,7 +592,7 @@ describe('AuthContext', () => {
     }
   });
 
-  it.each(['같은 계정', '다른 계정', '다른 내부 ID', '권한 변경', '401', '다른 탭 로그아웃', '다른 탭 로그인'])(
+  it.each(['같은 계정', '다른 계정', '다른 내부 ID', '권한 변경', '401', '다른 탭 로그아웃', '다른 탭 로그인', '권한 확인 도중 재발급'])(
     '재발급 후 일시 장애 때 권한과 초안을 숨기고 재확인 결과에 따라 처리한다 — %s', async (outcome) => {
       const user = { id: 'u1', esntlId: 'A', name: 'User', groups: ['USER'], permissions: [], authorizationVersion: 'v1' };
       const key = buildBoardDraftStorageKey({ ownerId: 'A', boardId: 'BBS-1', action: 'create', recordId: 'new' });
@@ -604,6 +604,10 @@ describe('AuthContext', () => {
       drafts.setFiles(key, [file]);
       queryClient.setQueryData(['private-records'], ['previous-account']);
 
+      if (outcome === '권한 확인 도중 재발급') {
+        me.mockReturnValueOnce(new Promise(() => {}));
+        act(() => { window.dispatchEvent(new Event(AUTHORIZATION_CHANGED_EVENT)); });
+      }
       me.mockRejectedValueOnce({ response: { status: 503 } });
       await act(async () => { window.dispatchEvent(new CustomEvent(AUTHORIZATION_CHANGED_EVENT, { detail: 'session-reissued' })); });
       expect(result.current.user).toBeNull();
