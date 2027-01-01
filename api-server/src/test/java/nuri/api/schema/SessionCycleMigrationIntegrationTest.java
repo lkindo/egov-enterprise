@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.postgresql.util.PSQLException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 
 /**
@@ -249,8 +251,15 @@ class SessionCycleMigrationIntegrationTest extends SharedPostgresMigrationTestSu
             try (var reader = openConnection(); var lock = reader.createStatement()) {
                 reader.setAutoCommit(false);
                 lock.execute("LOCK TABLE tb_user_info IN ACCESS SHARE MODE");
-                assertThatThrownBy(() -> s.execute(sql)).isInstanceOfSatisfying(SQLException.class,
-                        error -> assertThat(error.getSQLState()).isEqualTo("55P03"));
+                // 잠금 시간 초과도 55P03이므로 같은 서버에서 직접 NOWAIT가 실패한 위치와 대조한다.
+                var probe = (PSQLException) catchThrowable(
+                        () -> s.execute("LOCK TABLE public.tb_user_info IN ACCESS EXCLUSIVE MODE NOWAIT"));
+                c.rollback();
+                String routine = probe.getServerErrorMessage().getRoutine();
+                assertThat(routine).isNotBlank().isNotEqualTo("ProcessInterrupts");
+                var error = (PSQLException) catchThrowable(() -> s.execute(sql));
+                assertThat(error.getSQLState()).isEqualTo("55P03");
+                assertThat(error.getServerErrorMessage().getRoutine()).isEqualTo(routine);
                 reader.rollback();
             } finally {
                 c.rollback();

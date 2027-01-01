@@ -1677,7 +1677,7 @@ class ZeroDowntimeMigrationLinterTest {
         validateExpandPrecedesContract(root, dir, entry, HINT_CONTRACT, "fixture", LocalDate.now(), violations);
         assertThat(violations).anyMatch(v -> v.contains("PD-DB-006"));
 
-        // V2 체인이 빠진 도입 프로젝트는 같은 번호를 새로 쓸 수 있지만 관측 기록은 제출해야 한다.
+        // V2 체인이 빠진 도입 프로젝트는 같은 waiver ID를 새로 쓸 수 있지만 관측 기록은 제출해야 한다.
         String other = "api-server/src/main/resources/db/migration/V2_205__other.sql";
         writeFixture(root, other, "ALTER TABLE tb_fixture DROP COLUMN old_value;");
         violations.clear();
