@@ -15,9 +15,8 @@ import { scheduleHomeKey } from '@/app/smart-toolkit/schedule/schedule-query-key
  * 업무 홈의 '오늘 일정' 카드. 일정 기능 소유이고 업무 홈 셸에는 home-sections 기여(extensions/schedule/home-sections.ts)로
  * 들어간다. 노출은 카드가 부르는 월별 일정 API 의 권한(SCHEDULE_READ)이다.
  *
- * 원천은 일정 화면 달력과 같은 월별 조회(GET /schedules/monthly — 내 일정, 우리 부서·전사 공유 일정, 내가 참석자인 일정)이고, 그 가운데
- * 오늘이 기간 안에 드는 일정을 고른다(시작일 ≤ 오늘 ≤ 종료일, 종료일이 없으면 시작일 하루). 불참한다고 답한 일정은 뺀다. 기간 조회(/schedules/range)는 배선하지 않는다 —
- * 그 연산은 제품 결정 대기다(GAP-WIRING-001). 오늘은 달력과 같은 한국 기준일이다. 목록 순서는 서버의 시작일·시각 순이다.
+ * 월별 조회(GET /schedules/monthly)에서 한국 기준 오늘이 기간 안에 드는 일정을 고른다. 종료일이 없으면 시작일 하루다.
+ * 불참한다고 답한 일정은 빼고 서버의 시작일·시각 순서를 유지한다.
  */
 const MAX_ITEMS = 2;
 
