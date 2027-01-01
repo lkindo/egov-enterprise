@@ -1,7 +1,7 @@
 package nuri.business.service.user;
 
-import nuri.business.domain.user.repository.UserRepository.DisplayName;
-import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.domain.user.repository.UserNameReader.DisplayName;
+import nuri.business.domain.user.repository.UserNameReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -22,12 +22,12 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class UserDisplayNameLookupServiceTest {
-    @Mock private UserRepository userRepository;
+    @Mock private UserNameReader namesReader;
     @InjectMocks private UserDisplayNameLookupService service;
 
     @Test
     void resolvesOnlyRequestedIdsInOneBatchIncludingInactiveUsers() {
-        given(userRepository.findNamesByEsntlIdIn(anyCollection())).willReturn(List.of(
+        given(namesReader.findNamesByEsntlIdIn(anyCollection())).willReturn(List.of(
                 new DisplayName("USR_ACTIVE", "활성 작성자"),
                 new DisplayName("USR_DISABLED", "이전 수신자"),
                 new DisplayName("USR_BLANK", " "),
@@ -38,9 +38,9 @@ class UserDisplayNameLookupServiceTest {
 
         assertThat(result).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "USR_ACTIVE", "활성 작성자", "USR_DISABLED", "이전 수신자"));
-        verify(userRepository).findNamesByEsntlIdIn(argThat(ids -> ids.size() == 4
+        verify(namesReader).findNamesByEsntlIdIn(argThat(ids -> ids.size() == 4
                 && ids.containsAll(List.of("USR_ACTIVE", "USR_DISABLED", "USR_BLANK", "USR_MISSING"))));
-        verifyNoMoreInteractions(userRepository);
+        verifyNoMoreInteractions(namesReader);
     }
 
     @Test
@@ -48,6 +48,6 @@ class UserDisplayNameLookupServiceTest {
         assertThat(service.findDisplayNames(null)).isEmpty();
         assertThat(service.findDisplayNames(List.of())).isEmpty();
         assertThat(service.findDisplayNames(Arrays.asList(null, "", " "))).isEmpty();
-        verifyNoInteractions(userRepository);
+        verifyNoInteractions(namesReader);
     }
 }

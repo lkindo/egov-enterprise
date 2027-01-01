@@ -7,7 +7,6 @@ import nuri.business.core.harness.QueryCountInspector;
 import nuri.business.domain.user.entity.Role;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.entity.UserAbsence;
-import nuri.business.service.user.UserDisplayNameLookupService;
 import nuri.business.support.PersistenceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -71,8 +70,7 @@ class UserRepositoryTest extends PersistenceTestSupport {
 
         QueryCountInspector.start();
         try {
-            var names = new UserDisplayNameLookupService(userRepository)
-                    .findDisplayNames(java.util.List.of("USR_INACTIVE", testUser.getEsntlId(), "missing"));
+            var names = userRepository.findRecordedNames(java.util.List.of("USR_INACTIVE", testUser.getEsntlId(), "missing"));
             assertThat(names).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
                     "USR_INACTIVE", "이전 수신자", testUser.getEsntlId(), testUser.getUserNm()));
             assertThat(QueryCountInspector.getQueries()).singleElement().asString()

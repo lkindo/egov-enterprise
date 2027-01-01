@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository("userRepository")
-public interface UserRepository extends JpaRepository<User, String>, UserRepositoryCustom {
+public interface UserRepository extends JpaRepository<User, String>, UserRepositoryCustom, UserNameReader {
     Optional<User> findByEsntlId(String esntlId);
     Optional<User> findByUserId(String userId);
 
@@ -42,11 +42,6 @@ public interface UserRepository extends JpaRepository<User, String>, UserReposit
      * 그대로 쓰면 조용히 0건이 된다(정체성 축 함정). 벌크 경로는 이 메서드를 쓴다.
      */
     List<User> findByUserIdIn(java.util.Collection<String> userIds);
-
-    record DisplayName(String esntlId, String userNm) {}
-
-    /** 이미 열람이 허용된 자료에 표시할 이름만 읽는다. 비활성 계정도 포함한다. */
-    List<DisplayName> findNamesByEsntlIdIn(java.util.Collection<String> esntlIds);
 
     /** 발송 채널의 수신자 연락처 해석용(UserContactService). esntlId 축 일괄 조회. */
     List<User> findByEsntlIdIn(java.util.Collection<String> esntlIds);
