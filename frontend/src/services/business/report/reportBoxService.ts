@@ -12,7 +12,6 @@ import {
  */
 export type ReportBox = 'RECEIVED' | 'SENT';
 export type ReportBoxItem = Required<Pick<components['schemas']['ReportBoxItem'], 'kind' | 'reportSn' | 'receiverCount' | 'read' | 'answered'>> & components['schemas']['ReportBoxItem'];
-export type ReportBoxReceiver = components['schemas']['Receiver'];
 export type ReportBoxDetail = Required<Pick<components['schemas']['ReportBoxDetail'], 'kind' | 'reportSn' | 'mine' | 'receiverCount' | 'receivers' | 'answerable'>> & components['schemas']['ReportBoxDetail'];
 export type ReportReference = Pick<ReportBoxItem, 'kind' | 'reportSn'>;
 

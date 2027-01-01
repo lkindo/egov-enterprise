@@ -150,7 +150,7 @@ export function generateMigrationProduct({ sourceRoot, outputRoot, dbBundle } = 
     + '- [비데이터 객체 이관 가이드](docs/03-guides/legacy-non-data-migration-guide.md) — 도구가 옮기지 않는 권한·메뉴·첨부 실물 등\n'
     + '- [기관 도입 검토와 실행 승인](docs/03-guides/governance-review-lifecycle.md#4-독립-migration-tool-도입) — 승인 원장의 네 통제와 실행 descriptor(§4, 승인 필드의 계약은 §3). '
     + '이 제품의 명령은 `npm run verify`·`npm run review:status`·`npm run review:adoption`·`npm run adoption:check` 다\n'
-    + '- [표준화 이관의 채택 전 진단과 방법론](docs/archived/legacy-standardization-migration-design.md)\n'
+    + '- [레거시 이관의 표준용어 식별 방법론](docs/archived/legacy-standardization-migration-design.md)\n'
     + '- 결정: [ADR-0008](docs/02-architecture/decisions/ADR-0008-multi-source-approved-migration-workflow.md) · '
     + '[ADR-0018](docs/02-architecture/decisions/ADR-0018-governance-review-lifecycle-and-adoption.md) · '
     + '[ADR-0029](docs/02-architecture/decisions/ADR-0029-legacy-standardization-migration.md) · '

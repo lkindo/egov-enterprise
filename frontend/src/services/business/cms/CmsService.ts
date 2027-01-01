@@ -34,7 +34,6 @@ type PublishedList = GeneratedOperationResponse<typeof getPublishedPagesOperatio
 /** DRAFT 는 한 번도 게시하지 않은 페이지, UNPUBLISHED 는 게시한 적이 있지만 지금은 내린 페이지다(ADR-0042). */
 export type CmsPageStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED';
 export type CmsPageSummary = PageList['list'][number];
-export type CmsPublishedPageSummary = PublishedList['list'][number];
 export type CmsRevisionSummary = GeneratedOperationResponse<typeof getRevisionsOperation>[number];
 /**
  * 관리 화면의 페이지 하나. `documentError` 는 저장된 초안을 지금 판정 규칙으로 읽지 못했을 때의 사유다 — 그때 `document` 는 빈

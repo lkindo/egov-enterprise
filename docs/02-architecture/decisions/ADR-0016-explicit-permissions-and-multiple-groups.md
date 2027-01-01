@@ -31,4 +31,4 @@ Contract는 `tb_user_authrt_map`, `tb_authrt_role_map`, `tb_role_info`, `tb_role
 
 퇴역 엔티티의 CRUD 테스트는 종료 API의 무변경 거부 테스트와 새 실제 PostgreSQL 배정·감사·동시성 시험으로 대체한다. 기존 허용·거부, 역할명만 가진 주체의 거부, 읽기 전용 주체의 쓰기 거부, SYSTEM 혼합 그룹 제외, 소유권과 개인정보, 중간 DB 실패 롤백을 검증한다. 테스트·게이트의 제외나 임계값 완화로 전환하지 않는다.
 
-실제 복수 배정을 개방한 후에는 구 단일 배정 버전으로 무손실 복귀할 수 없다. 새 모델을 이해하는 버전의 롤백 또는 forward fix를 사용한다. 전체 백업 복구는 그 이후 변경의 손실을 포함한다. 적용 절차와 확인 항목은 [전환 런북](../../04-operations/authorization-cutover-runbook.md), 모델·API·조사 범위는 [상세 설계](../authorization-simplification-design.md)가 정본이다. main 병합은 release 또는 OCI 적용과 별개다.
+실제 복수 배정을 개방한 후에는 구 단일 배정 버전으로 무손실 복귀할 수 없다. 새 모델을 이해하는 버전의 롤백 또는 forward fix를 사용한다. 전체 백업 복구는 그 이후 변경의 손실을 포함한다. 적용 절차와 확인 항목은 [전환 런북](../../04-operations/authorization-cutover-runbook.md), 모델·API와 전환 전 조사의 한계는 [상세 설계](../authorization-simplification-design.md)가 정본이다. main 병합은 release 또는 OCI 적용과 별개다.

@@ -251,7 +251,7 @@ class SurveyServiceTest {
         SurveyInfo info = SurveyInfo.builder().srvySn(201L).srvyTtl("Subject").build();
         given(infoRepository.findByRlsYn("Y", NEWEST_SURVEY)).willReturn(new PageImpl<>(List.of(info)));
 
-        Page<SurveyInfoDto> result = surveyService.getSurveyList(null, pageable);
+        Page<SurveyInfoDto> result = surveyService.getSurveyList(null, null, null, pageable);
 
         assertThat(result.getContent()).hasSize(1);
     }
@@ -266,11 +266,11 @@ class SurveyServiceTest {
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(Optional.of("user1"));
-            assertThat(surveyService.getSurveyList(null, pageable).getContent())
+            assertThat(surveyService.getSurveyList(null, null, null, pageable).getContent())
                     .extracting(SurveyInfoDto::getResponded).containsExactly(false, true);
 
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(Optional.empty());
-            assertThat(surveyService.getSurveyList(null, pageable).getContent())
+            assertThat(surveyService.getSurveyList(null, null, null, pageable).getContent())
                     .extracting(SurveyInfoDto::getResponded).containsOnlyNulls();
         }
     }
@@ -286,13 +286,13 @@ class SurveyServiceTest {
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(Optional.empty());
-            assertThat(surveyService.getSurveyList(null, pageable).getContent()).isEmpty();
+            assertThat(surveyService.getSurveyList(null, null, null, pageable).getContent()).isEmpty();
             assertThatThrownBy(() -> surveyService.getSurvey(301L))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
 
             mocked.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_UPDATE_ALL")).thenReturn(true);
-            assertThat(surveyService.getSurveyList(null, pageable).getContent()).extracting(SurveyInfoDto::getRlsYn).containsExactly("N");
+            assertThat(surveyService.getSurveyList(null, null, null, pageable).getContent()).extracting(SurveyInfoDto::getRlsYn).containsExactly("N");
             assertThat(surveyService.getSurvey(301L).getRlsYn()).isEqualTo("N");
         }
     }
@@ -359,7 +359,7 @@ class SurveyServiceTest {
         SurveyInfo info = SurveyInfo.builder().srvySn(201L).srvyTtl("Subject").build();
         given(infoRepository.findByRlsYnAndSrvyTtlContaining(eq("Y"), eq("Keyword"), any())).willReturn(new PageImpl<>(List.of(info)));
 
-        Page<SurveyInfoDto> result = surveyService.getSurveyList("Keyword", pageable);
+        Page<SurveyInfoDto> result = surveyService.getSurveyList("Keyword", null, null, pageable);
 
         assertThat(result.getContent()).hasSize(1);
         verify(infoRepository).findByRlsYnAndSrvyTtlContaining(eq("Y"), eq("Keyword"), any());

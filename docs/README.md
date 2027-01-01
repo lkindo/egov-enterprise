@@ -57,7 +57,7 @@ DB 전환 승인: [ADR-0046](02-architecture/decisions/ADR-0046-empty-numeric-tr
 | [ui-ux-modernization-plan.md](02-architecture/ui-ux-modernization-plan.md) | UI/UX 현대화 단계·검증 기준·ERP 업무 화면 과제 |
 | [work-screen-grammar-catalog.md](02-architecture/work-screen-grammar-catalog.md) | 포털형→업무형 전환의 화면 문법 SSOT — 공통 규칙 G1~G15·archetype 8종·밀도 계약(globals.css 결속) |
 | [url-state-approval-overlay-design.md](02-architecture/url-state-approval-overlay-design.md) | 비규범 `class-governed` URL-state 부류 컨테이너의 설계·운영 계약 — 4개 부류의 독립 승인 기록을 관리하며 `search-input`만 ADR-0009에 결속 |
-| [authorization-simplification-design.md](02-architecture/authorization-simplification-design.md) | 인가 핵심 3개·감사 1개, 복수 그룹·명시 기능·API·전환 전 소스 및 OCI 조사 범위 |
+| [authorization-simplification-design.md](02-architecture/authorization-simplification-design.md) | 인가 핵심 3개·감사 1개, 복수 그룹·명시 기능·API·전환 전 조사 수치의 한계 |
 | [domain-resilience.md](02-architecture/domain-resilience.md) | 도메인 보안 및 회복탄력성 |
 | [testing-process-redesign.md](02-architecture/testing-process-redesign.md) | 테스트 책임·격리 설계와 이행 근거; 현재 명령·CI 설정은 테스트·E2E·CI 가이드 참조 |
 | [jpa-performance-guardrail.md](02-architecture/jpa-performance-guardrail.md) | JPA N+1 쿼리 가드레일 |
@@ -179,7 +179,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 
 | 문서 | 내용 |
 |---|---|
-| [legacy-standardization-migration-design.md](archived/legacy-standardization-migration-design.md) | 레거시 표준화 이관의 채택 전 진단(2026-10-13)과 표준용어 식별 방법론 — [ADR-0029](02-architecture/decisions/ADR-0029-legacy-standardization-migration.md)·0031로 채택, 현행 동작은 이관 도구 설계 |
+| [legacy-standardization-migration-design.md](archived/legacy-standardization-migration-design.md) | 독립 이관 제품에 포함하는 표준용어 식별 방법론 — [ADR-0029](02-architecture/decisions/ADR-0029-legacy-standardization-migration.md)·0031로 채택, 현행 동작은 이관 도구 설계 |
 | [operational-decisions-history.md](archived/operational-decisions-history.md) | 운영 결정(DEC) 가운데 아직 규범 문서로 옮기지 않은 절의 원문 — 새 절은 번호가 필요한 사용자 승인만 한 행으로 더하고, 절을 지울 때는 살아 있는 규칙을 규범 문서로 먼저 옮긴다([AGENTS.md](../AGENTS.md#documentation-and-memory)). 결정의 현재 효력은 후속 ADR과 `supersedes`를 함께 확인한다 |
 
 ---

@@ -66,7 +66,7 @@ class LoginPolicyApiControllerTest {
                 any(),
                 eq(nuri.business.domain.login.LoginPolicyListFilter.empty()),
                 eq(org.springframework.data.domain.Sort.unsorted()));
-        verify(loginPolicyManageService, never()).selectLoginPolicyListTotCnt(any());
+        verifyNoMoreInteractions(loginPolicyManageService);
     }
 
     @Test

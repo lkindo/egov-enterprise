@@ -26,8 +26,6 @@ export const DEPT_JOB_LIST_DEFAULTS = {
   sortKey: '',
 };
 
-export type DeptJobListState = typeof DEPT_JOB_LIST_DEFAULTS;
-
 export const UNASSIGNED_BOX_SN = -1;
 
 export const DEPT_JOB_LIST_STATUS_OPTIONS: ReadonlyArray<{ value: DeptJobListStatus; label: string }> = [
