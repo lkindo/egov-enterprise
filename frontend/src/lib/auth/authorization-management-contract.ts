@@ -54,7 +54,6 @@ export const authorizationDepartmentSnapshotSchema = DepartmentSnapshotResponseS
 export type AuthorizationDepartmentSnapshot = z.infer<typeof authorizationDepartmentSnapshotSchema>;
 /** 사용자 선택지(id = esntlId, userId = 로그인 ID). 사용자 검색·구성원 일괄 변경 응답이 같은 모양이다. */
 export const authorizationUserChoiceSchema = UserChoiceResponseSchema.extend({ id: identifier, userId: identifier, userNm: identifier });
-export type AuthorizationUserChoice = z.infer<typeof authorizationUserChoiceSchema>;
 export const authorizationUsersPageSchema = PageResponseUserChoiceResponseSchema.extend({
   list: z.array(authorizationUserChoiceSchema),
   total: z.number().int().nonnegative(), page: z.number().int().positive(),

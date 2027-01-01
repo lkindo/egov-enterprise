@@ -67,7 +67,8 @@ class LoginPolicyRepositoryTest extends PersistenceTestSupport {
         loginPolicyRepository.save(policy);
 
         // when
-        Page<LoginPolicySearchResult> result = loginPolicyRepository.searchLoginPolicies("홍길동", PageRequest.of(0, 10));
+        Page<LoginPolicySearchResult> result = loginPolicyRepository.searchLoginPolicies(
+                "홍길동", LoginPolicyListFilter.empty(), PageRequest.of(0, 10));
 
         // then
         assertThat(result.getContent()).hasSize(1);
@@ -110,7 +111,8 @@ class LoginPolicyRepositoryTest extends PersistenceTestSupport {
         userRepository.save(user1);
 
         // when
-        Page<LoginPolicySearchResult> result = loginPolicyRepository.searchLoginPolicies(null, PageRequest.of(0, 10));
+        Page<LoginPolicySearchResult> result = loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.empty(), PageRequest.of(0, 10));
 
         // then
         assertThat(result.getContent()).anyMatch(r -> r.getUserId().equals("tester02") && r.getRegYn().equals("N"));
@@ -127,8 +129,10 @@ class LoginPolicyRepositoryTest extends PersistenceTestSupport {
         saveUser("c_match", "match 사용자");
         saveUser("d_other", "제외 대상");
 
-        Page<LoginPolicySearchResult> first = loginPolicyRepository.searchLoginPolicies("match", PageRequest.of(0, 2));
-        Page<LoginPolicySearchResult> second = loginPolicyRepository.searchLoginPolicies("match", PageRequest.of(1, 2));
+        Page<LoginPolicySearchResult> first = loginPolicyRepository.searchLoginPolicies(
+                "match", LoginPolicyListFilter.empty(), PageRequest.of(0, 2));
+        Page<LoginPolicySearchResult> second = loginPolicyRepository.searchLoginPolicies(
+                "match", LoginPolicyListFilter.empty(), PageRequest.of(1, 2));
 
         assertThat(first.getContent()).extracting(LoginPolicySearchResult::getUserId)
                 .containsExactly("a_match", "b_other");

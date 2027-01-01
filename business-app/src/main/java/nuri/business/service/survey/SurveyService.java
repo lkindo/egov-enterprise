@@ -149,10 +149,6 @@ public class SurveyService {
     private static final Set<String> SURVEY_STATUSES = Set.of("ACTIVE", "SCHEDULED", "CLOSED", "DRAFT");
 
     // 설문 정보
-    public Page<SurveyInfoDto> getSurveyList(String keyword, Pageable pageable) {
-        return getSurveyList(keyword, null, null, pageable);
-    }
-
     public Page<SurveyInfoDto> getSurveyList(String keyword, String status, Boolean responded, Pageable pageable) {
         // 작성 중인 설문은 설문을 고치는 사람(SURVEY_UPDATE_ALL)에게만 보인다.
         boolean editor = canEditSurveys();

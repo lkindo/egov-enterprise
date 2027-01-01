@@ -57,7 +57,6 @@ export const BOARD_TYPES = [
 ] as const;
 
 export type BoardType = (typeof BOARD_TYPES)[number];
-export type BoardTypeCode = BoardType['code'];
 export type BoardTemplateId = BoardType['templateId'];
 
 /** 생성 마법사가 처음 고른 상태로 두는 유형. */
