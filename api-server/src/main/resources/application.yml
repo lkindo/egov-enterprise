@@ -284,6 +284,7 @@ nuri:
         timeout-ms: ${AI_CHAT_TIMEOUT_MS:20000}
         max-tokens: ${AI_CHAT_MAX_TOKENS:1024}
         temperature: ${AI_CHAT_TEMPERATURE:0.2}
+        thinking: ${AI_CHAT_THINKING:false}
         allow-dev-endpoint-in-prod: ${AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD:false}
 
 logging:

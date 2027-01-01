@@ -106,6 +106,7 @@ services:
       AI_CHAT_TIMEOUT_MS:
       AI_CHAT_MAX_TOKENS:
       AI_CHAT_TEMPERATURE:
+      AI_CHAT_THINKING:
       AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD:
     # 첨부 저장소 영속 볼륨(컨테이너의 /app/storage/uploads).
     # ⚠ DB와 반드시 함께 백업·복원해야 한다(docs/04-operations/backup-and-restore-runbook.md).

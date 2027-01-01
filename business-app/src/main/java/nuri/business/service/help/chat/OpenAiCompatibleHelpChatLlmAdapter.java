@@ -62,6 +62,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     private final Duration timeout;
     private final int maxTokens;
     private final double temperature;
+    private final boolean thinkingOff;
     private final long maxResponseBytes;
     private final int maxConcurrent;
     private final Semaphore permits;
@@ -80,6 +81,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             @Value("${nuri.help.chat.llm.timeout-ms:20000}") long timeoutMs,
             @Value("${nuri.help.chat.llm.max-tokens:1024}") int maxTokens,
             @Value("${nuri.help.chat.llm.temperature:0.2}") double temperature,
+            @Value("${nuri.help.chat.llm.thinking:false}") boolean thinking,
             @Value("${nuri.help.chat.llm.allow-dev-endpoint-in-prod:false}") boolean allowDevEndpointInProd) {
         this(mapper,
                 HttpClient.newBuilder()
@@ -93,7 +95,11 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                 timeoutMs,
                 maxTokens,
                 temperature,
-                allowDevEndpointInProd);
+                thinking,
+                allowDevEndpointInProd,
+                MAX_RESPONSE_BYTES,
+                MAX_CONCURRENT,
+                System::nanoTime);
     }
 
     OpenAiCompatibleHelpChatLlmAdapter(
@@ -108,7 +114,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             double temperature,
             boolean allowDevEndpointInProd) {
         this(mapper, httpClient, prodProfile, baseUrl, apiKey, model, timeoutMs, maxTokens, temperature,
-                allowDevEndpointInProd, MAX_RESPONSE_BYTES, MAX_CONCURRENT, System::nanoTime);
+                false, allowDevEndpointInProd, MAX_RESPONSE_BYTES, MAX_CONCURRENT, System::nanoTime);
     }
 
     OpenAiCompatibleHelpChatLlmAdapter(
@@ -121,6 +127,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             long timeoutMs,
             int maxTokens,
             double temperature,
+            boolean thinking,
             boolean allowDevEndpointInProd,
             long maxResponseBytes,
             int maxConcurrent,
@@ -132,6 +139,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
         this.timeout = Duration.ofMillis(Math.max(1000L, timeoutMs));
         this.maxTokens = Math.max(64, maxTokens);
         this.temperature = temperature;
+        this.thinkingOff = !thinking && this.model.toLowerCase(Locale.ROOT).contains("qwen");
         this.maxResponseBytes = Math.max(64L, maxResponseBytes);
         this.maxConcurrent = Math.max(1, maxConcurrent);
         this.permits = new Semaphore(this.maxConcurrent);
@@ -180,6 +188,11 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             body.put("messages", messages);
             body.put("max_tokens", maxTokens);
             body.put("temperature", temperature);
+            if (thinkingOff) {
+                // 보이지 않는 생각도 max_tokens 를 써서, 켜 두면 답이 첫 단계에서 잘린다.
+                // Qwen 이 읽는 값이라 다른 모델에는 보내지 않는다. 모르는 값이 든 요청을 거절하는 곳이 있다.
+                body.put("chat_template_kwargs", Map.of("enable_thinking", false));
+            }
             byte[] payload = mapper.writeValueAsBytes(body);
 
             HttpRequest request = HttpRequest.newBuilder(endpoint)

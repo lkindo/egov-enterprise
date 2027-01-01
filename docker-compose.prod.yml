@@ -138,6 +138,7 @@ services:
       AI_CHAT_TIMEOUT_MS:
       AI_CHAT_MAX_TOKENS:
       AI_CHAT_TEMPERATURE:
+      AI_CHAT_THINKING:
       AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD:
       # [ADR-0054] 운영은 보호계정 MFA 등록을 기본 강제한다(키링 미설정 시 기동 중단; 강제 전 MFA_RECOVER 담당 배정·키 백업·복구코드 보관 선행 필수).
       # 전환 유예가 필요하면 deploy.sh 실행 시 셸에서 `export MFA_REQUIRE_PROTECTED=false`로(직접 compose 실행 시 셸 환경 또는 .env에) 지정한다.

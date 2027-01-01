@@ -16,6 +16,7 @@ import nuri.foundation.core.help.HelpChatLlmPort.GeneratedAnswer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -219,13 +220,16 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         org.springframework.mock.env.MockEnvironment prodEnv = new org.springframework.mock.env.MockEnvironment();
         prodEnv.setActiveProfiles("prod");
         OpenAiCompatibleHelpChatLlmAdapter prodBlocked = new OpenAiCompatibleHelpChatLlmAdapter(
-                mapper, prodEnv, "https://integrate.api.nvidia.com/v1", "k", "m", 5000, 512, 0.2, false);
+                mapper, prodEnv, "https://integrate.api.nvidia.com/v1", "k", "m", 5000, 512, 0.2, false, false);
         assertThat(prodBlocked.isConfigured()).isFalse();
+        OpenAiCompatibleHelpChatLlmAdapter prodOptIn = new OpenAiCompatibleHelpChatLlmAdapter(
+                mapper, prodEnv, "https://integrate.api.nvidia.com/v1", "k", "m", 5000, 512, 0.2, false, true);
+        assertThat(prodOptIn.isConfigured()).isTrue();
 
         org.springframework.mock.env.MockEnvironment devEnv = new org.springframework.mock.env.MockEnvironment();
         devEnv.setActiveProfiles("local");
         OpenAiCompatibleHelpChatLlmAdapter devAllowed = new OpenAiCompatibleHelpChatLlmAdapter(
-                mapper, devEnv, "https://integrate.api.nvidia.com/v1", "k", "m", 5000, 512, 0.2, false);
+                mapper, devEnv, "https://integrate.api.nvidia.com/v1", "k", "m", 5000, 512, 0.2, false, false);
         assertThat(devAllowed.isConfigured()).isTrue();
     }
 
@@ -255,7 +259,7 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
             int port = server.getAddress().getPort();
             org.springframework.mock.env.MockEnvironment env = new org.springframework.mock.env.MockEnvironment();
             OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
-                    mapper, env, "http://127.0.0.1:" + port + "/v1", "test-key", "local-model", 1000, 256, 0.2, false);
+                    mapper, env, "http://127.0.0.1:" + port + "/v1", "test-key", "local-model", 1000, 256, 0.2, false, false);
             long startMs = System.currentTimeMillis();
             assertThat(adapter.generateAnswer("sys", List.of(), "hi")).isEmpty();
             long elapsedMs = System.currentTimeMillis() - startMs;
@@ -264,6 +268,41 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
             releaseBody.countDown();
             server.stop(0);
         }
+    }
+
+    @Test
+    @DisplayName("Qwen 모델에는 생각하기를 끄는 값을 보내고, 설정으로 켰거나 다른 모델이면 보내지 않는다")
+    void turnsThinkingOffOnlyForQwen() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> sent = new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            sent.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] payload = "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, payload.length);
+            try (java.io.OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            assertThat(sentBody(baseUrl, "qwen/qwen4-35b-a3b", false, sent).path("chat_template_kwargs").path("enable_thinking"))
+                    .isEqualTo(mapper.getNodeFactory().booleanNode(false));
+            assertThat(sentBody(baseUrl, "qwen/qwen4-35b-a3b", true, sent).has("chat_template_kwargs")).isFalse();
+            assertThat(sentBody(baseUrl, "gpt-x", false, sent).has("chat_template_kwargs")).isFalse();
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private JsonNode sentBody(
+            String baseUrl, String model, boolean thinking, java.util.concurrent.atomic.AtomicReference<String> sent) {
+        OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
+                mapper, HttpClient.newHttpClient(), false, baseUrl, "test-key", model,
+                5000, 256, 0.2, thinking, false, 4096L, 2, System::nanoTime);
+        assertThat(adapter.generateAnswer("sys", List.of(), "hi")).contains(OK);
+        return mapper.readTree(sent.get());
     }
 
     @Test
@@ -290,7 +329,7 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
             OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
                     mapper, HttpClient.newHttpClient(), false,
                     "http://127.0.0.1:" + port + "/v1", "test-key", "local-model",
-                    5000, 256, 0.2, false, 256L, 2, System::nanoTime);
+                    5000, 256, 0.2, false, false, 256L, 2, System::nanoTime);
 
             assertThat(adapter.generateAnswer("sys", List.of(), "hi")).contains(new GeneratedAnswer("정상", false));
             responsePayload.set(oversizedBody);
@@ -324,7 +363,7 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong();
         OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
                 mapper, http, false, "https://api.example.com/v1", "k", "m",
-                5000, 512, 0.2, false, 4096L, 1, now::get);
+                5000, 512, 0.2, false, false, 4096L, 1, now::get);
 
         CompletableFuture<java.util.Optional<GeneratedAnswer>> first =
                 CompletableFuture.supplyAsync(() -> adapter.generateAnswer("sys", List.of(), "q1"));
@@ -362,7 +401,7 @@ class OpenAiCompatibleHelpChatLlmAdapterTest {
         // System.nanoTime 은 음수에서도 시작한다.
         java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(-1L);
         OpenAiCompatibleHelpChatLlmAdapter adapter = new OpenAiCompatibleHelpChatLlmAdapter(
-                mapper, http, false, "https://api.example.com/v1", "k", "m", 5000, 512, 0.2, false, 4096L, 2, now::get);
+                mapper, http, false, "https://api.example.com/v1", "k", "m", 5000, 512, 0.2, false, false, 4096L, 2, now::get);
 
         assertThat(adapter.generateAnswer("sys", List.of(), "바로 끊긴 호출")).isEmpty();
         assertThat(adapter.generateAnswer("sys", List.of(), "늦은 호출")).isEmpty();
