@@ -1,14 +1,19 @@
 package nuri.business.domain.user.repository;
 
 
+import nuri.business.core.harness.HibernateHarnessConfig;
+import nuri.business.core.harness.HibernateQueryCounterInspector;
+import nuri.business.core.harness.QueryCountInspector;
 import nuri.business.domain.user.entity.Role;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.entity.UserAbsence;
+import nuri.business.service.user.UserDisplayNameLookupService;
 import nuri.business.support.PersistenceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 
 import jakarta.persistence.EntityManager;
@@ -16,6 +21,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Import({HibernateHarnessConfig.class, HibernateQueryCounterInspector.class})
 @DisplayName("UserRepository 테스트")
 class UserRepositoryTest extends PersistenceTestSupport {
 
@@ -54,6 +60,26 @@ class UserRepositoryTest extends PersistenceTestSupport {
         assertThat(reloaded.getGroupId()).isNull();
         assertThat(reloaded.getEditVersion()).as("그 사이 열어 둔 수정 폼의 저장은 409 가 된다").isEqualTo(1);
         assertThat(userRepository.findByUserId("testUser").orElseThrow().getEditVersion()).isZero();
+    }
+
+    @Test
+    @DisplayName("표시 이름은 탈퇴 전 비활성 사용자도 포함하고 식별자와 이름만 한 번 읽는다")
+    void displayNamesUseOnlyTwoColumns() {
+        userRepository.saveAndFlush(User.builder().userId("inactive").esntlId("USR_INACTIVE").userNm("이전 수신자")
+                .userSttsCd("D").pswd("p").role(Role.USER).build());
+        em.clear();
+
+        QueryCountInspector.start();
+        try {
+            var names = new UserDisplayNameLookupService(userRepository)
+                    .findDisplayNames(java.util.List.of("USR_INACTIVE", testUser.getEsntlId(), "missing"));
+            assertThat(names).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
+                    "USR_INACTIVE", "이전 수신자", testUser.getEsntlId(), testUser.getUserNm()));
+            assertThat(QueryCountInspector.getQueries()).singleElement().asString()
+                    .containsPattern("(?i)select +[a-z0-9_]+[.]esntl_id, *[a-z0-9_]+[.]user_nm +from ");
+        } finally {
+            QueryCountInspector.clear();
+        }
     }
 
     @Test

@@ -30,9 +30,9 @@ public class UserDisplayNameLookupService implements UserDisplayNameLookup {
             return Map.of();
         }
         var names = new LinkedHashMap<String, String>();
-        for (var user : userRepository.findByEsntlIdIn(ids)) {
-            if (ids.contains(user.getEsntlId()) && StringUtils.hasText(user.getUserNm())) {
-                names.put(user.getEsntlId(), user.getUserNm());
+        for (var user : userRepository.findNamesByEsntlIdIn(ids)) {
+            if (ids.contains(user.esntlId()) && StringUtils.hasText(user.userNm())) {
+                names.put(user.esntlId(), user.userNm());
             }
         }
         return Map.copyOf(names);
