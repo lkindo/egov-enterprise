@@ -3,9 +3,13 @@ package nuri.api.schema;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import nuri.business.domain.comment.exception.CommentErrorCode;
+import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.comment.CommentService;
+import nuri.business.service.comment.dto.CommentDto;
+import nuri.business.service.user.event.UserDeletionEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.security.service.CustomUserDetails;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -46,6 +50,8 @@ class CommentUpdateDeleteConcurrencyIntegrationTest {
     private static final String USER_ID = "USRCNFRM_00000000001";
 
     @Autowired private CommentService service;
+    @Autowired private UserRepository userRepository;
+    @Autowired private ApplicationEventPublisher eventPublisher;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -130,6 +136,105 @@ class CommentUpdateDeleteConcurrencyIntegrationTest {
                             rejected -> assertThat(rejected.getErrorCode()).isEqualTo(CommentErrorCode.COMMENT_NOT_FOUND)),
                     () -> assertThat(useYn).as("the committed deletion remains effective").isEqualTo("N"),
                     () -> assertThat(count).as("the deleted comment stays excluded from the post count").isZero());
+        }
+    }
+
+    @Test
+    void commentCreateWaitsForAuthorDeletionBeforeTouchingPostOrNotification() throws Exception {
+        String prefix = "CD" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String author = prefix + "A";
+        String commenter = prefix + "Z";
+        Long authorPost = null;
+        Long createdComment = null;
+        boolean hasNotificationTable = VendorTestSql.tableExists(jdbc, "tb_user_noti");
+        try {
+            jdbc.update("""
+                    INSERT INTO tb_user_info (esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn)
+                    VALUES (?, ?, 'unused-fixture-password', '작성자', 'P', 'N'),
+                           (?, ?, 'unused-fixture-password', '댓글자', 'P', 'N')
+                    """, author, author.toLowerCase(), commenter, commenter.toLowerCase());
+            authorPost = VendorTestSql.insertKey(jdbc, """
+                    INSERT INTO tb_bbs_item (bbs_id, pst_ttl, pst_cn, use_yn, user_id, cmnt_cnt)
+                    VALUES (?, ?, 'delete race fixture', 'Y', ?, 0)
+                    """, "pst_sn", BOARD_ID, "comment-delete-race-" + UUID.randomUUID(), author);
+            final Long targetPost = authorPost;
+            var authorLocked = new CountDownLatch(1);
+            var releaseDeletion = new CountDownLatch(1);
+            var deletingPid = new AtomicInteger();
+            String application = "cmnt-create-del-" + UUID.randomUUID();
+
+            try (Connection observer = dataSource.getConnection(); var executor = Executors.newFixedThreadPool(2)) {
+                var deleting = executor.submit(() -> {
+                    authenticateOwner();
+                    try {
+                        transaction().executeWithoutResult(status -> {
+                            deletingPid.set(VendorTestSql.sessionId(jdbc));
+                            userRepository.lockForDeletion(author);
+                            authorLocked.countDown();
+                            awaitRelease(releaseDeletion);
+                            eventPublisher.publishEvent(new UserDeletionEvent(List.of(author)));
+                            jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", author);
+                        });
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+                Future<Long> creating;
+                try {
+                    boolean ready = authorLocked.await(15, TimeUnit.SECONDS);
+                    if (!ready && deleting.isDone()) deleting.get(1, TimeUnit.SECONDS);
+                    assertThat(ready).as("author deletion holds tb_user_info row lock").isTrue();
+
+                    creating = executor.submit(() -> {
+                        var principal = CustomUserDetails.builder().userId(commenter.toLowerCase()).esntlId(commenter)
+                                .userNm("댓글자").enabled(true).permissions(List.of("COMMENT_CREATE")).build();
+                        SecurityContextHolder.getContext().setAuthentication(
+                                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+                        try {
+                            return transaction().execute(status -> {
+                                VendorTestSql.nameSession(jdbc, application);
+                                VendorTestSql.boundLockWait(jdbc, "20s");
+                                return service.createComment(commenter, "댓글자", CommentDto.builder()
+                                        .bbsId(BOARD_ID).pstSn(targetPost).ansCn("concurrent comment").build());
+                            });
+                        } finally {
+                            SecurityContextHolder.clearContext();
+                        }
+                    });
+                    var observing = VendorTestSql.on(observer);
+                    await().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(20)).atMost(Duration.ofSeconds(15))
+                            .until(() -> {
+                                if (VendorTestSql.waitsOn(observing, application, deletingPid.get(), "tb_user_info")) return true;
+                                if (creating.isDone()) {
+                                    throw new AssertionError("Comment create completed before waiting on author row lock: created=" + creating.get());
+                                }
+                                return false;
+                            });
+                } finally {
+                    releaseDeletion.countDown();
+                }
+                deleting.get(20, TimeUnit.SECONDS);
+                createdComment = creating.get(20, TimeUnit.SECONDS);
+            }
+
+            assertThat(createdComment).isNotNull();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_info WHERE esntl_id=?", Integer.class, author)).isZero();
+            assertThat(jdbc.queryForObject("SELECT cmnt_cnt FROM tb_bbs_item WHERE pst_sn=?", Integer.class, authorPost)).isEqualTo(1);
+            if (hasNotificationTable) {
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_noti WHERE rcvr_id=?", Integer.class, author)).isZero();
+            }
+        } finally {
+            SecurityContextHolder.clearContext();
+            if (createdComment != null) jdbc.update("DELETE FROM tb_bbs_comment WHERE ans_sn=?", createdComment);
+            if (authorPost != null) {
+                jdbc.update("DELETE FROM tb_bbs_comment WHERE pst_sn=?", authorPost);
+                jdbc.update("DELETE FROM tb_bbs_item WHERE pst_sn=?", authorPost);
+            }
+            if (hasNotificationTable) {
+                jdbc.update(VendorTestSql.sql(jdbc, "DELETE FROM tb_sys_job WHERE job_se_nm='NOTIFICATION_DELIVERY' AND job_cn::jsonb->>'receiver' IN (?, ?)"), author, commenter);
+                jdbc.update("DELETE FROM tb_user_noti WHERE rcvr_id IN (?, ?)", author, commenter);
+            }
+            jdbc.update("DELETE FROM tb_user_info WHERE esntl_id IN (?, ?)", author, commenter);
         }
     }
 

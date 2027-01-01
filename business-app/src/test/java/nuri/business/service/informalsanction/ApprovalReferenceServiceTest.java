@@ -109,8 +109,9 @@ class ApprovalReferenceServiceTest {
     @BeforeEach
     void setUp() {
         // 알림 받는 사람은 기본으로 모두 있는 계정이다 — 지워진 계정은 그 시험에서만 따로 정한다(2026-11-19 결재 알림 필터).
-        org.mockito.Mockito.lenient().when(approvalRecipients.existing(org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
-                call.<java.util.Collection<String>>getArgument(0).stream().filter(java.util.Objects::nonNull).distinct().sorted().toList());
+        org.mockito.Mockito.lenient().doAnswer(call ->
+                call.<java.util.Collection<String>>getArgument(0).stream().filter(java.util.Objects::nonNull).distinct().sorted().toList())
+                .when(approvalRecipients).existing(org.mockito.ArgumentMatchers.any());
         security = mockStatic(SecurityUtil.class, CALLS_REAL_METHODS);
         actor("owner");
         permissions("APPROVAL_READ", "APPROVAL_APPROVE", "APPROVAL_CANCEL", "APPROVAL_CREATE");
@@ -208,6 +209,12 @@ class ApprovalReferenceServiceTest {
             }
             return found;
         });
+        // publishReferenceResult 도 ApprovalRecipients.existing 을 거치므로 ghost* 는 같은 기준으로 제외한다.
+        lenient().doAnswer(call ->
+                call.<java.util.Collection<String>>getArgument(0).stream()
+                        .filter(id -> id != null && !id.startsWith("ghost"))
+                        .distinct().sorted().toList())
+                .when(approvalRecipients).existing(any());
         lenient().when(userRepository.findActiveEsntlIdsHoldingPermissionAmong(org.mockito.ArgumentMatchers.eq("APPROVAL_APPROVE"), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(holdersAmong(List.of(ids)));
         lenient().when(userRepository.findActiveEsntlIdsHoldingPermissionAmong(org.mockito.ArgumentMatchers.eq("APPROVAL_READ"), org.mockito.ArgumentMatchers.anyCollection()))
                 .thenAnswer(holdersAmong(Arrays.stream(ids).filter(id -> !id.startsWith("noread")).toList()));

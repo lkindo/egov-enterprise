@@ -412,8 +412,8 @@ public class InformalSanctionService {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                         "입력 양식으로 올린 문서입니다. 화면을 새로고침한 뒤 상세에서 입력한 값을 확인하고 승인해 주세요.");
             }
-            lockPeopleOnFinalApproval(sanction, lines, ownLine);
         }
+        lockPeopleForDecision(sanction, lines, ownLine, aprvYn, substitute, actor);
         InformalSanctionNotifier notifier = notifier();
         if (substitute) {
             String principalId = ownLine.getId().getUserId();
@@ -434,15 +434,44 @@ public class InformalSanctionService {
     }
 
     /**
-     * 마지막 승인이면 알림을 받는 사람과 신청자의 행을 계정 삭제와 같은 번호 순으로 먼저 잠근다. 양식의 승인 뒤 처리는 신청자 행을 잠그는데,
-     * 그 앞에 저장하는 대리결재 알림이 다른 사람의 행을 먼저 붙잡으면 여러 계정을 지우는 요청과 서로 기다린다.
+     * 승인·반려·대리결재에서 알림을 받을 모든 사람과 신청자의 행을 계정 삭제와 같은 esntlId 오름차순으로 먼저 잠근다.
+     * 그룹별로 따로 알림을 발행하다 역순으로 사용자 행을 잠그면 다중 계정 삭제(UserService#cleanupDependentsAndDelete)와 교착한다.
      */
-    private void lockPeopleOnFinalApproval(InformalSanction sanction, List<InformalSanctionDetail> lines, InformalSanctionDetail ownLine) {
-        if (lines.stream().anyMatch(line -> line != ownLine && line.status() != ApprovalStatus.APPROVED)) {
-            return;
+    private void lockPeopleForDecision(InformalSanction sanction, List<InformalSanctionDetail> lines,
+                                       InformalSanctionDetail ownLine, String aprvYn, boolean substitute, String actor) {
+        Set<String> people = new HashSet<>();
+        if (substitute) {
+            people.add(ownLine.getId().getUserId());
         }
-        Set<String> people = new HashSet<>(Set.of(sanction.getAplcntId(), ownLine.getId().getUserId()));
-        referenceRepository.findForDocuments(List.of(sanction.getIfmlAtrzSn())).forEach(reference -> people.add(reference.getId().getUserId()));
+        if ("R".equals(aprvYn)) {
+            people.add(sanction.getAplcntId());
+            lines.stream()
+                    .filter(d -> d.status() == ApprovalStatus.ACTIVE && !actor.equals(d.getId().getUserId()))
+                    .forEach(d -> people.add(d.getId().getUserId()));
+            referenceRepository.findForDocuments(List.of(sanction.getIfmlAtrzSn())).stream()
+                    .filter(r -> r.designatedIn(sanction.getAtrzCycl()))
+                    .forEach(r -> people.add(r.getId().getUserId()));
+        } else {
+            BigDecimal stage = ownLine.getId().getAtrzSeq();
+            boolean stageFinished = lines.stream()
+                    .filter(d -> d != ownLine && d.getId().getAtrzSeq().compareTo(stage) == 0)
+                    .allMatch(d -> d.status() == ApprovalStatus.APPROVED);
+            if (stageFinished) {
+                Optional<BigDecimal> next = lines.stream()
+                        .filter(d -> d.status() == ApprovalStatus.WAITING)
+                        .map(d -> d.getId().getAtrzSeq()).min(BigDecimal::compareTo);
+                if (next.isEmpty()) {
+                    people.add(sanction.getAplcntId());
+                    referenceRepository.findForDocuments(List.of(sanction.getIfmlAtrzSn())).stream()
+                            .filter(r -> r.designatedIn(sanction.getAtrzCycl()))
+                            .forEach(r -> people.add(r.getId().getUserId()));
+                } else {
+                    lines.stream()
+                            .filter(d -> d.getId().getAtrzSeq().compareTo(next.get()) == 0)
+                            .forEach(d -> people.add(d.getId().getUserId()));
+                }
+            }
+        }
         new NotificationReceivers(userRepository).lockInOrder(people);
     }
 
@@ -544,7 +573,7 @@ public class InformalSanctionService {
     }
 
     private InformalSanctionNotifier notifier() {
-        return new InformalSanctionNotifier(eventPublisher, approvalRecipients, referenceRepository, userRepository);
+        return new InformalSanctionNotifier(eventPublisher, approvalRecipients, referenceRepository);
     }
 
     private InformalSanctionPageAssembler pages() {

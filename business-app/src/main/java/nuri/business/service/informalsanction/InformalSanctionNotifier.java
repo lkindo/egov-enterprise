@@ -6,10 +6,7 @@ import static nuri.business.service.informalsanction.InformalSanctionReadAssembl
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.referencedLink;
 
 import java.util.*;
-import java.util.stream.Collectors;
 import nuri.business.domain.informalsanction.*;
-import nuri.business.domain.user.entity.User;
-import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.informalsanction.event.SanctionStatusChangedEvent;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.notification.NotificationTopic;
@@ -25,14 +22,12 @@ final class InformalSanctionNotifier {
     private final ApplicationEventPublisher eventPublisher;
     private final ApprovalRecipients approvalRecipients;
     private final InformalSanctionReferenceRepository referenceRepository;
-    private final UserRepository userRepository;
 
     InformalSanctionNotifier(ApplicationEventPublisher eventPublisher, ApprovalRecipients approvalRecipients,
-                             InformalSanctionReferenceRepository referenceRepository, UserRepository userRepository) {
+                             InformalSanctionReferenceRepository referenceRepository) {
         this.eventPublisher = eventPublisher;
         this.approvalRecipients = approvalRecipients;
         this.referenceRepository = referenceRepository;
-        this.userRepository = userRepository;
     }
 
     void publishStageAvailable(InformalSanction sanction, List<InformalSanctionDetail> lines) {
@@ -42,8 +37,8 @@ final class InformalSanctionNotifier {
     }
 
     /**
-     * 결재 알림은 실제로 계정이 있는 사람에게만 보낸다 — 이유와 범위는 {@link ApprovalRecipients}(참조자 결과 알림은
-     * {@link #publishReferenceResult} 가 따로 거른다). 받는 사람은 정렬해 순서를 고정한다.
+     * 결재 알림은 실제로 계정이 있는 사람에게만 보낸다 — 이유와 범위는 {@link ApprovalRecipients}(참조자 결과 알림도 같은
+     * 경로를 거친다). 받는 사람은 정렬해 순서를 고정한다.
      */
     List<String> existingUsers(Collection<String> candidates) {
         return approvalRecipients.existing(candidates);
@@ -82,9 +77,8 @@ final class InformalSanctionNotifier {
                 .map(r -> r.getId().getUserId()).filter(userId -> !excluded.contains(userId))
                 .distinct().sorted().toList();
         if (candidates.isEmpty()) return;
-        Set<String> existing = userRepository.findAllById(candidates).stream().map(User::getEsntlId)
-                .collect(Collectors.toSet());
-        List<String> receivers = candidates.stream().filter(existing::contains).toList();
+        // 참조자 결과 알림도 비잠금 조회 대신 ApprovalRecipients 를 거쳐 계정 삭제와 직렬화한다.
+        List<String> receivers = approvalRecipients.existing(candidates);
         if (receivers.isEmpty()) return;
         boolean approved = "C".equals(sanction.getAprvYn());
         String title = approved ? "결재가 완료되었습니다" : "결재가 반려되었습니다";

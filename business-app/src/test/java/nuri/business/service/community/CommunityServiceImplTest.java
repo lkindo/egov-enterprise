@@ -712,9 +712,16 @@ class CommunityServiceImplTest {
         // 보유자는 알림 상한(20) + 1 까지만 읽는다 — 상한이 바뀌거나 전체를 읽으면 이 스텁이 맞지 않아 알림이 비고 시험이 붉어진다.
         given(userRepository.findActiveEsntlIdsHoldingPermission("COMMUNITY_APPROVE", org.springframework.data.domain.Limit.of(21)))
                 .willReturn(List.of("ADMIN_1", "user1", "ADMIN_2"));
+        given(userRepository.findByEsntlIdForUpdate(any())).willAnswer(call ->
+                Optional.of(nuri.business.domain.user.entity.User.builder().esntlId(call.getArgument(0)).build()));
 
         communityService.joinCommunity(101L, "user1");
 
+        org.mockito.InOrder joinOrder = org.mockito.Mockito.inOrder(userRepository, communityUserRepository);
+        joinOrder.verify(userRepository).findByEsntlIdForUpdate("ADMIN_1");
+        joinOrder.verify(userRepository).findByEsntlIdForUpdate("ADMIN_2");
+        joinOrder.verify(userRepository).findByEsntlIdForUpdate("user1");
+        joinOrder.verify(communityUserRepository).findByIdForUpdate(any());
         var events = org.mockito.ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, times(2)).publishEvent(events.capture());
         var receivers = events.getAllValues().stream()
@@ -725,11 +732,14 @@ class CommunityServiceImplTest {
         assertThat(first.linkUrl()).isEqualTo("/admin/help?tab=COMMUNITY");
         assertThat(first.content()).contains("사진 동호회");
 
-        org.mockito.Mockito.clearInvocations(eventPublisher);
+        org.mockito.Mockito.clearInvocations(eventPublisher, userRepository, communityUserRepository);
         authenticateWithRole("ROLE_ADMIN");
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(membership(101L, "user1", "A")));
         given(communityRepository.findByIdForUpdate(101L)).willReturn(Optional.of(community));
         communityService.approveMember(101L, "user1");
+        org.mockito.InOrder approveOrder = org.mockito.Mockito.inOrder(userRepository, communityUserRepository);
+        approveOrder.verify(userRepository).findByEsntlIdForUpdate("user1");
+        approveOrder.verify(communityUserRepository).findByIdForUpdate(any());
         verify(eventPublisher, times(1)).publishEvent(events.capture());
         var approved = (nuri.foundation.core.event.NotificationRequestedEvent) events.getValue();
         assertThat(approved.topic().code()).isEqualTo("CMNTY_RESULT");
@@ -737,9 +747,12 @@ class CommunityServiceImplTest {
         assertThat(approved.title()).isEqualTo("커뮤니티 가입이 승인되었습니다");
         assertThat(approved.linkUrl()).isEqualTo("/cop/cmy/selectCommunityDetail/101");
 
-        org.mockito.Mockito.clearInvocations(eventPublisher);
+        org.mockito.Mockito.clearInvocations(eventPublisher, userRepository, communityUserRepository);
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(membership(101L, "user2", "A")));
         communityService.rejectMember(101L, "user2");
+        org.mockito.InOrder rejectOrder = org.mockito.Mockito.inOrder(userRepository, communityUserRepository);
+        rejectOrder.verify(userRepository).findByEsntlIdForUpdate("user2");
+        rejectOrder.verify(communityUserRepository).findByIdForUpdate(any());
         verify(eventPublisher, times(1)).publishEvent(events.capture());
         var rejected = (nuri.foundation.core.event.NotificationRequestedEvent) events.getValue();
         assertThat(rejected.topic().code()).isEqualTo("CMNTY_RESULT");

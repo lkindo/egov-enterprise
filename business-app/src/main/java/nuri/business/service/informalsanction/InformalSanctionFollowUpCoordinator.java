@@ -94,9 +94,14 @@ final class InformalSanctionFollowUpCoordinator {
         recordProcess(sanction, ApprovalProcessType.REPLACE, sanction.getAplcntId(), toUserId, fromUserId, null,
                 LocalDateTime.now());
         UUID eventId = UUID.randomUUID();
-        notifier.notifyExisting(eventId, ApprovalNotificationTopics.RESULT, List.of(fromUserId), "결재선에서 빠졌습니다",
-                documentLabel(sanction) + "의 결재자를 기안자가 다른 사람으로 바꿨습니다. 처리할 필요가 없습니다.", "/approvals");
-        if (wasActive) {
+        // 변경 전·후 수신자를 esntlId 오름차순으로 함께 잠가 다중 계정 삭제와 잠금 순서를 맞춘다.
+        List<String> existing = notifier.existingUsers(wasActive ? List.of(fromUserId, toUserId) : List.of(fromUserId));
+        if (existing.contains(fromUserId)) {
+            eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, ApprovalNotificationTopics.RESULT, fromUserId,
+                    "결재선에서 빠졌습니다",
+                    documentLabel(sanction) + "의 결재자를 기안자가 다른 사람으로 바꿨습니다. 처리할 필요가 없습니다.", "/approvals"));
+        }
+        if (wasActive && existing.contains(toUserId)) {
             eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, ApprovalNotificationTopics.TODO, toUserId, "결재 순서 도래",
                     documentLabel(sanction) + "를 확인해 주세요.", pendingLink(id)));
         }
@@ -162,15 +167,26 @@ final class InformalSanctionFollowUpCoordinator {
             informalSanctionRepository.forceIncrementVersion(sanction);
         }
         UUID eventId = UUID.randomUUID();
-        notifier.notifyExisting(eventId, ApprovalNotificationTopics.TODO, List.of(ask.getChgUserIdntfr()), "보완 답변이 왔습니다",
-                documentLabel(sanction) + "에 기안자가 답했습니다. 내용을 확인하고 결재해 주세요.", pendingLink(id));
+        List<InformalSanctionDetail> approvedLines = revised
+                ? lines.stream().filter(d -> d.status() == ApprovalStatus.APPROVED).toList()
+                : List.of();
+        // 보완 요청자와 기승인 결재자를 한 정렬 순서로 함께 잠가 다중 계정 삭제와 잠금 순서를 맞춘다.
+        Set<String> candidates = new HashSet<>(lineParticipants(approvedLines));
+        if (ask.getChgUserIdntfr() != null) {
+            candidates.add(ask.getChgUserIdntfr());
+        }
+        List<String> existing = notifier.existingUsers(candidates);
+        if (ask.getChgUserIdntfr() != null && existing.contains(ask.getChgUserIdntfr())) {
+            eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, ApprovalNotificationTopics.TODO, ask.getChgUserIdntfr(),
+                    "보완 답변이 왔습니다",
+                    documentLabel(sanction) + "에 기안자가 답했습니다. 내용을 확인하고 결재해 주세요.", pendingLink(id)));
+        }
         if (revised) {
-            List<InformalSanctionDetail> approvedLines = lines.stream()
-                    .filter(d -> d.status() == ApprovalStatus.APPROVED)
-                    .toList();
-            notifier.notifyExisting(eventId, ApprovalNotificationTopics.RESULT, lineParticipants(approvedLines),
-                    "결재한 문서의 내용이 바뀌었습니다", documentLabel(sanction)
-                            + "의 내용을 기안자가 보완했습니다. 앞서 한 승인은 그대로입니다.", processedLink(id));
+            Set<String> approvedUsers = Set.copyOf(lineParticipants(approvedLines));
+            existing.stream().filter(approvedUsers::contains).forEach(receiver ->
+                    eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, ApprovalNotificationTopics.RESULT, receiver,
+                            "결재한 문서의 내용이 바뀌었습니다", documentLabel(sanction)
+                                    + "의 내용을 기안자가 보완했습니다. 앞서 한 승인은 그대로입니다.", processedLink(id))));
         }
     }
 
