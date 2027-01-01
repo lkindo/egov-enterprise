@@ -131,6 +131,26 @@ describe('HelpChatPanel', () => {
     expect(screen.getByText('**굵게** # 질문')).toBeInTheDocument();
   });
 
+  it('괄호나 따옴표로 끝난 굵은 글씨에 조사가 바로 붙어도 별표를 보이지 않는다', async () => {
+    mocks.askHelpChat.mockResolvedValue({
+      mode: 'LLM',
+      answer: '1. **1단계(내용 작성)**에서 제목을 적습니다.\n2. 창에서**"저장"**을 누르고 **목록**으로 갑니다.\n\n`**별표**`는 그대로, 2 ** 3 도 그대로입니다.',
+      citations: [],
+    });
+    const user = userEvent.setup();
+    render(<HelpChatPanel />);
+    await user.click(screen.getByRole('button', { name: '비밀번호 변경 방법' }));
+
+    expect((await screen.findByText('1단계(내용 작성)')).tagName).toBe('STRONG');
+    expect(screen.getByText('"저장"').tagName).toBe('STRONG');
+    expect(screen.getByText('목록').tagName).toBe('STRONG');
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1단계(내용 작성)에서 제목을 적습니다.', '창에서"저장"을 누르고 목록으로 갑니다.',
+    ]);
+    expect(screen.getByText('**별표**').tagName).toBe('CODE');
+    expect(screen.getByText('**별표**').parentElement?.textContent).toBe('**별표**는 그대로, 2 ** 3 도 그대로입니다.');
+  });
+
   it('답변에 든 링크·사진·태그는 글자로만 보이고 이동은 근거 문서에 맡긴다', async () => {
     mocks.askHelpChat.mockResolvedValue({
       mode: 'LLM',

@@ -128,11 +128,21 @@ export function ManualMarkdown({ markdown, ...context }: { markdown: string } & 
   return <>{renderBlocks(Lexer.lex(markdown), context)}</>;
 }
 
-/** 도우미의 답을 화면 요소로 그린다. 답에 든 링크는 열 권한이 있는지 모르므로 글자로만 두고, 이동은 근거 문서 목록에 맡긴다. */
+/** 굵게 표시의 안쪽 양 끝에 읽는 동안만 넣는 글자. */
+const BOLD_EDGE = '\uE000';
+
+/**
+ * 도우미의 답을 화면 요소로 그린다. 답에 든 링크는 열 권한이 있는지 모르므로 글자로만 두고, 이동은 근거 문서 목록에 맡긴다.
+ *
+ * 마크다운은 `**1단계(작성)**에서`처럼 문장 부호와 글자 사이에 낀 별표를 굵게로 읽지 않는다. 한국어는 닫는 괄호에 조사를
+ * 바로 붙여 쓰므로, 읽는 동안 별표 안쪽에 부호가 아닌 글자를 넣었다가 뺀다.
+ */
 export function AnswerMarkdown({ markdown }: { markdown: string }) {
-  const tokens = Lexer.lex(markdown);
+  const tokens = Lexer.lex(markdown.replace(/\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*/g, `**${BOLD_EDGE}$1${BOLD_EDGE}**`));
   walkTokens(tokens, (token) => {
     if (token.type === 'link' || token.type === 'image') token.type = 'text';
+    token.raw = token.raw.replaceAll(BOLD_EDGE, '');
+    if ('text' in token && typeof token.text === 'string') token.text = token.text.replaceAll(BOLD_EDGE, '');
   });
   return <>{renderBlocks(tokens, { label: '답변', documentId: '', shots: [] })}</>;
 }
