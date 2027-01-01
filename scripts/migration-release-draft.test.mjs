@@ -32,7 +32,7 @@ test('UTC 날짜와 근거 링크가 있는 검토용 초안만 만들고 순서
   const text = draft(before, after, scripts, ['v1.0.0']);
   assert.ok(text.includes('| v1.0.0 | 2026-12-31 | production | V2_202__fence.sql, V2_203__validate.sql |'));
   assert.ok(text.includes(job.html_url));
-  assert.match(text, /초안/);
+  assert.match(text, /초안.*연속 여부는 검사하지 않습니다/);
   assert.throws(() => draft(after, before, scripts, []));
   assert.throws(() => draft(after, after, scripts, []));
   assert.throws(() => draft(before, after, ['V1__bad|column.sql'], []));

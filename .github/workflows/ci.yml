@@ -249,8 +249,7 @@ jobs:
   # 로컬 훅과 무관하게 required CI에서 gitleaks를 hard-fail로 실행한다.
   # 라이선스·가변 태그 노출을 피하려고 고정 버전 바이너리를 직접 내려받는다.
   secret-scan:
-    # full run의 초기 작업은 이 job과 분류 직후의 custom 두 layout을 포함해 20-runner 한도 안이다.
-    # 분류 직후 시작해 frontend 뒤 profile이 입장하기 전에 슬롯을 반납한다(ADR-0027).
+    # 분류 직후 실행 대상으로 올린다. 실제 시작 시점은 다른 검증과 공유하는 runner 여유에 달려 있다.
     needs: [change-scope]
     if: always()
     runs-on: ubuntu-latest
@@ -1099,7 +1098,7 @@ jobs:
           retention-days: 7
 
   reusable-custom:
-    # 각 조합은 독립된 프로젝트를 생성한다. 기본 두 layout과 결재·설문 런타임을 분류 직후 함께 시작한다.
+    # 각 조합은 독립된 프로젝트를 생성한다. 기본 두 layout과 결재·설문 런타임은 분류 직후 서로 기다리지 않고 실행할 수 있다.
     needs: [change-scope]
     if: "!cancelled() && needs.change-scope.result == 'success' && needs.change-scope.outputs['reusable-custom'] == 'true'"
     runs-on: ubuntu-latest

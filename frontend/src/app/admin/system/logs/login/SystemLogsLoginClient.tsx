@@ -255,7 +255,7 @@ const SystemLogsLoginClient = () => {
                     resetOnEscape
                     showDraftNotice
                     onSearch={(keyword: string) => { setSearchKeyword(keyword); resetToPageOne(makeFilterKey(keyword, period, pageSize, sort)); }}
-                    onReset={() => { setSearchKeyword(''); setPeriod(EMPTY_PERIOD); setResetToken((token) => token + 1); resetToPageOne(makeFilterKey('', EMPTY_PERIOD, pageSize, sort)); }}
+                    onReset={handleResetAll}
                 >
                     <PeriodFilter
                         label="조회 기간(접속일시)"

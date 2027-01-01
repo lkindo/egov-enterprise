@@ -397,7 +397,7 @@ function validatePipeline(workflow, manifest) {
     /^          if-no-files-found: error$/m,
   ]) if (!expected.test(job)) errors.push(`missing reusable pipeline contract: ${expected}`);
   for (const expected of [
-    // ADR-0027: custom 두 layout 은 분류 직후의 빈 runner 에서 시작한다.
+    // ADR-0027: custom 세 조합은 분류 직후 실행 대상이다.
     /^    needs: \[change-scope\]$/m,
     /^    if: "!cancelled\(\) && needs\.change-scope\.result == 'success' && needs\.change-scope\.outputs\['reusable-custom'\] == 'true'"$/m,
     /^      fail-fast: false$/m,

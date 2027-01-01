@@ -70,7 +70,10 @@ class UserRepositoryTest extends PersistenceTestSupport {
 
         QueryCountInspector.start();
         try {
-            var names = userRepository.findRecordedNames(java.util.List.of("USR_INACTIVE", testUser.getEsntlId(), "missing"));
+            assertThat(userRepository.findRecordedNames(java.util.Collections.singletonList(null))).isEmpty();
+            assertThat(QueryCountInspector.getQueries()).isEmpty();
+            var names = userRepository.findRecordedNames(java.util.Arrays.asList(
+                    "USR_INACTIVE", testUser.getEsntlId(), null, "USR_INACTIVE", "missing"));
             assertThat(names).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
                     "USR_INACTIVE", "이전 수신자", testUser.getEsntlId(), testUser.getUserNm()));
             assertThat(QueryCountInspector.getQueries()).singleElement().asString()

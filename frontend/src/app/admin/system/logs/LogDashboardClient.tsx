@@ -446,7 +446,7 @@ export default function LogDashboardClient({
           resetOnEscape
           showDraftNotice
           onSearch={(keyword) => { setSearchKeyword(keyword); resetToPageOne(makeFilterKey(activeCategory, keyword, period, pageSize)); }}
-          onReset={() => { setSearchKeyword(''); setPeriod(EMPTY_PERIOD); setResetToken((token) => token + 1); resetToPageOne(makeFilterKey(activeCategory, '', EMPTY_PERIOD, pageSize)); }}
+          onReset={handleResetAll}
         >
           <PeriodFilter
             label={activeCategory === 'LGN' ? '조회 기간(로그인 일자)' : '조회 기간(발생일자)'}

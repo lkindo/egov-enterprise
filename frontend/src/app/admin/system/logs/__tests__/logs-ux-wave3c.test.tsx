@@ -248,17 +248,19 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' })).toBeEnabled());
     });
 
-    it.each(['검색어', '기간'])('2페이지에서 접힌 %s 칩만 해제하고 1페이지 이동까지 조회와 반출을 막는다', async (chip) => {
+    it.each(['검색어 칩', '기간 칩', '초기화'])('2페이지에서 %s 사용 후 1페이지 이동까지 조회와 반출을 막는다', async (action) => {
       const view = await renderScreen();
       const input = await screen.findByRole('textbox', { name: label });
       fireEvent.click(screen.getByRole('button', { name: '최근 1주' }));
       fireEvent.change(input, { target: { value: '칩테스트' } });
       fireEvent.click(screen.getByRole('button', { name: '조회' }));
 
-      const details = input.closest('details');
-      expect(details).not.toBeNull();
-      details!.open = false;
-      fireEvent(details!, new Event('toggle'));
+      if (action !== '초기화') {
+        const details = input.closest('details');
+        expect(details).not.toBeNull();
+        details!.open = false;
+        fireEvent(details!, new Event('toggle'));
+      }
 
       mocks.page = 2;
       view.rerenderNode(<Component />);
@@ -271,8 +273,8 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
       mocks[method].mockClear();
       mocks.setPage.mockClear();
 
-      const clearKeyword = chip === '검색어';
-      const name = clearKeyword ? '검색어: 칩테스트 해제' : /^기간: .* 해제$/;
+      const clearKeyword = action !== '기간 칩';
+      const name = action === '초기화' ? '초기화' : clearKeyword ? '검색어: 칩테스트 해제' : /^기간: .* 해제$/;
       fireEvent.click(await screen.findByRole('button', { name }));
       await waitFor(() => expect(input).toHaveValue(clearKeyword ? '' : '칩테스트'));
       expect(mocks.setPage).toHaveBeenCalledWith(1);
@@ -285,7 +287,8 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
       if (clearKeyword) {
         expected[searchField] = '';
         if (Component === Dashboard) expected.searchKeyword = '';
-      } else {
+      }
+      if (action !== '검색어 칩') {
         delete expected.searchKeywordFrom;
         delete expected.searchKeywordTo;
       }

@@ -23,17 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * 🔗 서비스 트랜잭션 경계 표준 린터 — §2.C(횡단관심사 체계화) 트랜잭션 경계 규약.
- *
- * <p>[근거] quality-score §2.C: 트랜잭션 경계가 관례가 아니라 임기응변으로 적용됨. 코드베이스 규범은
- * <b>@Service 클래스레벨 {@code @Transactional(readOnly = true)}</b> + 쓰기 메서드만 메서드레벨
- * {@code @Transactional} 오버라이드다(감사 실측 ≈91% 준수). 그러나 이를 강제하는 게이트가 없어 신규
- * @Service 가 readOnly 를 누락해도 무음 통과하며, 이는 flush 타이밍/dirty-checking 부작용의 조용한 소스가 된다.
- *
- * <p>[규칙] {@code @Service} 클래스는 클래스레벨 {@code @Transactional(readOnly = true)} 를 보유해야 한다.
- * 쓰기 메서드의 메서드레벨 오버라이드는 규칙과 정합(클래스레벨만 검사). 기존 미준수 서비스는
- * {@link #GRANDFATHERED} 베이스라인으로 <b>동결(무행동=무위험)</b> → 목록에 없는 <b>신규 미준수만 위반</b>.
- * 동결 서비스는 별도로 readOnly 적정성을 검토한다(파일 IO·쓰기 전용·REQUIRES_NEW 등 정당한 예외 포함).
+ * 백엔드 헌법 제9조의 {@code @Service} 클래스 기본값만 검사한다.
+ * 쓰기 메서드의 재정의·실제 트랜잭션 경계와 롤백은 업무 시험에서 확인한다.
  *
  * <p>Spring 컨텍스트를 띄우지 않는 순수 정적 테스트(컴포넌트 클래스패스 스캔·리플렉션).
  */
@@ -45,9 +36,8 @@ class ServiceReadOnlyTransactionalLinterTest {
 
     /**
      * [동결 베이스라인] 클래스레벨 @Transactional(readOnly=true) 를 갖지 않은 기존 @Service.
-     * 파일 IO/쓰기 전용/별도 tx 등 정당한 예외와, readOnly 검토가 필요한 잔여가 섞여 있다. <b>신규 추가 금지</b> —
-     * 신규 @Service 는 클래스레벨 readOnly=true 를 사용하고, 불가피하면 사유와 함께 이 목록에 추가한다.
-     * (1차 census 실행으로 채운다.) [2026-10-26] 항목은 <b>패키지를 포함한 전체 클래스명</b>이다 — 단순 이름으로 대조하면 다른
+     * 파일 IO·쓰기 전용·별도 트랜잭션 등 사유가 서로 다르므로 항목마다 경계를 검토한다. 신규 추가 금지.
+     * 패키지를 포함한 전체 클래스명으로 대조한다. 단순 이름으로 대조하면 다른
      * 패키지에 같은 이름의 서비스(예: 새 {@code BoardService})가 생겼을 때 그 서비스가 이 예외를 조용히 물려받는다.
      */
     private static final Set<String> GRANDFATHERED = new TreeSet<>(Arrays.asList(
@@ -138,8 +128,8 @@ class ServiceReadOnlyTransactionalLinterTest {
                 sb.append("       예: BoardViewCountService 는 읽기전용 tx 안에서 네이티브 UPDATE 가 거부되어\n");
                 sb.append("       조회수 반영이 조용히 죽습니다(H2 테스트 프로파일은 이를 재현하지 못합니다).\n");
             }
-            sb.append("\n💡 §2.C: @Service 는 클래스레벨 @Transactional(readOnly=true), 쓰기 메서드만 메서드레벨 오버라이드.\n");
-            sb.append("   정당한 예외(파일 IO·쓰기 전용 등)면 사유와 함께 ServiceReadOnlyTransactionalLinterTest.GRANDFATHERED 에 추가.\n");
+            sb.append("\n💡 백엔드 헌법 제9조: @Service 는 클래스레벨 @Transactional(readOnly=true), 쓰기 메서드만 메서드레벨 오버라이드.\n");
+            sb.append("   동결 목록에 추가하지 마십시오. 파일 IO·외부 통신과 원자적 DB 쓰기의 경계를 검토하십시오.\n");
             sb.append("   (현재 readOnly 누락 @Service 전체: ").append(nonReadOnly.stream().sorted().collect(Collectors.toList())).append(")\n");
             fail(sb.toString());
         } else {

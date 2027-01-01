@@ -23,7 +23,7 @@ export function draft(before, after, files, tags) {
   }
   const list = files.join(', ');
   const evidence = '[배포 잡](' + after.url + ')';
-  const lines = ['검토용 초안 — DB 최초 적용과 관측 완료는 별도 확인', before.sha + ' → ' + after.sha, after.time + ' ' + after.url];
+  const lines = ['검토용 초안 — 두 배포의 연속 여부는 검사하지 않습니다. 중간 배포가 없는지, DB 최초 적용과 관측 완료 여부를 별도로 확인하세요.', before.sha + ' → ' + after.sha, after.time + ' ' + after.url];
   const versions = tags.filter(tag => /^v\d+\.\d+\.\d+$/.test(tag));
   if (versions.length === 1) {
     lines.push(['', versions[0], after.time.slice(0, 10), 'production', list, evidence, ''].join(' | ').trim());

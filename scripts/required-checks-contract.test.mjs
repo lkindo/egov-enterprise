@@ -218,7 +218,7 @@ function assertRunnerAdmissionControl(content) {
     'frontend failure or skip must not silently suppress selected reusable validation');
   assert.equal(reusable.match(/^ {6}max-parallel:.*$/gm), null,
     'all selected reusable profiles must start together once admitted');
-  // ADR-0027: custom 두 layout 은 분류 직후의 빈 runner 를 쓴다. backend 뒤로 되돌리면 PR 의 마지막 잡이 된다.
+  // ADR-0027: custom 조합은 backend 완료를 기다리지 않는다.
   const custom = jobs.get('reusable-custom') ?? '';
   assert.match(custom, /^ {4}needs: \[change-scope\]$/m,
     'reusable-custom must enter the idle runners right after classification');
