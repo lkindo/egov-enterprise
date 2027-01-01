@@ -12,7 +12,7 @@
  *
  * 파일을 쓰지 않는다. 판정은 evaluateRegistration(입력) 순수 함수이고, CLI 는 디스크에서 입력만 읽는다.
  *
- * 사용: node scripts/domain-registration-doctor.mjs <기능 id> [--json]
+ * 사용: node scripts/domain-registration-doctor.mjs <기능 id> [--draft] [--json]
  */
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,12 +25,107 @@ import { apiSourceOwner, requiresClosure, sourceOwner, stripComments } from './p
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MIGRATION_DIR = 'api-server/src/main/resources/db/migration';
 const CONTROLLER_PREFIX = 'api-server/src/main/java/nuri/api/controller/';
-/** 매핑 애노테이션(그 뒤 애노테이션 줄 포함) 다음 줄의 public 메서드 이름. 선언은 한 줄 안에서만 찾는다. */
-const MAPPED_HANDLER = /@(?:Get|Post|Put|Patch|Delete|Request)Mapping\b[^\n]*\n((?:[ \t]*@[^\n]*\n)*)[ \t]*public\s+[^(\n]*?\s(\w+)\s*\(/gu;
+/** 매핑 애노테이션(그 뒤 애노테이션·빈/주석 줄 포함) 다음 줄의 public 메서드 이름. 선언은 한 줄 안에서만 찾는다. */
+const MAPPED_HANDLER = /@(?:Get|Post|Put|Patch|Delete|Request)Mapping\b[^\n]*\n((?:[ \t\r]*(?:@[^\n]*)?\n)*)[ \t]*public\s+[^(\n]*?\s(\w+)\s*\(/gu;
+const ENDPOINT_MAPPING = /@(Get|Post|Put|Patch|Delete|Request)Mapping\b(?:\s*\(([^)]*)\))?[^\n]*\n(?:[ \t\r]*(?:@[^\n]*)?\n)*[ \t]*public\s+[^(\n]*?\s(\w+)\s*\(/gu;
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const HARNESS_DIR = 'api-server/src/test/java/nuri/api/harness';
 /** ResponseContractLinterTest 의 생성형 이름 판정과 같은 동사들(ADR-0036). */
 const CREATION_NAME = /^(?:create|insert|register|upload|send|signup|copy|submit)/u;
 const SCHEMA_VALIDATION_GATESET = 'GATESET-SCHEMA-VALIDATION';
+/** SecurityAuthAnnotationLinterTest 의 GUARD_CALL·findEnclosingMethod 와 같은 규칙. */
+const GUARD_CALL = /\bSecurityUtil\s*\.\s*(assertOwnerByEsntlId|assertOwnerOrAdminByEsntlId|assertOwnerOrAdmin|assertAdmin|assertPermission|assertOwnerOrPermissionByEsntlId|assertOwnerOrPermission)\s*\(/gu;
+const ENCLOSING_METHOD = /(?:public|protected|private|static|final|synchronized|\s)+\s+[\w.$<>\[\],?]+\s+([a-zA-Z0-9_]+)\s*\([^)]*\)\s*(?:throws\s+[\w\s,]+)?\s*\{/gu;
+const GUARD_HELPER_META = Object.freeze({
+  assertOwnerByEsntlId: { policy: 'STRICT_OWNER', identityAxis: 'ESNTL_ID', needsPermission: false, retired: false },
+  assertOwnerOrPermissionByEsntlId: { policy: 'OWNER_OR_ADMIN', identityAxis: 'ESNTL_ID', needsPermission: true, retired: false },
+  assertOwnerOrPermission: { policy: 'OWNER_OR_ADMIN', identityAxis: 'LOGIN_ID', needsPermission: true, retired: false },
+  assertPermission: { policy: 'ADMIN_OR_SYSTEM', identityAxis: 'PERMISSION', needsPermission: true, retired: false },
+  assertAdmin: { retired: true },
+  assertOwnerOrAdmin: { retired: true },
+  assertOwnerOrAdminByEsntlId: { retired: true },
+});
+
+function extractMappingPaths(rawArgs = '') {
+  const args = rawArgs.trim();
+  if (!args) return [''];
+  const collectStrings = (text) => [...text.matchAll(/"([^"]*)"/gu)].map((match) => match[1]);
+  const named = args.match(/\b(?:value|path)\s*=\s*(\{[^}]*\}|"[^"]*")/u);
+  if (named) return collectStrings(named[1]);
+  const leading = args.match(/^(\{[^}]*\}|"[^"]*")/u);
+  if (leading) return collectStrings(leading[1]);
+  return [''];
+}
+
+function joinEndpointPaths(prefix, sub) {
+  const raw = `/${prefix}/${sub}`.replace(/\/+/gu, '/');
+  return raw.length > 1 && raw.endsWith('/') ? raw.slice(0, -1) : raw;
+}
+
+/** 주석을 제거한 컨트롤러 소스에서 클래스 기본 경로와 메서드 매핑의 { method, path, handler } 목록을 추출한다. */
+export function extractControllerEndpoints(source, declaredClass) {
+  // 문자열 리터럴(매핑 경로)은 유지하고 주석만 제거한다.
+  const code = stripComments(source);
+  const classIdx = code.search(/\bclass\s+\w+/u);
+  const header = classIdx >= 0 ? code.slice(0, classIdx) : '';
+  const classMapping = [...header.matchAll(/@RequestMapping\b(?:\s*\(([^)]*)\))?/gu)].at(-1);
+  const classPrefixes = classMapping ? extractMappingPaths(classMapping[1] ?? '') : [''];
+  const body = classIdx >= 0 ? code.slice(classIdx) : code;
+  const endpoints = [];
+  const seen = new Set();
+  for (const match of body.matchAll(ENDPOINT_MAPPING)) {
+    const [, kind, rawArgs = '', methodName] = match;
+    let methods;
+    if (kind === 'Request') {
+      methods = [...rawArgs.matchAll(/RequestMethod\.(GET|POST|PUT|PATCH|DELETE)\b/gu)].map((m) => m[1]);
+      if (methods.length === 0) continue;
+    } else {
+      methods = [kind.toUpperCase()];
+    }
+    const subPaths = extractMappingPaths(rawArgs);
+    const handler = `${declaredClass}#${methodName}`;
+    for (const method of methods) {
+      for (const prefix of classPrefixes) {
+        for (const sub of subPaths) {
+          const path = joinEndpointPaths(prefix, sub);
+          const key = `${method} ${path} ${handler}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          endpoints.push({ method, path, handler });
+        }
+      }
+    }
+  }
+  return endpoints;
+}
+
+/** 주석을 제거한 서비스 소스에서 SecurityUtil 가드 호출을 메서드별로 집계한다. */
+export function extractServiceGuards(source, simpleClassName) {
+  const code = stripComments(source, { strings: false });
+  const byTarget = new Map();
+  for (const match of code.matchAll(GUARD_CALL)) {
+    const helper = match[1];
+    const prefix = code.slice(0, match.index);
+    let methodName = 'unknown';
+    for (const methodMatch of prefix.matchAll(ENCLOSING_METHOD)) {
+      methodName = methodMatch[1];
+    }
+    const target = `${simpleClassName}#${methodName}`;
+    const entry = byTarget.get(target) ?? new Map();
+    entry.set(helper, (entry.get(helper) ?? 0) + 1);
+    byTarget.set(target, entry);
+  }
+  return [...byTarget.entries()].map(([target, counts]) => ({
+    target,
+    mechanisms: [...counts.entries()].map(([helper, count]) => ({ helper, count, ...GUARD_HELPER_META[helper] })),
+  }));
+}
+
+function controllerDeclaredClass(path, source) {
+  const pkg = source.match(/^\s*package\s+([\w.]+)\s*;/mu)?.[1] ?? '';
+  const name = path.split('/').pop().replace(/\.java$/u, '');
+  return pkg ? `${pkg}.${name}` : name;
+}
 
 /** 새 schema-validation 시험의 규칙 id 제안 — 클래스 이름의 낱말을 대문자 kebab 으로 잇는다. 기존 id 와 겹치면 번호를 붙인다. */
 export function proposeSchemaRuleId(className, existingIds) {
@@ -94,7 +189,17 @@ export function loadRegistrationInputs(featureId, root = ROOT) {
   const controllers = Object.fromEntries(listFiles(root, CONTROLLER_PREFIX.slice(0, -1), (name) => name.endsWith('.java'))
     .map((path) => [path, readFileSync(join(root, path), 'utf8')])
     .filter(([path, source]) => ownerOf(path, source) === featureId));
+  const serviceDirs = [`business-app/src/main/java/nuri/business/service/${featureId}`, `business-core/src/main/java/nuri/business/service/${featureId}`];
+  const services = Object.fromEntries(serviceDirs
+    .flatMap((dir) => listFiles(root, dir, (name) => name.endsWith('.java')))
+    .filter((path) => !path.includes('/dto/') && !path.endsWith('/SecurityUtil.java'))
+    .map((path) => [path, readFileSync(join(root, path), 'utf8')]));
   const dtoFiles = listFiles(root, `business-app/src/main/java/nuri/business/service/${featureId}/dto`, (name) => name.endsWith('.java'));
+  const domainTables = [...new Set(listFiles(root, `business-app/src/main/java/nuri/business/domain/${featureId}`, (name) => name.endsWith('.java'))
+    .map((path) => readFileSync(join(root, path), 'utf8'))
+    .filter((source) => /^\s*@Entity\b/mu.test(source))
+    .map((source) => source.match(/@Table\s*\(\s*name\s*=\s*"([^"]+)"/u)?.[1]?.toLowerCase())
+    .filter(Boolean))];
   // 엔티티 모집단 census 는 린터 소스의 기대 개수와 소스의 @Entity 파일 수·고유 @Table 이름 수를 견준다(같은 네 모듈의 생산 Java).
   const entitySources = ['foundation', 'business-core', 'business-app', 'api-server']
     .flatMap((module) => listFiles(root, `${module}/src/main/java`, (name) => name.endsWith('.java')))
@@ -119,6 +224,8 @@ export function loadRegistrationInputs(featureId, root = ROOT) {
     presets: readJson(root, 'config/modules/presets.json'),
     migrations,
     controllers,
+    services,
+    domainTables,
     dtoFiles,
     permissionCatalog: readJson(root, 'config/governance/permission-catalog.json'),
     authorizationPolicies: readJson(root, 'config/governance/authorization-policies.json'),
@@ -181,6 +288,17 @@ export function evaluateRegistration(inputs) {
     points.push(point(KINDS.HUMAN, 'permission-bundles', 'config/governance/permission-bundles.json', unbundled.length === 0 ? 'ok' : 'missing',
       unbundled.length === 0 ? '기능 권한이 모두 묶음이나 제외 목록에 있다.' : `묶음·제외 목록에 없는 권한: ${unbundled.join(', ')}`));
   }
+  const unassignedCodes = permissions
+    .filter((permission) => (feature.owns?.permissionDomains ?? []).includes(permission.domain)
+      && Array.isArray(permission.defaultGroups) && permission.defaultGroups.length === 0)
+    .map((permission) => permission.code);
+  if (unassignedCodes.length > 0) {
+    const documented = new Set((feature.unassignedPermissions ?? []).map((entry) => entry.code));
+    const undocumented = unassignedCodes.filter((code) => !documented.has(code));
+    points.push(point(KINDS.HUMAN, 'unassigned-permissions', featurePath, undocumented.length === 0 ? 'ok' : 'missing',
+      undocumented.length === 0 ? '기본 그룹 없는 권한 안내가 모두 등재돼 있다.'
+        : `unassignedPermissions 안내 누락: ${undocumented.join(', ')} — 안내를 피하려고 기본 그룹을 붙이지 않는다(H3).`));
+  }
 
   // 소유 라우트는 경로 접두다(exactRoutes 에 든 것만 그 화면 하나) — 생성기 카탈로그와 같은 의미다.
   const exactRoutes = new Set(feature.owns?.exactRoutes ?? []);
@@ -234,6 +352,61 @@ export function evaluateRegistration(inputs) {
     const unbound = handlers.filter((handler) => !boundHandlers.has(handler));
     points.push(point(KINDS.HUMAN, `operation-bindings:${path}`, 'config/governance/authorization-policies.json', unbound.length === 0 ? 'ok' : 'missing',
       unbound.length === 0 ? `${handlers.length}개 handler 가 모두 바인딩돼 있다.` : `바인딩이 없는 handler: ${unbound.map((handler) => handler.split('#')[1]).join(', ')} — 미등록은 요청 거부·린터 red 다.`));
+  }
+
+  // 쓰기 엔드포인트는 method+path 단위로 endpointPolicies 에 등재돼야 한다(SecurityAuthAnnotationLinterTest).
+  const endpointKey = (method, path) => `${method} ${path}`;
+  const registeredEndpoints = new Set((inputs.authorizationPolicies.endpointPolicies ?? [])
+    .map((entry) => endpointKey(entry.method, entry.path)));
+  for (const [path, source] of Object.entries(inputs.controllers)) {
+    const writeEndpoints = extractControllerEndpoints(source, controllerDeclaredClass(path, source))
+      .filter((endpoint) => WRITE_METHODS.has(endpoint.method));
+    if (writeEndpoints.length === 0) continue;
+    const unregistered = writeEndpoints.filter((endpoint) => !registeredEndpoints.has(endpointKey(endpoint.method, endpoint.path)));
+    points.push(point(KINDS.HUMAN, `endpoint-policies:${path}`, 'config/governance/authorization-policies.json',
+      unregistered.length === 0 ? 'ok' : 'missing',
+      unregistered.length === 0 ? `쓰기 endpoint ${writeEndpoints.length}개가 모두 endpointPolicies 에 있다.`
+        : `endpointPolicies 에 없는 쓰기 endpoint: ${unregistered.map((ep) => `${ep.method} ${ep.path}`).join(', ')}`));
+  }
+
+  // 서비스의 SecurityUtil 가드 호출은 target 과 헬퍼별 호출 수까지 serviceGuardPolicies 와 맞아야 한다(퇴역 헬퍼는 즉시 금지).
+  const registeredGuardsByTarget = new Map();
+  for (const entry of inputs.authorizationPolicies.serviceGuardPolicies ?? []) {
+    const counts = registeredGuardsByTarget.get(entry.target) ?? new Map();
+    for (const mech of entry.mechanisms ?? []) {
+      counts.set(mech.helper, (counts.get(mech.helper) ?? 0) + (mech.count ?? 0));
+    }
+    registeredGuardsByTarget.set(entry.target, counts);
+  }
+  for (const [path, source] of Object.entries(inputs.services ?? {})) {
+    const simpleName = path.split('/').pop().replace(/\.java$/u, '');
+    const guards = extractServiceGuards(source, simpleName);
+    if (guards.length === 0) continue;
+    const retired = guards.flatMap((g) => g.mechanisms.filter((m) => m.retired).map((m) => `${g.target}#${m.helper}`));
+    const missingTargets = [];
+    const countMismatches = [];
+    for (const guard of guards) {
+      const active = guard.mechanisms.filter((m) => !m.retired);
+      if (active.length === 0) continue;
+      const expectedCounts = registeredGuardsByTarget.get(guard.target);
+      if (!expectedCounts) {
+        missingTargets.push(guard.target);
+      } else {
+        for (const mech of active) {
+          const expected = expectedCounts.get(mech.helper);
+          if (expected !== mech.count) {
+            countMismatches.push(`${guard.target}#${mech.helper}(소스 ${mech.count} != 원장 ${expected ?? 0})`);
+          }
+        }
+      }
+    }
+    const issues = [];
+    if (retired.length > 0) issues.push(`퇴역 헬퍼 금지: ${retired.join(', ')}`);
+    if (missingTargets.length > 0) issues.push(`serviceGuardPolicies 에 없는 대상: ${missingTargets.join(', ')}`);
+    if (countMismatches.length > 0) issues.push(`가드 호출 수 불일치: ${countMismatches.join(', ')}`);
+    points.push(point(KINDS.HUMAN, `service-guard-policies:${path}`, 'config/governance/authorization-policies.json',
+      issues.length === 0 ? 'ok' : 'missing',
+      issues.length === 0 ? `가드 대상 ${guards.length}개가 모두 serviceGuardPolicies 와 일치한다.` : issues.join(' / ')));
   }
 
   // 생성 POST census(ADR-0036): 201 을 쓰거나 생성형 이름인 POST 는 CREATED_HANDLERS 나 200 유지 목록 어느 한쪽에 있어야 한다.
@@ -292,6 +465,196 @@ export function evaluateRegistration(inputs) {
   return { featureId, points };
 }
 
+/**
+ * 빠진 사람 판정 지점에 붙여 넣을 검토 초안을 만든다 — 읽기 전용이며 파일을 쓰지 않는다.
+ * 권한 기본 그룹은 항상 빈 배열(`[]`)이고 정책·사유·효과 문장은 사람이 확정하도록 자리표시로 남긴다(H2·H3).
+ */
+export function buildRegistrationDrafts(inputs, report) {
+  const { featureId, featurePath, feature } = inputs;
+  const drafts = [];
+  const missingPoints = report.points.filter((entry) => entry.status === 'missing');
+  const permissions = inputs.permissionCatalog?.permissions ?? [];
+  const bundled = new Set([
+    ...(inputs.permissionBundles?.bundles ?? []).flatMap((bundle) => bundle.permissions ?? []),
+    ...(inputs.permissionBundles?.excluded ?? []).map((entry) => entry.code),
+  ]);
+  const boundHandlers = new Set((inputs.authorizationPolicies?.operationBindings ?? []).map((binding) => binding.handler));
+  const registeredEndpoints = new Set((inputs.authorizationPolicies?.endpointPolicies ?? [])
+    .map((entry) => `${entry.method} ${entry.path}`));
+  const registeredGuards = new Set((inputs.authorizationPolicies?.serviceGuardPolicies ?? []).map((entry) => entry.target));
+  const draftRuleIds = new Set((inputs.schemaValidation?.rules ?? []).map((r) => r.id));
+
+  for (const entry of missingPoints) {
+    if (entry.id === 'feature-file') {
+      if (feature) {
+        drafts.push({
+          pointId: entry.id, path: featurePath, title: '기능 선언 id 수정',
+          note: `파일 이름과 일치하도록 id 를 "${featureId}" 로 고친다(현재: "${feature.id}").`,
+          snippet: `"id": "${featureId}"`,
+        });
+        continue;
+      }
+      const domainDraft = {
+        schemaVersion: 2,
+        id: featureId,
+        label: `<표시 이름: ${featureId}>`,
+        presentation: { area: '<업무 영역>', order: 99, summary: '<한 줄 설명>' },
+        backend: { frontendOnly: false, supportFiles: [] },
+        owns: {
+          tables: inputs.domainTables?.length ? inputs.domainTables : [`tb_${featureId}`],
+          sequences: [], sharedTables: [], frontend: [], frontendAny: [],
+          routes: [], exactRoutes: [], menuTabs: [], permissionDomains: [], gates: [],
+          rbacMatrix: null, markerBlocks: [], commonCodeGroups: [],
+        },
+        dependsOn: [], foreignKeys: [], requires: [], integrates: [],
+        registrationOnly: { events: [], contributions: [], ports: [] },
+        requirements: [], unassignedPermissions: [],
+      };
+      drafts.push({
+        pointId: entry.id, path: featurePath, title: '기능 선언 초안',
+        note: '형식 정본은 config/modules/_schema.json 이다. 영역·의존·화면·권한 도메인은 사람이 확정한다.',
+        snippet: JSON.stringify(domainDraft, null, 2),
+      });
+    } else if (entry.id.startsWith('permission-domain:')) {
+      const domain = entry.id.slice('permission-domain:'.length);
+      const rows = ['READ', 'CREATE', 'UPDATE', 'DELETE'].map((action) => ({
+        code: `${domain}_${action}`, domain, action,
+        name: `<${domain} · ${action}>`, defaultGroups: [],
+      }));
+      drafts.push({
+        pointId: entry.id, path: entry.path, title: `권한 카탈로그 초안 (${domain})`,
+        note: 'defaultGroups 는 자동 부여하지 않는다([] 유지). 필요한 행만 골라 한글명·소유 의미를 확정한다(H3).',
+        snippet: JSON.stringify(rows, null, 2),
+      });
+    } else if (entry.id === 'permission-bundles') {
+      const unbundled = permissions
+        .filter((p) => (feature?.owns?.permissionDomains ?? []).includes(p.domain) && !bundled.has(p.code))
+        .map((p) => ({ code: p.code, reason: '' }));
+      drafts.push({
+        pointId: entry.id, path: entry.path, title: '권한 묶음 제외 초안 (excluded)',
+        note: 'reason 은 빈 문자열이라 그대로는 검증이 거부한다. 기존 묶음(bundles) 포함 또는 제외 사유를 사람이 확정한다(H2).',
+        snippet: JSON.stringify(unbundled, null, 2),
+      });
+    } else if (entry.id === 'unassigned-permissions') {
+      const documented = new Set((feature?.unassignedPermissions ?? []).map((row) => row.code));
+      const allBundles = inputs.permissionBundles?.bundles ?? [];
+      const rows = permissions
+        .filter((p) => (feature?.owns?.permissionDomains ?? []).includes(p.domain)
+          && Array.isArray(p.defaultGroups) && p.defaultGroups.length === 0 && !documented.has(p.code))
+        .map((p) => {
+          const foundBundle = allBundles.find((bundle) => (bundle.permissions ?? []).includes(p.code));
+          return {
+            code: p.code,
+            bundle: foundBundle?.id ?? null,
+            protected: Boolean(foundBundle?.protected),
+            effect: '<이 권한이 허용하는 업무 효과 한 문장 — 확정 뒤 마침표를 붙임>',
+          };
+        });
+      drafts.push({
+        pointId: entry.id, path: featurePath, title: 'unassignedPermissions 초안',
+        note: 'effect 는 마침표(.)가 없어 그대로는 검증이 거부한다. 사람이 문장을 확정하고 bundle/protected 를 확인한다(H2).',
+        snippet: JSON.stringify(rows, null, 2),
+      });
+    } else if (entry.id.startsWith('operation-bindings:')) {
+      const path = entry.id.slice('operation-bindings:'.length);
+      const source = inputs.controllers?.[path] ?? '';
+      const endpoints = extractControllerEndpoints(source, controllerDeclaredClass(path, source));
+      const rows = endpoints
+        .filter((ep) => !boundHandlers.has(ep.handler))
+        .map((ep) => ({ method: ep.method, path: ep.path, handler: ep.handler, access: 'PERMISSION', permission: '<검토할 권한 코드>' }));
+      drafts.push({
+        pointId: entry.id, path: entry.path, title: `operationBindings 초안 (${path.split('/').pop()})`,
+        note: 'permission 코드를 permission-catalog.json 항목과 일치시킨다.',
+        snippet: JSON.stringify(rows, null, 2),
+      });
+    } else if (entry.id.startsWith('endpoint-policies:')) {
+      const path = entry.id.slice('endpoint-policies:'.length);
+      const source = inputs.controllers?.[path] ?? '';
+      const rows = extractControllerEndpoints(source, controllerDeclaredClass(path, source))
+        .filter((ep) => WRITE_METHODS.has(ep.method) && !registeredEndpoints.has(`${ep.method} ${ep.path}`))
+        .map((ep) => ({
+          method: ep.method, path: ep.path, handler: ep.handler,
+          policy: '<판정 필요: AUTHENTICATED|STRICT_OWNER|OWNER_OR_ADMIN|ADMIN_OR_SYSTEM>',
+          methodSecurity: `@permissionPolicy.allowed(authentication, '${ep.handler}')`,
+          routeGate: 'OPERATION_PERMISSION',
+        }));
+      drafts.push({
+        pointId: entry.id, path: entry.path, title: `endpointPolicies 초안 (${path.split('/').pop()})`,
+        note: 'owner/participant/admin 의미를 먼저 판정하고 필요 시 guardRef 를 연결한다(H3).',
+        snippet: JSON.stringify(rows, null, 2),
+      });
+    } else if (entry.id.startsWith('service-guard-policies:')) {
+      const path = entry.id.slice('service-guard-policies:'.length);
+      const simpleName = path.split('/').pop().replace(/\.java$/u, '');
+      const guards = extractServiceGuards(inputs.services?.[path] ?? '', simpleName)
+        .filter((g) => g.mechanisms.some((m) => !m.retired) && !registeredGuards.has(g.target));
+      if (guards.length === 0) continue;
+      const rows = guards.map((g) => {
+        const active = g.mechanisms.filter((m) => !m.retired);
+        return {
+          target: g.target,
+          policy: active[0].policy,
+          mechanisms: active.map((m) => ({
+            helper: m.helper, count: m.count, identityAxis: m.identityAxis,
+            ...(m.needsPermission ? { permission: '<대행/필수 권한 코드>' } : {}),
+          })),
+        };
+      });
+      drafts.push({
+        pointId: entry.id, path: entry.path, title: `serviceGuardPolicies 초안 (${simpleName})`,
+        note: '퇴역 헬퍼는 초안에서 제외했다. 식별자 축(ESNTL_ID/LOGIN_ID)을 실제 컬럼과 대조한다.',
+        snippet: JSON.stringify(rows, null, 2),
+      });
+    } else if (entry.id.startsWith('created-post-census:')) {
+      const path = entry.id.slice('created-post-census:'.length);
+      const source = inputs.controllers?.[path] ?? '';
+      const key = path.startsWith(CONTROLLER_PREFIX) ? path.slice(CONTROLLER_PREFIX.length) : path;
+      const posts = [...source.matchAll(/@PostMapping\b[^\n]*\n((?:[ \t]*@[^\n]*\n)*)[ \t]*public\s+[^(\n]*?\s(\w+)\s*\(/gu)]
+        .filter((match) => CREATION_NAME.test(match[2]) || /HttpStatus\.CREATED/u.test(match[1]))
+        .map((match) => match[2])
+        .filter((name) => !inputs.responseContractSource.includes(`"${key}#${name}"`));
+      drafts.push({
+        pointId: entry.id, path: entry.path, title: `CREATED_HANDLERS 초안 (${path.split('/').pop()})`,
+        note: '새 식별자를 갖는 자원을 만들면 CREATED_HANDLERS, 행위형이면 CREATION_NAMED_KEEP_200 에 사유와 함께 둔다(ADR-0036).',
+        snippet: posts.map((name) => `CONTROLLER_PREFIX + "${key}#${name}",`).join('\n'),
+      });
+    } else if (entry.id === 'entity-census') {
+      drafts.push({
+        pointId: entry.id, path: entry.path, title: 'EntityTableOwnershipLinterTest 상수 초안',
+        note: '공유 @Table 매핑·감사 컬럼(BaseEntity 또는 INSERT_ONLY_AUDIT_ENTITIES) 재판정 뒤 갱신한다(H1·H2).',
+        snippet: [
+          `private static final int EXPECTED_ENTITY_COUNT = ${inputs.entityFileCount};`,
+          `private static final int EXPECTED_PHYSICAL_TABLE_COUNT = ${inputs.entityTableCount};`,
+        ].join('\n'),
+      });
+    } else if (entry.id.startsWith('schema-gate:')) {
+      const className = entry.id.slice('schema-gate:'.length);
+      const source = (inputs.schemaValidation?.tagged ?? []).find((p) => p.endsWith(`/${className}.java`));
+      if (source) {
+        const id = proposeSchemaRuleId(className, draftRuleIds);
+        draftRuleIds.add(id);
+        const owned = new Set((feature?.owns?.gates ?? []).map((g) => g.file)).has(source);
+        const body = { gatesJsonRule: { id, source }, ...(owned ? {} : { moduleOwnsGates: { file: source, alsoRequires: [] } }) };
+        drafts.push({
+          pointId: entry.id, path: entry.path, title: `schema-validation 게이트 초안 (${className})`,
+          note: 'id 는 제안이다. 등록 뒤 npm run regen 으로 생성물·해시 결속을 맞춘다.',
+          snippet: JSON.stringify(body, null, 2),
+        });
+      }
+    }
+  }
+  return drafts;
+}
+
+export function formatDrafts(drafts) {
+  if (drafts.length === 0) return '생성할 누락 등록 초안이 없다.';
+  const lines = ['[검토 초안 — 자동 적용하지 않음. 사람이 검토 후 해당 원장에 반영]'];
+  for (const draft of drafts) {
+    lines.push('', `## ${draft.title} (${draft.path})`, `   ${draft.note}`, ...draft.snippet.split('\n').map((line) => `   ${line}`));
+  }
+  return lines.join('\n');
+}
+
 export function formatReport({ featureId, points }) {
   const lines = [`등록 점검: ${featureId}`];
   for (const kind of Object.values(KINDS)) {
@@ -308,10 +671,17 @@ export function formatReport({ featureId, points }) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [featureId, ...flags] = process.argv.slice(2);
   if (!featureId || !/^[a-z][a-z0-9-]*$/.test(featureId)) {
-    console.error('사용: node scripts/domain-registration-doctor.mjs <기능 id> [--json]');
+    console.error('사용: node scripts/domain-registration-doctor.mjs <기능 id> [--draft] [--json]');
     process.exit(2);
   }
-  const report = evaluateRegistration(loadRegistrationInputs(featureId));
-  console.log(flags.includes('--json') ? JSON.stringify(report, null, 2) : formatReport(report));
+  const loaded = loadRegistrationInputs(featureId);
+  const report = evaluateRegistration(loaded);
+  const wantDraft = flags.includes('--draft');
+  const drafts = wantDraft ? buildRegistrationDrafts(loaded, report) : undefined;
+  if (flags.includes('--json')) {
+    console.log(JSON.stringify(wantDraft ? { ...report, drafts } : report, null, 2));
+  } else {
+    console.log(wantDraft ? `${formatReport(report)}\n\n${formatDrafts(drafts)}` : formatReport(report));
+  }
   process.exitCode = report.points.some((entry) => entry.status === 'missing') ? 1 : 0;
 }

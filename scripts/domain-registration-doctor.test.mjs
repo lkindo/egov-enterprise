@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateRegistration, formatReport, KINDS, loadRegistrationInputs, proposeSchemaRuleId } from './domain-registration-doctor.mjs';
+import {
+  buildRegistrationDrafts,
+  evaluateRegistration,
+  extractControllerEndpoints,
+  extractServiceGuards,
+  formatDrafts,
+  formatReport,
+  KINDS,
+  loadRegistrationInputs,
+  proposeSchemaRuleId,
+} from './domain-registration-doctor.mjs';
 
 // 등록 점검기의 판정 논리. 점검기는 게이트가 아니라 안내 도구다 — 실제 저장소의 등록 상태는 각 원장의 계약이
 // 이미 검사하므로, 여기서는 합성 입력으로 '빠진 지점을 빠졌다고 말하는가'만 고정한다(같은 불변식을 두 번 검사하지 않는다).
@@ -18,12 +28,18 @@ function inputs(overrides = {}) {
     controllers: {
       'ProbeApiController.java': "@PreAuthorize(\"@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.probe.ProbeApiController#getList')\")",
     },
+    services: {},
+    domainTables: ['tb_probe'],
     dtoFiles: [],
     permissionCatalog: {
       permissions: [{ code: 'PROBE_READ', domain: 'PROBE' }],
       pagePermissions: { '/admin/probe': ['PROBE_READ'] },
     },
-    authorizationPolicies: { operationBindings: [{ handler: 'nuri.api.controller.business.probe.ProbeApiController#getList' }] },
+    authorizationPolicies: {
+      operationBindings: [{ handler: 'nuri.api.controller.business.probe.ProbeApiController#getList' }],
+      endpointPolicies: [],
+      serviceGuardPolicies: [],
+    },
     permissionBundles: { bundles: [{ permissions: ['PROBE_READ'] }], excluded: [] },
     routeLedger: { routes: [{ route: '/admin/probe' }] },
     inputContractCensus: {},
@@ -215,4 +231,231 @@ test('페이지 화면에 구체 역량이 없거나 자리표시(route-capabili
     routeLedger: { routes: [{ route: '/admin/probe', capabilities: [{ id: 'probe.list', evidenceFloor: 'E2', verificationStatus: 'verified' }] }] },
   })).points.find((entry) => entry.id === 'route-capabilities:/admin/probe');
   assert.equal(withCap.status, 'ok');
+});
+
+test('endpointPolicies 는 쓰기 핸들러만 검사하고 주석·GET 은 제외한다', () => {
+  const controllerPath = 'api-server/src/main/java/nuri/api/controller/business/probe/ProbeApiController.java';
+  const controller = [
+    'package nuri.api.controller.business.probe;',
+    '@RequestMapping("/api/v1/probes")',
+    'public class ProbeApiController {',
+    '    // @PostMapping("/commented")',
+    '    // public ApiResponse<Void> fake() {}',
+    '    @GetMapping',
+    '    public ApiResponse<Void> list() {}',
+    '    @PostMapping(produces = "application/json")',
+    '    // 매핑과 선언 사이 주석 줄도 건너뛴다(BoardMasterApiController 실사례).',
+    '    @ResponseStatus(HttpStatus.CREATED)',
+    '    public ApiResponse<Long> create() {}',
+    '    @RequestMapping(value = "/{id}", method = RequestMethod.DELETE)',
+    '    // 매핑 바로 아래 주석',
+    '    public ApiResponse<Void> remove() {}',
+    '}',
+  ].join('\n');
+  const endpoints = extractControllerEndpoints(controller, 'nuri.api.controller.business.probe.ProbeApiController');
+  assert.deepEqual(endpoints.map((ep) => [ep.method, ep.path, ep.handler.split('#')[1]]), [
+    ['GET', '/api/v1/probes', 'list'],
+    ['POST', '/api/v1/probes', 'create'],
+    ['DELETE', '/api/v1/probes/{id}', 'remove'],
+  ]);
+  const missingReport = evaluateRegistration(inputs({ controllers: { [controllerPath]: controller } }));
+  const epPoint = missingReport.points.find((entry) => entry.id === `endpoint-policies:${controllerPath}`);
+  assert.equal(epPoint.status, 'missing');
+  assert.match(epPoint.detail, /POST \/api\/v1\/probes, DELETE \/api\/v1\/probes\/\{id\}/);
+  assert.doesNotMatch(epPoint.detail, /GET|fake/);
+  const okReport = evaluateRegistration(inputs({
+    controllers: { [controllerPath]: controller },
+    authorizationPolicies: {
+      operationBindings: [],
+      endpointPolicies: [
+        { method: 'POST', path: '/api/v1/probes', handler: 'nuri.api.controller.business.probe.ProbeApiController#create' },
+        { method: 'DELETE', path: '/api/v1/probes/{id}', handler: 'nuri.api.controller.business.probe.ProbeApiController#remove' },
+      ],
+      serviceGuardPolicies: [],
+    },
+  }));
+  assert.equal(okReport.points.find((entry) => entry.id === `endpoint-policies:${controllerPath}`).status, 'ok');
+});
+
+test('serviceGuardPolicies 는 미등록 가드·호출 수 불일치·퇴역 헬퍼를 missing 으로 알리고 일치하면 ok 다', () => {
+  const servicePath = 'business-app/src/main/java/nuri/business/service/probe/ProbeService.java';
+  const serviceSource = [
+    'public class ProbeService {',
+    '    public void read(String owner) {',
+    '        SecurityUtil.assertOwnerOrPermission(owner, "PROBE_READ_ALL");',
+    '    }',
+    '    public void remove(String owner) {',
+    '        SecurityUtil.assertOwnerByEsntlId(owner);',
+    '    }',
+    '    public void legacy() {',
+    '        SecurityUtil.assertAdmin();',
+    '    }',
+    '}',
+  ].join('\n');
+  const extracted = extractServiceGuards(serviceSource, 'ProbeService');
+  assert.deepEqual(extracted.map((g) => g.target), ['ProbeService#read', 'ProbeService#remove', 'ProbeService#legacy']);
+  const report = evaluateRegistration(inputs({ services: { [servicePath]: serviceSource } }));
+  const guardPoint = report.points.find((entry) => entry.id === `service-guard-policies:${servicePath}`);
+  assert.equal(guardPoint.status, 'missing');
+  assert.match(guardPoint.detail, /퇴역 헬퍼 금지: ProbeService#legacy#assertAdmin/);
+  assert.match(guardPoint.detail, /serviceGuardPolicies 에 없는 대상: ProbeService#read, ProbeService#remove/);
+  const mismatchReport = evaluateRegistration(inputs({
+    services: { [servicePath]: serviceSource.replace('SecurityUtil.assertAdmin();', '') },
+    authorizationPolicies: {
+      operationBindings: [],
+      endpointPolicies: [],
+      serviceGuardPolicies: [
+        { target: 'ProbeService#read', mechanisms: [{ helper: 'assertOwnerOrPermission', count: 2 }] },
+        { target: 'ProbeService#remove', mechanisms: [{ helper: 'assertOwnerByEsntlId', count: 1 }] },
+      ],
+    },
+  }));
+  assert.match(mismatchReport.points.find((entry) => entry.id === `service-guard-policies:${servicePath}`).detail,
+    /가드 호출 수 불일치: ProbeService#read#assertOwnerOrPermission/);
+  const okReport = evaluateRegistration(inputs({
+    services: { [servicePath]: serviceSource.replace('SecurityUtil.assertAdmin();', '') },
+    authorizationPolicies: {
+      operationBindings: [],
+      endpointPolicies: [],
+      serviceGuardPolicies: [
+        { target: 'ProbeService#read', mechanisms: [{ helper: 'assertOwnerOrPermission', count: 1 }] },
+        { target: 'ProbeService#remove', mechanisms: [{ helper: 'assertOwnerByEsntlId', count: 1 }] },
+      ],
+    },
+  }));
+  assert.equal(okReport.points.find((entry) => entry.id === `service-guard-policies:${servicePath}`).status, 'ok');
+  // 같은 helper 가 서로 다른 권한으로 여러 mechanism 에 나뉘어 있으면 호출 수를 합산해 비교한다.
+  const splitSource = [
+    'public class ProbeService {',
+    '    public void check() {',
+    '        SecurityUtil.assertPermission("PROBE_READ");',
+    '        SecurityUtil.assertPermission("PROBE_UPDATE");',
+    '    }',
+    '}',
+  ].join('\n');
+  const splitReport = evaluateRegistration(inputs({
+    services: { [servicePath]: splitSource },
+    authorizationPolicies: {
+      operationBindings: [],
+      endpointPolicies: [],
+      serviceGuardPolicies: [{
+        target: 'ProbeService#check',
+        mechanisms: [{ helper: 'assertPermission', count: 1 }, { helper: 'assertPermission', count: 1 }],
+      }],
+    },
+  }));
+  assert.equal(splitReport.points.find((entry) => entry.id === `service-guard-policies:${servicePath}`).status, 'ok');
+});
+
+test('unassignedPermissions 는 defaultGroups 가 빈 배열인 권한 안내 누락을 missing 으로 잡는다', () => {
+  const base = inputs({
+    permissionCatalog: {
+      permissions: [
+        { code: 'PROBE_READ', domain: 'PROBE', defaultGroups: ['ROLE_USER'] },
+        { code: 'PROBE_PURGE', domain: 'PROBE', defaultGroups: [] },
+      ],
+      pagePermissions: { '/admin/probe': ['PROBE_READ'] },
+    },
+    permissionBundles: { bundles: [{ permissions: ['PROBE_READ'] }], excluded: [{ code: 'PROBE_PURGE' }] },
+  });
+  assert.deepEqual(missing(evaluateRegistration(base)), ['unassigned-permissions']);
+  const ok = evaluateRegistration({
+    ...base,
+    feature: { ...base.feature, unassignedPermissions: [{ code: 'PROBE_PURGE', bundle: null, protected: false, effect: '영구 삭제한다.' }] },
+  });
+  assert.equal(ok.points.find((entry) => entry.id === 'unassigned-permissions').status, 'ok');
+});
+
+test('buildRegistrationDrafts 는 누락 지점별 검토 초안을 만들고 기본 그룹을 비워 둔다', () => {
+  const noFeature = inputs({ feature: null, domainTables: ['tb_probe'] });
+  const noFeatureDrafts = buildRegistrationDrafts(noFeature, evaluateRegistration(noFeature));
+  assert.equal(noFeatureDrafts.length, 1);
+  assert.deepEqual(JSON.parse(noFeatureDrafts[0].snippet).owns.tables, ['tb_probe']);
+
+  const controllerPath = 'api-server/src/main/java/nuri/api/controller/business/probe/ProbeApiController.java';
+  const servicePath = 'business-app/src/main/java/nuri/business/service/probe/ProbeService.java';
+  const schemaPath = 'api-server/src/test/java/nuri/api/schema/ProbeNewIntegrationTest.java';
+  const loaded = inputs({
+    feature: { id: 'probe', owns: { tables: ['tb_probe'], routes: [], exactRoutes: [], permissionDomains: ['PROBE'], gates: [] } },
+    permissionCatalog: { permissions: [], pagePermissions: {} },
+    controllers: {
+      [controllerPath]: [
+        'package nuri.api.controller.business.probe;',
+        '@RequestMapping("/api/v1/probes")',
+        'public class ProbeApiController {',
+        '    @PostMapping',
+        '    @ResponseStatus(HttpStatus.CREATED)',
+        '    public ApiResponse<Long> create() {}',
+        '}',
+      ].join('\n'),
+    },
+    services: { [servicePath]: 'public class ProbeService { public void save(String owner) { SecurityUtil.assertOwnerOrPermission(owner, "PROBE_UPDATE_ALL"); } }' },
+    authorizationPolicies: { operationBindings: [], endpointPolicies: [], serviceGuardPolicies: [] },
+    schemaValidation: { rules: [], tagged: [schemaPath] },
+    entityFileCount: 2,
+    entityTableCount: 2,
+  });
+  const drafts = buildRegistrationDrafts(loaded, evaluateRegistration(loaded));
+  const byId = new Map(drafts.map((d) => [d.pointId, d]));
+  const permDraft = JSON.parse(byId.get('permission-domain:PROBE').snippet);
+  assert.equal(permDraft.length, 4);
+  assert.ok(permDraft.every((row) => Array.isArray(row.defaultGroups) && row.defaultGroups.length === 0));
+  assert.equal(JSON.parse(byId.get(`operation-bindings:${controllerPath}`).snippet)[0].path, '/api/v1/probes');
+  assert.match(JSON.parse(byId.get(`endpoint-policies:${controllerPath}`).snippet)[0].policy, /판정 필요/);
+  assert.equal(JSON.parse(byId.get(`service-guard-policies:${servicePath}`).snippet)[0].target, 'ProbeService#save');
+  assert.match(byId.get(`created-post-census:${controllerPath}`).snippet, /business\/probe\/ProbeApiController\.java#create/);
+  assert.match(byId.get('entity-census').snippet, /EXPECTED_ENTITY_COUNT = 2;/);
+  assert.equal(JSON.parse(byId.get('schema-gate:ProbeNewIntegrationTest').snippet).gatesJsonRule.source, schemaPath);
+  assert.match(formatDrafts(drafts), /자동 적용하지 않음/);
+  assert.equal(formatDrafts([]), '생성할 누락 등록 초안이 없다.');
+
+  const unassignedLoaded = inputs({
+    permissionCatalog: {
+      permissions: [
+        { code: 'PROBE_PURGE', domain: 'PROBE', defaultGroups: [] },
+        { code: 'PROBE_AUDIT', domain: 'PROBE', defaultGroups: [] },
+      ],
+      pagePermissions: {},
+    },
+    permissionBundles: { bundles: [{ id: 'ops', protected: true, permissions: ['PROBE_AUDIT'] }], excluded: [] },
+  });
+  const unassignedDrafts = buildRegistrationDrafts(unassignedLoaded, evaluateRegistration(unassignedLoaded));
+  const uById = new Map(unassignedDrafts.map((d) => [d.pointId, d]));
+  const bundleDraft = JSON.parse(uById.get('permission-bundles').snippet)[0];
+  assert.equal(bundleDraft.code, 'PROBE_PURGE');
+  assert.equal(bundleDraft.reason, '');
+  const unassignedRows = JSON.parse(uById.get('unassigned-permissions').snippet);
+  assert.equal(unassignedRows[0].effect.endsWith('.'), false);
+  assert.equal(unassignedRows[1].bundle, 'ops');
+  assert.equal(unassignedRows[1].protected, true);
+  // schema-gate 초안 여러 개는 rule id 를 공유해 중복시키지 않는다.
+  const multiSchema = inputs({
+    schemaValidation: {
+      rules: [],
+      tagged: [
+        'api-server/src/test/java/nuri/api/schema/ProbeTest.java',
+        'api-server/src/test/java/nuri/api/schema/ProbeIntegrationTest.java',
+      ],
+    },
+  });
+  const schemaDraftIds = buildRegistrationDrafts(multiSchema, evaluateRegistration(multiSchema))
+    .map((d) => JSON.parse(d.snippet).gatesJsonRule.id);
+  assert.deepEqual(schemaDraftIds, ['DB-PROBE', 'DB-PROBE-2']);
+});
+
+test('실제 저장소 기존 기능(board)의 새 점검 항목은 주석 포함 매핑까지 누락·오탐 없이 일치한다', () => {
+  const report = evaluateRegistration(loadRegistrationInputs('board'));
+  const newPoints = report.points.filter((entry) =>
+    entry.id.startsWith('endpoint-policies:')
+    || entry.id.startsWith('service-guard-policies:')
+    || entry.id === 'unassigned-permissions');
+  assert.ok(newPoints.length > 0);
+  assert.deepEqual(newPoints.filter((entry) => entry.status === 'missing'), []);
+  // BoardMasterApiController#deleteBoardMasterPhysically 처럼 매핑과 선언 사이 주석이 있어도 쓰기 endpoint 로 잡힌다.
+  const boardMasterPoint = newPoints.find((entry) => entry.id.endsWith('/BoardMasterApiController.java'));
+  assert.ok(boardMasterPoint);
+  assert.equal(boardMasterPoint.status, 'ok');
+  const boardMasterSource = loadRegistrationInputs('board').controllers['api-server/src/main/java/nuri/api/controller/business/admin/content/board/BoardMasterApiController.java'];
+  assert.ok(extractControllerEndpoints(boardMasterSource, 'nuri.api.controller.business.admin.content.board.BoardMasterApiController')
+    .some((ep) => ep.handler.endsWith('#deleteBoardMasterPhysically')));
 });

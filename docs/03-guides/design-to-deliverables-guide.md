@@ -13,7 +13,7 @@
 | 설계 검토 | [SOP §4 DESIGN BRIEF·§7 설계 검토 예산](orchestration-protocol.md#7-설계-검토-예산-design-review-budget) | 결정 카드(D-n)로 검토 대상을 정하고, 결정 유형마다 확정 수단을 나누고, 등급별 검토 횟수 상한을 둔다 | 시안 확인은 스키마·코어 데이터·인가 의미·IA 처분·메뉴 노출·운영 적용의 승인이 아니다 |
 | 화면 시안(앱 안) | 패턴 갤러리 `/admin/patterns` — A1 조회형 목록, A2 마스터-디테일 + A3 인라인 편집, A7 현황 + 원본 표 | 실제 셸·토큰·검증 흐름으로 밀도·간격·문구를 판단한다. axe·반응형 E2E 가 이 화면을 방문한다 | 정적 표본이다. 서버 계약·데이터·권한 의미를 보이지 않는다(라우트 원장 status `demo`) |
 | 화면 시안(저장소 밖) | `pnpm -C frontend prototype:kit` → `build/prototype-kit/tokens.css`·`README.md` | 슬라이드·디자인 도구 시안이 앱과 같은 색·대비 값을 쓰게 한다 | 의사소통 자료다. 화면 판단은 갤러리에서 한다 |
-| 구현 착수 | [`scripts/generate-domain.ps1`](../../scripts/generate-domain.ps1) + [등록 점검기](../../scripts/domain-registration-doctor.mjs) | 현행 규칙에 맞는 최소 뼈대 5파일을 만들고, 원장·생성물 등록 지점 가운데 빠진 곳을 사람 판정·생성기·선택 등재로 나눠 보인다 | Flyway·권한 원장·검토 원장에 쓰지 않는다. 의미 판단은 [identity-model-guide §6](identity-model-guide.md)·[getting-started §5.2](getting-started.md) 몫이다 |
+| 구현 착수 | [`scripts/generate-domain.ps1`](../../scripts/generate-domain.ps1) + [등록 점검기](../../scripts/domain-registration-doctor.mjs) | 현행 규칙에 맞는 최소 뼈대 5파일을 만들고, 원장·인가(`endpointPolicies`·`serviceGuardPolicies`·`unassignedPermissions`)·생성물 등록 지점 가운데 빠진 곳을 사람 판정·생성기·선택 등재로 나눠 보이며 `--draft`로 붙여넣기 검토 초안을 출력한다 | Flyway·권한 원장·검토 원장에 쓰지 않는다. 의미 판단은 [identity-model-guide §6](identity-model-guide.md)·[getting-started §5.2](getting-started.md) 몫이다 |
 | 산출물 초안 | [`scripts/export-deliverables.mjs`](../../scripts/export-deliverables.mjs) + 수동 워크플로 `Deliverables draft` | 원장에서 권한·화면·역량·API·서비스 판정·프로그램·메뉴·보안약점·하류 추적·입력 항목 후보·시험 목록·인수 시험(UAT) 시나리오 후보·예외 및 도입 승인 현황 표를, `--db` 면 참조 스키마의 DB 정의서·ERD·표준 사전을, `--compare` 면 이전 기준선 대비 변화를 Markdown·CSV 로 계산한다 | 감리·검수를 대신하지 않는다. 기관 DB 의 실제 배정·운영 실측이 아니다 |
 
 ## 2. 정본·파생·비규범의 경계

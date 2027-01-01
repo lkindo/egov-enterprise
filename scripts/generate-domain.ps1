@@ -416,4 +416,4 @@ Write-Host "     node scripts/generate-permissions.mjs 실행 후 SecurityAuthAn
 Write-Host "     미등록 상태는 HTTP/메서드 거부 및 린터 red입니다. 생성 완료가 인가 검증 성공은 아닙니다." -ForegroundColor Gray
 Write-Host "  5. 본인 데이터만 다루는 도메인이면 컨트롤러 인증 경계를 유지한 채 서비스에" -ForegroundColor Gray
 Write-Host "     소유권 가드와 타 사용자 접근 거부 테스트를 함께 추가하십시오." -ForegroundColor Gray
-Write-Host "  6. 빠진 등록 지점은 node scripts/domain-registration-doctor.mjs $domainLower 로 확인하십시오." -ForegroundColor Gray
+Write-Host "  6. 빠진 등록 지점은 node scripts/domain-registration-doctor.mjs $domainLower 로 확인하고, 검토 초안이 필요하면 --draft 를 붙이십시오." -ForegroundColor Gray
