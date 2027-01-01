@@ -236,7 +236,7 @@ export function useSurveyQuestionsMutations({
     }
     // 삭제는 문항까지 지운다. 설문지 목록만 다시 읽혀 버전이 앞서면 화면의 문항은 그 전 내용이라 그 버전을 보내지 않는다.
     if (questionsVersion != null && questionsVersion !== version) {
-      setError('설문 내용이 바뀌어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 삭제해 주세요.');
+      setError('설문 내용이 바뀌어 삭제하지 않았습니다. 바뀐 문항을 확인한 뒤 다시 삭제해 주세요.');
       void invalidate();
       return;
     }

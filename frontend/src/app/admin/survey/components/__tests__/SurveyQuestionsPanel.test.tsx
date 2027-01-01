@@ -1771,7 +1771,7 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     await act(async () => { await queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }); });
 
     await user.click(screen.getByRole('button', { name: '설문지 삭제' }));
-    expect(await screen.findByText('설문 내용이 바뀌어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 삭제해 주세요.')).toBeVisible();
+    expect(await screen.findByText('설문 내용이 바뀌어 삭제하지 않았습니다. 바뀐 문항을 확인한 뒤 다시 삭제해 주세요.')).toBeVisible();
     expect(confirmMock).not.toHaveBeenCalled();
     expect(mocked.deleteSurvey).not.toHaveBeenCalled();
 
