@@ -9,6 +9,7 @@ export interface ActionResponse {
   success: boolean;
   message: string;
   fieldErrors?: Record<string, string>;
+  ansSn?: number;
 }
 
 interface CreateCommentData {
@@ -52,16 +53,14 @@ export async function createComment(prevState: unknown, formData: FormData): Pro
       ansCn
     };
 
-    // [2026-08-09 판정 정정] 종전에는 `if (response)` 로 성공을 판정했다.
-    //   client 는 실패 시 **반드시 예외를 던진다** — axios 인터셉터가 HTTP 오류를 reject 하고,
-    //   생성 API 경계가 success:false envelope 를 throw 한다. 즉 이 줄에 도달했다면 이미 성공이다.
-    //   그런데 백엔드가 본문 없이 성공하면 response 가 null 이 되어 **성공을 실패로 보고**했다.
-    //   사용자는 다시 누르고, 그러면 댓글이 두 개 달린다.
-    //   (삭제만 `!== undefined` 로 판정해 이 문제가 없었다 — 셋의 판정이 비대칭이었다.)
-    await commentService.createComment(commentData, axiosConfig);
+    // client는 실패 시 예외를 던지므로 도달 자체가 성공이다. 본문 없는 성공도 실패로 오독해 중복 등록을 부르지 않게 성공으로 본다.
+    const createdId = await commentService.createComment(commentData, axiosConfig);
+    const ansSn = typeof createdId === 'number' && Number.isSafeInteger(createdId) && createdId > 0 ? createdId : undefined;
 
     revalidatePath(`/admin/community/boards/detail`);
-    return { success: true, message: '댓글이 등록되었습니다.' };
+    return ansSn !== undefined
+      ? { success: true, message: '댓글이 등록되었습니다.', ansSn }
+      : { success: true, message: '댓글이 등록되었습니다.' };
   } catch (error) {
     const errorMessage = extractErrorMessage(error, '오류가 발생했습니다.');
     const fieldErrors = extractFieldErrors(error);

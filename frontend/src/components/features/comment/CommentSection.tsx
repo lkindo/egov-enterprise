@@ -79,12 +79,18 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
   
   // 첫 쪽은 서버가 갱신한다. 앞 댓글을 지워 첫 쪽으로 당겨진 행은 서버 본문과 권한을 우선한다.
   const [extra, setExtra] = useState<CommentVO[]>([]);
+  // 방금 등록한 댓글은 연속 페이지(extra)와 분리해 둔다. extra에 섞으면 이어 읽기 커서가 중간 쪽을 건너뛴다.
+  const [recentCreated, setRecentCreated] = useState<CommentVO[]>([]);
+  // 등록 직후 서버 totalComments가 아직 늘기 전에는 recentCreated를 중복 차감하지 않는다.
+  const [awaitingTotalBump, setAwaitingTotalBump] = useState(0);
+  const [prevTotal, setPrevTotal] = useState(totalComments);
+  const [prevInitial, setPrevInitial] = useState(initialComments);
   const [finishedAtTotal, setFinishedAtTotal] = useState<number | undefined | null>(null);
-  const endReached = finishedAtTotal === totalComments;
   const [reading, setReading] = useState(false);
   const [readFailed, setReadFailed] = useState(false);
   const readingRef = useRef(false);
   // 첫 쪽에 전체가 다시 들어오면 이어 읽기 상태만 버리고 작성 중인 초안은 보존한다.
+  // recentCreated는 revalidatePath 전 깜빡임을 막기 위해 loadedIds 가지치기로 정리한다.
   const count = initialComments.length;
   const complete = count < PAGE_SIZE && (totalComments ?? count) <= count;
   if (complete && (extra.length > 0 || finishedAtTotal !== null || readFailed)) {
@@ -100,13 +106,54 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
     return () => { readVersion.current = nextVersion; };
   }, [firstEnd, totalComments, complete]);
   const loaded = [...initialComments, ...extra.filter(row => row.ansSn > firstEnd)];
+  const loadedIds = new Set(loaded.map(row => row.ansSn));
+  const initialChanged = initialComments !== prevInitial;
+  const visibleRecent = initialChanged && complete
+    ? []
+    : recentCreated.filter(row => !loadedIds.has(row.ansSn));
+  if (visibleRecent.length !== recentCreated.length) {
+    setRecentCreated(visibleRecent);
+  }
+  const totalChanged = totalComments !== prevTotal;
+  let nextAwaiting = awaitingTotalBump;
+  if (totalChanged) {
+    if (typeof totalComments === 'number' && typeof prevTotal === 'number' && totalComments > prevTotal && nextAwaiting > 0) {
+      nextAwaiting = Math.max(0, nextAwaiting - (totalComments - prevTotal));
+    }
+    setPrevTotal(totalComments);
+  }
+  if (initialChanged) {
+    // 새 서버 렌더가 도착했으면 방금 등록한 댓글은 이미 서버 totalComments에 반영되어 있다.
+    nextAwaiting = 0;
+    setPrevInitial(initialComments);
+  }
+  nextAwaiting = Math.min(nextAwaiting, visibleRecent.length);
+  if (nextAwaiting !== awaitingTotalBump) {
+    setAwaitingTotalBump(nextAwaiting);
+  }
+  const countedRecent = Math.max(0, visibleRecent.length - nextAwaiting);
+  const serverTotalWithoutCountedRecent = typeof totalComments === 'number'
+    ? Math.max(0, totalComments - countedRecent)
+    : undefined;
+  if (typeof finishedAtTotal === 'number' && typeof totalComments === 'number') {
+    if (totalChanged && totalComments > loaded.length + visibleRecent.length) {
+      setFinishedAtTotal(null);
+    } else if (serverTotalWithoutCountedRecent !== undefined && serverTotalWithoutCountedRecent < finishedAtTotal) {
+      setFinishedAtTotal(serverTotalWithoutCountedRecent);
+    }
+  }
+  const displayed = [...loaded, ...visibleRecent];
+  const endReached = finishedAtTotal === undefined
+    ? totalComments === undefined
+    : finishedAtTotal !== null &&
+      (totalComments === undefined || totalComments <= finishedAtTotal + countedRecent);
   const cursor = loaded.at(-1)?.ansSn;
-  const remaining = Math.max(0, (totalComments ?? 0) - loaded.length);
+  const remaining = Math.max(0, (totalComments ?? 0) - displayed.length);
   const canReadMore = !unavailable && !endReached && cursor != null &&
     (remaining > 0 || initialComments.length === PAGE_SIZE || extra.length > 0);
 
   const [optimisticComments, addOptimisticComment] = useOptimistic<CommentView[], OptimisticCommentAction>(
-    loaded,
+    displayed,
     (state, action) => {
       switch (action.type) {
         // 서버는 댓글을 등록순으로 준다. 새 댓글을 맨 앞에 두면 새로고침 뒤 맨 뒤로 튄다.
@@ -152,6 +199,8 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
     if (!(refresh ? canRefresh && !editingVisible : canReadMore) || cursor == null || readingRef.current || deletePendingRef.current ||
         editPendingRef.current || createPendingRef.current) return;
     const version = readVersion.current;
+    // 읽기를 시작한 뒤 새로 등록된 댓글은 이번 응답에 없을 수 있으므로 시작 시점 ID만 정리한다.
+    const knownRecentIds = new Set(recentCreated.map(row => row.ansSn));
     readingRef.current = true;
     setReading(true);
     setReadFailed(false);
@@ -175,6 +224,10 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
         after = list.at(-1)?.ansSn ?? after;
       }
       setExtra(current => refresh ? rows : [...current, ...rows]);
+      setRecentCreated(current => {
+        const fetchedIds = new Set(rows.map(row => row.ansSn));
+        return current.filter(row => !fetchedIds.has(row.ansSn) && (last ? !knownRecentIds.has(row.ansSn) : row.ansSn > after));
+      });
       setFinishedAtTotal(last ? totalComments : null);
     } catch {
       if (version === readVersion.current) setReadFailed(true);
@@ -228,7 +281,28 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
           else toast(result.message || '댓글 등록에 실패했습니다.', 'error');
         } else {
           createValidation.setFormErrors({}, false);
-          setFinishedAtTotal(null);
+          const createdAnsSn = result.ansSn;
+          // await 뒤 상태 갱신을 transition으로 감싸 낙관적 행 제거와 같은 커밋에 합쳐 중복 표시를 막는다.
+          startTransition(() => {
+            if (typeof createdAnsSn === 'number' && Number.isSafeInteger(createdAnsSn) && createdAnsSn > 0) {
+              const createdRow: CommentVO = {
+                ansSn: createdAnsSn,
+                pstSn,
+                bbsId,
+                ansCn: content,
+                wrterNm: user?.name ?? '',
+                editable: true,
+                deletable: true,
+                crtDt: new Date().toISOString(),
+              };
+              setRecentCreated(current =>
+                current.some(row => row.ansSn === createdAnsSn) ? current : [...current, createdRow]
+              );
+              setAwaitingTotalBump(current => current + 1);
+            } else {
+              setFinishedAtTotal(null);
+            }
+          });
         }
       } catch {
         setAnsCn(current => current.trim() ? current : content);
@@ -272,8 +346,11 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
         if (!result.success) {
           toast(result.message || '삭제에 실패했습니다.', 'error');
         } else {
-          addOptimisticComment({ type: 'delete', payload: id });
-          setExtra(current => current.filter(row => row.ansSn !== id));
+          startTransition(() => {
+            addOptimisticComment({ type: 'delete', payload: id });
+            setExtra(current => current.filter(row => row.ansSn !== id));
+            setRecentCreated(current => current.filter(row => row.ansSn !== id));
+          });
         }
       } catch {
         toast('댓글 삭제 중 오류가 발생했습니다.', 'error');
@@ -315,6 +392,7 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
         } else {
           editValidation.setFormErrors({}, false);
           setExtra(current => current.map(row => row.ansSn === id ? { ...row, ansCn: originalContent } : row));
+          setRecentCreated(current => current.map(row => row.ansSn === id ? { ...row, ansCn: originalContent } : row));
           setEditingId(null);
         }
       } catch {
@@ -342,7 +420,7 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
 
       {canReadMore && remaining > 0 && (
         <p role="note" className="text-xs text-muted-foreground">
-          댓글 {loaded.length}개를 표시했습니다. 나머지 {remaining}개는 아래에서 더 볼 수 있습니다.
+          댓글 {displayed.length}개를 표시했습니다. 나머지 {remaining}개는 아래에서 더 볼 수 있습니다.
         </p>
       )}
 
