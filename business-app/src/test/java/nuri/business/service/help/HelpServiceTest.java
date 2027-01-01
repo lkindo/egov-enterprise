@@ -105,10 +105,10 @@ class HelpServiceTest {
         Runnable write = switch (operation) {
             case "HPCM_CREATE" -> () -> helpService.createHpcm(HpcmDto.builder().hlpDfn("new").build());
             case "HPCM_UPDATE" -> () -> helpService.updateHpcm(1L, HpcmDto.builder().hlpDfn("changed").build());
-            case "HPCM_DELETE" -> () -> helpService.deleteHpcm(1L);
+            case "HPCM_DELETE" -> () -> helpService.deleteHpcm(1L, 0);
             case "MANUAL_CREATE" -> () -> helpService.createOnlineManual(OnlineManualDto.builder().onlnMnlNm("new").build());
             case "MANUAL_UPDATE" -> () -> helpService.updateOnlineManual(1L, OnlineManualDto.builder().onlnMnlNm("changed").build());
-            default -> () -> helpService.deleteOnlineManual(1L);
+            default -> () -> helpService.deleteOnlineManual(1L, 0);
         };
         org.assertj.core.api.Assertions.assertThatThrownBy(write::run)
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
@@ -124,14 +124,14 @@ class HelpServiceTest {
     void getHpcmList_Success() {
         Pageable pageable = PageRequest.of(0, 10);
         Hpcm entity = Hpcm.builder().hlpSn(1L).hlpDfn("Definition").build();
-        when(hpcmRepository.findByHlpDfnContaining(anyString(), any(Pageable.class)))
+        when(hpcmRepository.findByHlpDfnContainingIgnoreCase(anyString(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
 
         Page<HpcmDto> result = helpService.getHpcmList("keyword", pageable);
 
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getHlpDfn()).isEqualTo("Definition");
-        verify(hpcmRepository).findByHlpDfnContaining("keyword",
+        verify(hpcmRepository).findByHlpDfnContainingIgnoreCase("keyword",
                 PageRequest.of(0, 10, org.springframework.data.domain.Sort.by(
                         org.springframework.data.domain.Sort.Direction.DESC, "hlpSn")));
     }
@@ -203,12 +203,38 @@ class HelpServiceTest {
     void deleteHpcm_Success() {
         authorize("HELP_DELETE");
         Hpcm entity = Hpcm.builder().hlpSn(1L).hlpDfn("Def").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         entity.setFrstRgtrId("foreign-writer");
         when(hpcmRepository.findById(1L)).thenReturn(Optional.of(entity));
 
-        helpService.deleteHpcm(1L);
+        helpService.deleteHpcm(1L, 0);
 
         verify(hpcmRepository).delete(entity);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = 1)
+    @DisplayName("도움말·온라인 매뉴얼 삭제 - 화면이 읽은 버전이 없거나(400) 낡았으면(409) 지우지 않는다")
+    void deletes_rejectMissingOrStaleVersion(Integer read) {
+        authorize("HELP_DELETE");
+        Hpcm help = Hpcm.builder().hlpSn(1L).build();
+        OnlineManual manual = OnlineManual.builder().onlnMnlSn(1L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(help, "version", 0);
+        org.springframework.test.util.ReflectionTestUtils.setField(manual, "version", 0);
+        when(hpcmRepository.findById(1L)).thenReturn(Optional.of(help));
+        when(onlineManualRepository.findById(1L)).thenReturn(Optional.of(manual));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> helpService.deleteHpcm(1L, read))
+                .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", read == null
+                        ? nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE : nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> helpService.deleteOnlineManual(1L, read))
+                .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", read == null
+                        ? nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE : nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(hpcmRepository, org.mockito.Mockito.never()).delete(any());
+        verify(onlineManualRepository, org.mockito.Mockito.never()).delete(any());
     }
 
     /**
@@ -222,7 +248,7 @@ class HelpServiceTest {
         authorize("HELP_DELETE");
         when(hpcmRepository.findById(99L)).thenReturn(Optional.empty());
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> helpService.deleteHpcm(99L))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> helpService.deleteHpcm(99L, 0))
                 .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND);
@@ -237,13 +263,13 @@ class HelpServiceTest {
     void getOnlineManualList_Success() {
         Pageable pageable = PageRequest.of(0, 10);
         OnlineManual entity = OnlineManual.builder().onlnMnlSn(1L).onlnMnlNm("Name").build();
-        when(onlineManualRepository.findByOnlnMnlNmContaining(anyString(), any(Pageable.class)))
+        when(onlineManualRepository.findByOnlnMnlNmContainingIgnoreCase(anyString(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
 
         Page<OnlineManualDto> result = helpService.getOnlineManualList("keyword", pageable);
 
         assertThat(result.getContent()).hasSize(1);
-        verify(onlineManualRepository).findByOnlnMnlNmContaining("keyword",
+        verify(onlineManualRepository).findByOnlnMnlNmContainingIgnoreCase("keyword",
                 PageRequest.of(0, 10, org.springframework.data.domain.Sort.by(
                         org.springframework.data.domain.Sort.Direction.DESC, "onlnMnlSn")));
     }
@@ -316,10 +342,11 @@ class HelpServiceTest {
     void deleteOnlineManual_Success() {
         authorize("HELP_DELETE");
         OnlineManual entity = OnlineManual.builder().onlnMnlSn(1L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         entity.setFrstRgtrId("foreign-writer");
         when(onlineManualRepository.findById(1L)).thenReturn(Optional.of(entity));
 
-        helpService.deleteOnlineManual(1L);
+        helpService.deleteOnlineManual(1L, 0);
 
         verify(onlineManualRepository).delete(entity);
     }
@@ -331,7 +358,7 @@ class HelpServiceTest {
         authorize("HELP_DELETE");
         when(onlineManualRepository.findById(99L)).thenReturn(Optional.empty());
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> helpService.deleteOnlineManual(99L))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> helpService.deleteOnlineManual(99L, 0))
                 .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND);
@@ -348,7 +375,7 @@ class HelpServiceTest {
     void publicHelpListUsesServerOrderAndReaderProjection() {
         Hpcm entity = Hpcm.builder().hlpSn(3L).hlpSeCd("GNR").hlpDfn("결재 도움말").hlpExpln("설명").build();
         var pageable = org.mockito.ArgumentCaptor.forClass(Pageable.class);
-        when(hpcmRepository.findByHlpDfnContaining(eq(""), pageable.capture())).thenReturn(new PageImpl<>(List.of(entity)));
+        when(hpcmRepository.findByHlpDfnContainingIgnoreCase(eq(""), pageable.capture())).thenReturn(new PageImpl<>(List.of(entity)));
 
         var result = helpService.getPublicHpcmList(null, PageRequest.of(2, 5, org.springframework.data.domain.Sort.by("hlpExpln").descending()));
 
@@ -365,7 +392,7 @@ class HelpServiceTest {
         OnlineManual entity = OnlineManual.builder().onlnMnlSn(7L).onlnMnlNm("결재 매뉴얼").onlnMnlSeCd("GNR")
                 .onlnMnlDfn("/docs/approval").onlnMnlExpln("설명").build();
         var pageable = org.mockito.ArgumentCaptor.forClass(Pageable.class);
-        when(onlineManualRepository.findByOnlnMnlNmContaining(eq("결재"), pageable.capture())).thenReturn(new PageImpl<>(List.of(entity)));
+        when(onlineManualRepository.findByOnlnMnlNmContainingIgnoreCase(eq("결재"), pageable.capture())).thenReturn(new PageImpl<>(List.of(entity)));
 
         var result = helpService.getPublicOnlineManualList("결재", PageRequest.of(0, 10));
 

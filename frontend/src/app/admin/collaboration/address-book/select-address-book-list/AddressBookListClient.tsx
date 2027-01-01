@@ -3,6 +3,7 @@
 import React, { use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AddressBookCreateDialog } from '../AddressBookCreateDialog';
+import { isStaleAddressBook } from '../AddressBookConflictNotice';
 import { addressbookUserService, AddressBook } from '@/services/business/user/addressbook/AddressbookUserService';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -18,6 +19,7 @@ import { StandardDataTable, Column } from '@/app/components/ui/standard-data-tab
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
 import type { AddressBookInitialData } from './AddressBookListServer';
 import { logErrorSafely } from '@/lib/safe-error-log';
+import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { useSingleFlight } from '@/hooks/use-single-flight';
@@ -332,14 +334,21 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     if (!canDeleteRow(item)) return;
     const originAuthKey = authKey;
     const originScope = loadedScope;
+    const stillAllowed = () => authGuardRef.current.authKey === originAuthKey
+      && authGuardRef.current.loadedScope === originScope
+      && authGuardRef.current.canDeleteRow(item);
     await deleteFlight.runFor(item.adbkSn, async () => {
       const controller = new AbortController();
       deleteConfirmAbortRef.current?.abort();
       deleteConfirmAbortRef.current = controller;
       try {
+        // 목록 응답에는 편집 토큰이 없다. 지울 주소록을 먼저 읽어 확인 창에 보이고, 그 뒤에 바뀌었으면 서버가 409 로 거절한다.
+        const { adbkNm, editToken } = await addressbookUserService.getAddressBook(item.adbkSn);
+        if (!stillAllowed()) return;
+        if (!editToken) throw new Error('주소록 편집 토큰이 없습니다.');
         const message = originScope === 'all'
-          ? `소유자 '${item.frstRgtrId || item.wrterId || '알 수 없음'}'의 '${item.adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`
-          : `'${item.adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`;
+          ? `소유자 '${item.frstRgtrId || item.wrterId || '알 수 없음'}'의 '${adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`
+          : `'${adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`;
         const ok = await confirm({
           title: '주소록 삭제',
           message,
@@ -347,18 +356,14 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
           variant: 'destructive',
           signal: controller.signal,
         });
-        if (
-          !ok
-          || authGuardRef.current.authKey !== originAuthKey
-          || authGuardRef.current.loadedScope !== originScope
-          || !authGuardRef.current.canDeleteRow(item)
-        ) return;
+        if (!ok || !stillAllowed()) return;
 
-        await addressbookUserService.deleteAddressBook(item.adbkSn);
+        await addressbookUserService.deleteAddressBook(item.adbkSn, editToken);
         toast('주소록이 삭제되었습니다.', 'success');
         await refetchShown();
-      } catch {
-        toast('삭제에 실패했습니다.', 'error');
+      } catch (error: unknown) {
+        if (isStaleAddressBook(error)) void refetchShown();
+        toast(extractErrorMessage(error, '삭제에 실패했습니다.'), 'error');
       } finally {
         if (deleteConfirmAbortRef.current === controller) {
           deleteConfirmAbortRef.current = null;

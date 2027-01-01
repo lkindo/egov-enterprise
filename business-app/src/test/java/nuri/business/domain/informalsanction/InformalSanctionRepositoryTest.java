@@ -158,11 +158,10 @@ class InformalSanctionRepositoryTest {
 
         Page<InformalSanction> page = sanctionRepository.findPendingWithSubstitution(
                 "sub", List.of("first", "second"), null, null, null, null, PageRequest.of(0, 10));
-        long count = sanctionRepository.countPendingWithSubstitution("sub", List.of("first", "second"));
 
         assertThat(page.getContent())
                 .extracting(InformalSanction::getIfmlAtrzSn)
                 .containsExactly(eligible.getIfmlAtrzSn());
-        assertThat(count).isEqualTo(1L);
+        assertThat(page.getTotalElements()).isEqualTo(1L);
     }
 }

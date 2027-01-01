@@ -56,7 +56,7 @@ public class RewardManageService {
                 pageable.getSort().and(UNIQUE_TIE_BREAKER));
         Page<RewardManage> rewards = name == null || name.trim().isEmpty()
                 ? rewardManageRepository.findAll(page)
-                : rewardManageRepository.findByRwrdNmContaining(name, page);
+                : rewardManageRepository.findByRwrdNmContainingIgnoreCase(name, page);
         Map<String, UserSearchDto> awardees = awardeeProfiles(
                 rewards.getContent().stream().map(RewardManage::getRwrdUserId).toList());
         return rewards.map(reward -> convertToDto(reward, profileOf(awardees, reward.getRwrdUserId())));

@@ -113,7 +113,7 @@ describe('CommunityAdminService — 커뮤니티 관리자 API 계약', () => {
       await communityAdminService.getCommunityPortlet();
       await communityAdminService.createCommunity({ cmntyNm: '신규 커뮤니티', useYn: 'Y' });
       await communityAdminService.updateCommunity(7, { cmntyNm: '이름 변경', useYn: 'Y' });
-      await communityAdminService.deleteCommunity(7);
+      await communityAdminService.deleteCommunity(7, 2);
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>
         fn.mock.calls.map((call) => String(call[0]))
@@ -392,16 +392,16 @@ describe('CommunityAdminService — 커뮤니티 관리자 API 계약', () => {
     });
 
     it('삭제(폐쇄)는 지정한 cmntySn 경로로만 DELETE 하고 컬렉션 전체를 대상으로 하지 않는다', async () => {
-      await communityAdminService.deleteCommunity(7);
+      await communityAdminService.deleteCommunity(7, 2);
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, undefined);
-      expect(client.delete).not.toHaveBeenCalledWith(BASE, undefined);
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { params: { version: 2 } });
+      expect(client.delete).not.toHaveBeenCalledWith(BASE, expect.anything());
     });
 
     it('삭제 시 config(timeout)도 그대로 전달되며 본문 인자는 존재하지 않는다', async () => {
-      await communityAdminService.deleteCommunity(7, { timeout: 5000 });
+      await communityAdminService.deleteCommunity(7, 2, { timeout: 5000 });
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { timeout: 5000 });
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/7`, { params: { version: 2 }, timeout: 5000 });
       // DELETE 는 (url, config) 2인자다 — 사이에 body 가 끼면 config 가 body 자리로 밀린다.
       expect(client.delete.mock.calls[0]).toHaveLength(2);
     });

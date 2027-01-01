@@ -59,8 +59,8 @@ class NoteRecptnDomainRepositoryTest {
     @Test
     @DisplayName("unreadOnly 는 미열람(N)과 레거시 openYn NULL 행을 포함하고 읽음(Y)·삭제(delYn=Y)·타 수신자를 제외한다")
     void searchNoteRecptns_filtersUnreadOnlyAndKeyword() {
-        NoteRecptn read = saveReceived("rcvr1", "회의 안내", "읽은 본문", "Y", false);
-        NoteRecptn unread = saveReceived("rcvr1", "회의 요청", "100%_a!b 본문", "N", false);
+        NoteRecptn read = saveReceived("rcvr1", "회의 안내", "읽은 Body 본문", "Y", false);
+        NoteRecptn unread = saveReceived("rcvr1", "회의 요청", "100%_A!b BODY 본문", "N", false);
         NoteRecptn legacyNull = saveReceived("rcvr1", "회의 레거시", "NULL 상태", "N", false);
         saveReceived("rcvr1", "회의 삭제됨", "삭제 본문", "N", true);
         saveReceived("rcvr2", "회의 타인", "타인 본문", "N", false);
@@ -84,5 +84,10 @@ class NoteRecptnDomainRepositoryTest {
         assertThat(combined.getContent()).extracting(NoteRecptn::getNoteRcptnSn)
                 .containsExactly(unread.getNoteRcptnSn());
         assertThat(combined.getTotalElements()).isEqualTo(1);
+        assertThat(noteTrnsmitRepository.searchNoteTrnsmits("%100!%!_a!!b%", "sender", PageRequest.of(0, 10)).getTotalElements()).isEqualTo(1);
+
+        // 쪽이 가득 차야 건수 질의가 따로 돈다 — 목록과 건수가 같은 대소문자 규칙을 쓰는지 본다.
+        assertThat(noteRecptnRepository.searchNoteRecptns("%body%", "rcvr1", false, PageRequest.of(0, 1)).getTotalElements()).isEqualTo(2);
+        assertThat(noteTrnsmitRepository.searchNoteTrnsmits("%body%", "sender", PageRequest.of(0, 1)).getTotalElements()).isEqualTo(2);
     }
 }

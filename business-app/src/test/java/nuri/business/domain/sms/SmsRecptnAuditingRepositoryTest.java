@@ -61,7 +61,7 @@ class SmsRecptnAuditingRepositoryTest {
         assertThat(smsRepository.searchSms("0", "9999", "SYSTEM", pageable).getContent()).isEmpty();
         assertThat(smsRepository.searchSms("0", "010-1234-5678", "other_admin", pageable).getContent()).isEmpty();
         assertThat(smsRepository.searchSms("0", "010-1234-5678", null, pageable).getContent()).isEmpty();
-        assertThat(smsRepository.searchSms("1", "search", "SYSTEM", pageable).getContent())
+        assertThat(smsRepository.searchSms("1", "SEARCH", "SYSTEM", pageable).getContent())
                 .extracting(Sms::getSmsTrsmSn).containsExactly(sms.getSmsTrsmSn());
         assertThat(smsRepository.searchSms("1", "search", "other_admin", pageable).getContent()).isEmpty();
         assertThat(smsRepository.searchSms("1", "search", null, pageable).getContent()).isEmpty();

@@ -35,7 +35,7 @@ class WorkReportRepositoryTest extends PersistenceTestSupport {
         workReportRepository.save(report2);
 
         // when
-        Page<WorkReport> result = workReportRepository.searchWorkReports("user1", null, "Weekly", "1", PageRequest.of(0, 10));
+        Page<WorkReport> result = workReportRepository.searchWorkReports("user1", null, "wEEKLY", "1", PageRequest.of(0, 10));
 
         // then
         assertThat(result.getContent()).hasSize(1);
@@ -53,7 +53,7 @@ class WorkReportRepositoryTest extends PersistenceTestSupport {
 
         assertThat(workReportRepository.searchWorkReports("user1", "1", "핵심 성과", null, PageRequest.of(0, 10))
                 .getContent()).extracting(WorkReport::getRptTtl).containsExactly("Daily Summary");
-        assertThat(workReportRepository.searchWorkReports("user1", "2", "Weekly", null, PageRequest.of(0, 10))
+        assertThat(workReportRepository.searchWorkReports("user1", "2", "wEEKLY", null, PageRequest.of(0, 10))
                 .getContent()).extracting(WorkReport::getRptTtl).containsExactly("Weekly Report 1");
         assertThat(workReportRepository.searchWorkReports("user1", "2", "핵심 성과", null, PageRequest.of(0, 10))
                 .getContent()).extracting(WorkReport::getRptTtl).containsExactly("Daily Summary");

@@ -397,7 +397,7 @@ describe('address-book form validation contract', () => {
 
     rejectDelete(new Error('삭제 서버 오류'));
 
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제에 실패했습니다.', 'error'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제 서버 오류', 'error'));
     expect(name).toHaveValue('보존할 수정 명칭');
     expect(remove).not.toBeDisabled();
     expect(mocks.push).not.toHaveBeenCalled();
@@ -833,6 +833,6 @@ describe('주소록 충돌 복구', () => {
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(
       expect.objectContaining({ message: expect.stringContaining('other-1') }),
     ));
-    await waitFor(() => expect(mocks.deleteAddressBook).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(mocks.deleteAddressBook).toHaveBeenCalledWith(7, EDIT_TOKEN));
   });
 });

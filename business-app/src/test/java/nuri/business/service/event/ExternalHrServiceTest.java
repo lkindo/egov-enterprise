@@ -137,7 +137,7 @@ class ExternalHrServiceTest {
     void getExternalHrList_SearchByName() {
         // Given
         ExternalHr entity = ExternalHr.builder().evntSn(1L).otsdHrId("HR1").otsdHrNm("Tester").build();
-        given(externalHrRepository.findByOtsdHrNmContaining("Test", ORDERED))
+        given(externalHrRepository.findByOtsdHrNmContainingIgnoreCase("Test", ORDERED))
                 .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
 
         // When
@@ -153,13 +153,13 @@ class ExternalHrServiceTest {
         ExternalHr entity = ExternalHr.builder().evntSn(5L).otsdHrId("HR5").otsdHrNm("Tester").build();
         given(externalHrRepository.findByEvntSn(5L, ORDERED))
                 .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
-        given(externalHrRepository.findByEvntSnAndOtsdHrNmContaining(5L, "Test", ORDERED))
+        given(externalHrRepository.findByEvntSnAndOtsdHrNmContainingIgnoreCase(5L, "Test", ORDERED))
                 .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
 
         assertThat(externalHrService.getExternalHrList(5L, null, PAGEABLE).getContent()).hasSize(1);
         assertThat(externalHrService.getExternalHrList(5L, "Test", PAGEABLE).getContent()).hasSize(1);
         verify(externalHrRepository).findByEvntSn(5L, ORDERED);
-        verify(externalHrRepository).findByEvntSnAndOtsdHrNmContaining(5L, "Test", ORDERED);
+        verify(externalHrRepository).findByEvntSnAndOtsdHrNmContainingIgnoreCase(5L, "Test", ORDERED);
     }
 
     @Test

@@ -28,9 +28,9 @@ public class AddressBookRepositoryImpl implements AddressBookRepositoryCustom {
         BooleanExpression condition = null;
         if (StringUtils.hasText(searchWrd)) {
             if ("1".equals(searchCnd)) {
-                condition = addressBook.wrterId.contains(searchWrd);
+                condition = addressBook.wrterId.containsIgnoreCase(searchWrd);
             } else {
-                condition = addressBook.adbkNm.contains(searchWrd);
+                condition = addressBook.adbkNm.containsIgnoreCase(searchWrd);
             }
         }
 
@@ -67,7 +67,7 @@ public class AddressBookRepositoryImpl implements AddressBookRepositoryCustom {
         }
         // Login IDs are not returned, so a partial match would let a caller probe them two letters at a time.
         // Only a name matches partially; a login ID must be typed whole.
-        BooleanExpression searchPredicate = user.userNm.contains(normalizedSearchWrd)
+        BooleanExpression searchPredicate = user.userNm.containsIgnoreCase(normalizedSearchWrd)
                 .or(user.userId.eq(normalizedSearchWrd))
                 .and(user.userSttsCd.eq("P"));
 

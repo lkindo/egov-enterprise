@@ -232,7 +232,7 @@ export interface paths {
         post?: never;
         /**
          * 설문 삭제
-         * @description 설문을 삭제합니다.
+         * @description 설문과 모인 투표 결과를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deletePoll"];
         options?: never;
@@ -364,7 +364,7 @@ export interface paths {
         post?: never;
         /**
          * 온라인 매뉴얼 삭제
-         * @description 온라인 매뉴얼 정보를 삭제합니다.
+         * @description 온라인 매뉴얼 정보를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteManual"];
         options?: never;
@@ -392,7 +392,7 @@ export interface paths {
         post?: never;
         /**
          * 도움말 삭제
-         * @description 도움말 정보를 삭제합니다.
+         * @description 도움말 정보를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteHpcm"];
         options?: never;
@@ -882,7 +882,10 @@ export interface paths {
         /** 설문 정보 수정 */
         put: operations["updateSurvey_1"];
         post?: never;
-        /** 설문 정보 삭제 */
+        /**
+         * 설문 정보 삭제
+         * @description 문항·항목·응답도 함께 지웁니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
+         */
         delete: operations["deleteSurvey_1"];
         options?: never;
         head?: never;
@@ -901,7 +904,10 @@ export interface paths {
         /** 설문 정보 수정 */
         put: operations["updateSurvey"];
         post?: never;
-        /** 설문 정보 삭제 */
+        /**
+         * 설문 정보 삭제
+         * @description 문항·항목·응답도 함께 지웁니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
+         */
         delete: operations["deleteSurvey"];
         options?: never;
         head?: never;
@@ -920,7 +926,10 @@ export interface paths {
         /** 설문 템플릿 수정 */
         put: operations["updateTemplate_1"];
         post?: never;
-        /** 설문 템플릿 삭제 */
+        /**
+         * 설문 템플릿 삭제
+         * @description 이 템플릿으로 만든 설문이 있으면 지울 수 없습니다(409 C014). 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
+         */
         delete: operations["deleteTemplate_1"];
         options?: never;
         head?: never;
@@ -939,7 +948,10 @@ export interface paths {
         /** 설문 템플릿 수정 */
         put: operations["updateTemplate"];
         post?: never;
-        /** 설문 템플릿 삭제 */
+        /**
+         * 설문 템플릿 삭제
+         * @description 이 템플릿으로 만든 설문이 있으면 지울 수 없습니다(409 C014). 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
+         */
         delete: operations["deleteTemplate"];
         options?: never;
         head?: never;
@@ -1002,7 +1014,7 @@ export interface paths {
         post?: never;
         /**
          * 팝업 삭제
-         * @description 등록된 팝업을 삭제합니다.
+         * @description 등록된 팝업을 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deletePopup"];
         options?: never;
@@ -1072,7 +1084,10 @@ export interface paths {
         put: operations["updateLoginPolicy"];
         /** 로그인 정책 등록 */
         post: operations["insertLoginPolicy"];
-        /** 로그인 정책 삭제 */
+        /**
+         * 로그인 정책 삭제
+         * @description 정책이 이미 없으면 아무 일도 하지 않습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
+         */
         delete: operations["deleteLoginPolicy"];
         options?: never;
         head?: never;
@@ -1355,7 +1370,7 @@ export interface paths {
         post?: never;
         /**
          * 배너 삭제
-         * @description 등록된 배너 정보를 삭제합니다.
+         * @description 등록된 배너 정보를 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteBanner"];
         options?: never;
@@ -1575,7 +1590,7 @@ export interface paths {
         post?: never;
         /**
          * 커뮤니티 폐쇄/삭제
-         * @description 커뮤니티를 폐쇄 처리하거나 삭제합니다.
+         * @description 커뮤니티를 폐쇄 처리하거나 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteCommunity"];
         options?: never;
@@ -1675,7 +1690,7 @@ export interface paths {
         post?: never;
         /**
          * 주소록 삭제 (사용중지)
-         * @description 주소록을 삭제(사용중지) 상태로 변경 처리합니다.
+         * @description 상세 조회에서 받은 editToken으로 현재 상태를 확인한 뒤 주소록을 삭제(사용중지) 상태로 변경합니다. 그 사이 주소록이나 구성원이 바뀌었으면 409 로 거절합니다.
          */
         delete: operations["deleteAddressBook"];
         options?: never;
@@ -19031,6 +19046,10 @@ export interface components {
             version: number;
             following: components["schemas"]["ScheduleOccurrenceDto"][];
         };
+        AddressBookDeleteRequest: {
+            /** @description 상세 조회에서 받은 editToken */
+            editToken: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -20576,7 +20595,10 @@ export interface operations {
     };
     deletePoll: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 pollSn: number;
@@ -20623,6 +20645,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21503,7 +21534,10 @@ export interface operations {
     };
     deleteManual: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 onlnMnlSn: number;
@@ -21550,6 +21584,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21718,7 +21761,10 @@ export interface operations {
     };
     deleteHpcm: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 hlpSn: number;
@@ -21765,6 +21811,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24554,7 +24609,10 @@ export interface operations {
     };
     deleteTmplatInfo: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 tmpltId: string;
@@ -24608,7 +24666,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 게시판·커뮤니티 등 다른 기능이 이 템플릿을 참조 중이라 삭제할 수 없음 (code: C014) */
+            /** @description 읽은 버전과 다름 (code: C013) 또는 게시판·커뮤니티 등 다른 기능이 이 템플릿을 참조 중이라 삭제할 수 없음 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25061,7 +25119,10 @@ export interface operations {
     };
     deleteSurvey_1: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 srvySn: number;
@@ -25108,6 +25169,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25275,7 +25345,10 @@ export interface operations {
     };
     deleteSurvey: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 srvySn: number;
@@ -25322,6 +25395,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25489,7 +25571,10 @@ export interface operations {
     };
     deleteTemplate_1: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 srvyTmpltSn: number;
@@ -25536,6 +25621,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) 또는 이 템플릿으로 만든 설문이 있음 (code: C014) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25703,7 +25797,10 @@ export interface operations {
     };
     deleteTemplate: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 srvyTmpltSn: number;
@@ -25750,6 +25847,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) 또는 이 템플릿으로 만든 설문이 있음 (code: C014) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26199,7 +26305,10 @@ export interface operations {
     };
     deletePopup: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 /** @description 팝업 일련번호 */
@@ -26247,6 +26356,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26837,7 +26955,10 @@ export interface operations {
     };
     deleteLoginPolicy: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 userId: string;
@@ -26884,6 +27005,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28969,7 +29099,10 @@ export interface operations {
     };
     deleteBanner: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 bnrSn: number;
@@ -29016,6 +29149,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30418,7 +30560,10 @@ export interface operations {
     };
     deleteCommunity: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 /** @description 커뮤니티 일련번호 */
@@ -30466,6 +30611,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31233,7 +31387,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressBookDeleteRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -31273,6 +31431,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 상세 조회 뒤 주소록이나 구성원이 바뀜 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

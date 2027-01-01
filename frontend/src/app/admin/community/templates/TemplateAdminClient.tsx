@@ -278,6 +278,11 @@ export default function TemplateAdminClient({
   };
 
   const handleDelete = async (item: TmplatInfo) => {
+    const { version } = item;
+    if (typeof version !== 'number') {
+      toast('템플릿 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      return;
+    }
     await deleteFlight.runFor(item.tmpltId, async () => {
       try {
         const ok = await confirm({
@@ -287,10 +292,11 @@ export default function TemplateAdminClient({
           variant: 'destructive',
         });
         if (!ok) return;
-        await templateAdminService.deleteTemplate(item.tmpltId);
+        await templateAdminService.deleteTemplate(item.tmpltId, version);
         toast('템플릿을 삭제했습니다.', 'success');
         await handleRefresh();
       } catch (err: unknown) {
+        if (isConflictError(err)) void handleRefresh();
         toast(extractErrorMessage(err, '템플릿 삭제에 실패했습니다.'), 'error');
       }
     });

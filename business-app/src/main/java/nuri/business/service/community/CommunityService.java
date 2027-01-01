@@ -183,9 +183,9 @@ public class CommunityService {
         if (searchWrd != null && !searchWrd.isBlank()) {
             String likePattern = "%" + escapeLike(searchWrd.trim()) + "%";
             if ("1".equals(searchCnd)) {
-                builder.and(qCommunity.cmntyIntroCn.like(likePattern, '!'));
+                builder.and(qCommunity.cmntyIntroCn.likeIgnoreCase(likePattern, '!'));
             } else {
-                builder.and(qCommunity.cmntyNm.like(likePattern, '!'));
+                builder.and(qCommunity.cmntyNm.likeIgnoreCase(likePattern, '!'));
             }
         }
 
@@ -278,10 +278,11 @@ public class CommunityService {
     }
 
     @Transactional
-    public void deleteCommunity(Long cmntySn, String userId) {
+    public void deleteCommunity(Long cmntySn, String userId, Integer version) {
         SecurityUtil.assertPermission("COMMUNITY_DELETE_ALL");
         Community community = communityRepository.findByIdForUpdate(Objects.requireNonNull(cmntySn))
                 .orElseThrow(() -> communityNotFound(cmntySn));
+        EntityVersions.assertCurrent(version, community.getVersion());
         community.delete();
     }
 

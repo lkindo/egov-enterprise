@@ -184,7 +184,7 @@ class SmsAsyncProcessorTest {
         doThrow(new org.springframework.dao.TransientDataAccessResourceException("private failure"))
                 .when(spy).prepareReconciliation(1L, PHONE);
         when(sender.query("request-2", null, PHONE)).thenReturn(SmsGatewayResult.delivered("request-2", "message-2"));
-        spy.reconcilePending().join();
+        spy.reconcilePendingNow(() -> true);
         assertThat(healthy.getRsltCd()).isEqualTo("S");
         assertThat(broken.getRsltCd()).isEqualTo("P");
         verify(sender, never()).send(any(), any(), any());
@@ -323,19 +323,6 @@ class SmsAsyncProcessorTest {
         SmsRecptn legacy = row(2L, "010-1234-5678", "P", "expected");
         processor.updateResult(2L, "010-1234-5678", "expected", "S", "ok");
         assertThat(legacy.getRsltCd()).isEqualTo("S");
-    }
-
-    @Test void queueRejectionDoesNotFailAlreadyClaimedOrAcceptedRecipients() {
-        SmsRecptn pending = row(1L, PHONE, "P", null);
-        SmsRecptn accepted = row(1L, "01000000002", "P", SmsReceiptState.claim(NOW)
-                .submitted(SmsGatewayResult.accepted("request-2"), NOW).encode());
-        SmsRecptn claimed = row(1L, "01000000003", "P", SmsReceiptState.claim(NOW).encode());
-        SmsRecptn delivered = row(1L, "01000000004", "S", "done");
-        when(recipients.findRecipientNumbers(1L)).thenReturn(List.of(PHONE, "01000000002", "01000000003", "01000000004"));
-        processor.markBatchRejected(1L);
-        assertThat(pending.getRsltCd()).isEqualTo("F");
-        assertThat(pending.getRsltMsg()).isEqualTo("Dispatch queue saturated");
-        assertThat(List.of(accepted, claimed, delivered)).extracting(SmsRecptn::getRsltCd).containsExactly("P", "P", "S");
     }
 
     @Test void malformedAndImpossibleFutureReceiptsAreQuarantinedAndCannotStarveOtherRows() {

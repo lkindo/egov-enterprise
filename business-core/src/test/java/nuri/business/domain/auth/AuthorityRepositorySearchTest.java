@@ -65,7 +65,7 @@ class AuthorityRepositorySearchTest extends PersistenceTestSupport {
     @Test
     @DisplayName("권한 코드로도 찾힌다 — 목록이 코드 열을 보여 주므로 사용자가 그것을 친다")
     void keywordMatchesAuthorityCode() {
-        Page<Authority> result = authorityRepository.searchAuthorities(null, "GUEST", FIRST_PAGE);
+        Page<Authority> result = authorityRepository.searchAuthorities(null, "guest", FIRST_PAGE);
 
         assertThat(result.getContent()).extracting(Authority::getAuthrtCd)
                 .containsExactly("ROLE_GUEST");
@@ -75,7 +75,7 @@ class AuthorityRepositorySearchTest extends PersistenceTestSupport {
     @DisplayName("searchCondition=1 은 명칭 한정 검색을 유지한다 — 기존 호출 계약 보존")
     void conditionOneKeepsNameOnlyScope() {
         // 코드에만 있는 문자열은 명칭 한정 검색에서 걸리지 않아야 한다.
-        assertThat(authorityRepository.searchAuthorities("1", "GUEST", FIRST_PAGE).getContent())
+        assertThat(authorityRepository.searchAuthorities("1", "guest", FIRST_PAGE).getContent())
                 .isEmpty();
         assertThat(authorityRepository.searchAuthorities("1", "손님", FIRST_PAGE).getContent())
                 .extracting(Authority::getAuthrtCd).containsExactly("ROLE_GUEST");

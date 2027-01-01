@@ -4,10 +4,12 @@ import nuri.foundation.core.response.ApiResponse;
 import nuri.business.service.template.dto.TemplateDto;
 import nuri.business.service.template.TmplatInfoService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -66,14 +68,17 @@ public class TemplateApiController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
                     description = "삭제 성공", useReturnTypeSchema = true),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-                    description = "게시판·커뮤니티 등 다른 기능이 이 템플릿을 참조 중이라 삭제할 수 없음 (code: C014)",
+                    description = "읽은 버전과 다름 (code: C013) 또는 게시판·커뮤니티 등 다른 기능이 이 템플릿을 참조 중이라 삭제할 수 없음 (code: C014)",
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(ref = "#/components/schemas/ApiResponseVoid")))
     })
     @DeleteMapping("/{tmpltId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.template.TemplateApiController#deleteTmplatInfo')")
-    public ResponseEntity<ApiResponse<Void>> deleteTmplatInfo(@PathVariable("tmpltId") String tmpltId) {
-        tmplatInfoService.deleteTmplatInfo(tmpltId);
+    public ResponseEntity<ApiResponse<Void>> deleteTmplatInfo(
+            @PathVariable("tmpltId") String tmpltId,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        tmplatInfoService.deleteTmplatInfo(tmpltId, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

@@ -211,12 +211,30 @@ class TmplatInfoServiceTest {
     void deleteTmplatInfo() {
         authenticate("TEMPLATE_DELETE");
         Template template = Template.builder().tmpltId("TMPLT_001").tmpltNm("n").tmpltSeCd("TMPT01").tmpltPath("/p").useYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(template, "version", 0);
         when(templateRepository.findByIdForUpdate("TMPLT_001")).thenReturn(Optional.of(template));
 
-        tmplatInfoService.deleteTmplatInfo("TMPLT_001");
+        tmplatInfoService.deleteTmplatInfo("TMPLT_001", 0);
 
         verify(templateRepository, times(1)).delete(template);
         verify(templateRepository, never()).deleteById(anyString());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = 1)
+    @DisplayName("템플릿 삭제 - 화면이 읽은 버전이 없거나(400) 낡았으면(409) 지우지 않는다")
+    void deleteTmplatInfo_rejectsMissingOrStaleVersion(Integer read) {
+        authenticate("TEMPLATE_DELETE");
+        Template template = Template.builder().tmpltId("TMPLT_001").tmpltNm("n").tmpltSeCd("TMPT01").tmpltPath("/p").useYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(template, "version", 0);
+        when(templateRepository.findByIdForUpdate("TMPLT_001")).thenReturn(Optional.of(template));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> tmplatInfoService.deleteTmplatInfo("TMPLT_001", read))
+                .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", read == null
+                        ? nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE : nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(templateRepository, never()).delete(any(Template.class));
     }
 
     // 참조 차단 — tb_bbs_master 의 문자열 참조는 DB 가 막지 않는다.
@@ -225,13 +243,14 @@ class TmplatInfoServiceTest {
     void deleteTmplatInfo_blockedWhenReferenced() {
         authenticate("TEMPLATE_DELETE");
         Template template = Template.builder().tmpltId("TMPLT_001").tmpltNm("n").tmpltSeCd("TMPT01").tmpltPath("/p").useYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(template, "version", 0);
         when(templateRepository.findByIdForUpdate("TMPLT_001")).thenReturn(Optional.of(template));
         when(boardReferences.sourceLabel()).thenReturn("게시판");
         when(boardReferences.countReferences("TMPLT_001")).thenReturn(2L);
         when(additionalReferences.sourceLabel()).thenReturn("확장 도메인");
         when(additionalReferences.countReferences("TMPLT_001")).thenReturn(1L);
 
-        assertThatThrownBy(() -> tmplatInfoService.deleteTmplatInfo("TMPLT_001"))
+        assertThatThrownBy(() -> tmplatInfoService.deleteTmplatInfo("TMPLT_001", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE)
                 .hasMessageContaining("게시판 2건")
@@ -244,16 +263,17 @@ class TmplatInfoServiceTest {
     void deleteTmplatInfo_allowedWithoutReferences() {
         authenticate("TEMPLATE_DELETE");
         Template template = Template.builder().tmpltId("TMPLT_002").tmpltNm("n").tmpltSeCd("TMPT01").tmpltPath("/p").useYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(template, "version", 0);
         when(templateRepository.findByIdForUpdate("TMPLT_002")).thenReturn(Optional.of(template));
         when(boardReferences.countReferences("TMPLT_002")).thenReturn(0L);
         when(additionalReferences.countReferences("TMPLT_002")).thenReturn(0L);
 
-        tmplatInfoService.deleteTmplatInfo("TMPLT_002");
+        tmplatInfoService.deleteTmplatInfo("TMPLT_002", 0);
         verify(templateRepository).delete(template);
 
         // 참조 도메인이 base projection 에서 빠진 경우(포트 미등록·null 주입) — 삭제 자체는 막지 않는다.
         TmplatInfoService withoutContributors = new TmplatInfoService(templateRepository, templateMapper, null);
-        withoutContributors.deleteTmplatInfo("TMPLT_002");
+        withoutContributors.deleteTmplatInfo("TMPLT_002", 0);
         verify(templateRepository, times(2)).delete(template);
         verify(boardReferences, never()).sourceLabel();
     }
@@ -313,7 +333,7 @@ class TmplatInfoServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
         authenticate("TEMPLATE_DELETE");
-        assertThatThrownBy(() -> tmplatInfoService.deleteTmplatInfo("NONE"))
+        assertThatThrownBy(() -> tmplatInfoService.deleteTmplatInfo("NONE", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
         verify(templateRepository, never()).delete(any(Template.class));
@@ -330,7 +350,7 @@ class TmplatInfoServiceTest {
             switch (operation) {
                 case "CREATE" -> tmplatInfoService.insertTmplatInfo(request);
                 case "UPDATE" -> tmplatInfoService.updateTmplatInfo("TMPLT_001", request);
-                case "DELETE" -> tmplatInfoService.deleteTmplatInfo("TMPLT_001");
+                case "DELETE" -> tmplatInfoService.deleteTmplatInfo("TMPLT_001", 0);
                 default -> throw new IllegalArgumentException(operation);
             }
         });
@@ -349,7 +369,7 @@ class TmplatInfoServiceTest {
 
         authenticate();
         assertDenied(() -> tmplatInfoService.updateTmplatInfo("TMPLT_001", request));
-        assertDenied(() -> tmplatInfoService.deleteTmplatInfo("TMPLT_001"));
+        assertDenied(() -> tmplatInfoService.deleteTmplatInfo("TMPLT_001", 0));
         verifyNoInteractions(templateRepository, templateMapper, boardReferences, additionalReferences);
         assertThat(existing.getTmpltNm()).isEqualTo("Original");
 
@@ -360,7 +380,7 @@ class TmplatInfoServiceTest {
         assertThat(existing.getFrstRgtrId()).isEqualTo("foreign-creator");
 
         authenticate("TEMPLATE_DELETE");
-        tmplatInfoService.deleteTmplatInfo(existing.getTmpltId());
+        tmplatInfoService.deleteTmplatInfo(existing.getTmpltId(), 0);
         verify(templateRepository).delete(existing);
         verify(boardReferences).countReferences("TMPLT_001");
         verify(additionalReferences).countReferences("TMPLT_001");

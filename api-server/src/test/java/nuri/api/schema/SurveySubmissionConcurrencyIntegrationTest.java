@@ -259,6 +259,17 @@ class SurveySubmissionConcurrencyIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=?", Integer.class, survey)).isEqualTo(4);
     }
 
+    /** 상태를 고르면 명세로, 안 고르면 다른 질의로 찾던 때에는 같은 검색어가 화면 조건에 따라 달리 나왔다. */
+    @Test
+    void surveyTitleSearchIgnoresCaseWithAndWithoutAStatusFilter() {
+        jdbc.update("UPDATE tb_srvy_info SET srvy_ttl=? WHERE srvy_sn=?", "Alpha " + survey, survey);
+        authenticateEditor();
+        for (String status : new String[] {null, "ACTIVE"}) {
+            assertThat(editor.getSurveyList("aLPHA " + survey, status, null, PageRequest.of(0, 10)).getContent())
+                    .extracting(SurveyInfoDto::getSrvySn).containsExactly(survey);
+        }
+    }
+
     @Test
     void statisticsKeepOneSnapshotWhenASubmissionIsCancelled() {
         String author = cancellationUser("A");
@@ -398,7 +409,7 @@ class SurveySubmissionConcurrencyIntegrationTest {
                     .srvyTtl("동시 제출 검증").srvyBgngYmd("20000101").srvyEndYmd("29991231").rlsYn("N")
                     .version(jdbc.queryForObject("SELECT version FROM tb_srvy_info WHERE srvy_sn=?", Integer.class, survey)).build());
             // 전체 설문 삭제는 응답을 함께 정리하는 기존 명시적 정책을 보존한다.
-            case SURVEY_DELETE -> editor.deleteSurvey(survey);
+            case SURVEY_DELETE -> editor.deleteSurvey(survey, surveyVersion());
         }
         return "edited";
     }

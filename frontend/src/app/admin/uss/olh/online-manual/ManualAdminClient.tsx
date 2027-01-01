@@ -241,6 +241,11 @@ export default function ManualAdminClient({
 
   const handleDelete = async (manual: ManualDto) => {
     if (!manual.onlnMnlSn || savePendingRef.current || deletePendingRef.current) return;
+    const { version } = manual;
+    if (typeof version !== 'number') {
+      toast('매뉴얼 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      return;
+    }
     deletePendingRef.current = true;
     const manualId = manual.onlnMnlSn;
     setDeletingManualId(manualId);
@@ -255,11 +260,12 @@ export default function ManualAdminClient({
       });
       if (!ok) return;
 
-      await manualAdminService.deleteManual(manualId);
+      await manualAdminService.deleteManual(manualId, version);
       toast(`'${manual.onlnMnlNm}' 매뉴얼을 삭제했습니다.`, 'success');
       refetch();
       void queryClient.invalidateQueries({ queryKey: helpKeys.listRoot });
     } catch (err) {
+      if (isConflictError(err)) void refetch();
       toast(failureMessage(err, '삭제에 실패했습니다.'), 'error');
     } finally {
       deletePendingRef.current = false;

@@ -61,18 +61,18 @@ describe('generated admin boundary wave 4', () => {
     await popupAdminService.getPopup(2);
     await popupAdminService.createPopup({ popupTtlNm: popup.popupTtlNm });
     await popupAdminService.updatePopup(2, { popupTtlNm: popup.popupTtlNm });
-    await popupAdminService.deletePopup(2);
+    await popupAdminService.deletePopup(2, 1);
 
     await hpcmAdminService.getHpcmList({ page: 1, size: 10, searchWrd: '정의' });
     await hpcmAdminService.getHpcm(3);
     await hpcmAdminService.createHpcm(hpcm);
     await hpcmAdminService.updateHpcm(3, hpcm);
-    await hpcmAdminService.deleteHpcm(3);
+    await hpcmAdminService.deleteHpcm(3, 1);
 
     await loginPolicyAdminService.getLoginPolicyList({ page: 1, size: 20, searchWrd: '홍길동' });
     await loginPolicyAdminService.getLoginPolicy('USER01');
     await loginPolicyAdminService.saveLoginPolicy('USER01', { lmtYn: 'Y' });
-    await loginPolicyAdminService.deleteLoginPolicy('USER01');
+    await loginPolicyAdminService.deleteLoginPolicy('USER01', 1);
 
     await boardAdminService.createBoardMaster(board);
     await boardAdminService.updateBoardMaster('BBSMSTR_1', {

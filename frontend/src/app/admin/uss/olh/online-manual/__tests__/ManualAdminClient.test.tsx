@@ -331,6 +331,7 @@ describe('ManualAdminClient form validation', () => {
       onlnMnlDfn: '/manual/delete-cross',
       onlnMnlExpln: '삭제 중 보존 설명',
       onlnMnlSeCd: 'GNR',
+      version: 3,
     }];
     const pending = deferred<void>();
     mocks.deleteManual.mockReturnValueOnce(pending.promise);
@@ -378,6 +379,7 @@ describe('ManualAdminClient form validation', () => {
       onlnMnlDfn: '/manual/delete',
       onlnMnlExpln: '삭제 대상',
       onlnMnlSeCd: 'GNR',
+      version: 3,
     }];
     const pending = deferred<void>();
     mocks.deleteManual.mockReturnValueOnce(pending.promise);
@@ -390,7 +392,7 @@ describe('ManualAdminClient form validation', () => {
     });
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mocks.deleteManual).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.deleteManual).toHaveBeenCalledWith(7, 3));
     const pendingButton = screen.getByRole('button', { name: '삭제 대상 매뉴얼 삭제 중…' });
     expect(pendingButton).toBeDisabled();
     expect(pendingButton).toHaveAttribute('aria-busy', 'true');

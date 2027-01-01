@@ -149,12 +149,13 @@ class CommunityApiControllerTest {
     @Test
     @DisplayName("커뮤니티 삭제")
     void deleteCommunity() throws Exception {
-        doNothing().when(communityService).deleteCommunity(101L, "user");
+        doNothing().when(communityService).deleteCommunity(101L, "user", 2);
 
-        mockMvc.perform(delete("/api/v1/admin/content/community/101")
+        mockMvc.perform(delete("/api/v1/admin/content/community/101").param("version", "2")
                         .with(SecurityMockMvcRequestPostProcessors.user(nuri.business.support.AuthorizationTestPrincipal.principal("user", "user", "ADMIN"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+        org.mockito.Mockito.verify(communityService).deleteCommunity(101L, "user", 2);
     }
 
     // ─── 멤버십 ────────────────────────────────────────────────────────

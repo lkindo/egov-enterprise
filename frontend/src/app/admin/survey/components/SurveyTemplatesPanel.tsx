@@ -167,7 +167,7 @@ export default function SurveyTemplatesPanel() {
   });
 
   const remove = useMutation({
-    mutationFn: (srvyTmpltSn: number) => surveyAdminService.deleteTemplate(srvyTmpltSn),
+    mutationFn: (target: { srvyTmpltSn: number; version: number }) => surveyAdminService.deleteTemplate(target.srvyTmpltSn, target.version),
     onSuccess: () => {
       setError(null);
       invalidate();
@@ -187,8 +187,12 @@ export default function SurveyTemplatesPanel() {
    * 되돌릴 수 없이 사라졌다(쓰이는 템플릿은 서버가 건수를 밝혀 거부한다).
    * 잠금은 확인 대화보다 먼저 건다 — 확인이 떠 있는 동안 같은 tick 의 두 번째 클릭이 또 확인을 띄우지 않는다.
    */
-  const beginDelete = async (srvyTmpltSn: number, label: string) => {
+  const beginDelete = async (srvyTmpltSn: number, version: number | undefined, label: string) => {
     if (deletePendingRef.current || editPendingRef.current || createPendingRef.current) return;
+    if (typeof version !== 'number') {
+      setError('템플릿 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.');
+      return;
+    }
     deletePendingRef.current = true;
     const approved = await confirm({
       title: '설문 템플릿 삭제',
@@ -202,7 +206,7 @@ export default function SurveyTemplatesPanel() {
     }
     setDeletingTemplate(srvyTmpltSn);
     setError(null);
-    remove.mutate(srvyTmpltSn);
+    remove.mutate({ srvyTmpltSn, version });
   };
 
   const beginEdit = async (srvyTmpltSn: number) => {
@@ -407,7 +411,7 @@ export default function SurveyTemplatesPanel() {
                 aria-busy={deletingTemplate === t.srvyTmpltSn}
                 disabled={deletingTemplate !== null || loadingTemplate !== null || create.isPending || editing?.srvyTmpltSn === t.srvyTmpltSn}
                 className="text-destructive-emphasis hover:bg-destructive/10 shrink-0"
-                onClick={() => { if (t.srvyTmpltSn) void beginDelete(t.srvyTmpltSn, String(t.srvyTmpltExpln || t.srvyTmpltSn)); }}
+                onClick={() => { if (t.srvyTmpltSn) void beginDelete(t.srvyTmpltSn, t.version, String(t.srvyTmpltExpln || t.srvyTmpltSn)); }}
               >
                 {deletingTemplate === t.srvyTmpltSn
                   ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

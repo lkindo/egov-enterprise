@@ -19,6 +19,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 @RequiredArgsConstructor
@@ -81,7 +82,7 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         }
 
         String namePattern = (searchWrd != null && !searchWrd.isEmpty())
-                ? "%" + LikePatterns.literal(searchWrd) + "%"
+                ? "%" + LikePatterns.literal(searchWrd.toLowerCase(Locale.ROOT)) + "%"
                 : null;
         String compactFrom = null;
         String compactTo = null;
@@ -104,7 +105,7 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         if (namePattern != null) {
             @SuppressWarnings("unchecked")
             Join<UserLog, User> userJoin = (Join<UserLog, User>) userFetch;
-            predicates.add(cb.like(userJoin.get("userNm"), namePattern, LikePatterns.ESCAPE));
+            predicates.add(cb.like(cb.lower(userJoin.get("userNm")), namePattern, LikePatterns.ESCAPE));
         }
 
         // 발생일자 범위 조건
@@ -136,7 +137,7 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         List<Predicate> countPredicates = new ArrayList<>();
         if (namePattern != null) {
             Join<UserLog, User> countUserJoin = countRoot.join("vnUserMaster", JoinType.LEFT);
-            countPredicates.add(cb.like(countUserJoin.get("userNm"), namePattern, LikePatterns.ESCAPE));
+            countPredicates.add(cb.like(cb.lower(countUserJoin.get("userNm")), namePattern, LikePatterns.ESCAPE));
         }
         if (compactFrom != null) {
             countPredicates.add(cb.between(countRoot.get("ocrnYmd"), compactFrom, compactTo));

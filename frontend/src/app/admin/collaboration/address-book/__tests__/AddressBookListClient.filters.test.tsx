@@ -14,7 +14,11 @@ vi.mock('@/contexts/AuthContext', () => ({
   }),
 }));
 vi.mock('@/services/business/user/addressbook/AddressbookUserService', () => ({
-  addressbookUserService: { getAddressBooks: mocks.getAddressBooks, deleteAddressBook: mocks.deleteAddressBook },
+  addressbookUserService: {
+    getAddressBooks: mocks.getAddressBooks,
+    getAddressBook: async () => ({ adbkNm: '주소록', editToken: 'token' }),
+    deleteAddressBook: mocks.deleteAddressBook,
+  },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn().mockResolvedValue(true) }));

@@ -107,13 +107,13 @@ public class SurveyApiControllerTest extends BaseControllerTest {
 
     @Test
     public void deleteTemplate_ShouldSucceed() throws Exception {
-        doNothing().when(surveyService).deleteTmplat(101L);
+        doNothing().when(surveyService).deleteTmplat(101L, 2);
 
-        mockMvc.perform(delete("/api/v1/admin/system/surveys/templates/101"))
+        mockMvc.perform(delete("/api/v1/admin/system/surveys/templates/101").param("version", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        verify(surveyService, times(1)).deleteTmplat(101L);
+        verify(surveyService, times(1)).deleteTmplat(101L, 2);
     }
 
     // --- Survey Info ---
@@ -231,13 +231,13 @@ public class SurveyApiControllerTest extends BaseControllerTest {
 
     @Test
     public void deleteSurvey_ShouldSucceed() throws Exception {
-        doNothing().when(surveyService).deleteSurvey(201L);
+        doNothing().when(surveyService).deleteSurvey(201L, 3);
 
-        mockMvc.perform(delete("/api/v1/admin/system/surveys/201"))
+        mockMvc.perform(delete("/api/v1/admin/system/surveys/201").param("version", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        verify(surveyService, times(1)).deleteSurvey(201L);
+        verify(surveyService, times(1)).deleteSurvey(201L, 3);
     }
 
     // --- Questions ---

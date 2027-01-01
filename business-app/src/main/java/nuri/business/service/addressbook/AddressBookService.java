@@ -129,10 +129,7 @@ public class AddressBookService {
         // 잠금만으로는 앞선 조회에서 만들어진 오래된 전체 구성원 목록을 판별할 수 없다.
         // 잠금을 얻은 뒤 현재 상태와 요청의 조회 토큰을 비교하고, 충돌이면 어떤 필드도 바꾸지 않는다.
         List<AddressBookUser> existingUsers = addressBookUserRepository.findByAdbkSn(dto.getAdbkSn());
-        if (!Objects.equals(createEditToken(entity, existingUsers), dto.getEditToken())) {
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "주소록이 변경되었습니다. 최신 내용을 확인한 뒤 변경을 다시 적용해 주세요.");
-        }
+        assertEditToken(entity, existingUsers, dto.getEditToken());
 
         // 수정 API 는 삭제(사용 중지)를 대행하지 않는다 — 삭제는 ADBK_DELETE 인가 경계(DELETE)만 처리한다.
         String useYn = entity.getUseYn();
@@ -227,10 +224,12 @@ public class AddressBookService {
     }
 
     @Transactional
-    public void deleteAddressBook(Long adbkSn) {
+    public void deleteAddressBook(Long adbkSn, String editToken) {
         AddressBook entity = addressBookRepository.findByIdForUpdate(adbkSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "삭제할 주소록이 존재하지 않습니다."));
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_DELETE_ALL"); // [IDOR] 소유자/관리자만 삭제(PII)
+        assertInUse(entity);
+        assertEditToken(entity, addressBookUserRepository.findByAdbkSn(adbkSn), editToken);
 
         entity.update(entity.getAdbkNm(), entity.getRlsScopeCd(), "N");
     }
@@ -253,6 +252,14 @@ public class AddressBookService {
 
         return addressBookRepository.searchAddressBookUserSelections(normalizedSearchWrd, cappedPageable)
                 .map(res -> new AddressBookUserSelectionDto(res.getEsntlId(), res.getUserNm(), res.getOgnzNm()));
+    }
+
+    /** 상세를 읽은 뒤 주소록이나 구성원이 바뀌었으면 고치거나 지우지 않는다. */
+    private void assertEditToken(AddressBook entity, List<AddressBookUser> users, String editToken) {
+        if (!Objects.equals(createEditToken(entity, users), editToken)) {
+            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
+                    "주소록이 변경되었습니다. 최신 내용을 확인한 뒤 변경을 다시 적용해 주세요.");
+        }
     }
 
     /** 삭제는 use_yn 을 끄는 논리 삭제다. 목록에서 사라진 주소록을 번호로 다시 열거나 고치지 않는다. */

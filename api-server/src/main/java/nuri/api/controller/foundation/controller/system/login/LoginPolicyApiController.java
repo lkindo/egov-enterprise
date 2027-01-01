@@ -1,6 +1,7 @@
 package nuri.api.controller.foundation.controller.system.login;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.domain.common.BaseSearchDto;
@@ -106,13 +107,16 @@ public class LoginPolicyApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "로그인 정책 삭제")
+    @Operation(summary = "로그인 정책 삭제", description = "정책이 이미 없으면 아무 일도 하지 않습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @nuri.foundation.core.annotation.SensitiveOperation("로그인 정책 삭제")
     @DeleteMapping("/{userId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController#deleteLoginPolicy')")
     public ResponseEntity<ApiResponse<Void>> deleteLoginPolicy(
-            @PathVariable("userId") String userId) {
-        LoginPolicyDto dto = LoginPolicyDto.builder().userId(userId).build();
+            @PathVariable("userId") String userId,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        LoginPolicyDto dto = LoginPolicyDto.builder().userId(userId).version(version).build();
         loginPolicyManageService.deleteLoginPolicy(dto);
         return ResponseEntity.ok(ApiResponse.success(null));
     }

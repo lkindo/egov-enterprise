@@ -11,8 +11,6 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface LoginLogRepository extends JpaRepository<LoginLog, Long>, LoginLogRepositoryCustom {
-        java.util.List<LoginLog> findTop100ByOrderByCrtDtDesc();
-
         /**
          * 일별 성공 로그인 통계. 실패(Y)와 결과 미상(NULL)은 로그인 이력에 남기되 집계에서 제외한다.
          *

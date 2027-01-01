@@ -153,7 +153,7 @@ describe('SurveyTemplatesPanel validation contract', () => {
 
   it('템플릿 삭제 확인을 거부하면 요청을 보내지 않고 잠금을 푼다', async () => {
     mocked.getTemplateList.mockResolvedValue({
-      list: [{ srvyTmpltSn: 101, srvyTmpltTypeCd: 'TYPE_A', srvyTmpltExpln: '기본 템플릿', frstRgtrId: 'admin', crtDt: '2026-08-06T00:00:00' }],
+      list: [{ srvyTmpltSn: 101, srvyTmpltTypeCd: 'TYPE_A', srvyTmpltExpln: '기본 템플릿', frstRgtrId: 'admin', crtDt: '2026-08-06T00:00:00', version: 2 }],
       total: 1, page: 1, size: 50, totalPage: 1,
     });
     confirmMock.mockResolvedValue(false);
@@ -177,6 +177,7 @@ describe('SurveyTemplatesPanel validation contract', () => {
         srvyTmpltExpln: '기본 템플릿',
         frstRgtrId: 'admin',
         crtDt: '2026-08-06T00:00:00',
+        version: 2,
       }],
       total: 1,
       page: 1,
@@ -197,6 +198,7 @@ describe('SurveyTemplatesPanel validation contract', () => {
     });
 
     await waitFor(() => expect(mocked.deleteTemplate).toHaveBeenCalledTimes(1));
+    expect(mocked.deleteTemplate).toHaveBeenCalledWith(101, 2);
     // [2026-10-01] 삭제 전에 대상을 밝혀 한 번만 확인한다 — 종전에는 확인 없이 곧바로 요청이 나갔다.
     expect(confirmMock).toHaveBeenCalledTimes(1);
     expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({

@@ -75,10 +75,10 @@ public class AuthorityRepositoryImpl implements AuthorityRepositoryCustom {
         }
 
         if ("1".equals(searchCondition)) {
-            return authority.authrtNm.contains(searchKeyword);
+            return authority.authrtNm.containsIgnoreCase(searchKeyword);
         }
 
-        return authority.authrtCd.contains(searchKeyword)
-                .or(authority.authrtNm.contains(searchKeyword));
+        return authority.authrtCd.containsIgnoreCase(searchKeyword)
+                .or(authority.authrtNm.containsIgnoreCase(searchKeyword));
     }
 }

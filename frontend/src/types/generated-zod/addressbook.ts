@@ -93,6 +93,11 @@ export const PageResponseAddressBookUserSelectionDtoSchema = /*#__PURE__*/ (() =
 }))();
 export type PageResponseAddressBookUserSelectionDto = z.infer<typeof PageResponseAddressBookUserSelectionDtoSchema>;
 
+export const AddressBookDeleteRequestSchema = /*#__PURE__*/ (() => z.object({
+  editToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")),
+}))();
+export type AddressBookDeleteRequest = z.infer<typeof AddressBookDeleteRequestSchema>;
+
 export const AddressBookDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   adbkSn: z.number().int().optional(),
   editToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")).optional(),
@@ -248,4 +253,12 @@ export const PageResponseAddressBookUserSelectionDtoResponseSchema = /*#__PURE__
   page: z.number().int(),
   size: z.number().int(),
   totalPage: z.number().int(),
+}))();
+
+export const AddressBookDeleteRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  editToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")),
+}))();
+
+export const AddressBookDeleteRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  editToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")),
 }))();

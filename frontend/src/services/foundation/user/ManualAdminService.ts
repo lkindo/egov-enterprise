@@ -79,8 +79,8 @@ class ManualAdminService extends ApiService {
     });
   }
 
-  async deleteManual(onlnMnlSn: number, config?: AxiosRequestConfig): Promise<void> {
-    return this.executeGenerated(deleteManualOperation, { path: { onlnMnlSn }, config });
+  async deleteManual(onlnMnlSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
+    return this.executeGenerated(deleteManualOperation, { path: { onlnMnlSn }, query: { version }, config });
   }
 }
 

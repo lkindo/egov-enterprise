@@ -72,6 +72,8 @@ class CommunityTemplateIntegrityIntegrationTest {
         assertThat(countCommunities()).isZero();
         jdbc.update("UPDATE tb_tmplt_info SET use_yn='Y' WHERE tmplt_id=?", id);
         long community = communities.createCommunity("fixture", request(id)).getCmntySn();
+        assertThat(communities.getCommunityList(null, id.toLowerCase(java.util.Locale.ROOT), org.springframework.data.domain.PageRequest.of(0, 10))
+                .getContent()).extracting(CommunityDto::getCmntySn).containsExactly(community);
         jdbc.update("UPDATE tb_tmplt_info SET use_yn='N' WHERE tmplt_id=?", id);
         var same = request(id);
         same.setCmntySn(community);
@@ -79,7 +81,7 @@ class CommunityTemplateIntegrityIntegrationTest {
         same.setVersion(communities.getCommunity(community).getVersion());
         communities.updateCommunity("fixture", same);
         assertThat(jdbc.queryForObject("SELECT cmnty_intro_cn FROM tb_cmnty_info WHERE cmnty_sn=?", String.class, community)).isEqualTo("정정");
-        communities.deleteCommunity(community, "fixture");
+        communities.deleteCommunity(community, "fixture", communities.getCommunity(community).getVersion());
         assertThatThrownBy(() -> deleteTemplateWithPermission(id)).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
         same.setTmpltId(null);
@@ -126,6 +128,7 @@ class CommunityTemplateIntegrityIntegrationTest {
     @Test void logicalDeletionCannotRestoreTemplateReferenceFromAStaleCommunitySnapshot() throws Exception {
         long community = communities.createCommunity("fixture", request(id)).getCmntySn();
         String application = "community-close-" + id;
+        Integer version = communities.getCommunity(community).getVersion();
         try (var executor = Executors.newSingleThreadExecutor(); var blocker = dataSource.getConnection()) {
             blocker.setAutoCommit(false);
             try (var change = blocker.prepareStatement("UPDATE tb_cmnty_info SET tmplt_id=NULL WHERE cmnty_sn=?")) {
@@ -135,7 +138,7 @@ class CommunityTemplateIntegrityIntegrationTest {
             var pending = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                 authenticate();
                 VendorTestSql.nameSession(jdbc, application);
-                communities.deleteCommunity(community, "fixture");
+                communities.deleteCommunity(community, "fixture", version);
             }));
             try {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
@@ -161,7 +164,7 @@ class CommunityTemplateIntegrityIntegrationTest {
         context.setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
         try {
             SecurityContextHolder.setContext(context);
-            templates.deleteTmplatInfo(templateId);
+            templates.deleteTmplatInfo(templateId, jdbc.queryForObject("SELECT version FROM tb_tmplt_info WHERE tmplt_id=?", Integer.class, templateId));
         } finally {
             SecurityContextHolder.setContext(previousContext);
         }

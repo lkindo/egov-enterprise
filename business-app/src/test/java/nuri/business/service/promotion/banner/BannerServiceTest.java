@@ -316,10 +316,11 @@ class BannerServiceTest {
         // given
         Long bnrSn = 1L;
         Banner existing = Banner.builder().bnrSn(bnrSn).bnrNm("Delete me").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
         given(bannerRepository.findById(bnrSn)).willReturn(Optional.of(existing));
 
         // when
-        bannerService.deleteBanner(bnrSn);
+        bannerService.deleteBanner(bnrSn, 0);
 
         // then
         verify(bannerRepository, times(1)).delete(existing);
@@ -330,14 +331,33 @@ class BannerServiceTest {
     void deleteBanner_flushesAndReleasesAttachmentWhenPresent() {
         authenticate("BANNER_DELETE");
         Banner existing = Banner.builder().bnrSn(2L).bnrNm("With image").atchFileSn(601L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
         given(bannerRepository.findById(2L)).willReturn(Optional.of(existing));
 
-        bannerService.deleteBanner(2L);
+        bannerService.deleteBanner(2L, 0);
 
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(bannerRepository, attachmentAssignmentPolicy);
         inOrder.verify(bannerRepository).delete(existing);
         inOrder.verify(bannerRepository).flush();
         inOrder.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(601L);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = 1)
+    @DisplayName("배너 삭제 - 화면이 읽은 버전이 없거나(400) 낡았으면(409) 지우지 않는다")
+    void deleteBanner_rejectsMissingOrStaleVersion(Integer read) {
+        authenticate("BANNER_DELETE");
+        Banner existing = Banner.builder().bnrSn(1L).bnrNm("Keep me").atchFileSn(601L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
+        given(bannerRepository.findById(1L)).willReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> bannerService.deleteBanner(1L, read))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", read == null
+                        ? CommonErrorCode.INVALID_INPUT_VALUE : CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(bannerRepository, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any());
+        verify(attachmentAssignmentPolicy, org.mockito.Mockito.never()).releaseIfUnreferenced(any());
     }
 
     @Test
@@ -346,7 +366,7 @@ class BannerServiceTest {
         authenticate("BANNER_DELETE");
         given(bannerRepository.findById(99L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> bannerService.deleteBanner(99L))
+        assertThatThrownBy(() -> bannerService.deleteBanner(99L, 0))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
         verify(bannerRepository, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any());
@@ -399,7 +419,7 @@ class BannerServiceTest {
             switch (operation) {
                 case "CREATE" -> bannerService.insertBanner(request);
                 case "UPDATE" -> bannerService.updateBanner(request);
-                case "DELETE" -> bannerService.deleteBanner(1L);
+                case "DELETE" -> bannerService.deleteBanner(1L, 0);
                 default -> throw new IllegalArgumentException(operation);
             }
         });
@@ -416,7 +436,7 @@ class BannerServiceTest {
 
         authenticate();
         assertDenied(() -> bannerService.updateBanner(request));
-        assertDenied(() -> bannerService.deleteBanner(1L));
+        assertDenied(() -> bannerService.deleteBanner(1L, 0));
         verifyNoInteractions(bannerRepository, attachmentAssignmentPolicy);
         assertThat(existing.getBnrNm()).isEqualTo("Original");
 
@@ -427,7 +447,7 @@ class BannerServiceTest {
         assertThat(existing.getFrstRgtrId()).isEqualTo("foreign-creator");
 
         authenticate("BANNER_DELETE");
-        bannerService.deleteBanner(existing.getBnrSn());
+        bannerService.deleteBanner(existing.getBnrSn(), 0);
         verify(bannerRepository).delete(existing);
     }
 
@@ -531,8 +551,9 @@ class BannerServiceTest {
 
         authenticate("BANNER_DELETE");
         Banner noAttachment = Banner.builder().bnrSn(6L).bnrNm("NoFile").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(noAttachment, "version", 0);
         given(bannerRepository.findById(6L)).willReturn(Optional.of(noAttachment));
-        bannerService.deleteBanner(6L);
+        bannerService.deleteBanner(6L, 0);
         verify(bannerRepository).delete(noAttachment);
         verify(bannerRepository, org.mockito.Mockito.never()).flush();
         verify(attachmentAssignmentPolicy, org.mockito.Mockito.never()).releaseIfUnreferenced(any());

@@ -78,7 +78,6 @@ class SmsReceiptReconcilerTest {
         verify(lock).runExclusive(eq(SmsReceiptReconciler.LOCK_NAME),
                 ArgumentMatchers.<Consumer<DistributedSchedulerLock.LockLease>>any());
         verify(processor, never()).reconcilePendingNow(any());
-        verify(processor, never()).reconcilePending();
     }
 
     @Test

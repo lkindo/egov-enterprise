@@ -167,14 +167,10 @@ public class SmsAsyncProcessor {
                 });
     }
 
-    /** Bounded candidates and elapsed start budget; the current in-flight query also has an HTTP timeout. */
-    @Async("taskExecutor")
-    public CompletableFuture<Void> reconcilePending() {
-        reconcilePendingNow(() -> true);
-        return CompletableFuture.completedFuture(null);
-    }
-
-    /** Executes receipt reconciliation on the caller thread so cluster locks remain held until completion. */
+    /**
+     * Executes receipt reconciliation on the caller thread so cluster locks remain held until completion.
+     * Bounded candidates and elapsed start budget; the current in-flight query also has an HTTP timeout.
+     */
     public void reconcilePendingNow(BooleanSupplier shouldContinue) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         List<SmsRecptn> candidates = smsRecptnRepository.findPendingDeliveryReceipts(
@@ -323,17 +319,6 @@ public class SmsAsyncProcessor {
         publishNotice("SMS_DELIVERY_EXHAUSTED:", transmission, sender, "문자 발송 처리 중단",
                 "재시도 한도에 도달했습니다. 문자 관리에서 수신자별 결과를 확인해 주세요. "
                         + "결과가 미확정인 문자는 다시 보내지 마세요. 미시도 건은 관리자 재처리 여부를 먼저 확인해 주세요.");
-    }
-
-    /** Queue rejection is a failure only before any worker claimed the POST; accepted receipts stay P. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markBatchRejected(Long smsTrsmSn) {
-        boundRecipientLockWait();
-        for (String recipient : smsRecptnRepository.findRecipientNumbers(smsTrsmSn)) {
-            lockedRecipient(smsTrsmSn, recipient)
-                    .filter(SmsAsyncProcessor::isUnclaimedPending)
-                    .ifPresent(row -> row.updateResult("F", "Dispatch queue saturated"));
-        }
     }
 
     private void publishNotice(String keyPrefix, long smsTrsmSn, String recipientEsntlId, String title, String content) {

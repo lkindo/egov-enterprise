@@ -457,58 +457,25 @@ class MenuServiceTest {
         List<MenuDto> menus = menuService.getAllMenus();
         assertThat(menus).extracting(MenuDto::getChkURL).containsExactly("/admin/system/menus", "#", "#");
         // 관리 목록도 같은 저장소 순서와 경로 계산을 쓴다.
-        assertThat(menuService.selectMenuManageList(new nuri.business.domain.common.BaseSearchDto()))
+        assertThat(menuService.selectMenuManagePage(new nuri.business.domain.common.BaseSearchDto()).getContent())
                 .extracting(MenuDto::getMenuNo, MenuDto::getChkURL)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(1L, "/admin/system/menus"),
                         org.assertj.core.groups.Tuple.tuple(2L, "#"), org.assertj.core.groups.Tuple.tuple(3L, "#"));
     }
 
     @Test
-    @DisplayName("selectMenuManageList / TotCnt 는 1-based 페이징과 키워드 검색을 적용한다")
-    void selectMenuManageList_appliesPagingAndSearchKeyword() {
+    @DisplayName("selectMenuManagePage 는 1-based 페이징과 키워드 검색을 적용하고 건수를 따로 세지 않는다")
+    void selectMenuManagePage_appliesPagingAndSearchKeyword() {
         Menu menu = Menu.builder().menuSn(10L).menuNm("공지사항").modernRoute("/boards").build();
         nuri.business.domain.common.BaseSearchDto blankSearch = new nuri.business.domain.common.BaseSearchDto();
         blankSearch.setPage(2);
         blankSearch.setSize(25);
         blankSearch.setSearchKeyword("   ");
-        when(menuRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
-                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(menu)));
-        when(menuRepository.count()).thenReturn(31L);
-
-        List<MenuDto> blankList = menuService.selectMenuManageList(blankSearch);
-        int blankTotal = menuService.selectMenuManageListTotCnt(blankSearch);
-
         org.springframework.data.domain.Pageable expectedPageable = org.springframework.data.domain.PageRequest.of(
                 1, 25, org.springframework.data.domain.Sort.by(
                         org.springframework.data.domain.Sort.Order.asc("upMenuSn"),
                         org.springframework.data.domain.Sort.Order.asc("menuOrdr"),
                         org.springframework.data.domain.Sort.Order.asc("menuSn")));
-        verify(menuRepository).findAll(expectedPageable);
-        verify(menuRepository).count();
-        assertThat(blankList).extracting(MenuDto::getMenuNo).containsExactly(10L);
-        assertThat(blankTotal).isEqualTo(31);
-
-        nuri.business.domain.common.BaseSearchDto keywordSearch = new nuri.business.domain.common.BaseSearchDto();
-        keywordSearch.setPage(1);
-        keywordSearch.setSize(10);
-        keywordSearch.setSearchKeyword("  공지  ");
-        when(menuRepository.findByMenuNmContainingIgnoreCase(eq("공지"), any(org.springframework.data.domain.Pageable.class)))
-                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(menu)));
-        when(menuRepository.countByMenuNmContainingIgnoreCase("공지")).thenReturn(1L);
-
-        List<MenuDto> filteredList = menuService.selectMenuManageList(keywordSearch);
-        int filteredTotal = menuService.selectMenuManageListTotCnt(keywordSearch);
-
-        verify(menuRepository).findByMenuNmContainingIgnoreCase("공지", keywordSearch.toPageable(
-                org.springframework.data.domain.Sort.by(
-                        org.springframework.data.domain.Sort.Order.asc("upMenuSn"),
-                        org.springframework.data.domain.Sort.Order.asc("menuOrdr"),
-                        org.springframework.data.domain.Sort.Order.asc("menuSn"))));
-        verify(menuRepository).countByMenuNmContainingIgnoreCase("공지");
-        assertThat(filteredList).extracting(MenuDto::getMenuNo).containsExactly(10L);
-        assertThat(filteredTotal).isEqualTo(1);
-
-        clearInvocations(menuRepository);
         when(menuRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(menu), expectedPageable, 60L));
         var page = menuService.selectMenuManagePage(blankSearch);
@@ -516,6 +483,22 @@ class MenuServiceTest {
         verify(menuRepository, never()).count();
         assertThat(page.getContent()).extracting(MenuDto::getMenuNo).containsExactly(10L);
         assertThat(page.getTotalElements()).isEqualTo(60L);
+
+        nuri.business.domain.common.BaseSearchDto keywordSearch = new nuri.business.domain.common.BaseSearchDto();
+        keywordSearch.setPage(1);
+        keywordSearch.setSize(10);
+        keywordSearch.setSearchKeyword("  공지  ");
+        when(menuRepository.findByMenuNmContainingIgnoreCase(eq("공지"), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(menu)));
+
+        var filtered = menuService.selectMenuManagePage(keywordSearch);
+
+        verify(menuRepository).findByMenuNmContainingIgnoreCase("공지", keywordSearch.toPageable(
+                org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Order.asc("upMenuSn"),
+                        org.springframework.data.domain.Sort.Order.asc("menuOrdr"),
+                        org.springframework.data.domain.Sort.Order.asc("menuSn"))));
+        assertThat(filtered.getContent()).extracting(MenuDto::getMenuNo).containsExactly(10L);
     }
 
     @Test

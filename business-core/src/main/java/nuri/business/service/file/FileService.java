@@ -779,10 +779,6 @@ public class FileService extends BaseAbstractService {
 
     private record DeletionCandidate(UUID detailId, String storedFilename, String storagePath) {}
 
-    public FileDto getFileDetail(Long atchFileSn, Integer fileSn) {
-        return readSupport.getDetail(atchFileSn, fileSn, this::convertToDto);
-    }
-
     /** 파일 수정 (추가 업로드) */
     @Transactional(propagation = Propagation.SUPPORTS)
     public void updateFiles(Long atchFileSn, List<MultipartFile> files) throws IOException {

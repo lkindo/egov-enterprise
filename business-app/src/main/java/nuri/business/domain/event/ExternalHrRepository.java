@@ -14,8 +14,8 @@ public interface ExternalHrRepository extends JpaRepository<ExternalHr, External
     Page<ExternalHr> findByEvntSn(Long evntSn, Pageable pageable);
 
     /** 성명 부분일치 검색(페이징). 목록 API 표준(PageResponse) 대응. */
-    Page<ExternalHr> findByOtsdHrNmContaining(String name, Pageable pageable);
+    Page<ExternalHr> findByOtsdHrNmContainingIgnoreCase(String name, Pageable pageable);
 
     /** 행사별 성명 부분일치 검색(페이징). */
-    Page<ExternalHr> findByEvntSnAndOtsdHrNmContaining(Long evntSn, String name, Pageable pageable);
+    Page<ExternalHr> findByEvntSnAndOtsdHrNmContainingIgnoreCase(Long evntSn, String name, Pageable pageable);
 }

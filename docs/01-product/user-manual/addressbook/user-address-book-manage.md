@@ -41,7 +41,7 @@ keywords:
 | 목록 조회 | `ADBK_READ` | `GET /api/v1/address-books` (`200`) | 본인(`wrterId`) 목록만 `adbkSn DESC` 순으로 조회됩니다. |
 | 상세 조회 | 작성자 또는 `ADBK_READ_ALL` | `GET /api/v1/address-books/{adbkSn}` (`200`) | 64자리 `editToken` 스냅샷을 함께 반환합니다. |
 | 명칭·구성원 수정 | 작성자 또는 `ADBK_UPDATE_ALL` | `PUT /api/v1/address-books/{adbkSn}` (`200`) | 비관적 잠금 + `editToken` 불일치 시 `409 C013` 충돌을 반환합니다. |
-| 주소록 삭제 | 작성자 또는 `ADBK_DELETE_ALL` | `DELETE /api/v1/address-books/{adbkSn}` (`200`) | 주소록은 논리 삭제(`useYn='N'`), 구성원 제외 저장은 물리 삭제됩니다. |
+| 주소록 삭제 | 작성자 또는 `ADBK_DELETE_ALL` | `DELETE /api/v1/address-books/{adbkSn}` + 본문 `editToken` (`200`) | 삭제를 누르면 상세를 먼저 읽고, 그 뒤 바뀌었으면 `409 C013`으로 거절합니다. 주소록은 논리 삭제(`useYn='N'`), 구성원 제외 저장은 물리 삭제됩니다. |
 
 사용자 계정 삭제 시 해당 `wrterId`의 주소록과 구성원 행은 물리 삭제됩니다.
 
@@ -135,4 +135,4 @@ keywords:
 - `rlsScopeCd`는 숨김 고정(`'G'`)이며 공유 주소록 UI는 없습니다.
 - 목록이 여러 쪽이면 표 위에 정렬 범위를 안내합니다. `주소록 명칭`·`등록일자` 정렬은 현재 페이지에만 적용됩니다.
 - 서버는 새로 입력하거나 변경한 성명·이메일·전화번호의 형식을 확인합니다. 다른 구성원을 수정할 때는 기존 연락처를 그대로 유지할 수 있습니다.
-- 백엔드 `DELETE`는 이미 삭제(`useYn='N'`)된 주소록에도 `200`을 반환하며, `GET /api/v1/address-books/user-selections`는 화면 소비처가 없습니다.
+- 백엔드 `DELETE`는 이미 삭제(`useYn='N'`)된 주소록에 `404`를 반환하며, `GET /api/v1/address-books/user-selections`는 화면 소비처가 없습니다.

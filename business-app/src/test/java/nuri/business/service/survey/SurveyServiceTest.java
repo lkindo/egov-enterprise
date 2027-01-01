@@ -105,12 +105,12 @@ class SurveyServiceTest {
     void getTmplatList_WithKeyword() {
         Pageable pageable = PageRequest.of(0, 10);
         SurveyTemplate tmplat = SurveyTemplate.builder().srvyTmpltSn(101L).srvyTmpltTypeCd("Type1").build();
-        given(tmplatRepository.findBySrvyTmpltTypeCdContaining(eq("Keyword"), any())).willReturn(new PageImpl<>(List.of(tmplat)));
+        given(tmplatRepository.findBySrvyTmpltTypeCdContainingIgnoreCase(eq("Keyword"), any())).willReturn(new PageImpl<>(List.of(tmplat)));
 
         Page<SurveyTemplateDto> result = surveyService.getTmplatList("Keyword", pageable);
 
         assertThat(result.getContent()).hasSize(1);
-        verify(tmplatRepository).findBySrvyTmpltTypeCdContaining(eq("Keyword"), any());
+        verify(tmplatRepository).findBySrvyTmpltTypeCdContainingIgnoreCase(eq("Keyword"), any());
     }
 
     @Test
@@ -206,36 +206,39 @@ class SurveyServiceTest {
     @Test
     @DisplayName("설문 템플릿 삭제 - 성공")
     void deleteTmplat_Success() {
-        given(tmplatRepository.existsById(101L)).willReturn(true);
+        SurveyTemplate template = SurveyTemplate.builder().srvyTmpltSn(101L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(template, "version", 0);
+        given(tmplatRepository.findById(101L)).willReturn(Optional.of(template));
         given(infoRepository.countBySrvyTmpltSn(101L)).willReturn(0L);
-        surveyService.deleteTmplat(101L);
-        verify(tmplatRepository, times(1)).deleteById(101L);
+        surveyService.deleteTmplat(101L, 0);
+        verify(tmplatRepository, times(1)).delete(template);
     }
 
     @Test
     @DisplayName("설문 템플릿 삭제 - 이 템플릿으로 만든 설문이 있으면 건수를 밝혀 409 로 거부한다")
     void deleteTmplat_InUse_RejectsWithCount() {
-        // [2026-10-01] 종전에는 외래 키 오류가 사유 없는 409 기본 문구로 보였다.
-        given(tmplatRepository.existsById(101L)).willReturn(true);
+        SurveyTemplate template = SurveyTemplate.builder().srvyTmpltSn(101L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(template, "version", 0);
+        given(tmplatRepository.findById(101L)).willReturn(Optional.of(template));
         given(infoRepository.countBySrvyTmpltSn(101L)).willReturn(3L);
 
-        assertThatThrownBy(() -> surveyService.deleteTmplat(101L))
+        assertThatThrownBy(() -> surveyService.deleteTmplat(101L, 0))
                 .isInstanceOfSatisfying(BusinessException.class, exception -> {
                     assertThat(exception.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
                     assertThat(exception.getMessage()).contains("설문이 3건 있어 삭제할 수 없습니다");
                 });
-        verify(tmplatRepository, never()).deleteById(any());
+        verify(tmplatRepository, never()).delete(any(SurveyTemplate.class));
     }
 
     @Test
     @DisplayName("설문 템플릿 삭제 - 없는 템플릿은 조용히 성공하지 않고 404 다")
     void deleteTmplat_Missing_NotFound() {
-        given(tmplatRepository.existsById(999L)).willReturn(false);
+        given(tmplatRepository.findById(999L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> surveyService.deleteTmplat(999L))
+        assertThatThrownBy(() -> surveyService.deleteTmplat(999L, 0))
                 .isInstanceOfSatisfying(BusinessException.class, exception ->
                         assertThat(exception.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND));
-        verify(tmplatRepository, never()).deleteById(any());
+        verify(tmplatRepository, never()).delete(any(SurveyTemplate.class));
     }
 
     // ==========================================
@@ -357,12 +360,13 @@ class SurveyServiceTest {
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
         Pageable pageable = PageRequest.of(0, 10);
         SurveyInfo info = SurveyInfo.builder().srvySn(201L).srvyTtl("Subject").build();
-        given(infoRepository.findByRlsYnAndSrvyTtlContaining(eq("Y"), eq("Keyword"), any())).willReturn(new PageImpl<>(List.of(info)));
+        given(infoRepository.findAll(org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<SurveyInfo>>any(), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(info)));
 
         Page<SurveyInfoDto> result = surveyService.getSurveyList("Keyword", null, null, pageable);
 
         assertThat(result.getContent()).hasSize(1);
-        verify(infoRepository).findByRlsYnAndSrvyTtlContaining(eq("Y"), eq("Keyword"), any());
+        verify(infoRepository, never()).findByRlsYn(any(), any());
     }
 
     @Test
@@ -523,8 +527,39 @@ class SurveyServiceTest {
     @DisplayName("설문 정보 삭제 - 성공")
     void deleteSurvey_Success() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).build())));
-        surveyService.deleteSurvey(201L);
+        surveyService.deleteSurvey(201L, 0);
         verify(infoRepository, times(1)).deleteById(201L);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = 1)
+    @DisplayName("설문 삭제 - 화면이 읽은 버전이 없거나(400) 낡았으면(409) 지우지 않는다")
+    void deleteSurvey_rejectsMissingOrStaleVersion(Integer read) {
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).build())));
+
+        assertThatThrownBy(() -> surveyService.deleteSurvey(201L, read))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", read == null
+                        ? CommonErrorCode.INVALID_INPUT_VALUE : CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(infoRepository, never()).deleteById(any());
+        verifyNoInteractions(rsltRepository, iemRepository, qesitmRepository, rspdntRepository);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = 1)
+    @DisplayName("설문 템플릿 삭제 - 화면이 읽은 버전이 없거나(400) 낡았으면(409) 지우지 않는다")
+    void deleteTmplat_rejectsMissingOrStaleVersion(Integer read) {
+        SurveyTemplate template = SurveyTemplate.builder().srvyTmpltSn(101L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(template, "version", 0);
+        given(tmplatRepository.findById(101L)).willReturn(Optional.of(template));
+
+        assertThatThrownBy(() -> surveyService.deleteTmplat(101L, read))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", read == null
+                        ? CommonErrorCode.INVALID_INPUT_VALUE : CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(tmplatRepository, never()).delete(any(SurveyTemplate.class));
     }
 
     // ==========================================
@@ -962,29 +997,6 @@ class SurveyServiceTest {
     // ==========================================
     // 4. 설문 항목 테스트
     // ==========================================
-
-    @Test
-    @DisplayName("설문 항목 목록 조회")
-    void getItemList_Success() {
-        SurveyArticle item = SurveyArticle.builder().srvyArtclSn(401L).srvyQstnSn(301L).artclSn(1L).build();
-        givenSurveyOfQuestionAtVersion(301L, 5);
-        given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(item));
-
-        List<SurveyArticleDto> result = surveyService.getItemList(301L);
-
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).getSrvyArtclSn()).isEqualTo(401L);
-        assertThat(result.get(0).getSrvyVersion()).isEqualTo(5);
-        var order = org.mockito.Mockito.inOrder(infoRepository, iemRepository);
-        order.verify(infoRepository).findById(201L);
-        order.verify(iemRepository).findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L);
-    }
-
-    @Test
-    @DisplayName("설문 항목 목록 조회 - 없는 문항은 빈 목록")
-    void getItemList_unknownQuestionReturnsEmptyList() {
-        assertThat(surveyService.getItemList(999L)).isEmpty();
-    }
 
     @Test
     @DisplayName("설문 항목 등록 - 성공")
@@ -1657,11 +1669,11 @@ class SurveyServiceTest {
         Runnable action = switch (op) {
             case INSERT_TMPLAT -> () -> surveyService.insertTmplat(SurveyTemplateDto.builder().srvyTmpltTypeCd("A").build());
             case UPDATE_TMPLAT -> () -> surveyService.updateTmplat(SurveyTemplateDto.builder().srvyTmpltSn(1L).version(0).build());
-            case DELETE_TMPLAT -> () -> surveyService.deleteTmplat(1L);
+            case DELETE_TMPLAT -> () -> surveyService.deleteTmplat(1L, 0);
             case INSERT_SURVEY -> () -> surveyService.insertSurvey(SurveyInfoDto.builder().srvyTtl("S").srvyTmpltSn(1L).build());
             case UPDATE_SURVEY -> () -> surveyService.updateSurvey(SurveyInfoDto.builder().srvySn(1L).srvyTmpltSn(1L).version(0).build());
             case COPY_SURVEY -> () -> surveyService.copySurvey(1L, nuri.business.service.survey.dto.SurveyCopyRequest.builder().srvyTtl("Copy").build());
-            case DELETE_SURVEY -> () -> surveyService.deleteSurvey(1L);
+            case DELETE_SURVEY -> () -> surveyService.deleteSurvey(1L, 0);
             case INSERT_QUESTION -> () -> surveyService.insertQuestion(SurveyQuestionDto.builder().srvySn(1L).srvyVersion(0).build());
             case UPDATE_QUESTION -> () -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(1L).srvySn(1L).srvyVersion(0).build());
             case DELETE_QUESTION -> () -> surveyService.deleteQuestion(1L, 2L, 0);

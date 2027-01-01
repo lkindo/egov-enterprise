@@ -167,12 +167,12 @@ final class AuthorizationAdministrationDao {
     }
 
     List<UserChoice> searchUsers(String term, Pageable pageable) {
-        return jdbc.query(vendorSql.paginate("SELECT esntl_id,user_id,user_nm,ognz_id FROM tb_user_info WHERE user_id LIKE ? ESCAPE '!' OR user_nm LIKE ? ESCAPE '!' ORDER BY user_id",pageable.getPageSize(),pageable.getOffset()),
+        return jdbc.query(vendorSql.paginate("SELECT esntl_id,user_id,user_nm,ognz_id FROM tb_user_info WHERE LOWER(user_id) LIKE LOWER(?) ESCAPE '!' OR LOWER(user_nm) LIKE LOWER(?) ESCAPE '!' ORDER BY user_id",pageable.getPageSize(),pageable.getOffset()),
                 (rs,n) -> new UserChoice(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4)),term,term);
     }
 
     Long countUsers(String term) {
-        return jdbc.queryForObject("SELECT count(*) FROM tb_user_info WHERE user_id LIKE ? ESCAPE '!' OR user_nm LIKE ? ESCAPE '!'",Long.class,term,term);
+        return jdbc.queryForObject("SELECT count(*) FROM tb_user_info WHERE LOWER(user_id) LIKE LOWER(?) ESCAPE '!' OR LOWER(user_nm) LIKE LOWER(?) ESCAPE '!'",Long.class,term,term);
     }
 
     List<DepartmentChoice> findDepartments() {

@@ -184,14 +184,11 @@ class RbacDemoSurfaceAuthorizationMatrixTest {
                 ? List.of(surface.prefix() + "_DELETE", surface.prefix() + "_DELETE_ALL")
                 : List.of(surface.prefix() + "_DELETE");
         var remover = RbacAuthorizationMatrixTest.explicit("http_remover", List.of("CONTENT_OPERATORS"), deleteGrants);
-        var deletion = delete(path).with(user(remover));
-        if (ownerScoped) {
-            var current = objectMapper.readTree(updated.andReturn().getResponse().getContentAsString()).at(dataPath);
-            mockMvc.perform(delete(path).param("version", stored.get("version").asString()).with(user(remover)))
-                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("C013"));
-            deletion.param("version", current.get("version").asString());
-        }
-        mockMvc.perform(deletion).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        var current = objectMapper.readTree(updated.andReturn().getResponse().getContentAsString()).at(dataPath);
+        mockMvc.perform(delete(path).param("version", stored.get("version").asString()).with(user(remover)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("C013"));
+        mockMvc.perform(delete(path).param("version", current.get("version").asString()).with(user(remover)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
         if (reward) {
             mockMvc.perform(get(surface.path()).param("name", "RBAC updated").with(user(reader)))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0));

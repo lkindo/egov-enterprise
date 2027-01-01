@@ -20,7 +20,11 @@ vi.mock('next/link', () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 vi.mock('@/services/business/user/addressbook/AddressbookUserService', () => ({
-  addressbookUserService: { getAddressBooks: mocks.getAddressBooks, deleteAddressBook: mocks.deleteAddressBook },
+  addressbookUserService: {
+    getAddressBooks: mocks.getAddressBooks,
+    deleteAddressBook: mocks.deleteAddressBook,
+    getAddressBook: async () => ({ adbkNm: '주소록', editToken: 'token' }),
+  },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
@@ -150,7 +154,7 @@ describe('AddressBookListClient 늦게 온 조회 응답', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: '1쪽 주소록 주소록 삭제' }));
-    await waitFor(() => expect(mocks.deleteAddressBook).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(mocks.deleteAddressBook).toHaveBeenCalledWith(1, 'token'));
     fireEvent.click(screen.getByRole('button', { name: '2 페이지로' }));
     expect(mocks.getAddressBooks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
 

@@ -20,6 +20,7 @@ import { expect,test } from '../fixtures/browser-test';
 import { CommunityPage } from '../pages/CommunityPage';
 import { randomUUID } from 'node:crypto';
 import { trackApiRequests, waitForHydration } from '../fixtures/hydration';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 test.describe('Board & Community (Business Flow)', () => {
     // [2026-08-10 제거] `test.describe.configure({ mode: 'parallel' })`.
     //   playwright.config 는 `workers: 1` 이라(공유 DB 오염·OOM 방지) 이 선언은 **아무 효과가 없었다**.
@@ -213,7 +214,7 @@ test.describe('Board & Community (Business Flow)', () => {
                 if (communityId !== undefined) {
                     const owned = (await (await adminRequest.get(`${communities}/${communityId}`)).json()).data;
                     expect(owned.cmntyNm).toBe(communityName);
-                    expect((await adminRequest.delete(`${communities}/${communityId}`)).status()).toBe(200);
+                    expect((await deleteOwnedVersionedFixture(adminRequest, `${communities}/${communityId}`)).status()).toBe(200);
                 }
                 if (userCreated) {
                     const owned = (await (await adminRequest.get(`${users}/${userId}`)).json()).data;
@@ -294,7 +295,7 @@ test.describe('Board & Community (Business Flow)', () => {
             const persisted = await adminRequest.get(`${communities}/${communityId}`);
             expect((await persisted.json()).data).toMatchObject({ tmpltId: active.tmpltId,
                 cmntyIntroCn: 'Corrected while keeping the existing inactive template' });
-            expect((await adminRequest.delete(`${templates}/${active.tmpltId}`)).status()).toBe(409);
+            expect((await deleteOwnedVersionedFixture(adminRequest, `${templates}/${active.tmpltId}`)).status()).toBe(409);
         } finally {
             if (communityId !== undefined) {
                 const owned = (await (await adminRequest.get(`${communities}/${communityId}`)).json()).data;
@@ -302,12 +303,12 @@ test.describe('Board & Community (Business Flow)', () => {
                 expect((await adminRequest.put(`${communities}/${communityId}`, {
                     data: { cmntyNm: name, cmntyIntroCn: owned.cmntyIntroCn, tmpltId: null, useYn: 'N', version: owned.version },
                 })).status()).toBe(200);
-                expect((await adminRequest.delete(`${communities}/${communityId}`)).status()).toBe(200);
+                expect((await deleteOwnedVersionedFixture(adminRequest, `${communities}/${communityId}`)).status()).toBe(200);
             }
             for (const template of createdTemplates) {
                 const owned = await adminRequest.get(`${templates}/${template.tmpltId}`);
                 expect((await owned.json()).data.tmpltNm).toBe(template.tmpltNm);
-                expect((await adminRequest.delete(`${templates}/${template.tmpltId}`)).status()).toBe(200);
+                expect((await deleteOwnedVersionedFixture(adminRequest, `${templates}/${template.tmpltId}`)).status()).toBe(200);
             }
         }
     });

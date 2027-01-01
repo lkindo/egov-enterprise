@@ -96,11 +96,12 @@ class AddressbookUserService extends ApiService {
   }
 
   /**
-   * 주소록 삭제
+   * 주소록 삭제 — 상세에서 읽은 editToken 을 보낸다. 그 사이 주소록이나 구성원이 바뀌었으면 409 다.
    */
-  async deleteAddressBook(adbkSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deleteAddressBook(adbkSn: number, editToken: string, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deleteAddressBookOperation, {
       path: { adbkSn },
+      body: { editToken },
       config,
     });
   }

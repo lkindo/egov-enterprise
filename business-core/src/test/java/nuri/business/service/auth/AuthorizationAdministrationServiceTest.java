@@ -87,7 +87,6 @@ class AuthorizationAdministrationServiceTest {
                 () -> service.replaceGrants("G_A", new ReplaceGrants(List.of(), "시험 사유", "v", true)),
                 () -> service.replaceMemberships("U_1", new ReplaceGroups(assignments(List.of()), "시험 사유", "v", true)),
                 () -> service.removeDeletedUsers(List.of("U_1")),
-                () -> service.replaceNavigationGrants("G_A", List.of(), "v"),
                 () -> service.grantNewMenuToCompatibilityAdmin(1L),
                 () -> service.removeNavigationGrantsForMenus(List.of(1L)),
                 () -> service.history(0, 20, null, null, null, null, null),
@@ -681,7 +680,10 @@ class AuthorizationAdministrationServiceTest {
 
     @Test
     void menuReplacementPreservesOperationsAndPrunesChildrenOfRevokedParents() {
-        service.replaceNavigationGrants("G_A", List.of(3L, 2L, 2L), service.group("G_A").version());
+        var before = service.group("G_A");
+        var desired = new ArrayList<>(before.grants().stream().filter(grant -> "OPERATION".equals(grant.type())).toList());
+        for (String menu : List.of("3", "2")) desired.add(new Grant("NAVIGATION", menu));
+        service.replaceGrants("G_A", new ReplaceGrants(desired, "시험 사유", before.version(), true));
         assertThat(db.menuLocks).containsExactly(1L, 2L, 3L);
         assertThat(db.writesTo("tb_authrt_grnt_map")).hasSize(2).allSatisfy(w -> assertThat(w.values().get(1)).isEqualTo("NAVIGATION"));
         assertThat(db.writesTo("tb_authrt_grnt_map")).extracting(w -> w.values().get(2)).containsExactly("1", "3");
@@ -693,7 +695,8 @@ class AuthorizationAdministrationServiceTest {
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_B",
                 new ReplaceGrants(List.of(child,READ),"시험 사유",service.group("G_B").version(),true)));
         db.groups.put("G_B",new GroupData("Team B",null,List.of(child)));
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceNavigationGrants("G_B",List.of(2L),service.group("G_B").version()));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceGrants("G_B",
+                new ReplaceGrants(List.of(child),"시험 사유",service.group("G_B").version(),true)));
         assertThat(db.writes).isEmpty();
     }
 
@@ -1339,7 +1342,7 @@ class AuthorizationAdministrationServiceTest {
                 if (sql.contains("tb_authrt_info")) return groups.containsKey(parameters.getFirst()) ? 1L : 0L;
                 if (sql.contains("tb_authrt_user_map")) return memberships.values().stream().filter(g -> g.contains(parameters.getFirst())).count();
                 if (sql.contains("tb_ognz_info")) return "D_1".equals(parameters.getFirst()) ? 1L : 0L;
-                if (sql.contains("user_id LIKE")) return 2L;
+                if (sql.contains("LOWER(user_id) LIKE")) return 2L;
                 if (sql.contains("lck_last_pnttm")) return signInAbleByLock.contains(parameters.getFirst()) ? 1L : 0L;
                 if (sql.contains("tb_user_info")) return memberships.containsKey(parameters.getFirst()) ? 1L : 0L;
             }
@@ -1422,7 +1425,7 @@ class AuthorizationAdministrationServiceTest {
                             new Object[]{"3", "Legacy menu", "1", "/admin/system/menus", null});
                 }
                 else if (sql.contains("tb_user_info")) {
-                    if (sql.contains("user_id LIKE")) lastUserSearch = parameters;
+                    if (sql.contains("LOWER(user_id) LIKE")) lastUserSearch = parameters;
                     rows = rows(new Object[]{"U_1", "login_one", "User one", "D_1"}, new Object[]{"U_2", "login_two", "User two", "D_1"});
                 } else throw new AssertionError("Unexpected JDBC query category");
                 List<Object> results = new ArrayList<>();

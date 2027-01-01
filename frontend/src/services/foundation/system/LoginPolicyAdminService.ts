@@ -21,7 +21,7 @@ export interface LoginPolicy {
   otpUseYn?: 'Y' | 'N';
   regYn: 'Y' | 'N';
   lastMdfrId?: string;
-  /** 낙관적 잠금 버전(V2_155). 정책이 없는 사용자는 비어 있다 — 수정 요청에 그대로 돌려보낸다. */
+  /** 낙관적 잠금 버전(V2_155). 정책이 없는 사용자는 비어 있다 — 수정·해제 요청에 그대로 돌려보낸다. */
   version?: number | null;
 }
 
@@ -91,9 +91,10 @@ class LoginPolicyAdminService extends ApiService {
   }
 
   /** 로그인 정책 삭제 */
-  async deleteLoginPolicy(userId: string, config?: AxiosRequestConfig): Promise<void> {
+  async deleteLoginPolicy(userId: string, version: number, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deleteLoginPolicyOperation, {
       path: { userId },
+      query: { version },
       config,
     });
   }

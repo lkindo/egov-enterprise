@@ -241,8 +241,13 @@ export function useBannerAssetsPanel({
   };
 
   /** [P1-9] 확인 본문에 대상 식별자(명칭)를 노출해 오삭제를 막는다. */
-  const handleDelete = async (id: string | number, name: string) => {
+  const handleDelete = async (item: Banner) => {
+    const { bnrSn: id, bnrNm: name, version } = item;
     if (writeLocked() || isModalOpen) return;
+    if (typeof version !== 'number') {
+      toast('배너 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      return;
+    }
     deletePendingRef.current = true;
     const assetKey = `banner:${id}`;
     setDeletingAssetKey(assetKey);
@@ -257,12 +262,13 @@ export function useBannerAssetsPanel({
 
       if (!ok) return;
 
-      const res = await deleteBannerAction(null, Number(id));
+      const res = await deleteBannerAction(null, { id, version });
 
       if (res.success) {
         toast(res.message, 'success');
         if (canReadBannersRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-banners'] });
       } else {
+        if (res.conflict && canReadBannersRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-banners'] });
         toast(res.message, 'error');
       }
     } catch {
@@ -409,7 +415,7 @@ export function useBannerAssetsPanel({
               aria-busy={deletingAssetKey === `banner:${item.bnrSn}` || undefined}
               disabled={isAssetWritePending || isModalOpen}
               className="size-8 rounded-md border border-destructive/30 text-destructive-emphasis hover:bg-destructive/10"
-              onClick={() => handleDelete(item.bnrSn, item.bnrNm)}
+              onClick={() => handleDelete(item)}
             >
               {deletingAssetKey === `banner:${item.bnrSn}`
                 ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />

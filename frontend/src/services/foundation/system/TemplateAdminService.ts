@@ -43,8 +43,8 @@ class TemplateAdminService extends ApiService {
     return this.executeGenerated(updateTmplatInfoOperation, { path: { tmpltId }, body: tmplatInfo, config });
   }
 
-  async deleteTemplate(tmpltId: string, config?: AxiosRequestConfig): Promise<void> {
-    await this.executeGenerated(deleteTmplatInfoOperation, { path: { tmpltId }, config });
+  async deleteTemplate(tmpltId: string, version: number, config?: AxiosRequestConfig): Promise<void> {
+    await this.executeGenerated(deleteTmplatInfoOperation, { path: { tmpltId }, query: { version }, config });
   }
 }
 

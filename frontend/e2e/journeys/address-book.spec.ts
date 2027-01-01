@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { expect, test } from '../fixtures/browser-test';
 import { trackApiRequests, waitForHydration } from '../fixtures/hydration';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 /**
  * Advanced Collaboration & Intelligence
  * 실제 UI 상호작용을 통한 협업 도구 및 지능형 분석 기능 검증
@@ -45,7 +46,7 @@ test.describe('Advanced Collaboration & Intelligence', () => {
                 if (listed.ok()) {
                     const items = ((await listed.json()).data?.list ?? []) as Array<{ adbkSn?: number }>;
                     for (const item of items) {
-                        if (item.adbkSn) await adminRequest.delete(`/api/v1/address-books/${item.adbkSn}`);
+                        if (item.adbkSn) await deleteOwnedVersionedFixture(adminRequest, `/api/v1/address-books/${item.adbkSn}`);
                     }
                 }
             }
@@ -229,7 +230,7 @@ test.describe('Advanced Collaboration & Intelligence', () => {
                 await page.goto('about:blank');
             } finally {
                 for (const id of seededIds) {
-                    await adminRequest.delete(`/api/v1/address-books/${id}`);
+                    await deleteOwnedVersionedFixture(adminRequest, `/api/v1/address-books/${id}`);
                 }
             }
         }

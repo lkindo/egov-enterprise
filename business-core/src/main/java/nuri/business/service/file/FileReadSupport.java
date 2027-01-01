@@ -101,12 +101,6 @@ final class FileReadSupport {
         return new NamedResource(stored, ref.originalFilename());
     }
 
-    FileDto getDetail(Long masterId, Integer fileSn, Function<FileDetail, FileDto> dtoMapper) {
-        FileDetail detail = findDetail(masterId, fileSn);
-        accessPolicy.assertReadable(detail.getFileMaster());
-        return dtoMapper.apply(detail);
-    }
-
     private FileDetail findDetail(Long masterId, Integer fileSn) {
         return fileDetailRepository
                 .findByFileMasterAtchFileSnAndAtchFileSeq(
