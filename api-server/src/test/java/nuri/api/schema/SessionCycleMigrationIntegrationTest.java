@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.postgresql.util.PSQLException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 
 /**
@@ -210,6 +212,70 @@ class SessionCycleMigrationIntegrationTest extends SharedPostgresMigrationTestSu
             }
             assertThat(text(s, "SELECT contype::text || ':' || convalidated::text FROM pg_constraint"
                     + " WHERE conrelid = 'tb_user_info'::regclass AND conname = '" + constraint + "'")).isEqualTo("c:true");
+        }
+    }
+
+    @Test
+    @Order(3)
+    @DisplayName("V2_204 는 검증된 빈 두 컬럼만 제거하고 계정과 인증 정보를 보존한다")
+    void contractsUnusedPasswordHints() throws Exception {
+        try (var c = openConnection(); var s = c.createStatement()) {
+            String columns = "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema()"
+                    + " AND table_name = 'tb_user_info' AND column_name IN ('pswd_hint', 'pswd_crans')";
+            String fence = "SELECT count(*) FROM pg_constraint WHERE conrelid = 'tb_user_info'::regclass"
+                    + " AND conname = 'ck_tb_user_info_pswd_hint_unused' AND convalidated";
+            assertThat(number(s, columns)).isEqualTo(2);
+            assertThat(number(s, fence)).isOne();
+            String sql = resource("/db/migration/V2_204__drop_unused_password_hint_columns.sql");
+            String drop = "ALTER TABLE tb_user_info DROP CONSTRAINT ck_tb_user_info_pswd_hint_unused";
+            String add = "ALTER TABLE tb_user_info ADD CONSTRAINT ck_tb_user_info_pswd_hint_unused CHECK ";
+            for (String setup : new String[] {
+                    drop,
+                    drop + "; " + add + "(true)",
+                    drop + "; " + add + "(pswd_hint IS NULL AND pswd_crans IS NULL) NOT VALID",
+                    "CREATE INDEX ix_hint_fixture ON tb_user_info(pswd_hint)"}) {
+                c.setAutoCommit(false);
+                try {
+                    s.execute(setup);
+                    assertThatThrownBy(() -> s.execute(sql)).isInstanceOf(SQLException.class)
+                            .hasMessageContaining(setup.startsWith(drop)
+                                    ? "V2_203에서 검증한" : "추가 의존성");
+                } finally {
+                    c.rollback();
+                    c.setAutoCommit(true);
+                }
+                assertThat(number(s, columns)).isEqualTo(2);
+                assertThat(number(s, fence)).isOne();
+            }
+            c.setAutoCommit(false);
+            try (var reader = openConnection(); var lock = reader.createStatement()) {
+                reader.setAutoCommit(false);
+                lock.execute("LOCK TABLE tb_user_info IN ACCESS SHARE MODE");
+                // 잠금 시간 초과도 55P03이므로 같은 서버에서 직접 NOWAIT가 실패한 위치와 대조한다.
+                var probe = (PSQLException) catchThrowable(
+                        () -> s.execute("LOCK TABLE public.tb_user_info IN ACCESS EXCLUSIVE MODE NOWAIT"));
+                c.rollback();
+                String routine = probe.getServerErrorMessage().getRoutine();
+                assertThat(routine).isNotBlank().isNotEqualTo("ProcessInterrupts");
+                var error = (PSQLException) catchThrowable(() -> s.execute(sql));
+                assertThat(error.getSQLState()).isEqualTo("55P03");
+                assertThat(error.getServerErrorMessage().getRoutine()).isEqualTo(routine);
+                reader.rollback();
+            } finally {
+                c.rollback();
+                c.setAutoCommit(true);
+            }
+            assertThat(number(s, columns)).isEqualTo(2);
+            assertThat(number(s, fence)).isOne();
+            s.execute("CREATE TEMP TABLE expected_users AS SELECT esntl_id, user_id, pswd, ssn_cycl FROM tb_user_info");
+            var contract = flyway(MigrationVersion.fromVersion("2.204"));
+            contract.migrate();
+            assertThat(number(s, columns)).isZero();
+            assertThat(number(s, fence)).isZero();
+            assertThat(number(s, "SELECT count(*) FROM tb_user_info u FULL JOIN expected_users e USING (esntl_id)"
+                    + " WHERE u.esntl_id IS NULL OR e.esntl_id IS NULL OR (u.user_id, u.pswd, u.ssn_cycl)"
+                    + " IS DISTINCT FROM (e.user_id, e.pswd, e.ssn_cycl)")).isZero();
+            assertThat(contract.migrate().migrationsExecuted).isZero();
         }
     }
 
