@@ -249,8 +249,7 @@ jobs:
   # 로컬 훅과 무관하게 required CI에서 gitleaks를 hard-fail로 실행한다.
   # 라이선스·가변 태그 노출을 피하려고 고정 버전 바이너리를 직접 내려받는다.
   secret-scan:
-    # full run의 초기 작업은 이 job과 분류 직후의 custom 두 layout을 포함해 20-runner 한도 안이다.
-    # 분류 직후 시작해 frontend 뒤 profile이 입장하기 전에 슬롯을 반납한다(ADR-0027).
+    # 분류 직후 실행 대상으로 올린다. 실제 시작 시점은 다른 검증과 공유하는 runner 여유에 달려 있다.
     needs: [change-scope]
     if: always()
     runs-on: ubuntu-latest
@@ -1099,9 +1098,7 @@ jobs:
           retention-days: 7
 
   reusable-custom:
-    # 두 layout은 분류 직후 시작해 frontend 가 끝나기 전까지 비어 있는 runner 를 쓴다(ADR-0027).
-    # 2026-09-30 backend 뒤로 옮긴 근거(secret-scan 과 슬롯 경합)는 secret-scan 이 분류 직후로,
-    # 제품 PIT 가 4슬롯으로 바뀌며 사라졌다. main 처음 5회 중 3회 이상이 15.2분보다 느리면 되돌린다.
+    # 각 조합은 독립된 프로젝트를 생성한다. 기본 두 layout과 결재·설문 런타임은 분류 직후 서로 기다리지 않고 실행할 수 있다.
     needs: [change-scope]
     if: "!cancelled() && needs.change-scope.result == 'success' && needs.change-scope.outputs['reusable-custom'] == 'true'"
     runs-on: ubuntu-latest
@@ -1109,8 +1106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux 실측에서 single-module이 더 길다. runner가 하나씩 열려도 긴 layout을 먼저 시작한다.
-        layout: [single-module, multi-module]
+        scenario: [approval-survey, single-module, multi-module]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -1133,20 +1129,17 @@ jobs:
       - name: Install source frontend tools for contract projection
         run: pnpm install --frozen-lockfile
         working-directory: frontend
-      - name: Generate and verify custom composition
-        run: node scripts/verify-project-composer.mjs --layout ${{ matrix.layout }}
       - name: Install Chromium for the custom runtime scenario
-        if: matrix.layout == 'single-module'
+        if: matrix.scenario == 'approval-survey'
         run: pnpm exec playwright install --with-deps chromium
         working-directory: frontend
-      - name: Generate and run the approval and survey composition
-        if: matrix.layout == 'single-module'
-        run: node scripts/verify-project-composer.mjs --layout single-module --runtime approval-survey
+      - name: Generate and verify custom composition
+        run: node scripts/verify-project-composer.mjs --layout ${{ matrix.scenario == 'approval-survey' && 'single-module --runtime approval-survey' || matrix.scenario }}
       - name: Retain custom composition verification
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: reusable-custom-verification-${{ matrix.layout }}
+          name: reusable-custom-verification-${{ matrix.scenario }}
           path: |
             build/reports/project-composer/*.json
             build/project-composer/jobs/*/report.json
@@ -1716,13 +1709,7 @@ jobs:
     # 이 잡에는 60분이 필요한 스코프가 없다 — 그 범위는 mutation-scope-migration 이 가져갔다.
     timeout-minutes: 30
     strategy:
-      # 슬롯 수와 선언 순서는 검증 강도가 아닌 벽시계 튜닝값이다(ADR-0044). 정본은 이 주석과 실측 profile
-      # (config/pit-duration-profile.json)이고, 바꾸면 PR 설명에 실측 run id 를 남긴다 — ADR·DEC 는 만들지 않는다.
-      # 필수 체크 계약은 max-parallel 이 양의 정수로 한 번 선언됐는지와 선언 순서가 profile 의 긴 순서인지만 본다.
-      # 6슬롯 근거: PIT 21범위 구성 뒤 full 실행 7건(39197910752·39211581858·39213303597·39241700358·39243734759·
-      # 39291663884·39294207891)에서 이 잡이 매번 마지막이었고(종료 중앙값 16.7분, 2등 reusable-base 14.9분), 9분 이후
-      # 꼬리 구간에는 runner 가 14개 이상 비어 있는데 PIT 는 4~6개만 돌았다. 종전 4슬롯은 분류 직후 custom 두 layout 이
-      # 입장할 슬롯을 남기려던 것(ADR-0027)인데 custom 은 약 7.8분에 끝나 꼬리가 아니다.
+      # 동시 실행 수는 다른 잡과 러너를 공유하는 한도다. 범위별 시간과 순서의 근거는 config/pit-duration-profile.json에 둔다(ADR-0044).
       max-parallel: 6
       # 한 스코프가 깨져도 나머지를 끝까지 돌린다 — 어디까지 무너졌는지 한 번에 봐야 한다.
       fail-fast: false
@@ -1733,19 +1720,23 @@ jobs:
           # tests 는 대상 클래스의 패키지 가운데 시험이 있는 것과 그 밖에서 변이를 잡은 시험 클래스다(ADR-0061 결정 2, 2026-11-19
           # main 44334776860 의 killingTest 실측). 모듈 시험 전체를 돌던 커버리지 단계를 줄인다. 밖의 시험이 새로 잡는 변이는 세지
           # 않으므로 점수는 낮아지는 쪽으로만 움직인다 — 하한에 닿으면 그 시험을 여기에 더한다(하한을 내리지 않는다).
-          # 종전 단일 business-app 범위는 1,279 mutations, 14분 12초였다. 현재 report를
-          # 겹침 없는 세 모집단으로 나누고 각 모집단에 75%를 따로 적용해 gate를 강화한다.
+          - scope: business-app-delivery-operation
+            gradle: ":business-app:pitest"
+            classes: "nuri.business.service.sms.*,nuri.business.service.mail.*,nuri.business.service.event.*,nuri.business.service.reward.*"
+            tests: "nuri.business.service.sms.*,nuri.business.service.mail.*,nuri.business.service.event.*,nuri.business.service.reward.*"
+            threshold: 75
+
           - scope: business-app-board
             gradle: ":business-app:pitest"
             classes: "nuri.business.domain.board.*,nuri.business.service.board.*,nuri.business.service.comment.*"
             tests: "nuri.business.domain.board.*,nuri.business.service.board.*,nuri.business.service.comment.*"
             threshold: 86
 
-          - scope: business-app-delivery-operation
+          - scope: business-app-workflow
             gradle: ":business-app:pitest"
-            classes: "nuri.business.service.sms.*,nuri.business.service.mail.*,nuri.business.service.event.*,nuri.business.service.reward.*"
-            tests: "nuri.business.service.sms.*,nuri.business.service.mail.*,nuri.business.service.event.*,nuri.business.service.reward.*"
-            threshold: 75
+            classes: "nuri.business.service.note.*,nuri.business.service.notification.*,nuri.business.service.informalsanction.*"
+            tests: "nuri.business.service.note.*,nuri.business.service.notification.*,nuri.business.service.informalsanction.*"
+            threshold: 80
 
           - scope: business-core-file
             gradle: ":business-core:pitest"
@@ -1754,32 +1745,10 @@ jobs:
             threshold: 75
 
           # 도움말·스크랩(게시판 열람 권한 위임)·주소록(소유·버전 토큰)·업무보고(소유·첨부 정리)·템플릿 참조 차단 경계를 검증한다.
-          # 로컬 실측 247 mutations, 80%, 424초.
           - scope: business-app-knowledge-collab
             gradle: ":business-app:pitest"
             classes: "nuri.business.service.help.*,nuri.business.service.scrap.*,nuri.business.service.addressbook.*,nuri.business.service.report.*,nuri.business.service.template.*"
             tests: "nuri.business.service.help.*,nuri.business.service.scrap.*,nuri.business.service.addressbook.*,nuri.business.service.report.*,nuri.business.service.template.*"
-            threshold: 75
-
-          - scope: business-app-workflow
-            gradle: ":business-app:pitest"
-            classes: "nuri.business.service.note.*,nuri.business.service.notification.*,nuri.business.service.informalsanction.*"
-            tests: "nuri.business.service.note.*,nuri.business.service.notification.*,nuri.business.service.informalsanction.*"
-            threshold: 80
-
-          # [2026-10-20 DEC-OPS-373] 업무 홈 실시간 방송과 배너·팝업 — 게시 중 팝업만 사용자에게 열고, 버전 409·첨부 배정을 지킨다.
-          #   로컬 실측 98 mutations, 92%, 354초(모듈 컴파일 포함).
-          - scope: business-app-home-promotion
-            gradle: ":business-app:pitest"
-            classes: "nuri.business.service.dashboard.*,nuri.business.service.promotion.*"
-            tests: "nuri.business.service.dashboard.*,nuri.business.service.promotion.*"
-            threshold: 75
-
-          # [2026-10-19 DEC-OPS-366] 커뮤니티 가입·회원·메모 보고 지시·일정의 소유·상태 판정.
-          - scope: business-app-participation
-            gradle: ":business-app:pitest"
-            classes: "nuri.business.service.community.*,nuri.business.service.memoreport.*,nuri.business.service.schedule.*"
-            tests: "nuri.business.service.community.*,nuri.business.service.memoreport.*,nuri.business.service.schedule.*"
             threshold: 75
 
           # 로그인 IP·시간 정책, refresh 회전, 감사·OTP와 인증 provider·요청 제한·메뉴 순환을 검증한다.
@@ -1788,6 +1757,21 @@ jobs:
             classes: "nuri.business.service.auth.*,nuri.business.service.login.*,nuri.business.security.util.*,nuri.business.service.menu.MenuService,nuri.business.service.menu.MenuStructurePlan,nuri.business.security.iam.EgovAuthenticationProvider,nuri.business.security.filter.RateLimitFilter"
             tests: "nuri.business.service.auth.*,nuri.business.service.login.*,nuri.business.security.util.*,nuri.business.service.menu.*,nuri.business.security.iam.*,nuri.business.security.filter.*"
             threshold: 83
+
+          # [2026-10-19 DEC-OPS-366] 사용자·그룹·부서·정책·부재 — 관리자 변경의 권한 재확인·보호 계정·토큰 폐기·감사.
+          #   영속 작업(system.job)은 api-server 통합 시험이 다뤄 business-core 모듈 PIT 가 변이를 잡을 수 없어 넣지 않는다.
+          - scope: business-core-user-org
+            gradle: ":business-core:pitest"
+            classes: "nuri.business.service.user.*,nuri.business.service.group.*,nuri.business.service.department.*,nuri.business.service.system.policy.*,nuri.business.service.system.user.*"
+            tests: "nuri.business.service.user.*,nuri.business.service.group.*,nuri.business.service.department.*,nuri.business.service.system.policy.*,nuri.business.service.system.user.*"
+            threshold: 75
+
+          # [2026-10-19 DEC-OPS-366] 커뮤니티 가입·회원·메모 보고 지시·일정의 소유·상태 판정.
+          - scope: business-app-participation
+            gradle: ":business-app:pitest"
+            classes: "nuri.business.service.community.*,nuri.business.service.memoreport.*,nuri.business.service.schedule.*"
+            tests: "nuri.business.service.community.*,nuri.business.service.memoreport.*,nuri.business.service.schedule.*"
+            threshold: 75
 
           # QueryDSL 조건 누락으로 전체 조회·계정 열거가 되는 회귀와 공용 paging 경계를 검증한다.
           # 같은 공통 범위의 주민번호 암복호화 변환도 함께 보호한다.
@@ -1804,67 +1788,39 @@ jobs:
             tests: "nuri.business.service.survey.*"
             threshold: 75
 
-          # 콘텐츠 페이지(CMS) 문서 정규화·게시 상태 전이·홈 소개 지정·보관·파기 권한 및 감사를 검증한다.
-          # 로컬 실측 440 mutations, 84%, 187초.
-          - scope: business-app-cms
+          # [2026-10-20 DEC-OPS-373] 업무 홈 실시간 방송과 배너·팝업 — 게시 중 팝업만 사용자에게 열고, 버전 409·첨부 배정을 지킨다.
+          - scope: business-app-home-promotion
             gradle: ":business-app:pitest"
-            classes: "nuri.business.service.cms.*"
-            tests: "nuri.business.service.cms.*"
-            threshold: 75
-
-          # [2026-10-19 DEC-OPS-366] 사용자·그룹·부서·정책·부재 — 관리자 변경의 권한 재확인·보호 계정·토큰 폐기·감사.
-          #   영속 작업(system.job)은 api-server 통합 시험이 다뤄 business-core 모듈 PIT 가 변이를 잡을 수 없어 넣지 않는다.
-          - scope: business-core-user-org
-            gradle: ":business-core:pitest"
-            classes: "nuri.business.service.user.*,nuri.business.service.group.*,nuri.business.service.department.*,nuri.business.service.system.policy.*,nuri.business.service.system.user.*"
-            tests: "nuri.business.service.user.*,nuri.business.service.group.*,nuri.business.service.department.*,nuri.business.service.system.policy.*,nuri.business.service.system.user.*"
-            threshold: 75
-
-          # [2026-10-20 DEC-OPS-373] 로그 조회·감사 원장·통계 시계열(기간 상한·빈 날 0 채우기)·관리자 운영 신호의 권한별 포함.
-          #   로컬 실측 202 mutations, 78%, 154초.
-          - scope: business-core-observability
-            gradle: ":business-core:pitest"
-            classes: "nuri.business.service.log.*,nuri.business.service.stats.*,nuri.business.service.system.signal.*"
-            tests: "nuri.business.service.log.*,nuri.business.service.stats.*,nuri.business.service.system.signal.*,nuri.business.service.code.CommonCodeUsageCatalogTest*"
+            classes: "nuri.business.service.dashboard.*,nuri.business.service.promotion.*"
+            tests: "nuri.business.service.dashboard.*,nuri.business.service.promotion.*"
             threshold: 75
 
           # 다중 노드 스케줄러 분산 잠금(건너뛰기 fallback·연결 슬롯 예산·해제 실패 폐기·작업 배리어)과 사용자 발송 한도 저장소(메모리·공유 DB).
-          #   로컬 실측 270 mutations, 90%. PR CI(47836540280) job 121초(첫 main CI 실측 전 잠정 순서).
           - scope: foundation-scheduler-ratelimit
             gradle: ":foundation:pitest"
             classes: "nuri.foundation.core.persistence.DistributedSchedulerLock*,nuri.foundation.core.ratelimit.*"
             tests: "nuri.foundation.core.persistence.DistributedSchedulerLockTest*,nuri.foundation.core.ratelimit.*"
             threshold: 75
 
+          # 콘텐츠 페이지(CMS) 문서 정규화·게시 상태 전이·홈 소개 지정·보관·파기 권한 및 감사를 검증한다.
+          - scope: business-app-cms
+            gradle: ":business-app:pitest"
+            classes: "nuri.business.service.cms.*"
+            tests: "nuri.business.service.cms.*"
+            threshold: 75
+
+          # [2026-10-20 DEC-OPS-373] 로그 조회·감사 원장·통계 시계열(기간 상한·빈 날 0 채우기)·관리자 운영 신호의 권한별 포함.
+          - scope: business-core-observability
+            gradle: ":business-core:pitest"
+            classes: "nuri.business.service.log.*,nuri.business.service.stats.*,nuri.business.service.system.signal.*"
+            tests: "nuri.business.service.log.*,nuri.business.service.stats.*,nuri.business.service.system.signal.*,nuri.business.service.code.CommonCodeUsageCatalogTest*"
+            threshold: 75
+
           # api-server 경계 가드(정렬 허용 목록·비밀번호 변경 강제·감사·WebSocket 인가/쿠키·수식 인젝션 방어) 변이 검증.
-          # 로컬 실측 248 mutations, 84%(시험 강도 89%), 96초(모듈 컴파일 포함, 첫 main CI 실측 전 잠정 순서).
           - scope: api-server-security-boundary
             gradle: ":api-server:pitest"
             classes: "nuri.api.interceptor.SortParameterGuard,nuri.api.interceptor.PasswordChangeRequiredGuard,nuri.api.interceptor.OperationalAuditInterceptor,nuri.config.websocket.WebSocketAuthorizationInterceptor,nuri.config.websocket.WebSocketCookieAuthenticationFilter*,nuri.api.support.XlsxExport"
             tests: "nuri.api.interceptor.SortParameterGuardTest*,nuri.api.interceptor.PasswordChangeRequiredGuardTest*,nuri.api.interceptor.OperationalAuditInterceptorTest*,nuri.config.websocket.WebSocketAuthorizationInterceptorTest*,nuri.config.websocket.WebSocketCookieAuthenticationFilterTest*,nuri.api.support.XlsxExportTest*"
-            threshold: 75
-
-          # [2026-11-17] TOTP 대조·재사용(counter) 차단·복구 코드·MFA 키링 — 백엔드 헌법 제16조의 '보안' 핵심 경계인데 PIT 대상이 아니었다.
-          #   로컬 실측 123 mutations, 92%, 81초(첫 main CI 실측 전 잠정 순서).
-          - scope: foundation-mfa
-            gradle: ":foundation:pitest"
-            classes: "nuri.foundation.security.mfa.*"
-            tests: "nuri.foundation.security.mfa.*"
-            threshold: 75
-
-          # 작업 권한 인가 판정(요청 경로→권한 대응·허용 판정·현재 배정 스냅숏과 모르는 저장 권한의 fail-closed).
-          #   로컬 실측 79 mutations, 97%. PR CI(47836540280) job 74초(첫 main CI 실측 전 잠정 순서).
-          - scope: business-core-authorization
-            gradle: ":business-core:pitest"
-            classes: "nuri.business.security.authorization.*"
-            tests: "nuri.business.security.authorization.*"
-            threshold: 75
-
-          # 상태변경 요청의 Origin/Referer 검증 우회를 탐지하는 보안 경계다.
-          - scope: foundation-security-filter
-            gradle: ":foundation:pitest"
-            classes: "nuri.foundation.security.filter.*"
-            tests: "nuri.foundation.security.filter.*"
             threshold: 75
 
           # refresh token 검증과 프론트가 대조하는 secret 지문 형식의 회귀를 탐지한다.
@@ -1874,6 +1830,13 @@ jobs:
             tests: "nuri.foundation.security.jwt.*,nuri.foundation.security.mfa.MfaSessionEvidenceTest*"
             threshold: 75
 
+          # 내구 작업 멱등 등록·advisory 잠금·임대·재시도 소진 메트릭 경계를 검증한다.
+          - scope: business-core-durable-work
+            gradle: ":business-core:pitest"
+            classes: "nuri.business.service.system.job.DurableWorkService,nuri.business.service.system.job.DurableWorkDispatcher"
+            tests: "nuri.business.service.system.job.DurableWorkServiceTest*,nuri.business.service.system.job.DurableWorkDispatcherTest*"
+            threshold: 75
+
           # PII 마스킹과 고유 ID 재시도처럼 조용히 데이터 노출·PK 충돌을 만드는 공통 경계를 검증한다.
           - scope: foundation-core-util
             gradle: ":foundation:pitest"
@@ -1881,25 +1844,39 @@ jobs:
             tests: "nuri.foundation.core.util.*"
             threshold: 75
 
+          # 전역 예외 처리기(SQLState·검증·정렬·multipart·인증 오류 분류)를 검증한다.
+          - scope: foundation-exception-handler
+            gradle: ":foundation:pitest"
+            classes: "nuri.foundation.core.exception.GlobalExceptionHandler*"
+            tests: "nuri.foundation.core.exception.GlobalExceptionHandlerTest*,nuri.foundation.core.exception.StorageDriftResponseParityTest*"
+            threshold: 75
+
+          # 상태변경 요청의 Origin/Referer 검증 우회를 탐지하는 보안 경계다.
+          - scope: foundation-security-filter
+            gradle: ":foundation:pitest"
+            classes: "nuri.foundation.security.filter.*"
+            tests: "nuri.foundation.security.filter.*"
+            threshold: 75
+
+          # 작업 권한 인가 판정(요청 경로→권한 대응·허용 판정·현재 배정 스냅숏과 모르는 저장 권한의 fail-closed).
+          - scope: business-core-authorization
+            gradle: ":business-core:pitest"
+            classes: "nuri.business.security.authorization.*"
+            tests: "nuri.business.security.authorization.*"
+            threshold: 75
+
+          # [2026-11-17] TOTP 대조·재사용(counter) 차단·복구 코드·MFA 키링 — 백엔드 헌법 제16조의 '보안' 핵심 경계인데 PIT 대상이 아니었다.
+          - scope: foundation-mfa
+            gradle: ":foundation:pitest"
+            classes: "nuri.foundation.security.mfa.*"
+            tests: "nuri.foundation.security.mfa.*"
+            threshold: 75
+
           # 레이트리밋·로그인 제한·감사 로그가 공유하는 client IP와 신뢰 XFF 경계를 검증한다.
           - scope: foundation-client-ip
             gradle: ":foundation:pitest"
             classes: "nuri.foundation.security.net.*"
             tests: "nuri.foundation.security.net.*"
-            threshold: 75
-
-          # 내구 작업 멱등 등록·advisory 잠금·임대·재시도 소진 메트릭 경계를 검증한다(로컬 실측 74 mutations, 92%, 49초).
-          - scope: business-core-durable-work
-            gradle: ":business-core:pitest"
-            classes: "nuri.business.service.system.job.DurableWorkService,nuri.business.service.system.job.DurableWorkDispatcher"
-            tests: "nuri.business.service.system.job.DurableWorkServiceTest*,nuri.business.service.system.job.DurableWorkDispatcherTest*"
-            threshold: 75
-
-          # 전역 예외 처리기(SQLState·검증·정렬·multipart·인증 오류 분류)를 검증한다(로컬 실측 134 mutations, 99%, 43초).
-          - scope: foundation-exception-handler
-            gradle: ":foundation:pitest"
-            classes: "nuri.foundation.core.exception.GlobalExceptionHandler*"
-            tests: "nuri.foundation.core.exception.GlobalExceptionHandlerTest*,nuri.foundation.core.exception.StorageDriftResponseParityTest*"
             threshold: 75
 
     steps:
@@ -1920,6 +1897,7 @@ jobs:
       - name: Mutation Test (${{ matrix.scope }})
         run: ./gradlew ${{ matrix.gradle }} --warning-mode fail --console=plain
         env:
+          PIT_SCOPE: ${{ matrix.scope }}
           PIT_TARGET_CLASSES: ${{ matrix.classes }}
           PIT_TARGET_TESTS: ${{ matrix.tests }}
           STRICT_MUTATION: "true"
@@ -1948,27 +1926,13 @@ jobs:
     # 여덟 scope 모두 30분 안에 끝나야 한다. 종전 결합 범위의 60분 예외는 샤딩으로 제거한다.
     timeout-minutes: 30
     strategy:
-      # 슬롯 2개로 실측 긴 순서(LPT)대로 입장한다. 대상·테스트·범위별 하한·fail-fast 는 그대로고 바뀌는 것은 입장 순서와 동시 수뿐이다.
-      # 슬롯 수와 순서는 튜닝값이다(ADR-0044) — 정본은 이 주석과 config/pit-duration-profile.json 이고, 바꾸면 PR 설명에 실측 run id 를 남긴다.
-      # 종전 슬롯 1개는 합산 약 4분 12초(run 36575378891, ADR-0029 L4 전)를 전제로 초기 runner 를 E2E/reusable 에 양보했다. L4 뒤
-      # main run 38985970318(af79c310f)에서는 8개 job 합이 1005초라 하나씩 이어 돌아 마지막 범위가 1486초에 끝났고, 나머지 job 은
-      # 모두 1025초 안에 끝나 이 잡이 전수 CI 의 임계 경로가 됐다. 슬롯이 1개인 한 범위를 나눠도 합계는 그대로다.
-      # 선언 순서는 profile 의 범위별 job 시간 중앙값이 긴 범위부터다. 범위의 시간이 크게 바뀌면 다시 재고 profile 과 순서를 함께 고친다.
+      # 이관 PIT는 두 슬롯에서 실측 중앙값이 긴 범위부터 실행한다(ADR-0044).
       max-parallel: 2
       # 한 스코프가 깨져도 나머지를 끝까지 돌린다 — 어디까지 무너졌는지 한 번에 봐야 한다.
       fail-fast: false
       matrix:
         include:
-          # 2026-09-29 실측: 종전 transform 결합 범위는 74 mutations, 15분 11초였다.
-          # 두 클래스와 validate/verify를 독립 75% gate로 나눠 같은 모집단을 병렬 검증한다.
-          # 2026-10-15 로컬 실측(ADR-0029 L3a-1 뒤): registry 60 mutations 100% 14초, converter 76 93% 15초,
-          # validate 619 94% 65초, verify 159 88% 41초. L3a-2 뒤 converter 86 95% 19초, validate 1000 mutations 94%, 82초(원장 v2 판정 표 포함).
-          # L3c 뒤(매핑 id·checkpoint mapping_id) validate 999 94% 75초, verify 163 87% 34초. registry·converter 는 바뀌지 않아 다시 재지 않았다.
-          # L3d 뒤(조회 조인·via·LOOKUP_INPUT) validate 1057 94% 123초. verify·registry·converter 는 바뀌지 않아 다시 재지 않았다.
-          # ADR-0029 L4(load 안 대사·공통코드 대사, DEC-OPS-324·325) 뒤 2026-10-16 로컬 실측(Gradle 기동 포함, 다른 작업과 겹치지
-          # 않은 실행): 검토 지적 반영·L4-B 병합 뒤 verify 1172 mutations 93%(시험 강도 96%) 200초, validate 1496 95%(97%) 121초,
-          # converter 87 95% 20초(검토 지적 반영 전 같은 날, 범위 코드는 바뀌지 않았다). 판정은 verify·validate 의 순수
-          # 클래스에 두고 대상 DB 질의는 postgres 패키지 구현에 둬 범위를 새로 세우지 않았다. registry 는 바뀌지 않아 다시 재지 않았다.
+          # 대사·검증·변환의 하한을 각각 적용한다. 판정 로직을 순수 클래스로 분리해 대상 DB 질의 없이 시험한다.
           - scope: migration-verify
             gradle: ":migration-tool:pitest"
             classes: "nuri.migration.verify.*"
@@ -2022,10 +1986,15 @@ jobs:
             tests: "nuri.migration.profile.ColumnProfilerTest,nuri.migration.profile.SourceProfilerTest,nuri.migration.appscan.AppSourceScannerTest,nuri.migration.appscan.SqlUsageExtractorTest,nuri.migration.suggest.ConformanceEstimatorTest,nuri.migration.suggest.TermSuggesterTest,nuri.migration.suggest.LedgerDraftWriterTest"
             threshold: 86
 
-          - scope: migration-transform-converter
+          # [ADR-0029 L3c, DEC-OPS-319] 매핑 키·keymap 소유 매핑 판정, 매핑 단위 실행 순서, checkpoint 의 mapping_id 범위와
+          # 재개 가드. 뒤집히면 한 소스를 나눈 매핑 하나가 조용히 빠지거나, 형제 매핑을 거치는 의존이 순환으로 막히거나,
+          # 매핑 id 를 바꾼 재개가 이미 적재한 행을 다시 쓴다. 2026-10-15 로컬 실측 118 mutations, 95%, 12초다.
+          # [ADR-0029 L3d, DEC-OPS-320] 조회 조인의 선언 규칙·짝 판정(nuri.migration.lookup.*)을 더했다 — 뒤집히면 짝이 둘 이상인
+          # 행이나 짝 없는 행이 조용히 적재되거나, 순서 키 없는 조회가 열린 스트리밍 결과 위에서 실행된다. 204 mutations, 96%, 27초다.
+          - scope: migration-runtime-state
             gradle: ":migration-tool:pitest"
-            classes: "nuri.migration.transform.TypeConverter,nuri.migration.transform.CodeTranslator"
-            tests: "nuri.migration.transform.TypeConverterTest,nuri.migration.transform.CodeTranslatorTest,nuri.migration.MigrationSafetyIntegrationTest"
+            classes: "nuri.migration.mapping.*,nuri.migration.state.MigrationStateStore,nuri.migration.etl.TableOrderer,nuri.migration.lookup.*"
+            tests: "nuri.migration.mapping.MappingIndexTest,nuri.migration.etl.TableOrdererTest,nuri.migration.state.MigrationStateStoreTest,nuri.migration.lookup.LookupResolverTest,nuri.migration.lookup.LookupRulesTest"
             threshold: 75
 
           # [DEC-OPS-308] 주민번호 암호화·평문 차단·보호 선언 대조. 이 경계가 뒤집히면 평문이 대상 DB 에 남는다.
@@ -2038,21 +2007,16 @@ jobs:
             tests: "nuri.migration.protect.AriaEngineTest,nuri.migration.protect.EgovAriaColumnCipherTest,nuri.migration.protect.ColumnProtectionPlanTest,nuri.migration.protect.ColumnProtectorTest"
             threshold: 75
 
+          - scope: migration-transform-converter
+            gradle: ":migration-tool:pitest"
+            classes: "nuri.migration.transform.TypeConverter,nuri.migration.transform.CodeTranslator"
+            tests: "nuri.migration.transform.TypeConverterTest,nuri.migration.transform.CodeTranslatorTest,nuri.migration.MigrationSafetyIntegrationTest"
+            threshold: 75
+
           - scope: migration-transform-registry
             gradle: ":migration-tool:pitest"
             classes: "nuri.migration.transform.TransformerRegistry"
             tests: "nuri.migration.transform.TransformerRegistryTest,nuri.migration.artifact.MigrationExecutionContractTest"
-            threshold: 75
-
-          # [ADR-0029 L3c, DEC-OPS-319] 매핑 키·keymap 소유 매핑 판정, 매핑 단위 실행 순서, checkpoint 의 mapping_id 범위와
-          # 재개 가드. 뒤집히면 한 소스를 나눈 매핑 하나가 조용히 빠지거나, 형제 매핑을 거치는 의존이 순환으로 막히거나,
-          # 매핑 id 를 바꾼 재개가 이미 적재한 행을 다시 쓴다. 2026-10-15 로컬 실측 118 mutations, 95%, 12초다.
-          # [ADR-0029 L3d, DEC-OPS-320] 조회 조인의 선언 규칙·짝 판정(nuri.migration.lookup.*)을 더했다 — 뒤집히면 짝이 둘 이상인
-          # 행이나 짝 없는 행이 조용히 적재되거나, 순서 키 없는 조회가 열린 스트리밍 결과 위에서 실행된다. 204 mutations, 96%, 27초다.
-          - scope: migration-runtime-state
-            gradle: ":migration-tool:pitest"
-            classes: "nuri.migration.mapping.*,nuri.migration.state.MigrationStateStore,nuri.migration.etl.TableOrderer,nuri.migration.lookup.*"
-            tests: "nuri.migration.mapping.MappingIndexTest,nuri.migration.etl.TableOrdererTest,nuri.migration.state.MigrationStateStoreTest,nuri.migration.lookup.LookupResolverTest,nuri.migration.lookup.LookupRulesTest"
             threshold: 75
 
     steps:

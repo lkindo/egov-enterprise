@@ -655,10 +655,10 @@ export function parseWorkflowJobs(ciContent) {
 export const GITLEAKS_SCAN_STEP = 'Run gitleaks (working tree + incremental)';
 
 /*
- * [2026-10-28] secret-scan 은 내려받은 gitleaks 실행 파일을 그대로 돌린다 — 받은 tarball 을 고정 SHA-256 으로 확인한 뒤에만 풀어야 한다
- * (예전에는 curl 출력을 tar 로 바로 넘겨 무결성 확인 없이 실행했다). criticalSteps 의 exact run 결속은 명세와 워크플로를 함께 바꾸면
- * 통과하므로 확인 자체를 판정한다: 내려받은 내용을 tar 로 바로 넘기는 파이프가 없고, `SHA256=<64자리 소문자 16진>` 한 줄이 있고, curl 이
- * `-o` 로 쓴 파일을 그 값으로 `sha256sum -c` 하며, 모든 tar 가 그 뒤에 같은 파일을 푼다. 주석 줄은 보지 않는다.
+ * secret-scan 은 내려받은 gitleaks 실행 파일을 그대로 돌린다 — 받은 tarball 을 고정 SHA-256 으로 확인한 뒤에만 풀어야 한다.
+ * criticalSteps 의 exact run 결속은 명세와 워크플로를 함께 바꾸면 통과하므로 확인 자체를 판정한다: 내려받은 내용을 tar 로 바로
+ * 넘기는 파이프가 없고, `SHA256=<64자리 소문자 16진>` 한 줄이 있고, curl 이 `-o` 로 쓴 파일을 그 값으로 `sha256sum -c` 하며,
+ * 모든 tar 가 그 뒤에 같은 파일을 푼다. 주석 줄은 보지 않는다.
  */
 const SHA256_CHECK = /^echo "\$\{SHA256\} {2}(\S+)" \| sha256sum -c -$/;
 const shellPath = value => value.replace(/["']/g, '').replace(/\$\{(\w+)\}/g, '$$$1');
@@ -684,12 +684,11 @@ export function gitleaksDownloadViolations(run) {
   return [];
 }
 
-// [2026-10-29] actions/upload-artifact·download-artifact(@actions/artifact)는 ENOTFOUND·ECONNRESET·ETIMEDOUT·ECONNREFUSED·EHOSTUNREACH 를
-//   재시도하지 않고 바로 실패한다(NetworkError). run 40858521948 에서 PIT 는 85% 로 통과했는데 보고서 업로드만 실패해 mutation-test 가 붉었다.
-//   그래서 ci.yml 의 업로드를 성질로 나눈다. 같은 workflow 의 download-artifact 가 받는 산출물과 if-no-files-found: error 로 부재를
-//   실패로 삼는 증거는 실패가 신호다 — continue-on-error 를 쓸 수 없다. 그 밖의 보관·진단 업로드는 continue-on-error: true 다 — 산출물
-//   전송이 게이트 결과를 바꾸지 않는다(실패는 action 의 오류 주석으로 남는다). 단계 재시도는 두지 않는다: 첫 시도에 continue-on-error 가
-//   필요해 앞 부류의 금지와 부딪친다. glob 대조는 정규식을 만들지 않고 문자열로 한다(download pattern 의 '*' 만 본다).
+// actions/upload-artifact·download-artifact(@actions/artifact)는 ENOTFOUND·ECONNRESET·ETIMEDOUT·ECONNREFUSED·EHOSTUNREACH 를
+//   재시도하지 않고 바로 실패한다(NetworkError). 따라서 ci.yml 의 업로드를 성질로 나눈다: 같은 workflow 의 download-artifact 가 받는
+//   산출물과 if-no-files-found: error 로 부재를 실패로 삼는 증거는 실패가 신호라 continue-on-error 를 쓸 수 없다. 그 밖의 보관·진단
+//   업로드는 continue-on-error: true 다(산출물 전송 실패가 게이트 결과를 바꾸지 않게 하며 실패는 action 오류 주석으로 남는다).
+//   단계 재시도는 두지 않는다: 첫 시도에 continue-on-error 가 필요해 앞 부류의 금지와 부딪친다. glob 대조는 정규식 대신 문자열로 한다.
 function artifactGlobMatches(pattern, value) {
   const parts = pattern.split('*');
   if (parts.length === 1) return pattern === value;

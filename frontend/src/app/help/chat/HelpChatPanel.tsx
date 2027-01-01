@@ -329,8 +329,8 @@ export function HelpChatPanel({ isOpen, side, onSideChange, onClose }: HelpChatP
               >
                 {msg.sender === 'user' ? msg.content : <AnswerMarkdown markdown={msg.content} />}
               </div>
-              {msg.sender === 'assistant' && msg.notice && (msg.mode === 'RETRIEVAL_ONLY' || msg.mode === 'OUT_OF_SCOPE') && (
-                <Badge variant="secondary" className="text-xs font-normal">
+              {msg.sender === 'assistant' && msg.notice && (
+                <Badge variant="secondary" className="shrink whitespace-normal break-keep text-xs font-normal">
                   {msg.notice}
                 </Badge>
               )}

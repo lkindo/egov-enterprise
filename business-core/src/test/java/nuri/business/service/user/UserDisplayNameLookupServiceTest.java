@@ -1,7 +1,7 @@
 package nuri.business.service.user;
 
-import nuri.business.domain.user.entity.User;
-import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.domain.user.repository.UserNameReader.DisplayName;
+import nuri.business.domain.user.repository.UserNameReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -22,25 +22,25 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class UserDisplayNameLookupServiceTest {
-    @Mock private UserRepository userRepository;
+    @Mock private UserNameReader namesReader;
     @InjectMocks private UserDisplayNameLookupService service;
 
     @Test
     void resolvesOnlyRequestedIdsInOneBatchIncludingInactiveUsers() {
-        given(userRepository.findByEsntlIdIn(anyCollection())).willReturn(List.of(
-                User.builder().esntlId("USR_ACTIVE").userNm("활성 작성자").userSttsCd("P").build(),
-                User.builder().esntlId("USR_DISABLED").userNm("이전 수신자").userSttsCd("D").build(),
-                User.builder().esntlId("USR_BLANK").userNm(" ").build(),
-                User.builder().esntlId("USR_OTHER").userNm("조회 범위 밖").build()));
+        given(namesReader.findNamesByEsntlIdIn(anyCollection())).willReturn(List.of(
+                new DisplayName("USR_ACTIVE", "활성 작성자"),
+                new DisplayName("USR_DISABLED", "이전 수신자"),
+                new DisplayName("USR_BLANK", " "),
+                new DisplayName("USR_OTHER", "조회 범위 밖")));
 
         Map<String, String> result = service.findDisplayNames(Arrays.asList(
                 "USR_ACTIVE", "USR_DISABLED", "USR_ACTIVE", "USR_BLANK", "USR_MISSING", "", null));
 
         assertThat(result).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "USR_ACTIVE", "활성 작성자", "USR_DISABLED", "이전 수신자"));
-        verify(userRepository).findByEsntlIdIn(argThat(ids -> ids.size() == 4
+        verify(namesReader).findNamesByEsntlIdIn(argThat(ids -> ids.size() == 4
                 && ids.containsAll(List.of("USR_ACTIVE", "USR_DISABLED", "USR_BLANK", "USR_MISSING"))));
-        verifyNoMoreInteractions(userRepository);
+        verifyNoMoreInteractions(namesReader);
     }
 
     @Test
@@ -48,6 +48,6 @@ class UserDisplayNameLookupServiceTest {
         assertThat(service.findDisplayNames(null)).isEmpty();
         assertThat(service.findDisplayNames(List.of())).isEmpty();
         assertThat(service.findDisplayNames(Arrays.asList(null, "", " "))).isEmpty();
-        verifyNoInteractions(userRepository);
+        verifyNoInteractions(namesReader);
     }
 }

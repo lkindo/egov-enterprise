@@ -4,9 +4,9 @@ import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { systemLogAdminService } from '@/services/foundation/system/SystemLogAdminService';
 import type { LoginLog, PageResponse } from '@/types/foundation/system';
-import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
+import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
-import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { PeriodFilter, EMPTY_PERIOD, periodToParams, hasAppliedPeriod, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { useRememberedListConditions } from '@/lib/hooks/use-remembered-list-conditions';
@@ -18,6 +18,7 @@ import { requestFullExport } from '@/app/components/patterns/full-result-export'
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
 import { exportLoginLogsOperation } from '@/types/generated-operations';
 import { FullLogExportButton, useFullLogExportDialog } from '../full-log-export-control';
+import { logListFilters } from '../log-list-filters';
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -120,54 +121,13 @@ const SystemLogsLoginClient = () => {
     const logs = data?.list ?? [];
     const totalPageCount = data?.totalPage || 1;
     const totalCount = error || isPlaceholderData || awaitingPageReset ? undefined : data?.total;
-    const hasPeriod = hasAppliedPeriod(period);
-    const hasActiveFilter = Boolean(searchKeyword || hasPeriod);
-    const handleResetAll = () => {
-        setSearchKeyword('');
-        setPeriod(EMPTY_PERIOD);
-        setResetToken((token) => token + 1);
-        resetToPageOne(makeFilterKey('', EMPTY_PERIOD, pageSize, sort));
-    };
-    const activeFilters: ActiveFilterChip[] = [
-        ...(searchKeyword ? [{
-            id: 'keyword',
-            label: `검색어: ${searchKeyword}`,
-            onClear: () => {
-                setSearchKeyword('');
-                setResetToken((token) => token + 1);
-                resetToPageOne(makeFilterKey('', period, pageSize, sort));
-            },
-        }] : []),
-        ...(hasPeriod ? [{
-            id: 'period',
-            label: `기간: ${period.from} ~ ${period.to}`,
-            onClear: () => {
-                setPeriod(EMPTY_PERIOD);
-                resetToPageOne(makeFilterKey(searchKeyword, EMPTY_PERIOD, pageSize, sort));
-            },
-        }] : []),
-    ];
-    const recoveryActions: EmptyRecoveryAction[] = searchKeyword && hasPeriod
-        ? [
-            {
-                id: 'clear-keyword',
-                label: '검색어 지우기',
-                onClick: () => {
-                    setSearchKeyword('');
-                    setResetToken((token) => token + 1);
-                    resetToPageOne(makeFilterKey('', period, pageSize, sort));
-                },
-            },
-            {
-                id: 'clear-period',
-                label: '기간 필터 해제',
-                onClick: () => {
-                    setPeriod(EMPTY_PERIOD);
-                    resetToPageOne(makeFilterKey(searchKeyword, EMPTY_PERIOD, pageSize, sort));
-                },
-            },
-        ]
-        : [];
+    const { hasPeriod, hasActiveFilter, activeFilters, recoveryActions, handleResetAll } = logListFilters({
+        searchKeyword,
+        period,
+        clearKeyword: () => { setSearchKeyword(''); setResetToken((token) => token + 1); },
+        clearPeriod: () => setPeriod(EMPTY_PERIOD),
+        resetPage: (keyword, nextPeriod) => resetToPageOne(makeFilterKey(keyword, nextPeriod, pageSize, sort)),
+    });
     const { exportScope, exportOpen, openExport, closeExport } = useFullLogExportDialog({
         totalCount, userId: user?.id, canExport,
         onError: toastError,
@@ -295,7 +255,7 @@ const SystemLogsLoginClient = () => {
                     resetOnEscape
                     showDraftNotice
                     onSearch={(keyword: string) => { setSearchKeyword(keyword); resetToPageOne(makeFilterKey(keyword, period, pageSize, sort)); }}
-                    onReset={() => { setSearchKeyword(''); setPeriod(EMPTY_PERIOD); setResetToken((token) => token + 1); resetToPageOne(makeFilterKey('', EMPTY_PERIOD, pageSize, sort)); }}
+                    onReset={handleResetAll}
                 >
                     <PeriodFilter
                         label="조회 기간(접속일시)"

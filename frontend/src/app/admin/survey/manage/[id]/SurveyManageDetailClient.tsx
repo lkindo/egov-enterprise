@@ -35,19 +35,8 @@ const POLL_KIND_LABEL: Record<string, string> = {
 };
 
 /**
- * 설문(여론조사) 상세 — **열람** 화면.
- *
- * [2026-09-12 §A3-1] 종전 이 라우트는 이름과 달리 열람과 입력을 겸했다(입력 5개·474줄).
- * 업무 화면 문법 §A3-1 은 한 라우트가 둘을 겸하면 **열람을 라우트에 남기고 입력 컨트롤만
- * 모달로 올린다**고 정한다. 이 라우트를 없애지 않는 이유는 항목별 득표라는 진짜 열람 표면이
- * 있기 때문이다 — 목록에도 다른 어느 화면에도 그 수치는 없다.
- *
- * ⚠ 수정은 `SurveyFormDialog` 가 소유하며 **열릴 때만 마운트한다**. 모달의 폼 상태는 props 를
- *   초기값으로 한 번만 읽으므로(useState-from-props), 상시 마운트해 두고 isOpen 만 토글하면
- *   먼저 연 대상의 값이 나중 대상 위에 저장되는 사고가 난다.
- *
- * [고친 것 · 2026-08-28] 종전에는 URL 의 `[id]` 를 한 번도 읽지 않고 빈 폼을 띄운 뒤
- * `createPoll()` 을 호출해, 목록에서 행을 눌러 저장하면 같은 설문이 하나 더 생겼다.
+ * 설문(여론조사) 상세 — 열람 화면(항목별 득표 표시).
+ * 수정은 `SurveyFormDialog` 가 소유하며 props 를 초기값으로 한 번만 읽으므로 열릴 때만 마운트한다.
  */
 export default function SurveyManageDetailClient() {
     const router = useRouter();
@@ -228,11 +217,7 @@ export default function SurveyManageDetailClient() {
                                                 className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
                                             >
                                                 <span className="font-medium text-foreground">{article.pollArtclNm}</span>
-                                                {/*
-                                                  ⚠ 서버는 득표를 숨길 때 null 을 보낸다(OnlinePollService#maskVoteCounts).
-                                                  종전에는 `?? 0` 으로 0표라고 적었는데, 그것은 "아무도 고르지 않았다"는
-                                                  **사실 주장**이라 화면이 거짓말을 하게 된다. 숨겨진 것은 숨겨졌다고 말한다.
-                                                */}
+                                                {/* 서버는 득표를 숨길 때 null 을 보낸다(OnlinePollService#maskVoteCounts). 0표로 위장하지 않는다. */}
                                                 <span className="tabular-nums text-xs text-muted-foreground">
                                                     {article.pollIemCo == null ? '집계 비공개' : `${article.pollIemCo}표`}
                                                 </span>
@@ -246,7 +231,7 @@ export default function SurveyManageDetailClient() {
                             </div>
 
                             <div className="flex flex-col gap-3 pt-6 sm:flex-row">
-                                {/* [2026-09-12 §A3-1] 페이지 이동이 아니라 모달이므로 button 역할이 옳다. */}
+                                {/* 페이지 이동이 아니라 모달이므로 button 역할이 옳다(§A3-1). */}
                                 {canUpdatePoll && (
                                 <Button
                                     type="button"

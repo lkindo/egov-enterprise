@@ -378,9 +378,22 @@ if docker inspect egov-api >/dev/null 2>&1; then
     fi
 fi
 
-# 3. Build Backend (Local build to ensure artifacts are ready if not using Docker builder)
-# echo -e "${GREEN}Building Backend Artifacts...${NC}"
-# ./gradlew :api-server:bootJar -x test
+# 새 API 는 기동하면서 마이그레이션을 적용하고, 끝나야 정상이 된다. 마이그레이션이 바뀐 전환은 그 문장의 가장 긴 상한(30분)보다 길게
+# 기다린다. 그 밖의 전환은 기본 유예를 써서, 떠 있지만 응답하지 않는 앱을 일찍 실패로 판정하고 수신기가 직전 가동본으로 되돌리게 한다.
+# 정상인 가동본만 자기 마이그레이션을 모두 마쳤다고 볼 수 있다. 가동본이 없거나 정상이 아니거나 커밋을 비교하지 못하면 길게 기다린다.
+if [ -z "${API_HEALTH_START_PERIOD:-}" ]; then
+    read -r RUNNING_HEALTH RUNNING_REVISION RUNNING_GRACE <<< "$(docker inspect egov-api --format \
+        '{{.State.Health.Status}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.Config.Healthcheck.StartPeriod}}' 2>/dev/null)"
+    if [ "$RUNNING_HEALTH" = healthy ] && [ "$RUNNING_REVISION" = "$MANIFEST_REVISION" ]; then
+        # 같은 릴리스를 다시 올릴 때(재실행·자동 되돌리기) 유예가 달라지면 Compose 가 정상인 API 를 다시 만든다. 단위 없는 값은 나노초다.
+        [[ $RUNNING_GRACE == *[!0-9]* ]] || RUNNING_GRACE+=ns
+        export API_HEALTH_START_PERIOD=$RUNNING_GRACE
+    elif [ "$RUNNING_HEALTH" != healthy ] || ! git diff --quiet "$RUNNING_REVISION" "$MANIFEST_REVISION" -- \
+            ':(glob)**/src/main/resources/db/migration/**' 2>/dev/null; then
+        export API_HEALTH_START_PERIOD=35m
+        echo "마이그레이션이 바뀌었거나 가동본을 판정할 수 없어 API 시작 유예를 ${API_HEALTH_START_PERIOD}으로 늘립니다."
+    fi
+fi
 
 # 4. 검증한 immutable release 이미지로 Docker Compose 기동
 echo -e "${GREEN}Starting Verified Release Containers...${NC}"
@@ -404,7 +417,7 @@ if [ "$(docker inspect "$API_CONTAINER" --format '{{.Image}}')" != \
     exit 1
 fi
 
-# [2026-09-14 ADR-0019] 브라우저 진입점은 edge 다. edge 가 죽어 있으면 Next 는 떠 있어도 사용자가 들어올 수 없다.
+# 브라우저 진입점인 edge까지 정상이어야 배포가 완료된다.
 EDGE_CONTAINER=$(docker compose "${COMPOSE_FILES[@]}" ps -q edge)
 for container in "$API_CONTAINER" "$FRONTEND_CONTAINER" "$EDGE_CONTAINER"; do
     if [ -z "$container" ] || [ "$(docker inspect "$container" --format '{{.State.Health.Status}}')" != "healthy" ]; then
@@ -413,6 +426,29 @@ for container in "$API_CONTAINER" "$FRONTEND_CONTAINER" "$EDGE_CONTAINER"; do
     fi
 done
 echo -e "${GREEN}API, frontend and edge are healthy on the verified release images.${NC}"
+
+# 배포와 독립된 관측이다. 조회 실패나 예상 밖 출력은 원문을 남기지 않고 미확인으로 표시한다.
+if [[ $DEPLOY_DB_MODE_EFFECTIVE == bundled && $DB_URL == jdbc:postgresql:* ]]; then
+    if summary=$(timeout -k 2s 10s docker compose "${COMPOSE_FILES[@]}" exec -T db sh -c \
+        'exec psql -XqAtw -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' 2>/dev/null <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '3s';
+SELECT version, to_char(installed_on, 'YYYY-MM-DD"T"HH24:MI:SS'),
+       (SELECT count(*) FROM public.flyway_schema_history WHERE NOT success),
+       (SELECT count(*) FROM pg_catalog.pg_constraint
+        WHERE connamespace = 'public'::regnamespace AND contype = 'c' AND NOT convalidated)
+FROM public.flyway_schema_history
+WHERE success AND version IS NOT NULL
+ORDER BY installed_rank DESC LIMIT 1;
+COMMIT;
+SQL
+    ) && [[ $summary =~ ^([0-9]+(\.[0-9]+)*)\|([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})\|([0-9]+)\|([0-9]+)$ ]]; then
+        printf 'Flyway (public) %s latest=%s installed_on=%s failed=%s unvalidated_checks=%s\n' \
+            "$MANIFEST_REVISION" "${BASH_REMATCH[1]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}"
+    else
+        echo "Flyway (public) unavailable" >&2
+    fi
+fi
 
 echo -e "${BLUE}=== Deployment Completed Successfully ===${NC}"
 # Next(3000)는 운영에서 호스트에 공개하지 않는다 — 접속은 edge 로만 한다(사용자 IP 신뢰 경계).

@@ -3,13 +3,11 @@ package nuri.business.service.board;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 import nuri.business.core.service.BaseAbstractService;
 import nuri.business.domain.board.BoardChange;
 import nuri.business.domain.board.BoardChangeRepository;
 import nuri.business.domain.board.BoardMasterRepository;
-import nuri.business.domain.user.entity.User;
-import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.domain.user.repository.UserNameReader;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.board.dto.BoardChangeDto;
 import nuri.foundation.core.exception.BusinessException;
@@ -33,13 +31,13 @@ public class BoardChangeService extends BaseAbstractService {
 
     private final BoardChangeRepository changeRepository;
     private final BoardMasterRepository boardMasterRepository;
-    private final UserRepository userRepository;
+    private final UserNameReader userNames;
 
     public BoardChangeService(BoardChangeRepository changeRepository, BoardMasterRepository boardMasterRepository,
-            UserRepository userRepository) {
+            UserNameReader userNames) {
         this.changeRepository = required(changeRepository, "BoardChangeRepository 는 null 일 수 없습니다");
         this.boardMasterRepository = required(boardMasterRepository, "BoardMasterRepository 는 null 일 수 없습니다");
-        this.userRepository = required(userRepository, "UserRepository 는 null 일 수 없습니다");
+        this.userNames = required(userNames, "UserNameReader 는 null 일 수 없습니다");
     }
 
     /** 한 게시판의 최신순 이력. 없는 게시판이면 404 다. */
@@ -56,10 +54,7 @@ public class BoardChangeService extends BaseAbstractService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        Map<String, String> names = actors.isEmpty() ? Map.of()
-                : userRepository.findByEsntlIdIn(actors).stream()
-                        .filter(user -> user.getUserNm() != null)
-                        .collect(Collectors.toMap(User::getEsntlId, User::getUserNm, (first, ignored) -> first));
+        Map<String, String> names = userNames.findRecordedNames(actors);
         return page.map(change -> new BoardChangeDto(
                 change.getBbsChgHstrySn(), change.getChgTrgtTypeCd(), change.getChgTypeCd(), change.getPstSn(),
                 change.getChgArtclNm(), change.getChgBfrCn(), change.getChgAftrCn(),

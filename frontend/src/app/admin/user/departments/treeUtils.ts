@@ -134,11 +134,8 @@ export interface DeptHierarchyItem {
 }
 
 /**
- * 화면 순서를 **형제 안 상대 순서**로 바꾼다(2026-09-26 DIP C5).
- *
- * 종전에는 평탄화 목록 전체의 순번(1..n)을 `sortOrdr` 로 보냈다. 검색으로 좁힌 화면에서 저장하면 서로 다른 상위의
- * 부서들이 1, 2, 3 을 나눠 가져 각 형제 집합 안의 실제 순서가 망가졌다. `sort_ordr` 는 같은 상위 아래의 순서다.
- * 상위를 모르는 노드(`unloadedParentId`)는 순서를 매기지 않는다 — 그 형제 집합 전체를 모르기 때문이다.
+ * 화면 순서를 **형제 안 상대 순서**로 바꾼다(`sort_ordr` 는 같은 상위 아래의 순서다).
+ * 상위를 모르는 노드(`unloadedParentId`)는 그 형제 집합 전체를 모르므로 순서를 매기지 않는다.
  */
 export function siblingOrderedHierarchy(depts: readonly FlattenedDept[]): Map<string, DeptHierarchyItem> {
   const nextOrder = new Map<string | null, number>();
@@ -179,8 +176,7 @@ function blockRange(items: readonly FlattenedDept[], start: number): [number, nu
 }
 
 /**
- * [2026-10-01] 끌지 않고 상위 부서를 바꾼다 — 드래그의 키보드 대안이다. 기본 키보드 센서는 순서만 옮기고 깊이를
- * 바꾸지 못해, 키보드 사용자는 부서를 다른 부서 아래로 옮길 수 없었다. 하위 부서까지 함께 옮기며 새 상위의 마지막
+ * 끌지 않고 상위 부서를 바꾼다 — 드래그의 키보드 대안이다. 하위 부서까지 함께 옮기며 새 상위의 마지막
  * 하위 뒤에 둔다. 자기 자신·자기 하위를 상위로 고르거나 상위가 그대로면 null 이다.
  */
 export function reparentFlattened(
@@ -213,7 +209,7 @@ export function reparentFlattened(
 }
 
 /**
- * [2026-10-01] 같은 상위 아래에서 한 칸 위·아래로 옮긴다(하위 부서 포함) — 드래그의 키보드 대안이다. 옮길 형제가
+ * 같은 상위 아래에서 한 칸 위·아래로 옮긴다(하위 부서 포함) — 드래그의 키보드 대안이다. 옮길 형제가
  * 없거나, 상위가 조회 결과에 없어 형제를 알 수 없는 부서면 null 이다.
  */
 export function shiftFlattened(

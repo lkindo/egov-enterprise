@@ -58,9 +58,7 @@ import {
 import { PopupPreview } from './PopupPreview';
 
 /*
-  [2026-10-20] 팝업 관리 패널 — 종전 BannerAdminClient(1,140줄)에서 팝업의 조회·표·등록/수정 창·삭제를 그대로 옮겼다(동작 변경 없음).
-  더한 것은 편집 창의 사용자 화면 미리보기 하나다(PopupPreview — 사용자 화면과 같은 패널을 그린다).
-  쓰기 처리기와 그 권한 판정은 같은 파일에 둔다 — 쓰기 권한 표시 census 가 파일 단위로 읽는다.
+  팝업 관리 패널(편집 창 미리보기 포함). 쓰기 처리기와 그 권한 판정은 census 가 파일 단위로 읽도록 같은 파일에 둔다.
 */
 
 const popupNumberSchema = (
@@ -176,7 +174,7 @@ export function usePopupAssetsPanel({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
-  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로 집행된다, H3).
+  // 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로 집행된다, H3).
   //   파일 첨부는 업로드 권한(FILE_UPLOAD_ALL)이 따로 있어, 없으면 첨부 컨트롤만 두지 않는다 — 기존 파일은 그대로 유지된다.
   const { user } = useAuth();
   const canReadPopups = canPermission(user, 'POPUP_ADMIN_READ');
@@ -422,7 +420,7 @@ export function usePopupAssetsPanel({
         // 조회 null은 파일 없음이다. 저장 계약의 생략값도 같은 의미이며 기존 파일 URL은 보존한다.
         data.fileUrl = editingItem.fileUrl ?? undefined;
       }
-      // [2026-10-18] 창을 열 때 읽은 버전을 함께 보낸다 — 다른 사람이 먼저 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
+      // 창을 열 때 읽은 버전을 함께 보낸다 — 다른 사람이 먼저 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
       if (editingItem) data.version = editingItem.version;
 
       const res = await savePopupAction(null, {
@@ -506,7 +504,7 @@ export function usePopupAssetsPanel({
     },
     {
       header: '게시 여부',
-      // [2026-09-26 DIP V9] 게시 여부만이 아니라 게시 기간까지 본다 — 사용자 화면의 활성 팝업 조회와 같은 판정.
+      // 게시 여부만이 아니라 게시 기간까지 본다 — 사용자 화면의 활성 팝업 조회와 같은 판정.
       accessor: (item: Popup) => {
         const state = popupPostingState(item, todayYmd);
         return <HubStatusBadge status={POPUP_POSTING_LABEL[state]} variant={state === 'live' ? 'success' : 'secondary'} />;

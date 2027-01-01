@@ -50,21 +50,11 @@ import {
 // 감사 P1-5: `BoardStats` 는 7일 트래픽·작성자 분포를 하드코딩 배열로 그리면서 '실시간' 배지까지 달고 있었다
 // (백엔드에 대응 API 없음). 근거 없는 지표라 컴포넌트와 호출부를 함께 제거했다.
 
-// [2026-09-20] framer-motion 을 걷었다 — 페이지 래퍼·헤더·목록 컨테이너의 진입 애니메이션이 첫 게시글
-// 도달을 0.2초 늦추고, 템플릿이 바뀔 때마다 목록을 좌우로 밀었다(카탈로그 §3 금지 항목).
+// 페이지 래퍼·헤더·목록 컨테이너에는 진입 애니메이션을 두지 않는다(카탈로그 §3).
 
 /**
  * 서버가 읽는 형식(yyyy-MM-dd)으로 **로컬 날짜**를 만든다.
- *
- * [2026-08-28] 종전에는 `Date.toISOString()` 을 그대로 실어 보냈다. 두 가지가 함께 틀렸다:
- *
- *  1. 서버는 `LocalDate.parse(startDate)` 로 읽는데 ISO 는 시각까지 붙어 있어 파싱이 실패했고,
- *     실패는 log.warn 한 줄로 삼켜져 **기간 조건이 조용히 사라졌다**. 사용자는 기간을 골라도
- *     목록이 그대로인 것을 본다.
- *  2. `toISOString()` 은 UTC 로 변환한다. KST(+9)에서 8월 28일 자정은 UTC 8월 27일 15시라,
- *     설령 서버가 ISO 를 받아들였더라도 **하루 밀린 날짜**로 조회됐을 것이다.
- *
- * 그래서 UTC 변환 없이 로컬 연·월·일을 그대로 조립한다.
+ * `Date.toISOString()` 은 시각이 붙어 `LocalDate.parse` 가 실패하고 UTC 변환으로 KST 자정이 하루 밀린다.
  */
 export const toQueryDate = (date: Date) => {
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -73,22 +63,9 @@ export const toQueryDate = (date: Date) => {
 };
 
 /**
- * `toQueryDate` 의 역함수. URL 에서 읽은 날짜를 **검증해서** 받는다.
- *
- * ⚠ [2026-09-05] 종전에는 `new Date(searchParams.get('startDate')!)` 로 검증 없이 받았다.
- *   그런데 **`new Date('bogus')` 는 Invalid Date 를 돌려주고 그 값은 truthy 다.** 그래서
- *   `startDate ? format(startDate, 'yyyy.MM.dd') : …` 의 참 가지로 들어가 date-fns 가
- *   `RangeError: Invalid time value` 를 던졌다(설치본 4.4.0 실측).
- *
- *   이 저장소는 전 페이지가 force-dynamic SSR 이라 그 예외는 브라우저가 아니라
- *   **서버 렌더 단계에서 터진다.** 즉 `?startDate=bogus` 링크 하나로 화면이 통째로 죽었다.
- *
- * 형식이 어긋나면 **없는 것으로 취급한다.** 이 화면의 다른 URL 파라미터와 같은 규약이다
- * (`page` 는 하한 클램프, `orderBy` 는 기본값 폴백). 잘못된 값 때문에 화면이 죽는 것보다
- * 필터가 안 걸린 목록을 보여 주는 편이 낫고, 사용자는 기간을 다시 고르면 된다.
- *
- * 왕복 검증을 쓰는 이유 — `new Date('2026-02-30')` 은 3월 2일로 **조용히 굴러간다.**
- * 문자열을 다시 만들어 대조해야 그 굴림을 잡는다.
+ * `toQueryDate` 의 역함수. URL 에서 읽은 날짜를 검증해 형식이 어긋나면 없는 것으로 취급한다.
+ * `new Date('bogus')` 는 truthy 인 Invalid Date 라 SSR 중 date-fns RangeError 를 일으키고,
+ * `new Date('2026-02-30')` 은 3월 2일로 굴러가므로 왕복 검증이 필요하다.
  */
 export const fromQueryDate = (raw: string | null | undefined): Date | undefined => {
   if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return undefined;
@@ -114,9 +91,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const pathname = usePathname();
  const { user } = useAuth();
  const queryClient = useQueryClient();
- // [2026-08-28] 판정 SSOT 사용. 리터럴 비교는 SYSTEM 관리자에게 '게시판 관리' 진입점을
- //   지워 버린다(게시판 마스터 생성 마법사 진입이 e2e 로 잡혔던 것과 같은 결함).
- // [2026-09-26 DIP B4 P1] 라우트 게이트와 같은 판정(canOpenPage)을 쓴다.
+ // 라우트 게이트와 같은 판정(canOpenPage)을 쓴다. 리터럴 비교는 SYSTEM 관리자에게 진입점을 감춘다.
  const canReadBoardMasters = canOpenPage(user, '/admin/community/boards/master');
  const canReadAllBoards = canPermission(user, 'BOARD_READ_ALL');
  const bbsId = searchParams.get('bbsId') || (typeof initialParams.bbsId === 'string' ? initialParams.bbsId : undefined) || NOTICE_BOARD_ID;
@@ -125,16 +100,15 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const searchInputRef = useRef<HTMLInputElement>(null);
  const chipRegionRef = useRef<HTMLDivElement>(null);
 
- /**
-  * 이 목록 라우트가 URL 에서 읽는 파라미터 **전수**(2026-09-04 실측).
-  * 클라이언트와 서버 컴포넌트(`page.tsx`)가 읽는 집합이 정확히 일치한다.
-  * `buildListParams` 가 이 목록만 다시 조립하므로, 여기 없는 파라미터는 조회·이동 시 버려진다.
-  */
  /** 캘린더가 한 달에 한 번에 받는 일정 수 상한(DIP V6). 넘으면 화면이 일부만 보인다고 말한다. */
  const CALENDAR_MONTH_LIMIT = 100;
  /** 목록 한 쪽의 글 수. 서버 첫 목록(BoardListServer)도 같은 크기로 받는다. */
  const LIST_PAGE_SIZE = 10;
 
+ /**
+  * 이 목록 라우트가 URL 에서 읽는 파라미터 전수(2026-09-04 실측, `page.tsx` 와 일치해야 한다).
+  * `buildListParams` 가 이 목록만 다시 조립하므로 없는 파라미터는 이동 시 버려진다.
+  */
  const LIST_PARAM_KEYS = ['bbsId', 'searchWrd', 'searchCnd', 'orderBy', 'startDate', 'endDate', 'page'] as const;
  const { toast } = useToast();
  const likeFlight = useSingleFlight<number>();
@@ -185,24 +159,9 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
    || draftEndDate !== queryEndDate;
 
  /*
-   [2026-09-04] 목록 URL 조립을 이 헬퍼 하나로 모았다(ADR-0009).
-
-   종전에는 네 곳(조회·페이지 이동·이전달·다음달)이 각자
-   `new URLSearchParams(searchParams.toString())` 로 **들어온 쿼리를 이름을 묻지 않고 전부 복사**한
-   뒤 자기 키만 덮어썼다. 그 관용구는 모르는 파라미터까지 이동마다 재발행하는 캐리어다.
-
-   왜 지금 바꿨나 — Q1과 ADR-0009는 업무 검색어를 화면별 allowlist 아래 URL에 허용했다.
-   이 화면의 `searchCnd=2`(작성자) + `searchWrd` 조합은 **URL 에 사람 이름을 싣는다**.
-   copy-all 은 그 값의 증폭기였다.
-
-   ⚠ `bbsId` 는 화면이 만든 값이 아니라 **DB 메뉴(`modern_route`)가 `?bbsId=` 로 지목하는
-     라우팅 키**다. allowlist 에서 빠지면 목록이 기본 게시판으로 튀고 사이드바 활성 판정도
-     흔들리는데(`lib/navigation/active-menu.ts`) **조회는 성공하므로 조용히 틀린다.**
-     copy-all 은 이 값을 우연히 보존했을 뿐이라, 그 우연을 명시로 바꾼다.
-
-   ⚠ 새 파라미터를 도입하면 `LIST_PARAM_KEYS` 에 함께 추가해야 한다 —
-     그러지 않으면 조회·페이지 이동 시 조용히 사라진다. 이 목록이 이 라우트가 읽는 키 전수이며
-     클라이언트와 서버 컴포넌트(`page.tsx`)가 읽는 집합이 정확히 일치함을 확인했다(2026-09-04).
+   목록 URL 조립(ADR-0009). 들어온 쿼리를 통째로 복사하지 않고 허용 키(`LIST_PARAM_KEYS`)만 다시 싣는다.
+   `bbsId` 는 DB 메뉴(`modern_route`)가 지목하는 라우팅 키라 빠지면 목록이 기본 게시판으로 튄다.
+   새 파라미터는 `LIST_PARAM_KEYS` 에 함께 추가해야 한다.
  */
  const buildListParams = (
    overrides: Partial<Record<(typeof LIST_PARAM_KEYS)[number], string | undefined>>,
@@ -216,12 +175,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  };
 
  /*
-  [2026-09-04] `router.push` → `router.replace`(조회·두 초기화·페이지·월 이동 전부).
-   이것들은 새 화면이 아니라 같은 목록의 조건 변경이다. push 를 쓰면 조작할 때마다 히스토리
-   항목이 쌓이고, 허용된 검색어의 사본마다 **사람 이름이 남는다**. 이 저장소의 다른 목록 화면은
-   이미 replace 를 쓰며 사유를 적어 두었다(`admin/system/logs/use-log-url-state.ts:10`
-   "히스토리를 오염시키지 않고"). 이 화면만 예외였다.
-   대가: 뒤로가기가 이전 조건으로 돌아가지 않고 목록을 벗어난다 — 로그 화면과 같은 동작이다.
+   조건 변경·페이지·월 이동은 `router.replace` 를 쓴다 — 히스토리에 검색어(작성자 이름 포함) 사본을 쌓지 않는다.
  */
  const handleSearch = (
    e?: React.FormEvent,
@@ -262,14 +216,13 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
 
  const masterInfo = initialData.masterInfo || null;
  /*
-  [2026-10-26 ADR-0043 NAV-03] 글쓰기는 사용 중인 게시판에서만 연다 — 서버가 사용 안 함 게시판의 새 글을 업로드 전에 거부한다(ADR-0040
-  결정 1). 지식 허브의 글쓰기와 같은 판정이다. 메타를 모르면 canEditConfiguredBoard 가 이미 닫는다.
+  [ADR-0043 NAV-03] 글쓰기는 사용 중인 게시판에서만 연다 — 서버가 사용 안 함 게시판의 새 글을 업로드 전에 거부한다(ADR-0040
+  결정 1). 메타를 모르면 canEditConfiguredBoard 가 이미 닫는다.
  */
  const canCreateArticle = canPermission(user, 'BOARD_CREATE') && canEditConfiguredBoard(user, masterInfo) && masterInfo?.inUse !== false;
  /*
-  [2026-10-23 ADR-0040 결정 6] 목록의 추천 단추는 추천 권한(BOARD_LIKE)이 있고 게시판이 사용 중이며 추천을 받을 때만
-  연다 — 그 밖에는 쌓인 수만 보인다. 서버가 사용 안 함 게시판과 추천을 받지 않는 게시판의 새 추천을 거부한다. 메타를 모르면 열린
-  쪽으로 두고 판정은 서버가 한다. 추천 취소는 상세 화면에서 한다(목록은 토글하지 않는다).
+  [ADR-0040 결정 6] 목록의 추천 단추는 추천 권한(BOARD_LIKE)이 있고 게시판이 사용 중이며 추천을 받을 때만
+  연다 — 그 밖에는 쌓인 수만 보인다. 메타를 모르면 열어 두고 서버가 최종 판정한다. 추천 취소는 상세 화면에서 한다(목록은 토글하지 않는다).
  */
  const likesOpen = canPermission(user, 'BOARD_LIKE') && masterInfo?.inUse !== false && masterInfo?.rcmdtnUseYn !== 'N';
  const tmpltId = masterInfo?.tmpltId || 'TMPLT_LIST';
@@ -327,8 +280,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
 
  // 낙관적 업데이트를 적용한 좋아요 뮤테이션
  const likeMutation = useMutation({
-  // [2026-10-01] 상세와 같은 클라이언트 경로로 추천한다. 종전 서버 액션은 실패를 { success: false } 로 삼켜
-  //   onError 가 돌지 않았다 — 숫자가 올랐다가 다시 읽을 때 조용히 되돌아갔고 사유(이미 추천함 등)는 보이지 않았다.
+  // 상세와 같은 클라이언트 경로로 추천한다(실패 사유를 onError 에서 그대로 알린다).
   mutationFn: (pstSn: number) => boardUserService.likePost(bbsId, pstSn),
   onMutate: async (pstSn: number) => {
   // 누른 순간의 인증 세대·게시판·목록 키를 잡아 둔다. 진행 중인 뮤테이션의 콜백은 다시 그린 화면의 옵션으로 바뀌어(응답 전에
@@ -390,8 +342,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const totalCount = data?.total || 0;
 
  // URL 파라미터로 캘린더 상태 관리
- // 검증을 통과한 값만 쓴다 — 종전에는 여기서도 원문을 new Date 에 넣어, 잘못된 값이면
- // getFullYear()/getMonth() 가 NaN 이 되어 이전달·다음달 이동이 `NaN-NaN-NaN` 을 URL 에 실었다.
+ // 검증을 통과한 값만 쓴다 — 잘못된 값이면 NaN-NaN-NaN 이 URL 에 실린다.
  const currentViewDate = calendarMonth;
  const handlePrevMonth = () => {
    const d = new Date(currentViewDate.getFullYear(), currentViewDate.getMonth() - 1, 1);
@@ -516,14 +467,14 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
      );
    }
 
-   // [2026-10-26 ADR-0043 UX-13] 캘린더는 빈 달에도 달력을 그린다 — 달 이동이 그 안에 있어, 빈 상태로 바꾸면 다른 달로 갈 길이 없다
+   // [ADR-0043 UX-13] 캘린더는 빈 달에도 달력을 그린다 — 달 이동이 그 안에 있어 빈 상태로 바꾸면 다른 달로 갈 길이 없다.
    //   (기간 선택도 캘린더에서는 두지 않는다). 빈 달이라는 사실은 달력 위에서 말한다.
    if (list.length === 0 && !isCalendar) {
      return (
        <div className="overflow-hidden rounded-md border border-border bg-card">
          <div className="flex flex-col items-center justify-center gap-3 px-[var(--filter-pad)] py-10 text-muted-foreground">
            <MessageSquare size={24} aria-hidden="true" />
-           {/* [2026-09-27 DIP B5 F9] 검색어·기간·추가 조건 어느 쪽이든 조건이 걸린 0건은 '조건에 맞는 글 없음' 이다(G15). 초기화는 하나다. */}
+           {/* 검색어·기간·추가 조건 어느 쪽이든 조건이 걸린 0건은 '조건에 맞는 글 없음' 이다(G15). */}
            {showAnyEmptyFilter ? (
              <div className="space-y-1 text-center">
                <p className="text-[length:var(--font-size-body)] font-semibold text-foreground">
@@ -642,15 +593,14 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
      <p className="text-[length:var(--font-size-body)] text-muted-foreground">
        {masterInfo?.bbsExpln || '이 게시판의 활동내역과 최신 소식을 확인하세요.'}
      </p>
-     {/* [2026-10-23 ADR-0040 결정 1] 사용 안 함 게시판의 목록은 조회 대행 권한자에게만 열린다 — 이용자 화면과 구별되게 알린다(상세와 같은 문장). */}
+     {/* [ADR-0040 결정 1] 사용 안 함 게시판의 목록은 조회 대행 권한자에게만 열린다 — 이용자 화면과 구별되게 알린다. */}
      {masterInfo?.inUse === false && (
        <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
          사용 안 함 게시판입니다. 이용자에게 닫혀 있고, 운영자는 글을 정리할 수 있습니다.
        </p>
      )}
    </div>
-   {/* [2026-10-26 ADR-0043 UX-15] 이동 동작은 링크 하나다 — 종전에는 링크 안에 단추를 넣어(Link > button) 키보드 초점이 두 번 걸리고
-       보조기술이 같은 동작을 두 겹으로 읽었다. */}
+   {/* [ADR-0043 UX-15] 이동 동작은 링크 하나다(Link > button 중첩 금지). */}
    <div className="flex shrink-0 flex-wrap items-center gap-2">
      {canReadBoardMasters && (
        <Button asChild variant="outline" size="sm" className="gap-1.5">
@@ -743,7 +693,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
        )}
      </>
    ) : undefined}
-   // [2026-10-26 ADR-0043 UX-13] 캘린더는 달 이동이 기간이다 — 목록용 기간 선택을 함께 두면 고른 시작일이 보이는 달을 바꿔 버린다.
+   // [ADR-0043 UX-13] 캘린더는 달 이동이 기간이다 — 목록용 기간 선택을 함께 두면 고른 시작일이 보이는 달을 바꿔 버린다.
    showPeriod={!isCalendar}
  />
  {activeFilterChips.length > 0 && (

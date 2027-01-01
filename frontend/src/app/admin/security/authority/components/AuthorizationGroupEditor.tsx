@@ -89,34 +89,18 @@ function grantsOfKeys(keys: Iterable<string>): Array<{ type: string; code: strin
 export interface MenuFocusRequest { menuCode: string | null; nonce: number; tab?: 'screens' | 'operations' }
 
 /**
- * 권한 그룹 하나의 작업대(2026-10-02, 관리 콘솔 UX 2단계 D4·D6). 탭은 '화면별 권한'(기본)·'기능별 권한'·'구성원'·
- * '기본 정보'·'변경 이력'이다. 화면별 권한과 기능별 권한은 같은 초안을 나눠 쓰고 '권한 변경 저장' 하나로 저장한다.
+ * 권한 그룹 하나의 작업대. 탭은 '화면별 권한'(기본)·'기능별 권한'·'구성원'·'기본 정보'·'변경 이력'이며,
+ * 화면별·기능별 권한은 같은 초안을 나눠 쓰고 '권한 변경 저장' 하나로 저장한다.
  *
- * 버전·잠금(2단계 S1·S2): 그룹 버전은 구성원 변경으로 바뀌지 않고, 쓰기 응답이 저장 뒤 스냅샷을 준다. 그래서 기본 정보와
- * 권한 편집은 서로를 잠그지 않는다 — 기본 정보 저장 응답의 권한이 권한 초안 기준선과 같으면 그 version 을 권한 초안이
- * 이어받고(초안 유지), 권한 저장 응답의 이름·설명이 기본 정보 폼 기준선과 같으면 폼이 version 을 이어받는다. 다르면 다른
- * 곳에서 바뀐 것이므로 '최신 정보 적용'을 요구한다. 저장 뒤에는 응답 스냅샷이 새 기준선이 되어 이어서 편집할 수 있다.
- * 쓰기는 한 번에 하나다(pendingRef).
+ * 버전·잠금: 그룹 버전은 구성원 변경으로 바뀌지 않고 쓰기 응답이 저장 뒤 스냅샷을 돌려준다.
+ * 기본 정보와 권한 편집은 상대 변경이 자신의 기준선과 같으면 새 version 을 이어받아 서로 잠그지 않고,
+ * 다르면 '최신 정보 적용'을 요구한다. 쓰기는 한 번에 하나다(pendingRef).
  *
- * 비활성 탭은 마운트를 유지한다(변경 이력은 열 때만 읽는다) — 미저장 가드 등록, 표 펼침, 거르기 조건을 탭 전환으로
- * 잃지 않게 한다. 탭 전환은 화면 안 상태라 이탈 확인을 띄우지 않는다.
- *
- * [2026-10-05 한 화면 압축] 편집기는 세로 격자다: 머리 한 줄 / 경고(있을 때) / 탭 / 탭 내용(남은 높이) / 저장 막대. 업무면 fill
- * 셸(카탈로그 §4) 안에서 표가 남은 높이를 채우고 표 안에서만 스크롤한다. 머리는 그룹명·코드·설명 한 줄과 작은 '메뉴 미리보기'·
- * '권한 묶음 적용', 나머지('이 그룹으로 새 그룹 만들기'·'입력 취소 · 최신 정보 적용')는 '더보기'다 — 다른 곳에서 바뀌어 저장할 수
- * 없을 때는 경고 옆에 '입력 취소 · 최신 정보 적용'을 바로 둔다(이유 없이 숨은 회복 경로를 만들지 않는다, G10).
- * 저장 막대는 화면별·기능별 권한 탭에서 늘 보이는 한 줄(편집기의 마지막 고정 행, sticky 아님)이다: 변경 요약 · '변경 내용 보기' ·
- * '권한 변경 되돌리기'(권한 초안만) · '권한 변경 저장'(막히면 이유를 글자로). '그룹 삭제'는 기본 정보 탭 아래 위험 영역이다 —
- * 저장 버튼 옆의 파괴적 동작을 걷고, 어느 저장 버튼이 무엇을 저장하는지 탭으로 가른다.
- *
- * [2026-10-05 반박 리뷰 반영 — 넘침 가두기] 창이 낮으면 표 상자의 바닥값(6rem)이 남은 높이보다 커지는데, 종전에는 편집기·탭·탭 내용이
- * 모두 min-h-0 + overflow visible 이라 표 상자가 탭 밖으로 넘쳐 저장 막대를 덮었다(구조 재현: 1280×720 에서 '권한 변경 저장' 중심의
- * elementFromPoint 가 표 칸). 이제 화면별·기능별 권한 탭 내용이 스스로 스크롤하는 상자(relative + overflow-y-auto)라 넘침이 그 안에
- * 갇히고, 탭 묶음은 바닥값(5rem — 탭 이름 줄과 표 도구 한 줄)을 지켜 탭 이름이 저장 막대 위로 넘치지 않는다. 그보다 편집기가 더 낮으면 편집기 내용이 흐름대로
- * 아래로 이어지고 셸의 작업 영역이 스크롤한다(work-fill 안전판) — 어느 경우에도 저장 막대를 덮지 않는다. 편집기를 스크롤 상자로 두고
- * 저장 막대를 sticky 로 띄우는 안은 택하지 않았다: 탭(min-h-0)에서 넘친 표 아래쪽이 늘 저장 막대 밑에 깔려 마지막 줄이 가린다(2.4.11).
- * '권한 변경 저장'·'권한 변경 되돌리기'는 막힐 때 disabled 가 아니라 aria-disabled 다 — 확인 대화상자가 닫히며 포커스가 돌아온 뒤나
- * 저장이 끝난 뒤 단추가 막혀도 포커스가 body 로 떨어지지 않는다(2.4.3, 메뉴 관리와 같은 방식).
+ * 비활성 탭은 마운트를 유지해(변경 이력은 열 때만 조회) 미저장 가드·펼침·거르기 상태를 보존한다.
+ * 업무면 fill 셸(카탈로그 §4)에서 화면별·기능별 권한 탭 내용에 `overflow-y-auto` 를 둬 낮은 창에서도
+ * 표가 저장 막대를 덮지 않게 한다(WCAG 2.4.11). '권한 변경 저장'·'권한 변경 되돌리기'는 막힐 때
+ * disabled 대신 aria-disabled 를 써 포커스가 body 로 떨어지지 않게 한다(WCAG 2.4.3).
+ * '그룹 삭제'는 저장 막대와 분리해 기본 정보 탭 아래 위험 영역에 둔다.
  */
 export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefresh, onDeleted, onSaved, onCopy, onEditMember, focusRequest, onFocusHandled, onChangeCountChange }: {
   snapshot: AuthorizationGroupSnapshot; catalog: AuthorizationCatalog; refreshing: boolean;
@@ -468,7 +452,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
           {canUpdate ? <AuthorizationGroupForm key={formRevision} initial={{ code: metadataBaseline.code, name: metadataBaseline.name, description: metadataBaseline.description ?? '' }} creating={false} externalBusy={!metadataWritable} onDirtyChange={setMetadataDirty}
             onSubmit={async (values) => { if (!canUpdate) return; await write(async () => adoptMetadataSave(await authorizationAdminService.updateGroup(baseline.code, { name: values.name, description: values.description, version: metadataBaseline.version })), '그룹 정보를 저장했습니다.'); }} />
             : <p className="text-sm text-muted-foreground">{snapshot.description || '등록된 설명이 없습니다.'}</p>}
-          {/* 위험 영역 — 저장 막대 옆에 두던 '그룹 삭제'를 옮겼다(2026-10-05). 예약 그룹은 삭제할 수 없어 두지 않는다. */}
+          {/* 위험 영역 — 예약 그룹은 삭제할 수 없어 두지 않는다. */}
           {canDelete && !RESERVED.has(baseline.code) && (
             <section aria-labelledby={dangerHeadingId} className="space-y-2 rounded-md border border-destructive/40 p-3">
               <h3 id={dangerHeadingId} className="text-sm font-semibold">되돌릴 수 없는 작업</h3>

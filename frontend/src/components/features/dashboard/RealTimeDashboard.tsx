@@ -12,7 +12,7 @@ export interface RealTimeStats {
   visitsPerMinute: number;
   newPosts: number;
   newPostsAvailable: boolean;
-  /** 그 집계 포트 구현이 이 구성에 있는지(Phase 2 9단계). false 면 그 기능이 빠진 구성이라 카드를 그리지 않는다. */
+  /** 그 집계 포트 구현이 이 구성에 있는지 여부. false 면 해당 기능이 빠진 구성이라 카드를 그리지 않는다. */
   newPostsProvided: boolean;
 }
 
@@ -34,7 +34,7 @@ function parseStats(body: string): RealTimeStats | null {
     }
     // 기존 서버의 숫자만 있는 프레임도 읽는다. 새 서버는 조회 실패를 명시적으로 false로 보낸다.
     // provided 키가 없는 프레임(구서버)은 집계 구현이 있다고 읽는다 — 종전 화면 그대로다.
-    // [2026-10-20] 전 사용자의 읽지 않은 알림 합계(alerts·alertsAvailable·alertsProvided)는 읽지 않는다 — 그 카드를 걷었다.
+    // 전 사용자의 읽지 않은 알림 합계(alerts·alertsAvailable·alertsProvided)는 카드를 두지 않아 읽지 않는다.
     return {
       ...Object.fromEntries(keys.map((key) => [key, value[key]])),
       newPostsAvailable: value.newPostsAvailable !== false,
@@ -46,12 +46,7 @@ function parseStats(body: string): RealTimeStats | null {
 }
 
 /**
- * 업무 홈 '실시간 상태' 구역의 본문 — 통계 방송(/topic/dashboard/stats) 하나만 구독한다.
- *
- * 종전에는 이 구역이 개인 알림 큐(/user/queue/notifications)를 머리글 알림함과 따로 한 번 더 구독하고,
- * 받은 알림을 브라우저 알림으로 띄우며, 그 목록을 여는 종 단추를 따로 두었다. 같은 알림이 두 곳에 두 번 들어오고 브라우저 알림까지
- * 겹쳤다. 실시간 구독은 머리글 한 곳(use-notifications.ts)만 둔다 — 내 알림은 머리글 알림함이 보인다. 모든 사용자의 읽지 않은 알림
- * 합계 카드('전체 미읽음 알림')도 걷었다: 보는 사람이 처리할 수 있는 숫자가 아니었고 서버가 5초마다 전수 COUNT 를 돌렸다.
+ * 업무 홈 '실시간 상태' 구역 — 통계 방송(/topic/dashboard/stats) 하나만 구독한다(개인 알림은 머리글 알림함 단일 구독).
  */
 export function RealTimeDashboard() {
   const t = useTranslations('home');
@@ -89,17 +84,13 @@ export function RealTimeDashboard() {
     };
   }, [client, isConnected]);
 
-  // [Phase 2 9단계] 그 집계를 하는 기능(게시판)이 빠진 구성이면 카드를 그리지 않는다 — 세지 않는 값을 '0 · 오늘' 로 약속하지
-  //   않는다. 첫 프레임 전에는 알 수 없으므로 종전처럼 '—' 카드를 둔다(원본 제품은 늘 구현이 있어 화면이 같다).
+  // 그 집계를 하는 기능(게시판)이 빠진 구성이면 카드를 그리지 않는다(첫 프레임 전에는 '—' 유지).
   const showNewPosts = !stats || stats.newPostsProvided;
   const statColumns = STAT_COLUMNS[2 + Number(showNewPosts)];
 
   return (
     <div className="space-y-4">
-      {/* 실시간 연결 상태.
-          [2026-09-25] 종전에는 한 문구가 연결 상태와 집계 가용 여부를 함께 말해, 연결이 멀쩡한데(초록 점)
-          '일부 통계 확인 불가' 가 보였고 그 전환이 알림 영역(live region)으로 읽혔다. 연결은 이 문구가,
-          집계 실패는 해당 카드가 말한다. 대기 문구는 연결됐는데 첫 통계가 아직 없을 때만 덧붙인다. */}
+      {/* 연결 상태와 집계 실패는 각각 별도 위치에 표시한다(대기 문구는 연결 후 첫 통계 수신 전만). */}
       <div className="flex items-center gap-2">
         <div className={cn(
           "w-2 h-2 rounded-full",
@@ -117,10 +108,8 @@ export function RealTimeDashboard() {
       {/* 실시간 통계 카드 */}
       <div className={cn('grid grid-cols-1 md:grid-cols-2 gap-4', statColumns)}>
         {/*
-          서버(RealTimeDashboardService)는 이 인스턴스의 활성 연결을 세고, visitsPerMinute 는 새 연결마다
-          증가한 뒤 스케줄러가 1분마다 0으로 초기화한다. 최근 60초 이동 구간이나 고유 사용자 수는 아니다.
-          [2026-10-19] 숫자는 각 인스턴스의 메모리 값이고 방송은 단순 브로커라 이 화면이 연결된 서버의 값만 온다. 서버를 여러 대
-          두면 전체 접속자 수가 아니다 — 공유 저장소를 들이지 않고 그 사실을 카드가 말한다(전 서버 합산·고유 사용자로 읽히지 않게).
+          서버(RealTimeDashboardService)는 단일 인스턴스 메모리 값(단순 브로커)을 보내며, visitsPerMinute 는
+          최근 60초 이동 구간이 아니라 1분마다 0으로 초기화되는 새 연결 수다(다중 인스턴스 합산·고유 사용자 수 아님).
         */}
         <RealTimeStatCard
           title={t('realtimeSessionsTitle')}
@@ -141,7 +130,7 @@ export function RealTimeDashboard() {
           color="green"
         />
         {showNewPosts && (
-          // [2026-10-23 ADR-0040 결정 3] 작성일 기준 등록 건수다 — 예약 게시를 집행해도 '지금 보이는 글' 이 아니라는 사실을 이름이 말한다.
+          // [ADR-0040 결정 3] 작성일 기준 등록 건수다 — 예약 게시를 집행해도 '지금 보이는 글' 이 아니라는 사실을 이름이 말한다.
           <RealTimeStatCard
             title={t('realtimePostsTitle')}
             description={t('realtimePostsDesc')}

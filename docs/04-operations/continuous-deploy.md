@@ -21,6 +21,10 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    서버의 [수신기](../../scripts/deploy-receiver.sh)가 검증한 뒤 같은 커밋의 compose 파일로 번들 DB 를 덤프하고
    [deploy.sh](../../scripts/deploy.sh) 를 실행한다. 새 API 는 기동하면서 Flyway 마이그레이션을 적용한다.
 
+번들 PostgreSQL에서는 이미지와 서비스 상태를 확인한 뒤 읽기 전용으로 `public`의 Flyway 최신 성공 버전(설치 순서 기준)과 `installed_on` 원래 시각(시간대 정보 없음), 실패 이력 건수, 미검증 CHECK 수를 배포 리비전과 함께 남긴다.
+`node scripts/migration-release-draft.mjs <deploy_job_ID>`로 수신기의 완료 리비전과 대조한다. 관리형 DB, 과거 로그, 조회 실패, 중복·불일치 시 실측은 미확인이며 이 명령은 실패한다. 조회 실패만으로 서버를 되돌리지는 않는다.
+실패 이력이나 미검증 제약이 있으면 적용 상태를 별도 확인한다. 요약은 개별 제약의 정의·최초 적용 시각·7일 관측을 증명하지 않는다([릴리스 기록](migration-release-log.md#기록-규칙)).
+
 운영 시크릿(JWT·MFA·주민번호 키링, DB 비밀번호 등)은 서버 파일에만 있고 GitHub 에는 없다. 배포 키는 서버에서 수신기만
 실행하게 묶여 있고, 수신기는 main 이력에 있는 커밋과 이 저장소 소유자의 GHCR 이미지(`egov-api`·`egov-frontend`)만
 받는다. 첫 배포는 그때의 main 끝 커밋만 받고, 그 뒤로는 지금까지 배포한 가장 새 커밋보다 과거인 커밋을 건너뛴다. 그래서
@@ -109,17 +113,19 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    - `DB_URL=jdbc:postgresql://db:5432/egovdb` (번들 DB), `DB_USERNAME`·`DB_PASSWORD` — 번들 DB 는 첫 기동 때 이 계정으로 만들어진다. 외부 관리형 PostgreSQL 은 `DEPLOY_DB_MODE=managed` 로 두며, 수신기는 번들 DB 덤프·반복 실패 덤프 상한을 건너뛰고 `docker-compose.managed-db.yml` 을 `DEPLOY_COMPOSE_OVERLAY` 앞에 겹친다(백업·복원은 공급자 절차, 잘못된 값은 기동 전 거부).
    - `CORS_ORIGIN_1=https://<접속 주소>`
    - `MAIL_HOST` — SMTP 가 없으면 `127.0.0.1`. 기동은 되지만 메일은 나가지 않는다.
-   - `AI_CHAT_*`(선택, [`.env.example`](../../.env.example)) — 매뉴얼 AI 채팅용 9개 환경변수(`AI_CHAT_ENABLED`, `AI_CHAT_RATE_LIMIT_PER_HOUR`, `AI_CHAT_BASE_URL`, `AI_CHAT_API_KEY`, `AI_CHAT_MODEL`, `AI_CHAT_TIMEOUT_MS`, `AI_CHAT_MAX_TOKENS`, `AI_CHAT_TEMPERATURE`, `AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD`). 외부로 보내는 내용과 키를 넣기 전에 확인할 것은 [ADR-0089](../02-architecture/decisions/ADR-0089-help-assistant-external-ai.md)를 본다. `AI_CHAT_API_KEY` 가 비면 외부 LLM 없이 검색 발췌(`RETRIEVAL_ONLY`) 모드로 동작하고, 키만 있고 `base-url`·`model` 중 하나가 빠지거나 `AI_CHAT_BASE_URL` 이 `https` 도 루프백 `http` 도 아니면 경고 로그 뒤 LLM 모드를 끈다. `prod` 프로필에서는 `AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD=true` 가 없으면 `integrate.api.nvidia.com` 을 자동 비활성화한다([`OpenAiCompatibleHelpChatLlmAdapter`](../../business-app/src/main/java/nuri/business/service/help/chat/OpenAiCompatibleHelpChatLlmAdapter.java), 응답 본문 상한 256KiB·동시 호출 상한 8건).
+   - `AI_CHAT_*`(선택, [`.env.example`](../../.env.example)) — 매뉴얼 AI 채팅용 10개 환경변수(`AI_CHAT_ENABLED`, `AI_CHAT_RATE_LIMIT_PER_HOUR`, `AI_CHAT_BASE_URL`, `AI_CHAT_API_KEY`, `AI_CHAT_MODEL`, `AI_CHAT_TIMEOUT_MS`, `AI_CHAT_MAX_TOKENS`, `AI_CHAT_TEMPERATURE`, `AI_CHAT_THINKING`, `AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD`). 외부로 보내는 내용과 키를 넣기 전에 확인할 것은 [ADR-0089](../02-architecture/decisions/ADR-0089-help-assistant-external-ai.md)를 본다. `AI_CHAT_API_KEY` 가 비면 외부 LLM 없이 검색 발췌(`RETRIEVAL_ONLY`) 모드로 동작하고, 키만 있고 `base-url`·`model` 중 하나가 빠지거나 `AI_CHAT_BASE_URL` 이 `https` 도 루프백 `http` 도 아니면 경고 로그 뒤 LLM 모드를 끈다. `prod` 프로필에서는 `AI_CHAT_ALLOW_DEV_ENDPOINT_IN_PROD=true` 가 없으면 `integrate.api.nvidia.com` 을 자동 비활성화한다([`OpenAiCompatibleHelpChatLlmAdapter`](../../business-app/src/main/java/nuri/business/service/help/chat/OpenAiCompatibleHelpChatLlmAdapter.java), 응답 본문 상한 256KiB·동시 호출 상한 8건). 외부 LLM 이 `AI_CHAT_TIMEOUT_MS`(기본 20초) 안에 답하지 않으면 그 API 노드는 5분 동안 부르지 않고 바로 발췌로 답한다. 채팅 화면은 25초 뒤 요청을 끊으므로 이 값은 그보다 짧게 둔다. 답이 `AI_CHAT_MAX_TOKENS`(기본 1024)에 걸리면 끝난 줄이나 문장까지만 보여 준다. 이 값을 늘리면 답하는 시간도 길어져 제한 시간에 걸릴 수 있다. Qwen 모델은 보이지 않는 생각도 이 분량을 쓰므로 생각하기를 끄고 부른다. `AI_CHAT_THINKING=true` 로 두면 이 값을 보내지 않아 모델의 기본값을 따른다. 생각하기를 다시 켤 때나 연결한 서비스가 이 값(`chat_template_kwargs`)을 거절할 때 쓴다. API 로그에 `[HelpChatLlm] call timed out` 이 5분마다 되풀이되면 접속 주소·모델 이름과 서버의 외부 접속을 확인한다.
    - `FILE_UPLOAD_ALLOW_UNSCANNED` — 검사기 없는 이미지면 `true`([upload-malware-scanning.md](upload-malware-scanning.md)).
    - `ADMIN_INITIAL_PASSWORD` — 첫 기동 때 관리자 계정에 한 번 설정된다. 보호계정이라 첫 로그인 뒤 TOTP 등록을 요구한다(`MFA_REQUIRE_PROTECTED` 기본 `true`).
    - `EDGE_HTTP_PORT=127.0.0.1:8088`, `EDGE_TRUSTED_UPSTREAM=<edge 가 보는 TLS 프록시 출발지>/32` — 아래 6번.
    - 메모리가 작은 서버는 `API_MEM_LIMIT`(힙은 그 70%)·`FRONTEND_MEM_LIMIT`·`DB_MEM_LIMIT` 를 줄인다. `EDGE_MEM_LIMIT` 는
      160MiB(edge `/tmp` 128MB + 32MiB) 아래로 내리면 `deploy.sh` 가 배포를 멈춘다 — edge 가 받는 중인 요청 본문이 그 메모리에
      들어, 상한이 `/tmp` 에 가까우면 겹친 업로드에서 edge 가 OOM 으로 종료된다([실측](deployment-topology-boundary.md#4-업로드-본문과-컨테이너-메모리)).
-     1GB 서버에서는 API 기동이 스왑 탓에 8~15분 걸려 헬스 판정(30초 × 10회)을 넘으므로, 아래 5번의 overlay 에서 api 에
-     `healthcheck.start_period`(예: `25m`)를 주고 `JAVA_OPTS` 로 힙을 물리 여유에 맞춰 줄인다(예: `-XX:MaxRAMPercentage=50
-     -XX:+UseSerialGC -XX:TieredStopAtLevel=1`) — 큰 힙이 스왑되면 GC 가 그것을 훑느라 기동이 더 늦어진다. 그래도 기동 검사의
-     5초 질의 제한을 넘겨 API 가 한 번 재시작되면 그 배포 잡은 실패하니, API 가 healthy 가 된 뒤 그 잡을 다시 돌린다.
+     1GB 서버에서는 API 기동이 스왑 탓에 8~15분 걸려 기본 상태 점검(시작 유예 45초 뒤 10초 간격으로 12번 연속 실패하면 비정상,
+     약 165초)을 넘으므로, 이 파일에 `API_HEALTH_START_PERIOD=35m` 을 두고 아래 5번의 overlay 에서 api 의 `JAVA_OPTS` 로 힙을
+     물리 여유에 맞춰 줄인다(예: `-XX:MaxRAMPercentage=50 -XX:+UseSerialGC -XX:TieredStopAtLevel=1`) — 큰 힙이 스왑되면 GC 가
+     그것을 훑느라 기동이 더 늦어진다. overlay 에 이미 둔 `healthcheck.start_period` 는 이 변수보다 우선하며, 변수를 모르는 앞선
+     릴리스로 되돌릴 수 있는 동안은 지우지 않는다. 그래도 기동 검사의 5초 질의 제한을 넘겨 API 가 한 번 재시작되면 그 배포 잡은
+     실패하니, API 가 healthy 가 된 뒤 그 잡을 다시 돌린다.
 5. 같은 서버의 다른 컨테이너와 컨테이너 이름·호스트 포트가 겹치면 서버에만 둔 overlay 를 `DEPLOY_COMPOSE_OVERLAY` 로
    지정한다(deploy.sh 와 수신기가 저장소 compose 뒤에 겹친다). API 컨테이너 이름(`egov-api`)은 deploy.sh 의 첨부 저장소
    검사가 찾는 이름이라 바꾸지 않는다. 예: 이미 `egov-postgres`·5432 를 쓰는 DB 가 있을 때
@@ -172,6 +178,13 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 실패로 끝낸다. 단 이번 전환에 마이그레이션(`api-server/src/main/resources/db/migration`)이 바뀌었으면 DB 가 이미 앞으로 갔을 수
 있어 앱만 되돌리지 않는다 — 그때는 4.1 절대로 DB 를 먼저 되돌린다. 첫 배포는 되돌릴 가동본이 없어 실패로만 끝난다. 자동
 되돌리기마저 실패했거나 마이그레이션 때문에 멈췄으면 아래 `--restore deployed` 로 맞춘다.
+
+API 의 시작 유예는 기본 45초다. 마이그레이션이 바뀐 전환, 첫 배포, 가동본이 정상이 아닌 전환은 `deploy.sh` 가 35분으로 늘린다 —
+마이그레이션 문장의 가장 긴 상한이 30분이라 그보다 길게 둔다. 더 긴 상한을 쓰는 마이그레이션을 넣으면 `deploy.sh` 의 값도 함께
+늘린다. 유예는 상한일 뿐이라 API 가 정상이 되면 바로 다음 단계로 가고, 마이그레이션이 실패해 API 가 종료되면 곧 실패로 끝난다.
+`deploy.env` 에 `API_HEALTH_START_PERIOD` 를 두면 모든 배포가 그 값을 쓴다. `deploy` 잡의 제한 45분에는 잠금 대기·덤프·이미지
+받기도 들어간다. 그 시간을 넘겨 실패했으면 마이그레이션이 아직 돌고 있을 수 있으니, DB 를 되돌리기 전에
+[오래 걸리는 마이그레이션의 확인 순서](database-optimization-guide.md#db-오류-응답과-timeout)를 먼저 따른다.
 
 - **배포가 실패해 서비스가 반쯤 바뀐 채일 때** — 마지막 성공 배포로 다시 맞춘다.
   `sudo -u egov-deploy /usr/local/bin/egov-deploy-receiver --restore deployed`

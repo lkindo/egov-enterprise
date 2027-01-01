@@ -26,8 +26,7 @@ interface BoardListFiltersProps {
   onSearch: (e: React.FormEvent) => void;
   onReset: () => void;
   /**
-   * 기간 선택을 보일지(기본 보임). [2026-10-26 ADR-0043 UX-13] 캘린더 템플릿은 달 이동이 곧 기간이라 끈다 — 기간 선택의 시작일이
-   * 보이는 달을 바꿔 두 조작이 서로 덮었다.
+   * 기간 선택을 보일지(기본 보임). [ADR-0043 UX-13] 캘린더 템플릿은 달 이동이 곧 기간이라 끈다.
    */
   showPeriod?: boolean;
   /** 즉시 적용 토글·세그먼트 영역(폼 상단 슬림 줄). */
@@ -81,10 +80,8 @@ export const BoardListFilters = ({
                 <SelectValue placeholder="검색 조건">{SEARCH_CND_LABELS[searchCnd]}</SelectValue>
               </SelectTrigger>
               {/*
-                [2026-09-05 규범 확정] '작성자' 모드(searchCnd=2)를 유지한다(ADR-0009).
-                이 모드를 쓰면 짝인 `searchWrd` 에 **사람 이름이 URL 에 실린다** — 부작용이 아니라
-                그 모드의 정의다. 그 사실이 알려진 채 URL 유지가 승인됐다.
-                ⚠ `searchWrd` 를 URL 에서 걷게 되면 `searchCnd` 도 홀로 남을 이유가 없어 함께 제거해야 한다.
+                '작성자' 모드(searchCnd=2)는 URL 에 사람 이름이 실리는 것을 알고 유지한다(ADR-0009).
+                ⚠ `searchWrd` 를 URL 에서 걷게 되면 `searchCnd` 도 함께 제거해야 한다.
               */}
               <SelectContent>
                 <SelectItem value="0">제목</SelectItem>
@@ -106,7 +103,7 @@ export const BoardListFilters = ({
               onKeyDown={handleKeyDown}
               aria-label="검색어 입력"
             />
-            {/* [2026-10-01] '⌘K' 배지를 걷었다 — 그 단축키는 이 검색칸이 아니라 전역 명령 센터를 연다. */}
+            {/* '⌘K' 는 이 검색칸이 아니라 전역 명령 센터를 여는 단축키라 배지를 두지 않는다. */}
             {searchWrd && (
               <button
                 type="button"
@@ -159,10 +156,7 @@ export const BoardListFilters = ({
                       <X size={12} className="mr-1" aria-hidden="true" /> 초기화
                     </Button>
                   </div>
-                  {/*
-                    [2026-10-26 ADR-0043 UX-15] 두 달력에 무엇을 고르는지 제목을 단다 — 종전에는 같은 모양의 달력 둘이 이름 없이 나란히
-                    있어 어느 쪽이 시작일인지 알 수 없었다. 처음 초점은 시작일 달력 하나에만 둔다(둘 다 autoFocus 면 뒤의 것이 가져간다).
-                  */}
+                  {/* [ADR-0043 UX-15] 두 달력에 시작일·종료일 제목을 달고, 초점은 시작일 달력 하나에만 둔다. */}
                   <div className="flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x">
                     <div role="group" aria-labelledby="board-period-start-label">
                       <p id="board-period-start-label" className="px-3 pt-3 text-xs font-semibold text-foreground">시작일</p>

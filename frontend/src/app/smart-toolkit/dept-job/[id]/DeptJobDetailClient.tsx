@@ -45,7 +45,7 @@ import { failureMessage } from '@/lib/safe-error-log';
 export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number }) {
     const toast = useToast();
     const router = useRouter();
-    // [2026-10-01] 업무 목록·워크허브에서 왔으면 뒤로 가 목록 조건을 살리고, 아니면 업무 목록으로 간다.
+    // 업무 목록·워크허브에서 왔으면 뒤로 가 목록 조건을 살리고, 아니면 업무 목록으로 간다.
     const returnToList = useReturnToList({
         fallback: '/smart-toolkit/dept-job',
         origins: ['/smart-toolkit/dept-job', '/admin/work-hub'],
@@ -57,9 +57,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     const canUpdate = canPermission(user, 'DEPT_JOB_UPDATE');
     const [isEditing, setEditing] = React.useState(false);
     /*
-      [2026-10-18] 수정을 시작할 때 읽은 버전. 저장은 이 값을 보내 서버가 그 사이 다른 사람의 수정(담당자 재지정 포함)을
-      409 로 알린다. 조회 쿼리가 다시 읽혀도 바꾸지 않는다 — 바꾸면 편집 중인 옛 내용이 새 내용을 덮는다.
-      최신 내용으로 고치려면 수정을 닫고 다시 연다.
+      수정을 시작할 때 읽은 버전. 조회 쿼리가 다시 읽혀도 바꾸지 않는다 — 바꾸면 편집 중인 옛 내용이 새 내용을 덮는다.
     */
     const [editVersion, setEditVersion] = React.useState<number | undefined>(undefined);
     const actionPendingRef = React.useRef(false);
@@ -68,12 +66,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     // 선택창을 열 때 본 버전으로 재지정한다. 선택 중 백그라운드 조회가 갱신되어도 바꾸지 않는다.
     const [reassignVersion, setReassignVersion] = React.useState<number | undefined>(undefined);
 
-    /*
-      [미저장 보호] 종전에는 이 화면에 가드가 없었다. 같은 DeptJobForm 을 쓰는 등록 화면
-      (DeptJobCreateClient)은 useUnsavedChanges 를 등록하는데 수정 경로만 비어 있어서,
-      수정 토글을 켜고 입력하다 '목록으로'·브레드크럼을 누르면 경고 없이 사라졌다.
-      보호는 화면 형태가 아니라 '편집 중인가'에 걸려야 한다.
-    */
+    /* [미저장 보호] 수정 토글을 켜고 입력 중인 변경을 이탈 시 확인한다. */
     const [editState, setEditState] = React.useState({ dirty: false, pending: false });
     const exitEdit = React.useCallback(() => {
         setEditing(false);
@@ -152,8 +145,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     });
 
     /*
-      [2026-10-01 결정 22] 등록자는 맡긴 업무의 담당자만 바꾼다(서버 힌트 reassignable). 내용 수정·삭제는 담당자·관리자에게
-      남는다. 담당자 본인·관리자는 수정 폼에서 담당자를 바꾸므로 이 버튼을 따로 두지 않는다.
+      등록자는 맡긴 업무의 담당자만 바꾼다(서버 힌트 reassignable). 내용 수정·삭제는 담당자·관리자 권한이다.
     */
     const handleReassign = async (picId: string, picNm: string) => {
         if (actionPendingRef.current) return;
@@ -317,8 +309,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
                         </div>
                     </div>
 
-                    {/* [2026-09-26 DIP B4 P5] 같은 부서 사람은 업무를 보지만 고칠 수 있는 사람은 담당자·관리자뿐이다.
-                        서버 힌트(editable·deletable)로만 버튼을 그린다 — 누를 때마다 403 이 나는 버튼을 보이지 않는다. */}
+                    {/* 서버 힌트(editable·deletable·reassignable)로만 버튼을 그린다. */}
                     {!isEditing && (job.editable || job.deletable || job.reassignable) && (
                         <div className="flex gap-2 shrink-0">
                             {job.reassignable && !job.editable && (

@@ -54,18 +54,12 @@ import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 
-/**
- * 이 라우트가 URL 에 싣는 쿼리 키 전수. 페이지 하나만 읽는다.
- *
- * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
- * 빠뜨리면 이동 시 조용히 사라진다.
- */
+/** 이 라우트가 URL 에 싣는 쿼리 키 전수(`page`). 새 파라미터는 이 목록에 함께 추가해야 한다. */
 const LIST_PARAM_KEYS = ['page'] as const;
 
 /** 식별자 축 — 등록·수정 공통. 복합키라 수정 모드에서는 입력이 잠긴다. */
 const identityShape = {
-  // [2026-08-28] 문구를 실제 조작에 맞춘다 — 이제 목록에서 고른다.
+  // 소속 행사는 목록에서 고른다.
   evntSn: ExternalHrDtoRequestSchema.shape.evntSn.int().positive('소속 행사를 선택해 주세요.'),
   otsdHrId: ExternalHrDtoRequestSchema.shape.otsdHrId.min(1, '외부인사 ID를 입력하세요.'),
 };
@@ -93,16 +87,8 @@ export const externalHrSchema = ExternalHrDtoRequestSchema.extend({
 });
 
 /**
- * 수정 폼 — 등록 규칙을 그대로 강제하지 않는다.
- *
- * 종전에는 등록·수정이 같은 스키마 하나를 썼다. 그런데 성명·소속기관·지역번호·
- * 국번·종번·이메일·생년월일 7개는 <b>서버 어디에도 필수가 아니다</b> — 요청 DTO 에 `@NotBlank` 가 없고,
- * 엔티티에 `nullable = false` 가 없으며, 물리 컬럼도 NULL 을 받는다. 즉 화면이 서버에 없는 규칙을 스스로
- * 만들어 강제하고 있었고, 그 결과 API·이관으로 최소 필드만 들어온 행은 <b>이름 오타 하나를 고치려 해도
- * 나머지 값을 지어내야</b> 저장됐다. 필수 해제는 화면을 사실에 맞추는 것이지 계약 완화가 아니다.
- *
- * 형식은 그대로 본다. 값을 지우는 것은 사용자의 의도로 받아들이며(PUT 은 전체 치환이다), 화면이 묻지 않는
- * 성별·구분 코드만 기존 값을 되돌려 보내 NULL 덮어쓰기를 막는다.
+ * 수정 폼 — 서버(DTO·엔티티·컬럼)에 필수 제약이 없는 7개 필드를 필수로 강제하지 않고 형식만 검증한다.
+ * PUT 은 전체 치환이므로 폼이 묻지 않는 성별·구분 코드만 기존 값을 되돌려 보내 NULL 덮어쓰기를 막는다.
  */
 export const externalHrEditSchema = ExternalHrDtoRequestSchema.extend({
   ...identityShape,
@@ -154,7 +140,7 @@ export default function ExternalHrClient({
   initialPrincipalId?: string;
 }) {
   const queryClient = useQueryClient();
-  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(EXT_HR_READ)만으로 들어온 사람은 종전에 눌러 본 뒤에야 403 을 만났다(표시 판정일 뿐, 서버 인가는 그대로다).
+  // 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로다, H3).
   const { user, loading: permissionPending } = useAuth();
   const canReadEvents = canPermission(user, 'EVENT_READ');
   const canReadExternalHr = canPermission(user, 'EXT_HR_READ');
@@ -232,11 +218,7 @@ export default function ExternalHrClient({
   const editRequestSeqRef = useRef(0);
   const confirm = useConfirm();
   const confirmAbortRef = useRef<AbortController | null>(null);
-  /**
-   * 수정 대상. null 이면 등록 모달이다.
-   * 종전에는 등록만 되고 고칠 수 없었다(감사 D11-01) — 같은 폼을 두 모드로 쓴다.
-   * 식별자(소속 행사·외부인사 ID)는 복합키라 수정 모드에서 잠근다.
-   */
+  /** 수정 대상(null 이면 등록 모달). 식별자(소속 행사·외부인사 ID)는 복합키라 수정 모드에서 잠근다. */
   const [editing, setEditing] = useState<ExternalHr | null>(null);
   // 수정 권한은 있지만 고칠 수 없는 행(남이 등록했고 대행 권한이 없다)은 조회 전용이다 — 같은 창으로 원문을 읽기만 한다.
   const formEvents = useEventPicker(authPrincipalKey, canReadEvents && isModalOpen && !editing);
@@ -349,8 +331,7 @@ export default function ExternalHrClient({
         endTelno: detail.endTelno ?? '',
         emlAddr: detail.emlAddr ?? '',
         brdtYmd: detail.brdtYmd ?? '',
-        // [2026-09-06] PUT 은 전체 치환이다 — 이 화면이 묻지 않는 성별·구분 코드는 기존 값을 그대로 되돌려 보내
-        //   수정이 그 값을 NULL 로 덮어쓰지 않게 한다. 값이 없으면 여전히 지어내지 않고 보내지 않는다.
+        // PUT 은 전체 치환이므로 이 화면이 묻지 않는 성별·구분 코드는 기존 값을 되돌려 보내 NULL 덮어쓰기를 막는다.
         ...(detail.gndrCd ? { gndrCd: detail.gndrCd } : {}),
         ...(detail.crTypeCd ? { crTypeCd: detail.crTypeCd } : {}),
       });
@@ -515,11 +496,7 @@ export default function ExternalHrClient({
     focusBeforeSubmitRef.current = document.activeElement;
     try {
       setRegisterLoading(true);
-      // [2026-08-27] 종전에는 gndrCd:'M'·crTypeCd:'STANDARD' 를 덧붙여 보냈다.
-      //   이 화면은 성별을 **묻지 않는데** 등록되는 모든 외부 인사가 남성으로 저장됐고,
-      //   'STANDARD' 는 어떤 Flyway 시드에도 없는 값이었다. 두 컬럼 모두 nullable 이고
-      //   (ExternalHr 엔티티 @Column(length=12), DTO 는 @Size 만) 저장소 어디에서도 읽지 않는다.
-      //   묻지 않은 개인정보를 지어내 저장하지 않는다 — 값이 없으면 보내지 않는다.
+      // 묻지 않은 개인정보(gndrCd·crTypeCd)는 nullable 이며 어디에서도 읽지 않으므로 기본값을 지어내 보내지 않는다.
       if (editing) {
         // 식별자는 경로로만 간다 — 본문의 evntSn·otsdHrId 는 서버가 무시한다.
         await externalHrAdminService.updateExternalHr(editing.evntSn, editing.otsdHrId, {

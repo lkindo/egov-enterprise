@@ -21,9 +21,8 @@ import type {
 import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 
 /**
- * 행 선택은 네이티브 checkbox 다(일정 등록 폼과 같은 패턴). Radix `Checkbox`(components/ui/checkbox)를 쓰지 않는 이유는
- * 취향이 아니라 실측이다 — 그 모듈은 표(StandardDataTable)의 공용 청크 한 곳에만 있었는데, 피커가 같은 모듈을 끌자
- * Turbopack 이 라우트 청크 49개에 각각 복제해 gzip 합계가 +82KB 가 됐다(2026-09-05 base↔head 청크 대조, CI run 33971686861).
+ * 행 선택은 네이티브 checkbox 다. Radix `Checkbox` 를 끌면 Checkbox 모듈이 라우트 청크 49개에 복제돼 gzip 합계가
+ * +82KB 커졌다(2026-09-05 청크 비교 실측).
  */
 const SELECT_CHECKBOX_CLASS = 'h-4 w-4 shrink-0 accent-primary disabled:cursor-not-allowed disabled:opacity-50';
 
@@ -62,19 +61,13 @@ interface RecipientPickerProps {
   onConfirm: (recipients: RecipientSelection[]) => void;
   title?: string;
   /**
-   * 주소록 탭의 데이터 출처. 주입될 때만 주소록 탭이 보인다(`notification` 채널은 주입돼도 보이지 않는다).
-   *
-   * ⚠ [2026-09-13 GAP-PACK-001 ②] 주소록 구현은 demo pack 소유다. 이 파일이 그 구현을 직접 import 하면
-   *   재사용 base 생성기가 collaboration 프로필에서 이 피커와 소비 화면 전체를 import 그래프로 함께 지운다.
-   *   간선은 코드에서만 읽는다 — `import type` 도 간선이고, 주석 속 경로 인용은 간선이 아니다(2026-10-11 판정 통일, 가이드 §3.7-4).
-   *   [2026-10-11 슬롯 단계 PR-4] 구현은 주소록 기능이 슬롯 기여(recipient-picker-sources)로 내놓고, 조합 지점(메일·문자 화면)이
-   *   core 도우미 useRecipientAddressBook 으로 받아 넘긴다. 주소록이 빠진 구성이나 주소록 조회 권한(ADBK_READ)이 없는
-   *   사용자에게는 도우미가 undefined 를 돌려준다(PR-5).
+   * 주소록 탭 데이터 출처(`notification` 채널 제외). [GAP-PACK-001 ②] 주소록은 `addressbook` 모듈 소유(ADR-0028)라 `import type` 을 포함한
+   * 직접 import 를 하면 축소 프로필 생성 시 피커와 소비 화면까지 함께 제거되므로 슬롯 기여(recipient-picker-sources)로
+   * 주입받는다. 주소록 미포함 구성이나 `ADBK_READ` 미보유자에게는 도우미가 `undefined` 를 돌려준다.
    */
   addressBook?: RecipientAddressBookSource;
   /**
-   * 부서 탭의 데이터 출처(2026-09-27 DIP B5 F5). 주입될 때만 부서 탭이 보인다 — 부서 목록과 소속 인원 조회에는 조직·사용자
-   * 조회 권한이 필요해, 발송 화면이 그 권한을 가진 사람에게만 넘긴다. 소속 인원은 계정이라 알림 채널에서도 고를 수 있다.
+   * 부서 탭 데이터 출처 — 조직·사용자 조회 권한이 있는 사용자에게만 발송 화면이 주입한다(알림 채널 포함).
    */
   department?: RecipientDepartmentSource;
 }

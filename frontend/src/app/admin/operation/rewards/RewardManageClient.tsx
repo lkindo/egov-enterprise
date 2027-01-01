@@ -61,8 +61,7 @@ const REWARD_DEFAULTS = { searchKeyword: '', size: DEFAULT_PAGE_SIZE };
 
 export const rewardSchema = RewardManageDtoSchema.extend({
   rwardNm: RewardManageDtoSchema.shape.rwardNm.trim().min(1),
-  // [2026-10-18] 수상자·포상 코드는 서버 계약에서도 필수다(물리 컬럼 NOT NULL) — 생성 스키마가 optional 이 아니다.
-  // [2026-10-20] 수상자는 사용자 검색으로 고르는 내부 식별자(esntlId)다 — 빈 값은 "고르지 않았다" 로 말한다.
+  // 수상자·포상 코드는 NOT NULL 필수다. 수상자는 사용자 검색으로 고르는 내부 식별자(esntlId)다.
   rwardwnrId: RewardManageDtoSchema.shape.rwardwnrId.trim().min(1, '수상자를 선택해 주세요.').max(20),
   rwardCode: RewardManageDtoSchema.shape.rwardCode.trim().min(1).max(12),
   rwardDe: RewardManageDtoSchema.shape.rwardDe.unwrap()
@@ -76,8 +75,7 @@ type RewardFormValues = z.infer<typeof rewardSchema>;
 type Awardee = { esntlId: string; userNm?: string | null; deptNm?: string | null };
 
 /**
- * 수상자 표시 — 이름·부서가 먼저이고 내부 식별자는 보조다(2026-10-20 — 종전에는 목록이 식별자만 보였다).
- * 계정이 지워져 이름을 모르면 그 사실과 식별자만 보인다 — 이름을 지어내지 않는다.
+ * 수상자 표시 — 이름·부서를 먼저 보이고 내부 식별자는 보조로 둔다(탈퇴 등으로 모르면 안내 문구와 식별자를 함께 보인다).
  */
 function AwardeeIdentity({ awardee }: { awardee: Awardee | null }) {
   if (!awardee?.esntlId) return <span className="text-muted-foreground">-</span>;
@@ -109,7 +107,7 @@ const EMPTY_FORM: RewardFormValues = {
 export default function RewardManageClient({ initialPage }: { initialPage: PageResponse<Reward> | null }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(REWARD_READ)만으로 들어온 사람은 종전에 눌러 본 뒤에야 403 을 만났다(표시 판정일 뿐, 서버 인가는 그대로다).
+  // 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로다, H3).
   const { user } = useAuth();
   const canCreateReward = canPermission(user, 'REWARD_CREATE');
   const canUpdateReward = canPermission(user, 'REWARD_UPDATE');
@@ -154,7 +152,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const serverErrorAfterUnlockRef = useRef<unknown>(undefined);
   const focusBeforeSubmitRef = useRef<Element | null>(null);
   const confirm = useConfirm();
-  /** 수정 대상. null 이면 등록 모달이다(종전에는 등록만 되고 고칠 수 없었다, 감사 D11-01). */
+  /** 수정 대상. null 이면 등록 모달이다. */
   const [editing, setEditing] = useState<Reward | null>(null);
   // 고칠 수 없는 행(수정 권한이 없거나, 남이 등록했고 대행 권한이 없다)은 조회 전용이다 — 같은 창으로 공적 내용을 읽기만 한다.
   const isViewOnly = editing !== null && !canEditRewardRow(editing);
@@ -163,9 +161,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const [uploaderKey, setUploaderKey] = useState(0);
   const deleteFlight = useSingleFlight<number>();
   /*
-    [2026-10-20] 수상자는 사용자 검색으로 고른다. 종전에는 내부 식별자(USR_…)를 자유 입력으로 받아, 없는 사람에게도 포상이
-    기록됐다(서버도 존재를 보지 않았다). 식별자는 사람이 타이핑할 값이 아니다 — 결재·메모 보고와 같은 공용 피커를 쓴다.
-    서버는 등록과 수상자를 바꾸는 수정에서 그 계정이 있고 사용 중인지 다시 본다.
+    수상자는 공용 사용자 피커로 고른다(서버가 등록·수상자 변경 시 계정 존재·사용 여부를 다시 검사한다).
   */
   const [isPickerOpen, setPickerOpen] = useState(false);
   const [awardee, setAwardee] = useState<Awardee | null>(null);
@@ -246,11 +242,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   };
 
   /*
-    [2026-08-29] 조회 실패를 '없음' 으로 그리지 않는다.
-    종전에는 useQuery 에서 data·isLoading 만 꺼내 써서, 조회가 실패하면 rewards 가 []가 되고
-    표는 '등록된 포상 기록이 없습니다.', 셸 툴바는 '총 0건' 을 보여 줬다. 실패했다는 사실도
-    다시 시도할 경로도 화면에 없었다 — 사용자는 기록이 정말 없다고 결론 내린다.
-    StandardDataTable 은 error·onRetry 를 이미 지원한다(standard-data-table.tsx:102-103).
+    조회 실패를 '등록된 포상 기록이 없습니다' 로 위장하지 않도록 error·onRetry 를 StandardDataTable 에 넘긴다.
   */
   const rewardQuery = useQuery({
     queryKey: [...operationKeys.rewardsRoot, searchKeyword, page, size],
@@ -312,13 +304,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
     try {
       setRegisterLoading(true);
       /*
-       * [2026-08-28] 위조 값 3종 제거.
-       * - sanctnerId:'SYSTEM' — 승인 절차가 제품에 없는데 **승인자 ID 를 미리 박고 있었다.**
-       *   atrzr_id 는 nullable 이고 DTO 검증도 없다. 승인자가 없으면 비워 두는 것이 사실이다.
-       * - frstRgtrId/lastMdfrId:'SYSTEM' — 서버 auditing 이 실제 등록자로 덮어쓰므로
-       *   보내봐야 버려지고, 코드만 "시스템이 등록했다"는 오해를 남긴다.
-       * [2026-09-25 DIP I6 ③] confmAt:'N'(대기)도 걷었다. [2026-10-19] 승인 절차가 제품에 없어 승인 필드는
-       * API 계약에서도 빠졌다 — 서버는 그 물리 컬럼에 쓰지 않고, 요청에 실으면 모르는 필드로 거부한다.
+       * 승인 필드는 제품에 승인 절차가 없어 API 계약에서 빠져 있으며(요청에 실으면 거부), 등록·수정자는 서버 auditing 이 채운다.
        */
       const nextAtchFileSn = await attachments.resolveAtchFileSn(
         existingAtchFileSn,
@@ -332,7 +318,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
           : {};
       if (editing && editing.rwrdSn !== undefined) {
         // 수정은 화면이 편집하는 필드와 첨부 제어만 보낸다(승인 필드는 계약에 없다).
-        // [2026-10-18] 창을 열 때 읽은 버전을 함께 보낸다 — 그 사이 다른 사람이 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
+        // 창을 열 때 읽은 버전을 함께 보낸다 — 그 사이 다른 사람이 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
         await rewardAdminService.updateReward(editing.rwrdSn, {
           ...values,
           rwardDe: values.rwardDe || (editing.rwardDe ?? undefined),
@@ -417,12 +403,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       ),
       className: 'w-32'
     },
-    // [2026-08-28] '승인상태'·'승인일시' 두 열을 제거한다.
-    //   confmYn 을 'Y' 로 바꾸는 경로가 **제품 어디에도 없다** — RewardManageApiController 에는
-    //   GET 목록과 POST 등록 두 개뿐이고 PUT/PATCH 가 없으며, 서비스에도 갱신 메서드가 없다
-    //   (전 저장소 grep 실측). 그래서 두 열은 전 건 영구 '대기중'·빈칸이었고, 결재자는 무엇을
-    //   눌러야 할지 알 수 없고 등록자는 왜 안 넘어가는지 알 수 없었다.
-    //   열이 존재하는 것 자체가 없는 절차를 약속한다. 승인 기능을 만들 때 함께 되살린다.
+    // 제품에 승인 절차·confmYn 갱신 경로가 없으므로 승인상태·승인일시 열을 두지 않는다.
     // 공적 내용은 목록 열에 없고 이 창으로만 볼 수 있다. 수정 권한이 없으면 같은 창을 조회 전용으로 연다.
     {
       header: '관리',

@@ -45,11 +45,8 @@ export type ParsedBoardSubmission =
     };
 
 /**
- * 저장 실패의 사유를 사용자가 다음 행동을 고를 수 있는 말로 옮긴다. [2026-09-26 DIP V9]
- *
- * 종전 catch 는 모든 실패를 '게시글 저장 중 오류가 발생했습니다.' 한 문장으로 뭉갰다 — 권한이 없는지(403),
- * 파일이 너무 큰지(413), 형식이 틀렸는지(415), 어느 입력이 잘못됐는지(400) 사용자가 알 수 없었다.
- * 상태 코드가 없는 transport 실패는 원문(`Network Error` 등)을 싣지 않고 종전 문구로 둔다.
+ * 저장 실패의 사유를 상태 코드별 안내 문구로 옮긴다(403·413·415·400 등).
+ * 상태 코드가 없는 transport 실패는 원문(`Network Error` 등)을 노출하지 않고 기본 문구를 쓴다.
  */
 export function describeBoardSaveFailure(error: unknown): BoardActionResponse {
   const response = (error as { response?: { status?: number; data?: { message?: unknown } } } | null)?.response;
@@ -67,7 +64,7 @@ export function describeBoardSaveFailure(error: unknown): BoardActionResponse {
     return { success: false, message: '이 게시판에 글을 쓰거나 이 글을 고칠 권한이 없습니다.' };
   }
   if (status === 409) {
-    // [2026-10-23 ADR-0040 결정 10] 게시글 수정은 읽은 버전을 싣는다 — 그 사이 다른 사람이 고쳤으면 덮어쓰지 않는다.
+    // [ADR-0040 결정 10] 게시글 수정은 읽은 버전을 싣는다 — 그 사이 다른 사람이 고쳤으면 덮어쓰지 않는다.
     //   서버 안내('다시 시도')는 같은 버전으로 다시 보내면 또 거부되므로 다음 행동을 이 화면의 말로 바꾼다.
     return { success: false, message: '다른 사용자가 먼저 이 글을 고쳐 저장해서, 이 변경은 저장하지 않았습니다. 글을 다시 열어 최신 내용을 확인한 뒤 고쳐 주세요.' };
   }
@@ -116,13 +113,12 @@ export function parseBoardSubmissionFormData(formData: FormData): ParsedBoardSub
   const useYn = (formData.get('useYn') as string) || 'Y';
   const pstBgngYmd = formData.get('pstBgngYmd') as string;
   const pstEndYmd = formData.get('pstEndYmd') as string;
-  // [2026-09-25 DIP I1] 기존 첨부 번호를 싣는다. 종전에는 폼이 보내는 atchFileSn 을 여기서 버려,
-  //   수정 중 파일을 더하면 서버가 새 첨부 묶음을 만들고 글을 그쪽으로 옮겨 기존 첨부가 글에서 떨어져 나갔다.
+  // 기존 첨부 번호(atchFileSn)를 유지한다 — 누락하면 수정 중 파일 추가 시 기존 첨부가 글에서 분리된다.
   const atchFileSnRaw = formData.get('atchFileSn');
   const atchFileSn = typeof atchFileSnRaw === 'string' && /^\d+$/.test(atchFileSnRaw)
     ? Number(atchFileSnRaw)
     : undefined;
-  // [2026-10-23 ADR-0040 결정 10] 수정 화면이 읽은 게시글 버전. 새 글에는 싣지 않는다.
+  // [ADR-0040 결정 10] 수정 화면이 읽은 게시글 버전. 새 글에는 싣지 않는다.
   const versionRaw = formData.get('version');
   const version = isEdit && typeof versionRaw === 'string' && /^\d+$/.test(versionRaw) ? Number(versionRaw) : undefined;
 
@@ -134,15 +130,11 @@ export function parseBoardSubmissionFormData(formData: FormData): ParsedBoardSub
     pstEndYmd: pstEndYmd || undefined,
     evntDt: evntDt || undefined,
     atchFileSn,
-    // [2026-09-25 DIP I3] Q&A 기본 상태·분류는 **등록할 때만** 채운다. 수정 폼은 이 두 값을 보내지 않으므로
-    //   종전처럼 기본값을 채우면 해결된 질문이 제목 오타 하나 고친 뒤 '접수' 로 되돌아갔다.
-    //   서버는 값이 없으면 기존 값을 유지한다(BoardService.updateOwnedPost).
-    //   [2026-10-01 결정 20] 미해결 값은 엔티티 기본값과 같은 OPEN 하나다 — 종전 QA01 은 V2_116 이 맞췄다.
-    //   [2026-10-26 ADR-0043] 등록 때 상태를 채우지 않는다 — 서버가 값이 없으면 OPEN 으로 둔다(BoardService.createPost). 서버는 Q&A
-    //   상태를 Q&A 화면 유형(TMPLT_QNA) 게시판에만 받으므로, 채워 보내면 기관이 Q&A 지정 게시판을 다른 유형으로 바꿨을 때 등록이 400 이 된다.
+    // Q&A 분류는 등록할 때만 채운다 — 수정 시 상태를 생략해야 기존 해결 상태가 보존된다.
+    // [ADR-0043] 등록 시 상태는 서버가 비어 있을 때 OPEN 으로 둔다(구 QA01 은 V2_116 이 OPEN 으로 통일, TMPLT_QNA 외 유형에 보내면 400).
     qnaSttsCd,
     qnaCatCd: qnaCatCd || (!isEdit && bbsId === QNA_BOARD_ID ? 'CAT01' : undefined),
-    // [2026-09-27 DIP B5 F9] 게시글 비밀번호는 폐기 필드다 — 종전에는 '1' 을 채워 보내 평문으로 쌓였다. 보내지 않는다.
+    // 게시글 비밀번호(pswd)는 폐기 필드라 보내지 않는다(서버도 받아도 무시하며 저장하지 않는다).
     scrtYn: scrtYn === 'Y' ? 'Y' : 'N',
     useYn: useYn === 'N' ? 'N' : 'Y',
     ...(version !== undefined ? { version } : {}),

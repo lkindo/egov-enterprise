@@ -131,6 +131,26 @@ describe('HelpChatPanel', () => {
     expect(screen.getByText('**굵게** # 질문')).toBeInTheDocument();
   });
 
+  it('괄호나 따옴표로 끝난 굵은 글씨에 조사가 바로 붙어도 별표를 보이지 않는다', async () => {
+    mocks.askHelpChat.mockResolvedValue({
+      mode: 'LLM',
+      answer: '1. **1단계(내용 작성)**에서 제목을 적습니다.\n2. 창에서**"저장"**을 누르고 **목록**으로 갑니다.\n\n`**별표**`는 그대로, 2 ** 3 과 12**-**34 도 그대로입니다.',
+      citations: [],
+    });
+    const user = userEvent.setup();
+    render(<HelpChatPanel />);
+    await user.click(screen.getByRole('button', { name: '비밀번호 변경 방법' }));
+
+    expect((await screen.findByText('1단계(내용 작성)')).tagName).toBe('STRONG');
+    expect(screen.getByText('"저장"').tagName).toBe('STRONG');
+    expect(screen.getByText('목록').tagName).toBe('STRONG');
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1단계(내용 작성)에서 제목을 적습니다.', '창에서"저장"을 누르고 목록으로 갑니다.',
+    ]);
+    expect(screen.getByText('**별표**').tagName).toBe('CODE');
+    expect(screen.getByText('**별표**').parentElement?.textContent).toBe('**별표**는 그대로, 2 ** 3 과 12**-**34 도 그대로입니다.');
+  });
+
   it('답변에 든 링크·사진·태그는 글자로만 보이고 이동은 근거 문서에 맡긴다', async () => {
     mocks.askHelpChat.mockResolvedValue({
       mode: 'LLM',
@@ -146,6 +166,18 @@ describe('HelpChatPanel', () => {
     expect(screen.getByText(/<img src=x onerror=alert\(1\)>/)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('AI 답이 잘렸으면 일부만 안내한다고 보인다', async () => {
+    mocks.askHelpChat.mockResolvedValue({
+      mode: 'LLM', answer: '내 정보를 엽니다.', provider: 'example/model', notice: '답이 길어 일부만 안내합니다.', citations: [],
+    });
+    const user = userEvent.setup();
+    render(<HelpChatPanel />);
+    await user.click(screen.getByRole('button', { name: '비밀번호 변경 방법' }));
+
+    expect(await screen.findByText('답이 길어 일부만 안내합니다.')).toBeInTheDocument();
+    expect(screen.getByText('응답 모델: example/model')).toBeInTheDocument();
   });
 
   it('RETRIEVAL_ONLY/OUT_OF_SCOPE 안내 배지를 보이고 전송 실패 시 입력값을 보존한다', async () => {
@@ -164,7 +196,9 @@ describe('HelpChatPanel', () => {
     const input = screen.getByLabelText('매뉴얼 질문');
     await user.type(input, '도움말 센터');
     await user.click(screen.getByRole('button', { name: '질문 전송' }));
-    expect(await screen.findByText('AI 모델이 설정되지 않아 관련 매뉴얼·정책 발췌 결과를 안내합니다.')).toBeInTheDocument();
+    const notice = await screen.findByText('AI 모델이 설정되지 않아 관련 매뉴얼·정책 발췌 결과를 안내합니다.');
+    expect(notice).toHaveClass('whitespace-normal', 'shrink');
+    expect(notice).not.toHaveClass('whitespace-nowrap');
 
     await user.type(input, '두 번째 질문');
     await user.click(screen.getByRole('button', { name: '질문 전송' }));

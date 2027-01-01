@@ -32,12 +32,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 
 /**
- * 업무 보고 화면(/smart-toolkit/work-report, 업무 허브 분해 W1).
- *
- * 종전에는 업무 관리·업무 보고·일정 세 라우트가 업무 허브 클라이언트 하나를 탭 상태로 공유했다. 그 허브가 보고·일정 모듈을 함께
- * import 해 두 기능이 서로를 요구했고, 기능 하나만 고른 생성물에 없는 화면이 남았다. 이제 이 화면은 업무 보고 기능 경로에만 있고,
- * 탭 줄은 core 도우미(useWorkHubTabStrip)가, 머리의 '메모보고 관리' 링크와 안내 문장은 메모 보고 기능의 링크 기여가 준다.
- * 목록·검색·페이지·보고 모달·삭제·미저장 가드는 분해 전 업무 허브의 보고 부분을 줄 단위로 옮겼다.
+ * 업무 보고 화면(/smart-toolkit/work-report). 탭 줄은 core 도우미(useWorkHubTabStrip), '메모보고 관리' 링크와 안내는
+ * 메모 보고 기능의 링크 기여가 준다.
  */
 interface WorkReportClientProps {
   /** 서버가 Asia/Seoul 기준으로 계산한 yyyyMMdd. SSR과 첫 클라이언트 렌더가 같은 날짜를 쓴다. */
@@ -148,9 +144,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     onPageChange: (nextPage) => updateListState({ reportPage: nextPage }),
   });
   /*
-    [2026-11-24] 상세 창은 연 시점의 행을 들고 있다. 수정 단추와 수정 창이 쓰는 힌트·버전은 지금 목록의 같은 행에서 읽는다 — 권한이
-    바뀌면 인증 문맥이 조회를 다시 읽게 하므로, 연 시점의 값으로 그리면 회수된 권한의 단추가 남아 저장 때 403 이었다. 목록을 다시
-    읽는 중이거나 목록에서 빠진 행이면 수정 단추를 그리지 않는다.
+    상세 창의 수정 힌트·버전은 연 시점의 스냅샷이 아니라 현재 목록의 같은 행에서 읽는다(권한 회수 시 낡은 단추 방지).
   */
   const liveDetailReport = detailReport ? reports.find((report) => report.rptpSn === detailReport.rptpSn) : undefined;
 
@@ -161,7 +155,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     setReportAction({ type: 'save', id: editingReport?.rptpSn });
     try {
       if (editingReport?.rptpSn) {
-        // [2026-10-18] 창을 열 때 읽은 버전을 함께 보낸다 — 그 사이 다른 사람이 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
+        // 창을 열 때 읽은 버전을 함께 보낸다 — 그 사이 다른 사람이 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
         await reportService.updateReport(editingReport.rptpSn, { ...values, version: editingReport.version ?? undefined });
         toast('업무 보고가 수정되었습니다.', 'success');
       } else {
@@ -295,13 +289,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     },
     {
       header: '작성자',
-      /*
-        [2026-08-29] 이름을 보여 준다. 종전에는 userId 원문(로그인 ID)만 찍어, 사람 이름이
-        아니라 계정 문자열이라 누가 쓴 보고인지 목록만으로는 알 수 없었다.
-
-        이름을 못 찾으면 **로그인 ID 로 되돌아간다** — 서버가 사전에 없는 작성자(탈퇴 등)에
-        대해 userNm 을 비워 보내므로, '알 수 없음' 같은 값을 여기서 지어내지 않는다.
-      */
+      /* 이름을 못 찾으면(탈퇴 등) 임의 문구를 지어내지 않고 로그인 ID 로 되돌아간다. */
       accessor: (item) => (
         <span className="text-xs font-bold text-muted-foreground tracking-tight">
           {item.userNm || item.userId}
@@ -599,10 +587,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
           key={editingReport?.rptpSn ?? 'new'}
           mode={editingReport ? 'edit' : 'create'}
           initialData={editingReport ?? undefined}
-          /*
-            보고의 기본 일자는 서버 렌더 시점의 '오늘'(initialYmd)이다. 종전에는 세 라우트가 한 컴포넌트의 상태를 공유해 캘린더에서
-            다른 달로 넘긴 뒤 보고를 등록하면 기본 일자가 그 달 1일이 됐다 — 화면을 나눈 지금은 캘린더 상태가 여기 닿지 않는다.
-          */
+          /* 보고의 기본 일자는 서버 렌더 시점의 '오늘'(initialYmd)이다. */
           defaultYmd={initialYmd}
           onSubmit={handleSubmitReport}
           onCancel={requestCloseReport}

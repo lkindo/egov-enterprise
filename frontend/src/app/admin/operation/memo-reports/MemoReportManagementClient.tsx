@@ -504,13 +504,12 @@ export default function MemoReportManagementClient() {
     savingInstructionRef.current = true;
     setSavingInstruction(true);
     try {
-      // [2026-10-01] 이미 있는 지시를 다른 내용으로 바꾸면 먼저 묻는다 — 종전에는 확인 없이 덮어썼고, 작성자는 같은 제목의
-      //   알림만 받아 새 지시인지 바뀐 지시인지 알 수 없었다(서버는 이제 '지시가 변경되었습니다' 로 알린다).
+      // 이미 있는 지시를 다른 내용으로 바꾸면 먼저 확인을 묻는다(서버는 '지시가 변경되었습니다' 로 알린다).
       const previous = detail?.drctnMttr?.trim();
       if (previous && previous !== values.drctnMttr.trim()) {
         const ok = await confirm({
           title: '지시 바꾸기',
-          // [2026-10-16 GAP-COMPOSE-001] 알림 기능이 없는 구성에서는 보고한 사람에게 알린다고 말하지 않는다(서버 동작은 그대로다).
+          // [GAP-COMPOSE-001] 알림 기능이 없는 구성에서는 보고한 사람에게 알린다고 말하지 않는다(서버 동작은 그대로다).
           message: hasDeliveryChannel('notification')
             ? '이전 지시를 새 지시로 바꿉니다. 이전 지시는 남지 않고, 보고한 사람에게 지시가 변경되었다고 알립니다.'
             : '이전 지시를 새 지시로 바꿉니다. 이전 지시는 남지 않습니다.',
@@ -552,8 +551,7 @@ export default function MemoReportManagementClient() {
   const activeTab: ReportTab = requestedTab === 'ALL' && !isAdmin ? 'RECEIVED' : requestedTab;
   const page = parsePositivePage(searchParams.get('page'));
 
-  // [2026-11-08] 바꾸지 않는 키도 화면이 실제로 쓰는 값(권한을 반영한 탭·1 이상의 정수 쪽)으로 다시 싣는다. 종전에는 페이지만 바꾸면
-  //   주소의 원래 tab(형식이 아니거나 일반 사용자의 ALL)을 그대로 옮겨, 화면은 '받은 보고'를 보이는데 주소는 다른 값을 실었다.
+  // 바꾸지 않는 키도 화면이 실제로 쓰는 값(권한을 반영한 탭·1 이상의 정수 쪽)으로 다시 싣는다.
   const updateUrl = useCallback((next: { tab?: ReportTab; page?: number }) => {
     const params = pickAllowedParams(searchParams, LIST_PARAM_KEYS);
     const tab = next.tab ?? activeTab;
@@ -1140,7 +1138,7 @@ export default function MemoReportManagementClient() {
                     <p className="whitespace-pre-wrap rounded-md border border-border p-4 text-sm text-foreground">
                       {detail.drctnMttr}
                     </p>
-                    {/* [2026-09-26 DIP B4 P9] 지시는 그때의 본문을 두고 내린 것이라, 달린 뒤에는 서버가 본문 수정을 막는다(409). */}
+                    {/* 지시는 그때의 본문을 두고 내린 것이라 달린 뒤에는 서버가 본문 수정을 막는다(409). */}
                     <p className="text-xs text-muted-foreground">지시가 달린 보고는 고칠 수 없습니다. 내용을 바꾸려면 새 보고로 올려 주세요.</p>
                   </>
                 ) : (
@@ -1150,11 +1148,7 @@ export default function MemoReportManagementClient() {
                 )}
 
                 {/*
-                  [2026-08-28] 지시사항 등록 배선. 서버는 PATCH /{sn}/instr-cn 을 갖췄고
-                  프런트 서비스에도 updateDrctMatter 가 있었는데 호출부가 0건이었다 — 화면은
-                  '남기는 기능은 아직 제공되지 않습니다' 라고 고지만 했다.
-                  [2026-09-25 DIP I7] 지시는 수신자만 남긴다(2026-10-16 GAP-MEMO-001 — 관리자 우회 없음).
-                  작성자·관리자에게는 입력을 보이지 않는다 — 보여 주면 누를 때마다 403 이 나는 죽은 어포던스가 된다.
+                  지시는 수신자만 남긴다(GAP-MEMO-001 — 관리자 우회 없음). 작성자·관리자에게는 입력을 보이지 않는다.
                 */}
                 {(canInstruct(detail) || attachmentRestriction) && (
                 <Form {...instructionForm}>

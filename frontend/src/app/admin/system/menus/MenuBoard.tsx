@@ -1,37 +1,11 @@
 'use client';
 
 /**
- * [2026-10-02 D1] 보드형 메뉴 구조 편집기의 마스터 — 영역(최상위 메뉴) 탭, 2단계 메뉴 카드, 3단계 줄.
- *
- * 선택·옮기기·저장은 MenuAdminClient 가 소유한다. 이 파일은 표시·끌기(dnd-kit 다중 컨테이너)·항목 키보드만 둔다.
- * A2 선택 단위는 영역 머리·카드 머리·줄이다(`data-a2-master-item`, `aria-current`) — 셸이 ↑/↓ 와 Tab→상세를 맡는다.
- *
- * [2026-10-05 시안 밀도 복원] 줄은 한 줄이다 — 손잡이 24px, 아이콘·이름(말줄임)·배지가 줄바꿈 없이 놓이고 높이는 업무 표 행
- * 토큰(`--work-cell-py`)이 정한다(comfortable 32px, compact 28px — 줄 상자 테두리는 높이를 더하지 않는 외곽선이다).
- * 'ID: n' 은 화면에서 빼되 줄의 접근 이름(sr-only)에
- * 남기고, 번호·연결 경로는 title 과 고른 줄의 상세(인스펙터)에서 보인다(헌법 제16조 2항 — 필수 정보를 hover 에만 두지 않는다).
- * 카드는 CSS 다단(columns 14.5rem)으로 빈틈없이 쌓는다 — DOM 은 하나이고(ADR-0006) ↑/↓ 순서(DOM 순)가 열 우선 읽기 순서와 같다.
- * 카드 머리에는 순번과 하위 수, '화면 추가'(+ 아이콘 단추)를 둔다. 놓을 곳은 끄는 동안에도 높이를 바꾸지 않는다(외곽선·배경만
- * 바뀐다) — 끌기를 시작할 때 보드가 밀리지 않는다.
- *
- * [2026-10-05 리뷰 반영]
- * - 줄이 좁아 이름과 배지가 한 줄에 다 들어가지 않으면 배지를 다음 줄로 내린다(flex-wrap). 이름 묶음은 최소 8rem 을 먼저 받고
- *   그 뒤에만 말줄임한다. 종전에는 배지가 줄 밖으로 잘려 숨는 이유·변경 표시가 눈에 보이지 않았다(헌법 제16조 2항). 평소에는
- *   한 줄이다.
- * - 끌기 손잡이는 탭 순서에 하나만 든다(지금 고른 항목 — 없으면 첫 항목 — 의 손잡이, 줄 단추와 같은 로빙). 종전에는 줄마다
- *   손잡이가 탭 순서에 들어 Tab 한 번에 보드를 지나갈 수 없었다. 고른 줄에서 Shift+Tab 으로 그 손잡이에 간다. 카드 머리의 '화면
- *   추가'(+)는 섹션 카드마다 탭 순서에 남긴다 — 섹션 수만큼이고, 키보드로 새 화면을 만드는 유일한 자리다.
- * - 줄의 설명(aria-describedby)은 연결 경로다. title 은 번호·경로를 함께 보이지만 설명으로 쓰이지 않게 한다 — 종전에는 title 이
- *   설명이 되어 접근 이름의 'ID: n' 을 한 번 더 읽었다.
- * - 빈 섹션은 '하위 메뉴가 없습니다' 줄 전체가 섹션 끝 놓을 곳이다 — 포인터로 빈 섹션에 넣을 자리가 6px 띠뿐이었다.
- *
- * [2026-10-05 2차 리뷰 반영 — 보드만 스크롤한다]
- * - 업무면 fill 조건(넓고 높은 화면)에서 보드는 세 칸의 세로 묶음이다: 영역 탭 줄(고정) → 보드(영역 머리·카드, 이 영역만
- *   스크롤) → 상태 줄(고정, 맨 아래). 탭 줄과 상태 줄은 보드와 같은 스크롤에 있지 않아 보드를 내려도 화면에 남고, 결과 안내가
- *   길어져 상태 줄이 커져도 보드의 위쪽(첫 줄 자리)은 움직이지 않는다 — 상태 줄은 보드 아래에서 위로 자란다.
- * - '섹션 추가'·'영역 추가'는 탭 줄이 아니라 영역 머리 줄에 둔다 — 탭 줄에 두면 좁은 창에서 탭 줄이 두세 줄로 접혀 보드를 밀었다.
- * - 영역 탭의 접근 이름은 보이는 글자로 시작한다(WCAG 2.5.3) — '관리 센터 53' 을 보이고 '…53개 하위 메뉴' 로 읽는다.
- * 조건 밖(좁은 화면·낮은 창)에서는 셋이 그대로 쌓이고 마스터 칸이 통째로 스크롤한다(그때 상태 줄은 보드 끝에 있다).
+ * 보드형 메뉴 구조 편집기의 마스터 — 영역 탭, 2단계 메뉴 카드, 3단계 줄(표시·끌기·항목 키보드).
+ * 선택·옮기기·저장은 MenuAdminClient 가 소유하며, A2 선택 단위는 `data-a2-master-item`·`aria-current` 다.
+ * 카드는 CSS 다단(columns 14.5rem) 단일 DOM(ADR-0006)이고, 줄 높이는 `--work-cell-py` 토큰을 따른다.
+ * 끌기 손잡이는 로빙 탭 순서에 하나만 두고, 줄 설명(aria-describedby)은 연결 경로로 둬 title 중복 읽기를 막는다.
+ * fill 조건에서 보드만 스크롤하고 탭 줄·상태 줄은 고정되며, 영역 탭 접근 이름은 보이는 글자로 시작한다(WCAG 2.5.3).
  */
 import React, { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -291,11 +265,8 @@ function ItemButton({ item, items, view, isSelected, isTabStop, icon, seq, onSel
 }
 
 /**
- * 끌기 손잡이 — 끄는 것은 이 손잡이다(줄을 누르면 선택이다). 크기는 밀도와 무관하게 24px 로 둔다(WCAG 2.5.8 최소 타깃 —
- * 줄 높이를 32px 아래로 두려고 손잡이를 줄였다). ⚠ 밀도 계약(work-screen-grammar-contract ④)의 고정 높이 동결은 `h-*` 만
- * 세고 `size-*` 는 세지 않는다 — 이 손잡이는 그 동결 밖의 의도적 소형이다(2026-10-05 2차 리뷰: 종전 주석은 동결에 올렸다고
- * 잘못 적었다). 크기는 아래 단위 테스트(MenuBoard.layout-contract)가 고정한다. 탭 순서에는 줄 단추와 같은 로빙으로 하나만
- * 든다(dnd-kit 이 주는 tabIndex 0 을 덮어쓴다 — 프로그램으로는 언제든 포커스할 수 있다).
+ * 끌기 손잡이 — 크기는 밀도와 무관하게 24px(WCAG 2.5.8 최소 타깃). `size-*` 라 밀도 계약 ④ 의 `h-*` 동결 밖의 의도적 소형이며
+ * `MenuBoard.layout-contract` 가 고정한다. 탭 순서에는 로빙으로 하나만 든다(dnd-kit 의 tabIndex 0 을 덮어쓴다).
  */
 function DragHandle({ name, attributes, listeners, disabled, tabStop }: {
   name: string;
@@ -352,8 +323,7 @@ function BoardEntry({ dropKind, className, children, dimmed, matched, cut, delet
       data-dimmed={dimmed ? 'true' : undefined}
       data-cut={cut ? 'true' : undefined}
       className={cn(
-        // 테두리 대신 안쪽 1px 외곽선이다 — 외곽선은 상자 높이를 더하지 않아 줄 높이가 행 토큰 그대로다(테두리였을 때 위아래
-        // 2px 가 더해져 comfortable 34px·compact 30px 였다 — 2026-10-05 2차 리뷰 Chromium 실측).
+        // 테두리 대신 안쪽 1px 외곽선(outline-1)을 써 줄 높이를 행 토큰 그대로 유지한다(2026-10-05 Chromium 구조 실측).
         'relative flex min-w-0 items-center gap-0.5 rounded-md outline-1 -outline-offset-1 outline-transparent',
         // 흐리게 = 점선 외곽선 + 보조 글자색. 줄 전체 불투명도를 낮추지 않는다 — 고를 수 있는 항목의 글자와 숨는 이유 배지가
         // 본문 대비(4.5:1) 아래로 떨어진다.
@@ -379,8 +349,7 @@ function BoardEntry({ dropKind, className, children, dimmed, matched, cut, delet
 }
 
 /**
- * 놓을 곳(영역 끝·섹션 끝). 높이는 끄는 동안에도 같다 — 끄는 동안에는 외곽선과 배경으로만 보인다(종전에는 8px 에서 약 34px 로
- * 커져 끌기를 시작하는 순간 보드가 밀렸다). 섹션 끝은 카드 아래 여백 위에 겹쳐 놓아(absolute) 카드 높이를 늘리지 않는다.
+ * 놓을 곳(영역 끝·섹션 끝). 높이를 고정해 끄는 동안 보드가 밀리지 않게 한다(외곽선·배경으로만 표시).
  */
 function DropZone({ id, label, className, showLabel = false, children }: {
   id: string;
@@ -412,9 +381,7 @@ function DropZone({ id, label, className, showLabel = false, children }: {
 }
 
 /**
- * 탭의 개수 표시 — 보이는 숫자와, 그 숫자 뒤에 붙여 읽는 숨긴 설명. 접근 이름이 보이는 글자('관리 센터 53')로 시작해야 음성으로
- * 보이는 이름을 말해 누를 수 있다(WCAG 2.5.3 — 종전에는 '관리 센터 하위 메뉴 53개' 라 보이는 글자가 이름 안에 이어져 있지
- * 않았다).
+ * 탭의 개수 표시 — 접근 이름이 보이는 글자('관리 센터 53')로 시작하도록 숨긴 설명을 뒤에 붙인다(WCAG 2.5.3).
  */
 function areaCountText(count: MenuBoardAreaCount): { shown: string; suffix: string } {
   if (count.matched !== null) return { shown: count.matched.toLocaleString(), suffix: '개 찾기 일치' };

@@ -2,45 +2,21 @@
 /**
  * operation-consumer-census
  *
- * 문서화된 모든 OpenAPI operation 에 **소비자가 있는지**를 센다.
- *
- * [왜 필요한가 — 2026-09-07 실측]
- * 저장소에는 백엔드 도달성 게이트가 이미 있다. `UnreachableServiceLinter` 는 `@Service`/`@Repository`
- * 가 생산 코드 어디에서도 참조되지 않으면 red 이고, `HandlerReachesServiceLinter` 는 핸들러가 서비스에
- * 닿는지 본다. 그런데 두 게이트 모두 **백엔드 안쪽만** 본다 — 컨트롤러가 서비스를 부르면 통과다.
- *
- * 그래서 다음이 어떤 게이트에도 걸리지 않았다: 인터넷 서비스 안내(ISG) 도메인은 엔티티·리포지토리·
- * 서비스·DTO·컨트롤러 5본·테스트 17건이 완비돼 있고 생성 계약(zod/operations)에도 실려 있는데,
- * **프런트 호출부가 저장소 전체에 0** 이었다. 화면이 없으니 등록 경로도 없어 `tb_intrn_svc` 는
- * 구조적으로 항상 비어 있었고, 그 사이 결함 3건(항상 빈 목록을 반환하는 스텁, DTO↔엔티티 어휘
- * 불일치, 설명 상한 1000 vs 컬럼 4000)이 **노출되지 않았기에 드러나지 않았다**.
- *
- * `generated-api-boundaries` census 도 이 축을 못 본다 — 그것은 "호출부가 있는 것 중 생성 경로를
- * 쓰는 비율"을 재므로, 호출부가 0 이면 애초에 분모에서 빠진다(실측: adoption 100% 인데 미소비 60건).
- *
- * [이 게이트는 두 축을 함께 잰다 — 2026-09-07]
+ * 문서화된 모든 OpenAPI operation 에 **소비자가 있는지**를 세 축으로 센다.
+ * 백엔드 도달성 게이트(`UnreachableServiceLinter`·`HandlerReachesServiceLinter`)는 백엔드 안쪽만 보고,
+ * `generated-api-boundaries` census 는 호출부가 0 인 operation 을 분모에서 빼므로 미소비 API 가 드러나지 않는다(2026-09-07 실측).
  *
  * <p><b>축 1 (operation 소비)</b>: 각 operation 을 부르는 생산 TypeScript 모듈이 존재하는가.
  *
  * <p><b>축 2 (화면 도달성)</b>: 그 호출부를 감싼 **서비스 메서드를 화면이 실제로 부르는가**.
- * 축 1 만으로는 부족하다는 것이 실측으로 드러났다 — `deleteRespondent` 는
- * `SurveyAdminService.deleteRespondent()` 가 생성 실행기를 부르므로 축 1 을 통과하지만, 그
- * 서비스 메서드를 부르는 곳은 <b>자기 단위 테스트뿐</b>이다(app/·components/ 호출부 0).
- * 즉 백엔드에서 {@code UnreachableServiceLinter} 가 닫았던 "유일한 참조가 단위 테스트" 패턴이
- * 프런트 서비스 계층에서 한 겹 아래로 내려가 있었다(이 축이 그 한계를 닫는다).
+ * 예외 목록 대신 단조 감소 래칫(`expected.screenOrphanMax`) 하나로 신규 유입만 막는다(유일한 참조가 단위 테스트인
+ * 서비스 메서드가 축 1 을 통과하는 구멍을 닫는다).
  *
- * <p>축 2 는 예외 목록을 두지 않는다 — 77건을 원장에 적으면 그 목록이 곧 서랍이 된다(H2).
- * 대신 <b>단조 감소 래칫</b>(`expected.screenOrphanMax`) 하나로 신규 유입만 막고, 실패 시 전체
- * 목록을 출력해 불투명해지지 않게 한다.
- *
- * <p><b>축 3 (쓰기 권한 표시)</b> — 2026-10-01: 화면이 부르는 <b>쓰기 operation 의 기능 권한</b>을 그 화면이
- * 버튼 노출 판정에 쓰는가. 조회 권한만으로 들어온 사람에게 등록·수정·삭제 버튼이 모두 보이면, 폼을 다 채운
- * 뒤에야 403 을 만난다(관리 화면 6곳의 권한 판정이 0건이었다). 판정은 표시일 뿐 인가가 아니다 — 서버 권한은
- * 그대로 집행된다(H3). 이 축도 예외 목록 없이 래칫(`expected.ungatedWriteMax`) 하나로 막고, 줄었는데 래칫을
- * 내리지 않아도 red 다. 슬롯 기여(src/extensions/<기능>/<슬롯>.ts)도 화면 모집단이고, 기여를 여는 화면은 그 슬롯
- * 레지스트리를 import 하는 화면이다(레지스트리를 도우미 .ts 가 읽으면 그 도우미의 화면으로 한 번 더 잇는다 — 스크랩 슬롯).
- * 기여가 import 하는 비화면·비서비스 모듈은 어느 디렉터리에 있든 중간 모듈로 읽고, 기여의 판정은 visibleWhen.permissions 의
- * 원소만 센다(사유 문자열 속 권한 이름은 판정이 아니다 — 스크랩 슬롯 검토).
+ * <p><b>축 3 (쓰기 권한 표시)</b>: 화면이 부르는 쓰기 operation 의 기능 권한을 그 화면이 버튼 노출 판정에
+ * 쓰는가. 판정은 표시일 뿐 인가가 아니다 — 서버 권한은 그대로 집행된다(H3). 예외 목록 없이 래칫(`expected.ungatedWriteMax`)
+ * 하나로 막고, 줄었는데 래칫을 내리지 않아도 red 다. 슬롯 기여(src/extensions/<기능>/<슬롯>.ts)도 화면 모집단이고,
+ * 기여를 여는 화면은 그 슬롯 레지스트리를 import 하는 화면이다(도우미 .ts 가 읽으면 그 도우미의 화면으로 한 번 더 잇는다).
+ * 기여가 import 하는 비화면·비서비스 모듈은 중간 모듈로 읽고, 기여의 판정은 visibleWhen.permissions 원소만 센다.
  *
  * [규칙] 모든 operation 은 다음 셋 중 정확히 하나다.
  *   1. consumed      — 프런트 호출부가 있다(generated-api-boundaries 레코드).
@@ -56,7 +32,7 @@
  *   · `unwired`(진짜 부채)는 **단조 감소 래칫**(`expected.unwiredMax`)에 걸린다. 늘리려면 상한을
  *     올려야 하고 그 변경은 diff 에 남는다.
  *   · 소비되기 시작했거나 사라진 operation 의 원장 항목은 stale 로 red 다 — 예외가 눌러앉지 못한다.
- *   · `consumer-not-in-composition`(생성물 전용, Phase 2 10c-2)은 근거가 투영 원장에 적힌, 생성물에 없는 파일이어야
+ *   · `consumer-not-in-composition`(생성물 전용)은 근거가 투영 원장에 적힌, 생성물에 없는 파일이어야
  *     한다 — 원본에는 투영 원장이 없어 이 범주를 쓸 수 없다.
  *
  * Usage:
@@ -100,7 +76,7 @@ export const CATEGORIES = Object.freeze({
    */
   'superseded-surface': { requiresEvidence: false, countsAsDebt: false, requiresSupersededBy: true },
   /**
-   * 생성물 전용(Phase 2 10c-2): 핸들러는 선택한 기능과 함께 남는데, 원본의 소비자 파일을 구성의 투영이 모두 지웠다
+   * 생성물 전용: 핸들러는 선택한 기능과 함께 남는데, 원본의 소비자 파일을 구성의 투영이 모두 지웠다
    * (예: 게시판이 소유한 공개 FAQ 연산의 소비자는 도움말 화면뿐이다).
    *
    * <p>근거는 투영 원장(reusable-projection-ledger.json)에 적혀 있고 생성물에 실제로 없는 파일이어야 한다(기계 검증). 원본에는
@@ -397,14 +373,8 @@ export { owningMethodAt } from './generated-boundary-census.mjs';
  *       named import 로 받아 점 없이 부르는 형태다.</li>
  * </ol>
  *
- * <p>[2026-09-07 정정] 처음에는 멤버 호출만 봤고, 그래서 `deptScheduleService` 의 7메서드처럼
- * <b>화면이 실제로 부르는데 고아로 집계되는 거짓 양성</b>이 생겼다. 그 서비스는 클래스 메서드를
- * 모듈 레벨 named export 로 다시 내보내고 화면은 `getDeptScheduleMonthList({...})` 처럼 부른다.
- * 게이트가 실제와 다른 사실을 주장하면 래칫 수치 자체가 거짓이 되므로 두 형태를 함께 본다.
- *
- * <p>판정은 여전히 백엔드 {@code UnreachableServiceLinter} 를 따라 <b>의도적으로 관대</b>하다 —
- * 흔한 이름은 다른 모듈의 동명 심볼과 겹쳐 통과할 수 있으나 그것은 <b>놓치는 방향</b>이라
- * 거짓 red 를 만들지 않는다.
+ * <p>판정은 백엔드 {@code UnreachableServiceLinter} 를 따라 **의도적으로 관대**하다 —
+ * 흔한 이름은 다른 모듈의 동명 심볼과 겹쳐 통과할 수 있으나 그것은 놓치는 방향이라 거짓 red 를 만들지 않는다.
  */
 export function analyzeScreenReachability({ boundaries, repoRoot = DEFAULT_REPO_ROOT, ts }) {
   const sourceRoot = resolve(repoRoot, FRONTEND_SOURCE_ROOT);
@@ -475,8 +445,7 @@ function importedNames(source, name, { original = false } = {}) {
 }
 /**
  * 그 모듈에서 가져온 식별자로 그 메서드를 부르는가 — `service.method(` 또는, 메서드를 직접 import 했으면 `method(`.
- * 수신자를 보지 않으면 두 서비스에 같은 이름의 메서드가 있을 때(본인 댓글 삭제·관리자 댓글 삭제) 한 호출에 두 권한을
- * 모두 붙인다 — 2026-10-01 첫 실측에서 그 오탐이 나왔다.
+ * 수신자를 확인해 서로 다른 서비스의 동명 메서드(예: 본인·관리자 댓글 삭제)에 권한이 중복 귀속되지 않게 한다(2026-10-01 실측).
  */
 const callsImportedMethod = (source, module, method) => importedNames(source, module).some((local) => (
   local === method
@@ -486,11 +455,8 @@ const callsImportedMethod = (source, module, method) => importedNames(source, mo
 /** 옵션 객체의 멤버를 넘겨 쓰는 형태(`useMutation(options.create())`·`mutationFn: action`)까지 본다. */
 const mentionsName = (source, name) => new RegExp(`(?<![\\w$])${escapeRegExp(name)}(?![\\w$])`, 'u').test(source);
 /**
- * import·export 의 모듈 경로를 같은 길이의 공백으로 바꾼다(줄·열 위치 보존). 경로는 식별자가 아니다.
- *
- * [2026-10-03 D3] 기안 창이 확인 대화(`@/app/components/ui/confirm-modal`)를 import 하자, 결재 조회 옵션의
- * `confirm`(승인·반려, APPROVAL_APPROVE) 래퍼 이름이 그 경로 안에서 맞아 승인하지 않는 기안 창이 승인 권한 부채로 세였다.
- * 이름 맞춤의 관대함은 놓치는 방향이어야 한다 — 경로 문자열로 거짓 부채를 만들지 않는다.
+ * import·export 의 모듈 경로를 같은 길이의 공백으로 바꾼다(줄·열 위치 보존). 경로 문자열(`confirm-modal` 등)이
+ * 동명 메서드(`confirm`)로 오인돼 거짓 권한 부채가 생기지 않게 한다.
  */
 const withoutModuleSpecifiers = (source) => source.replace(
   /(\b(?:from|import)\s*)(['"])([^'"\n]*)\2/gu,
@@ -546,17 +512,15 @@ export function outermostFunctionAt(ts, sourceFile, line) {
 }
 
 /**
- * 슬롯 기여 파일의 항목을 읽는다(Phase 2 10단계 10a — 항목 단위 판독). 항목은 노출 술어 visibleWhen 을 가진 객체 리터럴이고,
+ * 슬롯 기여 파일의 항목을 항목 단위로 읽는다. 항목은 노출 술어 visibleWhen 을 가진 객체 리터럴이고,
  * 항목마다 { id, placement, permissions, page, always } 를 돌려준다(없는 값은 null, always 는 있으면 true).
  *
- * <p>판독기는 이것 하나다 — 축 3 판정(기여의 노출 판정)·소비자 귀속(나눈 표의 값)·화면 목록 생성기(술어 귀속)·슬롯 경계 계약이 함께
- * 쓴다. 파일 단위로 합치지 않는다: 한 기여 파일이 배치가 다른 항목을 함께 둘 수 있고(게시판 → 통계: 셸 탭 둘과 요약 칸 하나), 합치면
- * 요약 칸의 권한이 셸 화면에도 붙는다. 권한은 술어 배열의 문자열 원소만 센다 — always 사유 문자열 속 권한 이름은 판정이 아니다.
- * as const·satisfies·괄호로 감싼 값도 벗겨 읽는다.
+ * <p>판독기는 이것 하나다 — 축 3 판정·소비자 귀속·화면 목록 생성기·슬롯 경계 계약이 함께 쓴다.
+ * 한 기여 파일에 배치가 다른 항목이 함께 있을 수 있으므로 파일 단위로 합치지 않는다. 권한은 술어 배열의 문자열 원소만
+ * 센다(always 사유 문자열 속 권한 이름은 판정이 아니다). as const·satisfies·괄호로 감싼 값도 벗겨 읽는다.
  *
- * <p>[10단계 검토] 읽을 수 없는 술어는 실패한다. visibleWhen 이 객체 리터럴이 아니거나(이름·호출·단축 속성), permissions 가 문자열 리터럴만
- * 담은 배열 리터럴이 아니면(가져온 이름·펼침·조립 문자열) 술어가 없는 항목으로 읽혀 화면 목록 귀속·'원본 귀속 0 실패'·축 3 판정을 모두
- * 조용히 빠져나간다. 경계 계약은 기여 항목 값에 기능 경로의 이름을 허용하므로 판독기가 막는다.
+ * <p>읽을 수 없는 술어는 실패한다. visibleWhen 이 객체 리터럴이 아니거나 permissions 가 문자열 리터럴만 담은 배열
+ * 리터럴이 아니면 술어가 없는 항목으로 읽혀 귀속·축 3 판정을 조용히 빠져나가기 때문이다.
  */
 export function readContributionEntries(ts, sourceFile) {
   const unwrap = (node) => {
@@ -798,7 +762,7 @@ export function analyzeWritePermissionNeeds({ boundaries, policies, repoRoot = D
   /*
     기여 파일은 아무 화면도 직접 import 하지 않는다 — 셸은 생성 레지스트리(generated-<슬롯>.ts)를 읽는다. 그래서 기여를 그리는 것은
     그 레지스트리를 읽는 파일(reader)이다.
-    [10단계 10a] 레지스트리는 하나인데 소비자마다 다른 항목을 그리는 슬롯(stats-panels 는 배치별)은 소비자 표(slot-registry.mjs)를
+    레지스트리는 하나인데 소비자마다 다른 항목을 그리는 슬롯(stats-panels 는 배치별)은 소비자 표(slot-registry.mjs)를
     값별로 나눴다. 항목의 reader 는 그 항목의 값(placement)이 가리키는 소비자뿐이다 — 레지스트리를 읽는 모든 파일로 이으면 셸 탭의 쓰기가
     요약 화면에 귀속돼 권한 작업대가 엉뚱한 권한을 보이고, 축 3 판정이 다른 소비자의 언급으로 통과할 수 있다. 표에 없는 값이면 reader 가
     없다 — 축 3 은 부채로 남고(조용히 가려지지 않는다), 화면 목록은 귀속 0 으로 실패하며, 경계 계약이 그 값을 '소비자 없는 배치' 로 막는다.
@@ -902,8 +866,7 @@ export function loadJson(repoRoot, relativePath) {
 
 /**
  * 저장소 원장의 operation 수는 빠지거나 정수가 아니면 안 된다. analyze 의 드리프트 대조(OPERATION_COUNT_DRIFT)는 값이 숫자일 때만 돌아,
- * 키가 빠지면 대조가 조용히 사라진다. 생성 operation 계약의 같은 수 단언을 걷으면서(2026-10-28) 그 몫 — 키 부재·숫자 아닌 값도 붉다 —
- * 을 이 판정이 받았다. 조각 원장을 쓰는 단위 시험은 analyze 를 직접 부르므로 이 판정은 저장소 원장을 읽는 runCensus 에만 둔다.
+ * 키가 빠지면 대조가 조용히 사라진다. 조각 원장을 쓰는 단위 시험은 analyze 를 직접 부르므로 이 판정은 저장소 원장을 읽는 runCensus 에만 둔다.
  */
 export function operationCountErrors(ledger) {
   const expected = ledger.expected?.operationCount;

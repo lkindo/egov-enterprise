@@ -20,10 +20,8 @@ const SITE_PATH = /^\/(?![/\\])[^\s\\\p{Cc}]*$/u;
 type BannerLink = { kind: 'internal' | 'external'; href: string };
 
 /**
- * 배너 '자세히 보기' 의 대상(2026-10-26 ADR-0042). linkUrl 은 관리자 자유입력값이라 아는 모양만 링크로 그린다 —
- * javascript:/data: 같은 다른 스킴은 저장형 XSS 가 되므로 그리지 않는다.
- * - 사이트 안 경로(/pages/… 등): 같은 창으로 옮긴다. 종전에는 http(s) 만 그려 안내 페이지로 보내는 배너를 만들 수 없었다.
- * - http(s) 바깥 주소: 종전처럼 새 창.
+ * 배너 '자세히 보기' 의 대상(ADR-0042). linkUrl 은 관리자 자유입력값이라 사이트 안 경로와 http(s) 만 허용해
+ * javascript:/data: 저장형 XSS 를 막는다.
  */
 function bannerLink(linkUrl?: string | null): BannerLink | null {
   if (!linkUrl) return null;
@@ -51,9 +49,7 @@ export function BannerSlider() {
         setBanners(data || []);
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
-        // [2026-09-16] 취소는 실패가 아니다 — 인증 상태가 바뀌어 이전 요청 결과를 버린 것이다.
-        //   콘솔 오류로 남기면 e2e 오류 감지기가 진짜 오류와 섞어 세고, 재시도로 통과해도 flaky 가 된다.
-        //   [2026-11-16] 세션이 끝나 로그인 화면으로 넘어가는 중의 거절도 같다(isSessionExpiredRejection).
+        // 인증 상태 변경으로 취소됐거나 세션 만료로 이동 중인 거절은 콘솔 오류로 남기지 않는다(E2E 오류 감지 오탐 방지).
         if (!isCanceledRequest(error) && !isSessionExpiredRejection(error)) {
           const err = error as { response?: { status?: number } };
           if (err.response?.status !== 403) {
@@ -189,8 +185,7 @@ export function BannerSlider() {
             <ChevronRight size={24} />
           </button>
 
-          {/* 점은 8px 로 보이되 누르는 영역은 24px 다(WCAG 2.5.8). 종전에는 누르는 영역도 8px 이었고
-              점 중심 간격이 16px 라 간격 예외도 성립하지 않았다. 시각 위치는 종전과 같다. */}
+          {/* 점은 8px 로 보이되 누르는 영역은 24px 다(WCAG 2.5.8). */}
           <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex">
             {banners.map((banner, idx) => (
               <button

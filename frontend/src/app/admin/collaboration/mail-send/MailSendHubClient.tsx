@@ -90,20 +90,19 @@ export default function MailSendHubClient() {
   const [recipientSearch, setRecipientSearch] = useState('');
   const [selectedRecipients, setSelectedRecipients] = useState<RecipientSelection[]>([]);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
-  // [2026-09-27 DIP B5 F5] 부서 단위 일괄 선택 — 조직·사용자 조회 권한이 있을 때만 피커에 부서 탭이 생긴다.
+  // 부서 단위 일괄 선택 — 조직·사용자 조회 권한이 있을 때만 피커에 부서 탭이 생긴다.
   const departmentSource = useRecipientDepartmentSource();
-  // [2026-10-11 슬롯 단계 PR-4·PR-5] 주소록 출처는 주소록 기능의 슬롯 기여에서 받는다 — 주소록이 빠진 구성이나 주소록 조회 권한(ADBK_READ)이
-  //   없는 사용자에게는 없다. 입력 안내도 '수신자 찾기' 가 실제로 주는 출처만 말한다(GAP-PACK-001 ② — 열 수 없는 출처를 약속하지 않는다).
+  // 주소록 출처는 주소록 기능의 슬롯 기여에서 받는다(ADBK_READ 가 없거나 주소록이 빠진 구성에는 없음).
+  //   입력 안내도 실제로 주는 출처만 말한다(GAP-PACK-001 ②).
   const addressBook = useRecipientAddressBook('mail');
   const pickerSourceLabel = ['사용자', addressBook?.label].filter(Boolean).join('·');
-  // [2026-10-01] 발송 버튼은 발송 권한으로 보인다. 이 화면은 권한 없이도 들어올 수 있어, 종전에는 메일을 다 쓴 뒤에야
-  //   403 을 만났다. 작성이 이 화면의 목적이라 폼은 그대로 두고 버튼 자리에 사유를 보인다. 서버 인가는 그대로 집행된다(H3).
+  // 발송 버튼은 발송 권한으로 보인다(권한이 없어도 폼은 유지하고 버튼 자리에 사유 표시, 서버 인가는 그대로다 H3).
   const { user } = useAuth();
   const canSendMail = canPermission(user, 'MAIL_SEND');
 
   /*
-   * [2026-09-26 DIP B5 F7] 이 배포에 SMTP 가 없으면 접수는 되지만 모든 메일이 실패로 기록된다. 보내기 전에 알린다.
-   * 판정할 수 없으면(조회 중·실패) 경고하는 쪽으로 기운다 — 문자 작성 화면과 같은 규칙이다.
+   * 이 배포에 SMTP 가 없으면 접수는 되지만 모든 메일이 실패로 기록되므로 보내기 전에 알린다.
+   * 판정할 수 없으면(조회 중·실패) 경고하는 쪽으로 기운다.
    */
   const { data: deliveryStatus, isError: isDeliveryStatusError, refetch: refetchDeliveryStatus } = useQuery({
     queryKey: ['mail-delivery-status'],
@@ -128,19 +127,6 @@ export default function MailSendHubClient() {
     pending: submitPendingRef.current && !completedRef.current,
   }));
 
-  /**
-   * 수신자 추가.
-   *
-   * [2026-08-29] 이메일 주소만 받는다. 종전에는 아무 문자열이나 받아
-   * `email: value.includes('@') ? value : ''` 로 두고, 발송 시
-   * `recipient.email || recipient.id` 로 **원시 ID 를 그대로 실어 보냈다.**
-   * 서버에는 ID → 이메일 변환 경로가 없다 — MailService 가 recptnPerson 을 손대지 않고
-   * MailAsyncProcessor 가 `emailSender.send(..., recptnPerson)` 의 수신 주소로 그대로 쓴다.
-   * 즉 'kim01' 을 넣으면 'kim01' 이라는 주소로 보내려다 실패하는데, 발송은 @Async 라
-   * 화면에는 '발송 요청되었습니다' 만 남는다. 사용자는 갔다고 믿는다.
-   *
-   * 변환 경로가 생기면 그때 ID 입력을 되살린다.
-   */
   /** 선택을 합친다 — 같은 사람·같은 주소(recipientKey)는 한 번만. */
   const mergeRecipients = (incoming: RecipientSelection[]) => {
     setSelectedRecipients((previous) => {
@@ -157,6 +143,10 @@ export default function MailSendHubClient() {
     validation.clearError('recipients');
   };
 
+  /**
+   * 직접 입력 수신자 추가 — 이메일 주소만 허용한다. 피커로 고른 사용자는 서버(MailService.resolveRecipients)가
+   * esntlId 로 이메일을 해석하지만, 직접 입력 문자열은 이메일 주소 그대로 발송된다.
+   */
   const handleAddRecipient = () => {
     const value = recipientSearch.trim();
     if (!value) return;
@@ -172,8 +162,7 @@ export default function MailSendHubClient() {
     e.preventDefault();
     if (!canSendMail || submitPendingRef.current || recipientLimitExceeded) return;
     const validated = validation.validate({
-      // [2026-09-05] 수신자는 recipients[] 로 보낸다 — 사용자는 esntlId 만 싣고 서버가 주소를 해석한다.
-      //   종전(2026-08-29)의 "이메일이 아닌 값을 SMTP 주소로 싣던" 경로는 직접 입력이 주소 형식을 강제해 닫혀 있다.
+      // 수신자는 recipients[] 로 보낸다 — 사용자는 esntlId 만 싣고 서버가 주소를 해석한다(직접 입력은 이메일 형식 강제).
       recipients: selectedRecipients.map(toRequestRecipient),
       sj: form.sj,
       emailCn: form.emailCn,
@@ -186,7 +175,7 @@ export default function MailSendHubClient() {
       await mailService.sendMail(validated);
       completedRef.current = true;
       toast('메일이 발송 요청되었습니다.', 'success');
-      // [2026-10-01] 이력 화면이 60초 캐시를 보여 방금 보낸 메일이 없는 목록이 뜨지 않게 한다.
+      // 이력 화면이 60초 캐시를 보여 방금 보낸 메일이 빠지지 않게 무효화한다.
       void queryClient.invalidateQueries({ queryKey: mailHistoryKeys.all });
       router.push('/admin/collaboration/mail-history');
     } catch (error: unknown) {

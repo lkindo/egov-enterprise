@@ -26,6 +26,28 @@ PostgreSQL 17에서 Flyway 파일별 트랜잭션(`group=false`)으로 검증했
 2. **검증과 전환** — 기존 JPA `@Version`과 기본값 0을 그대로 써서 복사·이중 쓰기·API 변경이 없다. V2_201은 별도 트랜잭션에서 기존 행을 검증한 뒤 게시글을 짧은 배타 잠금으로 NOT NULL로 전환하고 임시 CHECK만 제거한다. 두 표의 `ck_<표>_version`은 남는다. 없애는 기존 컬럼이나 표는 없다.
 3. **중단과 재개** — 잠금 대기 5초·문장 60초 제한이 걸리면 경합·규모를 점검한다. V2_201 실패 시 V2_200의 새 쓰기 제약은 남는다. 제약을 지우지 말고 누락·위반 원인을 해결한 뒤 실패한 버전부터 재시도한다. 적용 후 두 컬럼의 NOT NULL·기본값 0·검증된 음수 금지와 쓰기 오류를 확인한다. 앱을 되돌려도 제약은 유지하며 제약 완화는 별도 승인과 후속 Flyway로 한다.
 
+### 비밀번호 힌트·정답 폐기 (PD-DB-006)
+
+2026-12-31 승인한 쓰기 차단(`V2_202`·`V2_203`)에 이어 2027-01-01 사용자가 `tb_user_info.pswd_hint`·`pswd_crans` 두 컬럼의 즉시 제거를 승인했다. [ZDM-2027-0001](../../config/governance/zdm-waivers.json)은 공유 개발 DB와 샘플 운영의 [V2_204](../../api-server/src/main/resources/db/migration/V2_204__drop_unused_password_hint_columns.sql)에 한해 태그 기록·7일 관측을 면제한다. [샘플 운영의 선행 배포](https://github.com/lkindo/egov-enterprise/actions/runs/53124623604/job/164511516826)에서 2.203을, [자동 배포 결과](https://github.com/lkindo/egov-enterprise/actions/runs/53136212778/job/164547378447)에서 2.204와 실패 이력·미검증 CHECK 0건을 확인했다. 도입 기관은 이 예외를 승계하지 않는다. 구버전 앱·외부 이관이 두 컬럼을 참조하면 먼저 중지하거나 수정한다.
+
+1. **적용 전** DB를 백업하고 다음 결과가 모두 0인지 확인한다. 값이 남으면 중단하고 별도 승인 없이 비우지 않는다. 과거 백업에는 값이 남아 있을 수 있다.
+
+   ```sql
+   SELECT count(pswd_hint), count(pswd_crans) FROM public.tb_user_info;
+   ```
+
+2. **적용** `V2_202`가 신규 쓰기를 차단하고 `V2_203`이 기존 행까지 검증한다. `V2_204`는 검증된 CHECK와 빈 값을 확인한 뒤 배타 잠금을 즉시 얻을 때만 진행한다. 다른 의존성이 있으면 롤백한다. 잠금 경합이면 해소 후 재시도하고 제약 누락·오정의는 선행 적용 상태부터 확인한다.
+3. **확인** Flyway 성공과 아래 두 건수 0, 기존 계정·인증 정보 보존을 확인한다.
+
+   ```sql
+   SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
+     AND table_name = 'tb_user_info' AND column_name IN ('pswd_hint', 'pswd_crans');
+   SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.tb_user_info'::regclass
+     AND conname = 'ck_tb_user_info_pswd_hint_unused';
+   ```
+
+4. **복원** 적용 후 호환성 복구가 필요하면 별도 승인한 후속 Flyway로 두 컬럼을 기본값 없는 nullable `varchar(300)`으로 추가하고 기존 주석과 `V2_202`·`V2_203`의 검증된 NULL 제약을 복원한다. 기존 백업에서 평문을 되살리지 않는다.
+
 ### 2026-12-19 처분 후보 재집계
 
 공유 OCI 개발 DB(Flyway 2.170)에서 아래 분류 SQL로 다시 집계했다. 99개 표의 1,153개 컬럼 중 용어가 없는 180개에서 기술 명칭 예외 34개와 유지 승인 14개를 제외하면 처분 후보는 132개다. 폐기 용어 사용과 현행 용어 없는 등록은 각각 0건이다. 수가 같아도 이전 후보와 대상·분류가 같은지는 개별 검토한다.
@@ -203,11 +225,9 @@ SELECT count(*) AS total_columns, count(DISTINCT table_name) AS tables,
 | `tb_sys_log.prcs_tm` | 13:01:42 | 71행, 0~169ms, NULL·음수 0건 | 값 범위와 ms 단위가 맞는 현재 관측이며 향후 최대값이나 보존량의 상한이 아니다. |
 | `tb_web_log.prcs_tm` | 13:01:42 | 36,473행, 0~2,750ms, NULL·음수 0건 | 과거 표 2의 35,518행을 대체하는 현재 관측이며 이후 쓰기는 계속 증가할 수 있다. |
 
-**1. 우선순위·팝업 크기 — 사전 유지, 물리 NUMERIC 정합 후보.** `prrty_rnk`는 `NUMERIC(10,0)`, `popup_wdth_sz`·`popup_vrtc_sz`는 `NUMERIC(7,0)`를 후보로 둔다. `integer`로만 바꾸면 이관의 같은 숫자 종류 판정은 통과해도 사전의 타입·정밀도와 정확히 같아지지는 않는다. [BoardMaster](../../business-app/src/main/java/nuri/business/domain/board/BoardMaster.java)는 같은 수N10·수N7을 `BigInteger`와 precision/scale로 매핑하는 선례다. 이 선례를 쓰더라도 Entity·API 표현과 실제 PostgreSQL 매핑 검증이 필요하다.
+**1. 우선순위·팝업 크기 — 완료(NUMERIC 전환 적용).** `prrty_rnk`(`NUMERIC(10,0)`)와 `popup_wdth_sz`·`popup_vrtc_sz`(`NUMERIC(7,0)`)는 [ADR-0046](../02-architecture/decisions/ADR-0046-empty-numeric-transition-and-log-duration-standard.md)·[적용 패킷](numeric-column-transition-proposal.md)·[공유 OCI 적용 로그](shared-oci-migration-apply-log.md)(`V2_144`)로 확정·적용했다. 우선순위 요청 검증은 [DeptJobSaveRequest](../../business-core/src/main/java/nuri/business/service/deptjob/dto/DeptJobSaveRequest.java)가 담당한다.
 
-우선순위의 [화면 선택지](../../frontend/src/components/business/deptJob/DeptJobForm.tsx)는 1·2·3이지만 [요청 DTO](../../business-core/src/main/java/nuri/business/service/deptjob/dto/DeptJobDto.java)는 길이 12만 검사한다. 팝업 [폼](../../frontend/src/app/admin/system/banner/PopupAssetsPanel.tsx)은 숫자로 변환하되 정수만으로 제한하지 않고, [사용자 화면](../../frontend/src/app/components/dashboard/PopupManager.tsx)은 정수로 읽어 100~4,000px로 제한한다. 따라서 **API 문자열 호환 여부, 허용 범위·우선순위 값 집합, NULL/빈 값·선행 0·소수·범위 초과 값 처분을 먼저 승인**해야 한다. 기존 값을 임의 반올림·절단하거나 빈 값을 NULL로 합치지 않는다. 팝업 위치 2개를 이 3개 타입 정정에 자동 포함하지 않는다.
-
-**2. 처리 소요시간 로그 — bigint/ms 유지, 새 표준 승인 후 이름 정정 후보.** [요청 감사 인터셉터](../../api-server/src/main/java/nuri/api/interceptor/OperationalAuditInterceptor.java)의 단조 시간 차이에서 얻은 `durationMs`를 [시스템 로그](../../business-core/src/main/java/nuri/business/service/log/SystemErrorLogListener.java)와 [웹 로그](../../business-core/src/main/java/nuri/business/service/log/WebAuditLogListener.java)가 그대로 저장한다. 현재 bigint 값과 ms 단위를 보존하며, 기존 `PRCS_TM`의 처리시각 뜻을 바꾸거나 값을 HHmmss로 변환하지 않는다. **처리 소요시간(ms)의 새 단어·용어·숫자 수량 도메인 승인이 물리명 변경보다 먼저**다. 일련번호N19를 소요시간 수량에 재사용하지 않으며 새 명칭·약어도 임의로 확정하지 않는다. 기존 DTO의 String/Long 표현을 유지하는 명시 매핑은 가능하지만 외부 SQL·내보내기 소비와 계속되는 로그 쓰기의 이행 계획을 확인해야 한다.
+**2. 처리 소요시간 로그 — 완료(`prcs_req_msec` 표준 전환).** [ADR-0046](../02-architecture/decisions/ADR-0046-empty-numeric-transition-and-log-duration-standard.md)·[로그 적용안](log-duration-transition-proposal.md)·[공유 OCI 적용 로그](shared-oci-migration-apply-log.md)에서 `prcs_req_msec` 표준 전환을 관리한다.
 
 **3. 답변 레벨 — 의미 결정 전 보류.** [Board](../../business-app/src/main/java/nuri/business/domain/board/Board.java)는 기본값 0을 두고, 0을 쓰던 답글 등록 서비스는 HTTP 경로 없이 남아 있다가 2026-11-25 걷었다(지금 앱에는 답글 쓰기 경로가 없다). 이는 **현재 앱 쓰기 경로의 사실**이고, 위 378행 집계는 **해당 환경·시점 데이터의 사실**이다. 둘 다 `ans_lv`가 계산된 답변 깊이라는 근거는 아니다. 따라서 표 2의 `ANS_DPTH` 이름 정정 제안은 보류로 대체한다. 기존 응답 필드를 보존할지 실제 깊이 기능을 도입할지 제품이 먼저 정하고, 후자라면 새 용어·도메인과 기존 값의 의미·재계산을 별도로 승인한다. 공통 `ANS_LV` 사전 도메인 변경이나 컬럼 삭제로 처리하지 않는다.
 
@@ -600,8 +620,8 @@ SELECT cols.*, st.term_name, st.domain_name, d.data_type AS dom_type, d.data_len
 | 139 | `pst_end_ymd` | 1 (tb_bbs_item) | varchar(8) | PST 게시물 + END 종료 + YMD 일자 | B(이름) | 연월일C8 — 대상 용어 도메인(VARCHAR(8)) | → PSTG_END_YMD 게시종료일자(기존). 같은 확인. 대안 A |
 | 140 | `pstinst_cd` | 1 (tb_user_info) | varchar(12) | PSTINST* 소속기관 + CD 코드 | B(이름+길이) | 코드C7 — 대상 용어 도메인(VARCHAR(7)) | → OGDP_INST_CD 소속기관코드(기존, 코드C7). 12 → 7 축소는 데이터 확인 필요. 대안 C |
 | 141 | `pswd` | 4 (tb_bbs_comment, tb_bbs_item) | varchar(256) | PSWD 비밀번호 | A | 암호화번호V256 — VARCHAR(256) 일치, 분류어 PSWD 사례 없음 | 용어명: **비밀번호**. 해시 저장(256). 기존 ~PSWD 용어는 번호V25 관례. 게시글·댓글·만족도의 pswd는 미사용(ADR-0011, GAP-BOARD-001) — 제거는 별도 승인. 확인 필요 |
-| 142 | `pswd_crans` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + CRANS 정답 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_CRANS_CN 비밀번호정답내용(기존). 300 → 4000 확장. 대안 A(비밀번호정답, 명V300). 앱은 이 컬럼을 읽고 쓰지 않는다 — 제거 여부([PD-DB-006](pending-decisions.md#데이터운영-결정))를 먼저 정한다 |
-| 143 | `pswd_hint` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + HINT 힌트 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_HINT_CN 비밀번호힌트내용(기존). 300 → 4000 확장. 대안 A(비밀번호힌트, 명V300). 앱은 이 컬럼을 읽고 쓰지 않는다 — 제거 여부([PD-DB-006](pending-decisions.md#데이터운영-결정))를 먼저 정한다 |
+| 142 | `pswd_crans` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + CRANS 정답 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_CRANS_CN 비밀번호정답내용(기존). 300 → 4000 확장. 대안 A(비밀번호정답, 명V300). 최종 결정은 [V2_204 폐기](#비밀번호-힌트정답-폐기-pd-db-006) |
+| 143 | `pswd_hint` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + HINT 힌트 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_HINT_CN 비밀번호힌트내용(기존). 300 → 4000 확장. 대안 A(비밀번호힌트, 명V300). 최종 결정은 [V2_204 폐기](#비밀번호-힌트정답-폐기-pd-db-006) |
 | 144 | `qna_cat_cd` | 1 (tb_bbs_item) | varchar(12) | QNA 질의응답 + CAT* 카테고리 + CD 코드 | A | 코드C12 — VARCHAR(12) 일치, 분류어 CD 기존 5건 | 용어명: **질의응답카테고리코드** |
 | 145 | `qna_stts_cd` | 1 (tb_bbs_item) | varchar(12) | QNA 질의응답 + STTS 상태 + CD 코드 | A | 코드C12 — VARCHAR(12) 일치, 분류어 CD 기존 5건 | 용어명: **질의응답상태코드** |
 | 146 | `qstn_sn` | 1 (tb_srvy_qstn) | bigint | QSTN 질문 + SN 일련번호 | A | 일련번호N19 — BIGINT(19) 일치, 분류어 SN 기존 50건 | 용어명: **질문일련번호** |

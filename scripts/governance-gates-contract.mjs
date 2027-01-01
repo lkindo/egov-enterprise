@@ -342,7 +342,7 @@ export function validateCriticalMutationTargets(scopes, mainClassesOf = null) {
     // 설문 결과는 설문 범위로 옮겼다. 사용자 관리의 보안 부작용은 사용자·조직 범위가 지킨다.
     'business-app-survey': ['nuri.business.service.survey.SurveyResultService'],
     'business-core-user-org': ['nuri.business.service.user.UserService', 'nuri.business.service.user.LoginIdReuseGuard'],
-    // [2026-11-17] TOTP 대조·재사용 차단과 MFA 비밀 암호화는 백엔드 헌법 제16조의 '보안' 핵심 경계다 — 범위를 걷거나 좁혀 빠지지 않게 한다.
+    // TOTP 대조·재사용 차단과 MFA 비밀 암호화는 백엔드 헌법 제16조의 '보안' 핵심 경계다 — 범위를 걷거나 좁혀 빠지지 않게 한다.
     'foundation-mfa': ['nuri.foundation.security.mfa.TotpVerifier', 'nuri.foundation.security.mfa.MfaSecretCipher'],
     // 요청 경로를 작업 권한에 잇고(Manager), 허용을 판정하고(Policy), 판정의 원천인 현재 배정을 읽는다(Snapshot) — 인가 판정 전체다.
     'business-core-authorization': [
@@ -431,7 +431,7 @@ function validateMutationScopeCatalog(selector, repoRoot, errors, setLabel, snap
 }
 
 /**
- * [2026-10-29 ADR-0044] 범위별 PIT 하한. 변이가 많은 범위는 실측 점수에서 여유를 뺀 하한을 쓰고, 그 정본은 mutation ratchet 의
+ * 범위별 PIT 하한(ADR-0044). 변이가 많은 범위는 실측 점수에서 여유를 뺀 하한을 쓰고, 그 정본은 mutation ratchet 의
  * scopeFloors 다(없는 범위는 ratchet current = 헌법 하한). 확장한 래칫이라 기존 래칫과 같은 규칙을 범위마다 건다 — current 는
  * baseline 아래로 못 내리고(하한 낮추기 금지), 헌법 하한 아래·100 위는 둘 수 없다. CI 행렬의 범위마다 threshold 가 그 값과 같아야
  * 한다(빠지면 빈 값이 build.gradle 에서 75 로 떨어져 큰 범위의 하한이 조용히 내려간다).
@@ -498,16 +498,9 @@ function validateMutationScopeFloors({ registry, ratchet, repoRoot, snapshot, er
 /**
  * 소비자 파일의 주석 문법에 맞는 실행 내용 추출기.
  *
- * <p>[2026-09-01 신설 — 커밋 d6097b9f2 ① — 이 수정으로 닫은 하네스 gap] 종전에는 파일 종류와 무관하게
- * {@link executableContent}(= Java 블록/줄 주석 제거 후 hash 주석 제거)를 적용했다. 그런데
- * YAML·셸에는 `/* *\/` 주석이 없다. 그래서 그런 파일에 `/*` 시퀀스가 등장하면 — 경로 glob,
- * 정규식, URL 무엇이든 — 그 지점부터 다음 닫는 기호까지, 없으면 파일 끝까지가 통째로
- * 비실행 구간으로 취급된다.
- *
- * <p>실측(2026-09-01): `.github/workflows/ci.yml` 주석에 `scripts/` + `*.test.mjs` 를 적은 것만으로
- * 무관한 binding 4건(gradle build · schemaValidationTest · operational-contracts · cross-stack)이
- * 동시에 ghost 판정됐다. 라인은 파일에 그대로 있는데 매칭만 실패해 grep 으로는 원인이 보이지 않는다.
- * 반대 방향도 성립한다 — 같은 원리로 실재하지 않는 binding 이 통과할 수 있다(false-green).
+ * <p>YAML·셸에는 `/* *\/` 주석이 없어 {@link executableContent}(Java 블록/줄 주석 제거 후 hash 주석 제거)를
+ * 그대로 적용하면 경로 glob·정규식·URL 의 `/*` 부터 다음 닫는 기호까지, 없으면 파일 끝까지가 비실행 구간으로 지워진다.
+ * 그 결과 존재하는 binding 이 ghost 판정되거나 없는 binding 이 통과(false-green)할 수 있다(2026-09-01 실측).
  */
 function executableContentForSource(sourcePath, source) {
   const base = path.basename(sourcePath).toLowerCase();
@@ -602,7 +595,7 @@ function nodeSkipOptions(mask) {
 
 /**
  * 조건부 등록(`if (cond) it(...)`)은 skip 과 같다 — 시험이 조용히 사라진다. 등록 여부는 생성물의 투영 원장
- * 도우미(frontend/src/test-utils/projection.ts)로만 가른다(Phase 2 D6). 조건이 원장 판정을 부르거나 그 결과를
+ * 도우미(frontend/src/test-utils/projection.ts)로만 가른다. 조건이 원장 판정을 부르거나 그 결과를
  * 담은 `*InProjection` 변수·`PROJECTED_SOURCE` 를 쓸 때만 허용한다. 원본에는 원장이 없어 이 조건들은 늘 참이다.
  */
 // 정규식은 반복 그룹 안팎에서 공백 수량자가 겹치지 않게 쓴다(js/redos) — 각 반복은 '.' 로 시작한다.
@@ -697,15 +690,10 @@ function workflowStepContaining(jobBlock, fragment) {
 }
 
 /**
- * [2026-09-01 신설 — 커밋 d6097b9f2 ② — 이 수정으로 닫은 하네스 gap] 실행 문맥 검증.
+ * CI tier binding 의 실행 문맥을 검증한다 — 파일 어딘가에 그 줄이 있는지만 보지 않는다
+ * (실측 2026-08-31: `EXEC-FOUNDATION-COVERAGE` 의 binding 이 `verify.mjs` 가 부르지 않는 태스크를 가리켜 미검증 상태였다).
  *
- * <p>종전 binding 검증은 "그 trim 라인이 파일 어딘가에 있는가" 만 봤다. 어느 job 인지, 조건부
- * step 뒤인지는 구조적으로 볼 수 없었고, 그래서 tier 선언이 실행 실체와 어긋나도 green 이었다.
- * 실측(2026-08-31): `EXEC-FOUNDATION-COVERAGE` 가 local-full tier 를 선언하고 binding 은
- * `build.gradle` 의 `localGate` 라인을 가리켰는데, 실제 진입점인 `verify.mjs` 는 그 태스크를
- * 부르지 않아 foundation 커버리지 래칫 2종이 로컬에서 한 번도 검증되지 않았다.
- *
- * <p>이제 CI tier binding 은 `job` 을 선언해야 하고, 그 job 블록 안에서 라인을 찾는다. step 에
+ * <p>CI tier binding 은 `job` 을 선언해야 하고, 그 job 블록 안에서 라인을 찾는다. step 에
  * `if:` 가 붙어 있으면 `conditional` 로 명시해야 하며, 명시와 실제가 어긋나면 양방향으로 red 다 —
  * 조건이 새로 붙거나 사라지면 registry diff 에 의도가 드러난다.
  */
@@ -736,13 +724,9 @@ function validateWorkflowBindingContext({ binding, content, setLabel, errors }) 
 }
 
 /**
- * [2026-10-17 신설] 로컬 tier binding 도 실행 경로로 판정한다(위 CI job·조건 결속과 같은 원리).
+ * 로컬 tier binding 도 실행 경로로 판정한다(위 CI job·조건 결속과 같은 원리).
  *
- * <p>verify.mjs binding 은 "그 줄이 파일 어딘가에 있는가" 만 봐서, 범위 분기가 부르지 않는 함수의 줄이나 `if` 안의 줄도
- * local-full 근거로 통과했다. 실측: cross-stack 결속은 full 이 `crossStack: false` 로 끄는 줄을, frontend 불변식 결속은
- * full 이 부르지 않는 fast 전용 함수의 줄을 가리켰다 — 실제로 full 에서 두 시험군을 돌리는 것은 test:coverage 였다.
- *
- * <p>이제 tier 가 뜻하는 범위 분기(`if (scope === '<범위>') {`)에서 시작한 호출 폐포로 그 줄에 닿는지 본다. 분기·함수 본문 안의
+ * <p>tier 가 뜻하는 범위 분기(`if (scope === '<범위>') {`)에서 시작한 호출 폐포로 그 줄에 닿는지 본다. 분기·함수 본문 안의
  * 조건 블록(if·else·반복·콜백·catch)이나 조건식 안, 또는 앞선 조건부 조기 종료(return·throw·process.exit) 뒤에 있는 줄은
  * `conditional: true` 를 선언해야 하고, 선언과 실제가 어긋나면 양방향으로 red 다. 무조건 조기 종료 뒤의 줄과 함수 참조로만
  * 넘긴 호출은 닿지 않는 것으로 본다. 구조를 읽지 못하면(괄호 짝·분기 없음) 오류로 보고한다 — 조용한 통과 금지.
@@ -1132,11 +1116,11 @@ export function hasGateSkipConstruct(source) {
 }
 
 /**
- * [2026-08-31 신설] 게이트 태그가 선언된 selector root **밖**에 있는 파일을 잡는다.
+ * 게이트 태그가 선언된 selector root **밖**에 있는 파일을 잡는다.
  *
  * Gradle 의 `includeTags` 는 테스트 소스셋 전체에서 태그를 찾지만 registry census 는
  * 선언된 root 만 본다 — 태그된 클래스를 root 밖으로 옮기면 CI 에서 실행은 되면서
- * census 의 양방향 감시(미등록·유령 감지)에서는 사라지는 조용한 탈출 경로였다.
+ * census 의 양방향 감시(미등록·유령 감지)에서는 사라지는 조용한 탈출 경로다.
  * 스캔 루트는 5개 모듈의 테스트 소스와 ArchUnit 규칙이 사는 testFixtures 다.
  */
 export const JAVA_GATE_SCAN_ROOTS = [
@@ -1756,7 +1740,7 @@ function readObservedConsumerValue(repoRoot, ratchet, snapshot) {
   if (selector.type === 'gradle-mutation-threshold') {
     const environment = String(selector.environment ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const strictValue = String(selector.strictValue ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // [2026-10-29 ADR-0044] 범위별 하한: 엄격 분기는 Math.max(하한, (범위 값 ?: '하한') as int) 이어야 한다 — 하한 아래로는 못 내리고,
+    // 범위별 하한(ADR-0044): 엄격 분기는 Math.max(하한, (범위 값 ?: '하한') as int) 이어야 한다 — 하한 아래로는 못 내리고,
     //   범위 값이 비면 하한으로 돌아간다(그 대체값이 하한과 다르면 빈 행렬 값이 조용히 다른 하한이 된다). 범위 값은 아래
     //   validateMutationScopeFloors 가 CI 행렬과 원장 scopeFloors 로 대조한다.
     const scopeEnvironment = selector.scopeEnvironment === undefined ? null
@@ -2437,7 +2421,7 @@ export function validateGovernanceRegistry({ registry, repoRoot, analysis, snaps
               errors.push(`${setLabel}: ghost runner selector package script ${packageBinding.name}`);
             }
             // 명령 문자열이 서로 같은지만 보면, 원장의 명령과 package.json 을 함께 좁힌 변경은 지나간다 — catalog 는 폴더에서 파일을 세고
-            // 명령은 따로 대조돼, 둘을 잇는 검사가 없었다(2026-11-22 독립 검토: catalog 는 두고 명령에서 한 묶음을 빼도 오류 0).
+            // catalog 는 두고 명령에서 한 묶음을 빼도 누락이 오류로 잡히도록 둘을 대조한다.
             // node --test 실행기는 catalog 마다 그 폴더의 glob 을 따옴표로 받으므로, catalog 가 뜻하는 glob 집합과 명령의 glob 집합이 같아야 한다.
             if (selector.runner === 'node-test') {
               const base = path.posix.dirname(posix(packageBinding.source));

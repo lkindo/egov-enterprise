@@ -2,8 +2,7 @@ package nuri.business.service.code;
 
 import nuri.business.domain.code.CommonCodeChange;
 import nuri.business.domain.code.CommonCodeChangeRepository;
-import nuri.business.domain.user.entity.User;
-import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.domain.user.repository.UserNameReader;
 import nuri.business.service.code.dto.CommonCodeChangeDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,8 +30,8 @@ class CommonCodeChangeServiceTest {
 
     @Mock
     private CommonCodeChangeRepository changeRepository;
-    @Mock
-    private UserRepository userRepository;
+    @Mock(answer = org.mockito.Answers.CALLS_REAL_METHODS)
+    private UserNameReader userNames;
     @InjectMocks
     private CommonCodeChangeService service;
 
@@ -48,12 +47,12 @@ class CommonCodeChangeServiceTest {
         PageRequest page = PageRequest.of(0, 20);
         given(changeRepository.findByCdIdOrderByCrtDtDescComCdChgHstrySnDesc("GRP1", page))
                 .willReturn(new PageImpl<>(List.of(change("E1"), change("E_GONE"), change(null)), page, 3));
-        User user = User.builder().esntlId("E1").userId("kim").userNm("김갑").pswd("x").build();
-        given(userRepository.findByEsntlIdIn(List.of("E1", "E_GONE"))).willReturn(List.of(user));
+        given(userNames.findNamesByEsntlIdIn(List.of("E1", "E_GONE")))
+                .willReturn(List.of(new UserNameReader.DisplayName("E1", "변경자")));
 
         List<CommonCodeChangeDto> rows = service.getChanges(" GRP1 ", null, page).getContent();
 
-        assertThat(rows).extracting(CommonCodeChangeDto::chgUserNm).containsExactly("김갑", null, null);
+        assertThat(rows).extracting(CommonCodeChangeDto::chgUserNm).containsExactly("변경자", null, null);
         assertThat(rows.get(0).chgBfrCn()).isEqualTo("명칭: A");
         verify(changeRepository, never()).findAllByOrderByCrtDtDescComCdChgHstrySnDesc(any());
     }
@@ -66,7 +65,7 @@ class CommonCodeChangeServiceTest {
                 .willReturn(new PageImpl<>(List.of(change(null)), page, 1));
 
         assertThat(service.getChanges("", " ", page).getTotalElements()).isEqualTo(1);
-        verify(userRepository, never()).findByEsntlIdIn(any());
+        verify(userNames, never()).findNamesByEsntlIdIn(any());
     }
 
     @Test

@@ -36,13 +36,8 @@ const PAGE_SIZE = 20;
 
 /**
  * 권한 그룹 관리 허브(A1 셸 + 그룹 목록 | 권한 작업대).
- *
- * [2026-10-05 한 화면 압축, 사용자 승인] '그룹 · 기능권한' 영역은 업무면 fill 셸(카탈로그 §4)이다 — 넓고 높은 화면에서 페이지는
- * 스크롤하지 않고, 그룹 목록(14rem 고정 열)과 작업대의 표가 각자 안쪽에서 스크롤한다. '변경 이력' 영역도 fill 이다 — 이력 표가 늘어
- * 페이지가 970~2,042px 스크롤하던 것을, 조건·쪽 넘김은 제자리에 두고 표 상자만 스크롤하게 했다(2차 실측 반영). 사용자 배정·그룹 비교는
- * 실측에서 넘치지 않아 종전처럼 쌓인다. 영역 단추는 셸의 navigation 슬롯의 밑줄형 작은 단추이고, 건수가 없는 결과 도구 줄은 시각적으로 숨긴다.
- * 처음 들어오면 첫 그룹을 고른다(화면 안 상태 — URL 을 만들지 않는다). 그룹 단추는 저장된 '메뉴 n · 기능 n'(그룹 비교가 쓰는
- * 전체 그룹 권한 조회를 같이 쓴다 — 새 API 가 없다)과, 지금 편집 중인 그룹의 저장하지 않은 '변경 n'을 보인다.
+ * '그룹 · 기능권한'·'변경 이력' 영역은 업무면 fill 셸(카탈로그 §4)로, 조건·쪽 넘김을 제자리에 두고 목록·표 상자만 스크롤한다.
+ * 처음 들어오면 첫 그룹을 고르며(화면 안 상태 — URL 비노출), 그룹 단추는 저장된 '메뉴 n · 기능 n'과 미저장 '변경 n'을 보인다.
  */
 export default function SecurityHubClient() {
   const { user } = useAuth();
@@ -55,7 +50,7 @@ export default function SecurityHubClient() {
   // 그룹 복제는 그룹 등록과 권한 설정을 함께 요구한다(서버가 집행한다).
   const canCopy = canCreate && canPermission(user, 'AUTHRT_GRANT');
   const scope = authorizationKeys.scope(user?.id, user?.authorizationVersion);
-  // [2026-10-01] 사용자 상세에서 넘어온 대상(탭 세션 인계, URL 비노출). 탭·대상을 직접 고르기 전까지만 쓴다.
+  // 사용자 상세에서 넘어온 대상(탭 세션 인계, URL 비노출). 탭·대상을 직접 고르기 전까지만 쓴다.
   const assignTarget = useTargetHandoff('authority-user');
   const historyTarget = useTargetHandoff('authority-history-user');
   const [chosenTab, setChosenTab] = useState<Tab | null>(null);
@@ -95,7 +90,7 @@ export default function SecurityHubClient() {
   const reportDraftChanges = useCallback((count: number, group: string) => {
     setDraftChanges((previous) => (previous.group === group && previous.count === count ? previous : { group, count }));
   }, []);
-  // [2026-09-26 DIP C9] 사용자 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다.
+  // 사용자 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2).
   const [userSearch, setUserSearch] = useState('');
   const [userPage, setUserPage] = useState(1);
   const groups = useQuery({ queryKey: [...scope, 'groups'], queryFn: () => authorizationAdminService.getGroups(), enabled: canRead, retry: false });
@@ -131,9 +126,8 @@ export default function SecurityHubClient() {
   const membership = useQuery({ queryKey: [...scope, 'membership', selectedUser?.id], queryFn: () => authorizationAdminService.getMemberships(selectedUser!.id), enabled: canRead && tab === 'users' && !!selectedUser, retry: false });
 
   /*
-   * 첫 진입에는 첫 그룹을 고른다 — 종전에는 '설정할 권한 그룹을 선택하세요.' 만 보여 표를 보려면 한 번 더 눌러야 했다. 목록을 처음
-   * 읽었을 때 한 번만, 아무 그룹도 고르지 않았고 등록 중도 아닐 때다. 렌더 중 조정이다(effect 안 setState 금지). 바뀌지 않은 편집기가
-   * 없으므로 이탈 확인이 필요 없다. URL·브라우저 저장소에 싣지 않는다(PD-UX-002).
+   * 첫 진입에 목록을 처음 읽었을 때 한 번만 첫 그룹을 고른다(렌더 중 조정 — effect 안 setState 금지).
+   * URL·브라우저 저장소에 싣지 않는다(PD-UX-002).
    */
   if (!autoSelected && groups.data) {
     setAutoSelected(true);

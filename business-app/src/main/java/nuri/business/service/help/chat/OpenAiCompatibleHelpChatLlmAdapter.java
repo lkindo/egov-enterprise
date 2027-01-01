@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -18,6 +19,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.help.HelpChatLlmPort;
@@ -41,9 +44,15 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     static final String DEV_ONLY_NVIDIA_HOST = "integrate.api.nvidia.com";
     static final long MAX_RESPONSE_BYTES = 256 * 1024L;
     static final int MAX_CONCURRENT = 8;
+    /** 시간 초과 뒤 외부 AI 를 부르지 않는 시간. 답이 없는 동안 질문마다 제한 시간을 다 기다리지 않게 한다. */
+    static final Duration REST_AFTER_TIMEOUT = Duration.ofMinutes(5);
     private static final Pattern THINK_BLOCK = Pattern.compile("(?is)<think>.*?</think>");
     private static final Pattern THINK_OPEN = Pattern.compile("(?is)<think>");
     private static final Pattern THINK_CLOSE = Pattern.compile("(?is)</think>");
+    /** 문장의 끝. 앞이 숫자면 목록 번호({@code 4.})로 보고 뺀다. */
+    private static final Pattern SENTENCE_END = Pattern.compile("(?<=[^\\d\\s])[.!?][*)\"'”’]*(?=\\s|$)");
+
+    private static final GeneratedAnswer NO_ANSWER = new GeneratedAnswer("", false);
 
     private final ObjectMapper mapper;
     private final HttpClient httpClient;
@@ -53,10 +62,14 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     private final Duration timeout;
     private final int maxTokens;
     private final double temperature;
+    private final boolean thinkingOff;
     private final long maxResponseBytes;
     private final int maxConcurrent;
     private final Semaphore permits;
     private final String providerLabel;
+    private final LongSupplier nanoClock;
+    /** 마지막 시간 초과의 시각({@link #nanoClock}). */
+    private volatile Long timedOutAt;
 
     @Autowired
     public OpenAiCompatibleHelpChatLlmAdapter(
@@ -65,9 +78,10 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             @Value("${nuri.help.chat.llm.base-url:}") String baseUrl,
             @Value("${nuri.help.chat.llm.api-key:}") String apiKey,
             @Value("${nuri.help.chat.llm.model:}") String model,
-            @Value("${nuri.help.chat.llm.timeout-ms:10000}") long timeoutMs,
+            @Value("${nuri.help.chat.llm.timeout-ms:20000}") long timeoutMs,
             @Value("${nuri.help.chat.llm.max-tokens:1024}") int maxTokens,
             @Value("${nuri.help.chat.llm.temperature:0.2}") double temperature,
+            @Value("${nuri.help.chat.llm.thinking:false}") boolean thinking,
             @Value("${nuri.help.chat.llm.allow-dev-endpoint-in-prod:false}") boolean allowDevEndpointInProd) {
         this(mapper,
                 HttpClient.newBuilder()
@@ -81,7 +95,11 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                 timeoutMs,
                 maxTokens,
                 temperature,
-                allowDevEndpointInProd);
+                thinking,
+                allowDevEndpointInProd,
+                MAX_RESPONSE_BYTES,
+                MAX_CONCURRENT,
+                System::nanoTime);
     }
 
     OpenAiCompatibleHelpChatLlmAdapter(
@@ -96,7 +114,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             double temperature,
             boolean allowDevEndpointInProd) {
         this(mapper, httpClient, prodProfile, baseUrl, apiKey, model, timeoutMs, maxTokens, temperature,
-                allowDevEndpointInProd, MAX_RESPONSE_BYTES, MAX_CONCURRENT);
+                false, allowDevEndpointInProd, MAX_RESPONSE_BYTES, MAX_CONCURRENT, System::nanoTime);
     }
 
     OpenAiCompatibleHelpChatLlmAdapter(
@@ -109,9 +127,11 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             long timeoutMs,
             int maxTokens,
             double temperature,
+            boolean thinking,
             boolean allowDevEndpointInProd,
             long maxResponseBytes,
-            int maxConcurrent) {
+            int maxConcurrent,
+            LongSupplier nanoClock) {
         this.mapper = mapper;
         this.httpClient = httpClient;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
@@ -119,6 +139,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
         this.timeout = Duration.ofMillis(Math.max(1000L, timeoutMs));
         this.maxTokens = Math.max(64, maxTokens);
         this.temperature = temperature;
+        this.thinkingOff = !thinking && this.model.toLowerCase(Locale.ROOT).contains("qwen");
         this.maxResponseBytes = Math.max(64L, maxResponseBytes);
         this.maxConcurrent = Math.max(1, maxConcurrent);
         this.permits = new Semaphore(this.maxConcurrent);
@@ -126,6 +147,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
         this.providerLabel = this.endpoint == null
                 ? ""
                 : this.endpoint.getHost().toLowerCase(Locale.ROOT) + "/" + this.model;
+        this.nanoClock = nanoClock;
     }
 
     @Override
@@ -139,8 +161,8 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
     }
 
     @Override
-    public Optional<String> generateAnswer(String systemPrompt, List<ChatTurn> history, String userPrompt) {
-        if (!isConfigured()) {
+    public Optional<GeneratedAnswer> generateAnswer(String systemPrompt, List<ChatTurn> history, String userPrompt) {
+        if (!isConfigured() || isResting()) {
             return Optional.empty();
         }
         if (!permits.tryAcquire()) {
@@ -166,6 +188,11 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
             body.put("messages", messages);
             body.put("max_tokens", maxTokens);
             body.put("temperature", temperature);
+            if (thinkingOff) {
+                // 보이지 않는 생각도 max_tokens 를 써서, 켜 두면 답이 첫 단계에서 잘린다.
+                // Qwen 이 읽는 값이라 다른 모델에는 보내지 않는다. 모르는 값이 든 요청을 거절하는 곳이 있다.
+                body.put("chat_template_kwargs", Map.of("enable_thinking", false));
+            }
             byte[] payload = mapper.writeValueAsBytes(body);
 
             HttpRequest request = HttpRequest.newBuilder(endpoint)
@@ -182,8 +209,7 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                 response = responseFuture.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             } catch (TimeoutException timedOut) {
                 responseFuture.cancel(true);
-                log.warn("[HelpChatLlm] call timed out after {}ms: provider={}",
-                        timeout.toMillis(), providerLabel);
+                restAfterTimeout();
                 return Optional.empty();
             } catch (InterruptedException interrupted) {
                 responseFuture.cancel(true);
@@ -192,6 +218,10 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                 return Optional.empty();
             } catch (ExecutionException execution) {
                 Throwable cause = execution.getCause() != null ? execution.getCause() : execution;
+                if (cause instanceof HttpTimeoutException) {
+                    restAfterTimeout();
+                    return Optional.empty();
+                }
                 log.warn("[HelpChatLlm] call failed: type={} provider={}",
                         cause.getClass().getSimpleName(), providerLabel);
                 return Optional.empty();
@@ -201,8 +231,8 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
                         response.statusCode(), providerLabel);
                 return Optional.empty();
             }
-            String content = extractContent(new String(response.body(), StandardCharsets.UTF_8));
-            return content.isBlank() ? Optional.empty() : Optional.of(content);
+            GeneratedAnswer answer = extractAnswer(new String(response.body(), StandardCharsets.UTF_8));
+            return answer.text().isBlank() ? Optional.empty() : Optional.of(answer);
         } catch (Exception failure) {
             log.warn("[HelpChatLlm] call failed: type={} provider={}",
                     failure.getClass().getSimpleName(), providerLabel);
@@ -212,15 +242,26 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
         }
     }
 
-    String extractContent(String responseJson) {
+    private boolean isResting() {
+        Long since = timedOutAt;
+        return since != null && nanoClock.getAsLong() - since < REST_AFTER_TIMEOUT.toNanos();
+    }
+
+    private void restAfterTimeout() {
+        timedOutAt = nanoClock.getAsLong();
+        log.warn("[HelpChatLlm] call timed out after {}ms; not calling for {}s: provider={}",
+                timeout.toMillis(), REST_AFTER_TIMEOUT.toSeconds(), providerLabel);
+    }
+
+    GeneratedAnswer extractAnswer(String responseJson) {
         if (responseJson == null || responseJson.isBlank()) {
-            return "";
+            return NO_ANSWER;
         }
         JsonNode root = mapper.readTree(responseJson);
         JsonNode choice = root.path("choices").path(0);
         JsonNode contentNode = choice.path("message").path("content");
         if (!contentNode.isString()) {
-            return "";
+            return NO_ANSWER;
         }
         String text = THINK_BLOCK.matcher(contentNode.asString()).replaceAll("");
         String[] closeParts = THINK_CLOSE.split(text, -1);
@@ -230,13 +271,20 @@ public class OpenAiCompatibleHelpChatLlmAdapter implements HelpChatLlmPort {
         }
         if (THINK_OPEN.matcher(text).find()) {
             // 토큰 한도 등으로 <think>가 닫히지 않으면 추론 원문 노출을 막기 위해 폴백한다.
-            return "";
+            return NO_ANSWER;
         }
-        String finishReason = choice.path("finish_reason").asString("");
-        if ("length".equalsIgnoreCase(finishReason) && text.trim().isEmpty()) {
-            return "";
+        boolean truncated = "length".equalsIgnoreCase(choice.path("finish_reason").asString(""));
+        return new GeneratedAnswer(truncated ? finishedPart(text).trim() : text.trim(), truncated);
+    }
+
+    /** 끝난 줄은 마침표가 없어도 남긴다. 목록을 마침표 없이 쓴 답에서 서론만 남지 않게 한다. */
+    private static String finishedPart(String text) {
+        int end = text.lastIndexOf('\n') + 1;
+        Matcher sentence = SENTENCE_END.matcher(text).region(end, text.length());
+        while (sentence.find()) {
+            end = sentence.end();
         }
-        return text.trim();
+        return text.substring(0, end);
     }
 
     private static URI resolveEndpoint(

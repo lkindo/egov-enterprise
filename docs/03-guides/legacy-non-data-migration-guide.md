@@ -1,7 +1,7 @@
 # 레거시 비데이터 객체 이관 가이드
 
 > **목적**: `migration-tool` 이 옮기지 않는 권한·메뉴·첨부 실물과 그 밖의 비데이터 객체(시퀀스·공통코드·암호 컬럼·예약 작업)를
-> 기관 이관 때 어떻게 옮기고 확인하는지 정한다([ADR-0029](../02-architecture/decisions/ADR-0029-legacy-standardization-migration.md) A2·A3).
+> 기관 이관 때 어떻게 옮기고 확인하는지 정한다([ADR-0029](../02-architecture/decisions/ADR-0029-legacy-standardization-migration.md)의 비데이터 객체와 애플리케이션 이관 범위).
 > 도구의 계약은 [이관 도구 설계](../02-architecture/legacy-migration-tool-design.md), 실패·재개는 [복구 런북](../04-operations/migration-recovery-runbook.md)이 정본이다.
 > 이 문서는 절차 안내이며 기관 운영 승인이나 실행 증거가 아니다.
 

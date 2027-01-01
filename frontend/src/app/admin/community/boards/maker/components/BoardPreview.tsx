@@ -23,10 +23,8 @@ import { SERVER_MAX_FILE_SIZE_MB, formatMegabytes } from '@/lib/attachments/serv
 export type PreviewPrivatePostPolicy = 'NONE' | 'OPTIONAL' | 'REQUIRED';
 
 /**
- * [2026-10-26 ADR-0043 WIZ-09] 미리보기가 그릴 게시판 기능. 마법사가 고른 값 그대로다.
- *
- * 목록 배치는 실제 BoardTemplates와 맞춘다. 신규 댓글·추천을 받는 설정과 기존 누적 수 표시는 구별한다.
- * 실제 조회·추천·이동을 연결하지 않고 예시 데이터만 그린다.
+ * [ADR-0043 WIZ-09] 미리보기가 그릴 게시판 기능. 마법사가 고른 값 그대로다.
+ * 목록 배치는 실제 BoardTemplates 와 맞추고, 실제 조회·추천·이동 없이 예시 데이터만 그린다.
  */
 export interface BoardPreviewFeatures {
   /** 댓글 받기(ansYn). */
@@ -55,21 +53,15 @@ interface PreviewProps {
 const BYTES_PER_MB = 1024 * 1024;
 
 /**
- * 미리보기 레이아웃이 받는 행 모양.
- *
- * [2026-09-03] 종전에는 레이아웃 7개가 전부 `posts: any[]` 였다. 그런데 호출부는 예외 없이
- * 바로 아래 {@link MOCK_POSTS} 하나만 넘긴다 — 외부 API 계약과 무관한 **이 파일 안의 예시 데이터**다.
- * 즉 넓힐 이유가 없는 자리였고, `any` 8건(미사용 prop 1건 포함)을 혼자 만들고 있었다.
- * 예시 데이터의 모양을 그대로 타입으로 삼아 실제 데이터가 들어오면 그때 계약을 바꾸게 한다.
+ * 미리보기 레이아웃이 받는 행 모양 — 이 파일 안의 {@link MOCK_POSTS} 예시 데이터에서 파생한다.
  */
 type PreviewPost = (typeof MOCK_POSTS)[number];
 
 const MOCK_POSTS = [
-  // [2026-09-03] `content` 를 채운 이유: FAQ 레이아웃(FaqLayout)이 첫 항목의 답변 본문으로
-  //   `post.content` 를 렌더하는데 그 필드가 없어 **답변 상자가 늘 비어 있었다**.
+  // FaqLayout 첫 항목 답변 상자용 `content` 를 포함한다.
   //   `posts: any[]` 라 타입 검사가 이 누락을 못 봤고, 미리보기는 FAQ 템플릿을
   //   '답변이 보이지 않는 템플릿' 으로 잘못 보여 주고 있었다.
-  // [2026-10-26 WIZ-09] sample 은 이 예시 글이 어느 기능의 표지를 보이는 자리인지다(고정·비밀글·예약). 기능을 끄면 표지도 없다.
+  // sample 은 이 예시 글이 어느 기능의 표지를 보이는 자리인지다(고정·비밀글·예약). 기능을 끄면 표지도 없다.
   { id: 1, title: '전자정부 표준프레임워크 4.x 업데이트 가이드라인', author: '관리자', date: '2024-05-20', views: 1240, comments: 45, likes: 12, files: 2, sample: 'pinned', solved: true, content: '4.x 는 Java 21 과 Spring Boot 3 계열을 기준으로 합니다. 3.x 설정은 그대로 쓸 수 없으므로 마이그레이션 가이드의 호환성 표를 먼저 확인해 주세요.' },
   { id: 2, title: '리액트 서버 컴포넌트(RSC) 도입 시 주의사항 및 모범 사례', author: '기술혁신팀', date: '2024-05-19', views: 856, comments: 23, likes: 5, files: 0, sample: 'secret', solved: false, content: '서버 컴포넌트에서는 브라우저 전용 API 를 쓸 수 없습니다. 상태가 필요한 구간만 클라이언트 컴포넌트로 분리하세요.' },
   { id: 3, title: 'MSA 환경에서의 분산 트랜잭션 처리 전략 (Saga 패턴)', author: '플랫폼실', date: '2024-05-18', views: 2301, comments: 67, likes: 31, files: 1, sample: 'scheduled', solved: false, content: '2단계 커밋 대신 보상 트랜잭션으로 일관성을 맞춥니다. 각 단계는 실패 시 되돌릴 수 있어야 합니다.' },
@@ -123,7 +115,7 @@ function LikeCount({ post, enabled }: { post: PreviewPost; enabled: boolean }) {
 export function BoardPreview({ tmpltId, bbsTtl, bbsExpln, features }: PreviewProps) {
   return (
     <section aria-label="게시판 레이아웃 미리보기" className="relative flex min-w-0 w-full flex-col overflow-hidden rounded-md border border-border bg-muted">
-      {/* [2026-10-26 WIZ-09] 지어낸 주소 대신 실제 이용 화면 주소 형태를 보인다 — 게시판 ID 는 만들 때 정해진다. */}
+      {/* 지어낸 주소 대신 실제 이용 화면 주소 형태를 보인다(게시판 ID 는 생성 시 결정). */}
       <div className="flex min-h-9 items-center bg-surface-inverse px-3 py-1.5">
         <span className="break-all font-mono text-xs text-surface-inverse-muted">
           {`${BOARD_LIST_ROUTE}?bbsId=(만들 때 정해짐)`}

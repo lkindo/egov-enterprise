@@ -5,7 +5,6 @@ import nuri.business.domain.community.CommunityRepository;
 import nuri.business.domain.community.QCommunity;
 import nuri.business.domain.community.QCommunityUser;
 import nuri.business.domain.community.CommunityMemberStatus;
-import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.community.dto.CommunityDto;
@@ -523,7 +522,8 @@ public class CommunityService {
     }
 
     private Page<CommunityMemberDto> toMemberPage(Page<CommunityUser> page) {
-        Map<String, String> names = resolveUserNames(page.getContent());
+        Map<String, String> names = userRepository.findRecordedNames(
+                page.stream().map(member -> member.getId().getUserId()).toList());
         return page.map(member -> CommunityMemberDto.from(member, names.get(member.getId().getUserId())));
     }
 
@@ -637,20 +637,5 @@ public class CommunityService {
         return communityUserRepository.findByIdForUpdate(new CommunityUserId(Objects.requireNonNull(cmntySn), userId))
                 .orElseThrow(() -> new BusinessException(
                         CommonErrorCode.RESOURCE_NOT_FOUND, "가입 신청 내역을 찾을 수 없습니다."));
-    }
-
-    /** esntlId → 이름. 찾지 못한 사용자는 맵에 없다(호출부는 null 로 둔다). */
-    private Map<String, String> resolveUserNames(List<CommunityUser> members) {
-        List<String> esntlIds = members.stream()
-                .map(member -> member.getId().getUserId())
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (esntlIds.isEmpty()) {
-            return Map.of();
-        }
-        return userRepository.findByEsntlIdIn(esntlIds).stream()
-                .filter(user -> user.getEsntlId() != null && user.getUserNm() != null)
-                .collect(Collectors.toMap(User::getEsntlId, User::getUserNm, (first, second) -> first));
     }
 }

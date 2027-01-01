@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
+import { getBoardDraftEpoch } from '@/lib/drafts/board-draft-storage';
 import { useAutoSaveDraft } from '@/hooks/use-auto-save-draft';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -86,6 +87,7 @@ export function useBoardRegistDraft({
       } else if (form.getValues('pstTtl') || form.getValues('pstCn')) {
         return;
       }
+      const epoch = getBoardDraftEpoch();
       const restore = await confirm(editing ? {
         title: '수정하던 초안 복구',
         message: '이 글을 수정하던 초안이 현재 탭에 있습니다. 초안으로 바꾸시겠습니까? 바꾸지 않으면 저장된 글을 그대로 수정합니다.',
@@ -97,9 +99,16 @@ export function useBoardRegistDraft({
         confirmText: '복구',
         cancelText: '새로 작성',
       });
+      // 인증 상태 전환으로 닫힌 확인창은 사용자가 복구를 거절한 것이 아니다. 다시 묻기 전까지 자동 저장을 멈춘다.
+      if (epoch !== getBoardDraftEpoch()) {
+        draftPromptedRef.current = false;
+        return;
+      }
       if (restore && restoreDraft()) toast('임시저장 데이터를 복구했습니다.', 'success');
     };
-    void checkDraft().finally(() => setDraftRestorePending(false));
+    void checkDraft().finally(() => {
+      if (draftPromptedRef.current) setDraftRestorePending(false);
+    });
   }, [confirm, hasDraft, restoreDraft, discardDraft, peekDraft, toast, activeRecordId, initialData, form, draftScope, secretRequired, opening]);
 
   return { clearDraft, lastSavedAt };

@@ -26,7 +26,6 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.security.net.IpAddressCanonicalizer;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -82,10 +81,6 @@ public class LoginPolicyManageService {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    public Page<LoginPolicyDto> selectLoginPolicyPage(BaseSearchDto searchVO) {
-        return selectLoginPolicyPage(searchVO, LoginPolicyListFilter.empty(), Sort.unsorted());
-    }
-
     public Page<LoginPolicyDto> selectLoginPolicyPage(
             BaseSearchDto searchVO,
             LoginPolicyListFilter filter,
@@ -95,10 +90,6 @@ public class LoginPolicyManageService {
         LoginPolicyListFilter effectiveFilter = filter != null ? filter : LoginPolicyListFilter.empty();
         return loginPolicyRepository.searchLoginPolicies(searchVO.getSearchKeyword(), effectiveFilter, pageable)
                 .map(this::toListDto);
-    }
-
-    public List<LoginPolicyDto> selectLoginPolicyList(BaseSearchDto searchVO) {
-        return selectLoginPolicyPage(searchVO).getContent();
     }
 
     private LoginPolicyDto toListDto(LoginPolicySearchResult res) {
@@ -119,11 +110,6 @@ public class LoginPolicyManageService {
                 .otpUseYn(res.getOtpUseYn())
                 .version(res.getVersion())
                 .build();
-    }
-
-    public int selectLoginPolicyListTotCnt(BaseSearchDto searchVO) {
-        Pageable pageable = PageRequest.of(0, 1);
-        return (int) loginPolicyRepository.searchLoginPolicies(searchVO.getSearchKeyword(), pageable).getTotalElements();
     }
 
     public LoginPolicyDto selectLoginPolicy(String userId) {

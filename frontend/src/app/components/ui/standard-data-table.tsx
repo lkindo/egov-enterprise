@@ -24,19 +24,17 @@ export interface Column<T> {
    */
   sortKey?: keyof T;
   /**
-   * [Wave 4 GAP-UI-001] 서버 정렬 키(opt-in). 표에 {@link StandardDataTableBaseProps.serverSort} 가 있을 때만 쓰인다 — 이 열의 머리글을
-   * 누르면 서버에 정렬을 요청해 **목록 전체**를 정렬한다(현재 페이지 고지를 하지 않는다). 키는 서버의 허용 목록(인덱스가 받치는 열)과
-   * 같아야 한다. 같은 열에 sortKey 를 함께 두면 serverSort 를 주는 표에서는 서버 정렬이, 주지 않는 표에서는 현재 페이지 정렬이 된다.
+   * [GAP-UI-001] 서버 정렬 키(opt-in). 표에 {@link StandardDataTableBaseProps.serverSort} 가 있을 때만 목록 전체를 서버 정렬한다.
+   * 키는 인덱스가 받치는 서버 허용 목록과 같아야 한다.
    */
   serverSortKey?: string;
   /**
-   * [2026-11-14] 머리 글자를 화면에서만 숨긴다(아이콘 단추 열 등). 화면 낭독기에는 `header` 가 머리칸 이름으로 읽힌다 — 빈 머리칸은
-   * axe `empty-table-header` 에 걸리고 어느 열인지 알 수 없다. 좁은 화면 카드에서는 열 이름 칸을 두지 않아 값이 카드 폭을 다 쓴다.
+   * 머리 글자를 화면에서만 숨긴다(아이콘 단추 열 등). 보조기술에는 `header` 가 머리칸 이름으로 읽힌다(axe empty-table-header).
    */
   hideHeader?: boolean;
 }
 
-/** 서버 정렬 상태(Wave 4). sortBy 가 없으면 서버 기본 순서다. */
+/** 서버 정렬 상태. sortBy 가 없으면 서버 기본 순서다. */
 export interface ServerSortState {
   sortBy?: string;
   sortDir?: 'asc' | 'desc';
@@ -99,14 +97,11 @@ interface StandardDataTableBaseProps<T> {
   emptyMessage?: string;
   enableSelection?: boolean;
   /**
-   * [2026-10-01] 행 선택 체크박스의 이름. 종전에는 모든 행이 '항목 선택' 이라 스크린리더로는 일괄 삭제할 대상을
-   * 구분할 수 없었다. 주지 않으면 첫 열의 값(문자열·숫자)으로, 그것도 없으면 행 순번으로 이름을 짓는다.
+   * 행 선택 체크박스의 접근 이름(생략 시 첫 열 값이나 행 순번).
    */
   selectionLabel?: (item: T, index: number) => string;
   /**
-   * [2026-10-23 ADR-0040 §5.4] 선택이 속한 범위(opt-in). 표는 선택을 페이지·적용 검색어에 묶는데, 표 밖의 조회 조건(상태 select 등)이나
-   * 일괄 처리 성공은 그 범위에 없다 — 조건이 바뀌어도 남은 행과 겹치는 선택이 살아남았다. 이 값이 바뀐 첫 렌더부터 선택이 빈다(페이지
-   * 범위와 같은 방식). 주지 않으면 동작이 종전과 같다.
+   * [ADR-0040 §5.4] 선택이 속한 범위(opt-in). 이 값이 바뀌면 첫 렌더부터 선택을 비워 낡은 선택 잔존을 막는다.
    */
   selectionScope?: string;
   /**
@@ -135,24 +130,15 @@ interface StandardDataTableBaseProps<T> {
   stickyHeader?: boolean;
   rowTestId?: string;
   /**
-   * [2026-10-05] 남은 높이 채움(opt-in, 카탈로그 §4 'fill 셸'). true 이면 업무면 fill 조건(globals.css `work-fill` — 폭 lg
-   * 이상 · 높이 600px 이상 · screen)에서 표 스크롤 상자가 `max-h-[700px]` 대신 부모가 준 남은 높이를 채운다. 부모는 세로
-   * flex 여야 한다(WorkListPage `fill` 의 콘텐츠 영역, MasterDetailPage `fill` 의 칸 등). 고정 머리글(stickyHeader)과
-   * 넘칠 때만 붙는 이름 있는 스크롤 영역은 그대로다. 조건 안의 상한은 셸 높이(--work-fill-height)라 부모 사슬이 끊겨도 상자
-   * 안에서 스크롤한다. 조건 밖에서는 기본과 같고(stickyHeader 면 700px 상자, 아니면 높이 제한 없음), 인쇄에서는 높이 제한 없이
-   * 펼친다. 기본값 false 는 DOM·클래스가 한 글자도 달라지지 않는다.
+   * 남은 높이 채움(opt-in, 카탈로그 §4 'fill 셸'). `work-fill` 조건에서 부모가 준 남은 높이를 채우고, 인쇄 시 펼친다.
    */
   fillHeight?: boolean;
   /**
-   * [2026-10-05] 행 밀도(opt-in). 'work' 는 업무 표 행 토큰(--work-cell-px/py, 한 줄 행 ≈ 33px · compact ≈ 29px)을 써서
-   * 권한 매트릭스·화면 목록처럼 조밀한 업무 그리드를 만든다. 표 아래 페이저 여백도 줄인다. 기본 'default' 는 --cell-px/py
-   * 그대로다. ⚠ 이 prop 은 호출부가 고르므로 화면별 밀도 선택 경로가 될 수 있다 — 'work' 를 쓰는 곳은 업무 그리드 허용 목록
-   * (work-screen-grammar-contract, 사유 필수)에 등재돼야 하며 목록 밖의 소비는 red 다(카탈로그 §4 '업무 표 행 토큰').
+   * 행 밀도(opt-in). 'work' 는 업무 표 행 토큰(`--work-cell-px/py`)을 쓰며 `work-screen-grammar-contract` 허용 목록 등재가 필수다.
    */
   rowDensity?: 'default' | 'work';
   /**
-   * [Wave 4 GAP-UI-001] 서버 정렬(opt-in). serverSortKey 를 단 열의 정렬을 서버에 맡긴다 — 표는 상태를 그리기만 하고, 바뀐 정렬을
-   * onSortChange 로 알린다(조회 조건으로 다시 읽는 일은 화면이 한다). 주지 않으면 serverSortKey 는 무시되고 DOM 이 종전과 같다.
+   * [GAP-UI-001] 서버 정렬(opt-in). serverSortKey 를 단 열의 정렬을 서버에 맡기고 바뀐 정렬을 onSortChange 로 알린다.
    */
   serverSort?: ServerSortState & { onSortChange: (next: ServerSortState) => void };
 }
@@ -409,7 +395,7 @@ export function StandardDataTable<T extends object>({
 
   const totalPages = Math.max(pagination?.totalPages ?? 0, 0);
 
-  // [2026-09-26 DIP C4] 마지막 페이지의 항목을 지워 그 페이지가 비면 마지막 페이지로 되돌린다.
+  // 마지막 페이지의 항목을 지워 그 페이지가 비면 마지막 페이지로 되돌린다.
   //   조회 중·이전 응답 표시 중(refreshing)·오류일 때의 총 페이지는 새 조건의 값이 아니므로 되돌리지 않는다.
   usePageClamp({
     page: pagination?.currentPage,
@@ -418,9 +404,7 @@ export function StandardDataTable<T extends object>({
     onPageChange: pagination?.onPageChange,
   });
   /*
-   * 정렬 단추의 title. [2026-10-05] 쪽이 하나뿐이라고 알면(pagination.totalPages ≤ 1) 정렬은 목록 전체에 걸리므로 '현재 페이지의
-   * 행만 정렬합니다' 라고 말하지 않는다 — 종전에는 쪽 수와 무관하게 늘 그렇게 말해 페이저 고지(sortScopeIsPageOnly)와 반대 사실을
-   * 말했다. 쪽 수를 모르는 표(pagination 미지정 — 바깥 페이저가 서버 쪽을 넘기는 소비자가 있다)는 종전대로 둔다.
+   * 쪽이 하나뿐이라고 알면(pagination.totalPages ≤ 1) 현재 페이지 한정 정렬 안내(title)를 생략한다.
    */
   const sortButtonTitle = pagination !== undefined && pagination.totalPages <= 1
     ? undefined
@@ -477,11 +461,7 @@ export function StandardDataTable<T extends object>({
       return null;
     });
   };
-  /*
-    [2026-10-01] 스켈레톤은 보일 행이 없을 때만 그린다(카탈로그 G15 직전 결과 유지). 종전에는 페이지를 넘길 때마다
-    이미 보이던 행을 스켈레톤으로 바꿔 표가 깜빡이고 읽던 자리를 잃었다. 다시 불러오는 동안은 표의 aria-busy 와
-    '불러오는 중' 상태 문장이 알린다.
-  */
+  /* 스켈레톤은 보일 행이 없을 때만 그린다(카탈로그 G15 직전 결과 유지). */
   const showSkeleton = Boolean(loading) && tableRows.length === 0;
   const busy = Boolean(loading) || Boolean(refreshing);
   // 갱신 중 문장은 하나만 둔다 — 행이 보이고 페이저에 자리가 있으면 페이저에 보이게, 아니면(스켈레톤·빈 결과·오류 등) 표 안에 sr-only 로.
@@ -576,10 +556,7 @@ export function StandardDataTable<T extends object>({
         </div>
       )}
 
-      {/* 단일 표 트리 — 뷰포트 전환은 CSS 만 담당한다(ADR-0006).
-          종전에는 이 블록(hidden md:block)과 모바일 카드 블록(md:hidden)이 **형제로 항상 함께 렌더**돼
-          accessor 가 행×열마다 2회 실행되고 accessor 가 만든 testid·aria-label 이 2벌씩 생겼다.
-          md 미만 카드 표현은 globals.css 의 `.standard-data-table-responsive` 규칙이 담당한다. */}
+      {/* 단일 표 트리(ADR-0006) — md 미만 카드 표현은 globals.css `.standard-data-table-responsive` 가 담당한다. */}
       <div className={cn(
         "block w-full rounded-md border border-border bg-card relative focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         stickyHeader ? "max-h-[700px] overflow-auto" : "overflow-x-auto overflow-y-hidden",
@@ -597,9 +574,7 @@ export function StandardDataTable<T extends object>({
         <div className="w-full">
           {/* 로딩 스켈레톤은 aria-hidden 이라 보조기술에는 빈 표로 읽혔다 — 진행 상태를 말한다. */}
           {busy && !busyInPager ? <p role="status" className="sr-only">{busyLabel}</p> : null}
-          {/* [2026-10-01] 좁은 화면(md 미만)에서는 머리글 행을 숨기고 그 안의 컨트롤을 탭 순서에서 뺀다(globals.css) —
-              보이지 않는 포커스 정지점이었다. 대신 카드 위에 보이는 전체 선택·정렬을 한 번 둔다. 데이터가 아니라 컨트롤이라
-              단일 DOM 원칙(ADR-0006)과 부딪히지 않는다. */}
+          {/* 좁은 화면(md 미만)에서는 머리글 행이 숨고 탭 순서에서 빠지므로 카드 위에 전체 선택·정렬 컨트롤을 한 번 둔다(ADR-0006). */}
           {(enableSelection || hasAnyClientSort || serverSortColumns.length > 0) && tableRows.length > 0 ? (
             <div className="standard-data-table-narrow-controls flex-wrap items-center gap-3 border-b border-border px-3 py-2">
               {enableSelection ? (

@@ -7,8 +7,6 @@
 export const SURVEY_TABS = ['manage', 'questions', 'templates', 'stats'] as const;
 export type SurveyTab = (typeof SURVEY_TABS)[number];
 
-export const DEFAULT_SURVEY_TAB: SurveyTab = 'manage';
-
 /** `?tab=` 값을 탭으로. 모르는 값(오타·구메뉴·걷은 탭)이면 null 이다 — 화면은 기본 탭을 연다. */
 export function parseSurveyTab(raw: string | null | undefined): SurveyTab | null {
   return raw && (SURVEY_TABS as readonly string[]).includes(raw) ? (raw as SurveyTab) : null;

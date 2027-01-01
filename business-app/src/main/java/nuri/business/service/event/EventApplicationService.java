@@ -7,8 +7,7 @@ import nuri.business.domain.event.EventApplicationStatus;
 import nuri.business.domain.event.EventInfo;
 import nuri.business.domain.event.EventInfoRepository;
 import nuri.business.domain.event.EventInfoSpecs;
-import nuri.business.domain.user.entity.User;
-import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.domain.user.repository.UserNameReader;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.event.dto.EventApplicationDto;
 import nuri.business.service.event.dto.OpenEventDto;
@@ -57,7 +56,7 @@ public class EventApplicationService {
 
     private final EventInfoRepository eventInfoRepository;
     private final EventApplicationRepository applicationRepository;
-    private final UserRepository userRepository;
+    private final UserNameReader userNames;
     private final ApplicationEventPublisher eventPublisher;
 
     /**
@@ -163,7 +162,7 @@ public class EventApplicationService {
                 Sort.by(Sort.Order.asc("aplyDt"), Sort.Order.asc("evntAplySn")));
         Page<EventApplication> applications = status == null ? applicationRepository.findByEvntSn(evntSn, page)
                 : applicationRepository.findByEvntSnAndAplySttsCd(evntSn, status.name(), page);
-        Map<String, String> names = applicantNames(applications.getContent());
+        Map<String, String> names = userNames.findRecordedNames(applications.stream().map(EventApplication::getAplcntId).toList());
         return applications.map(application -> EventApplicationDto.from(application, names.get(application.getAplcntId())));
     }
 
@@ -218,14 +217,6 @@ public class EventApplicationService {
                 applicationOpen(event, today) && (event.getPscpNope() == null || seats < event.getPscpNope()),
                 mine == null ? null : mine.getAplySttsCd(), mine == null ? null : mine.getVersion(),
                 holdsSeat && cancellationOpen(event, today));
-    }
-
-    private Map<String, String> applicantNames(List<EventApplication> applications) {
-        List<String> ids = applications.stream().map(EventApplication::getAplcntId).distinct().toList();
-        if (ids.isEmpty()) return Map.of();
-        return userRepository.findByEsntlIdIn(ids).stream()
-                .filter(user -> user.getEsntlId() != null && user.getUserNm() != null)
-                .collect(Collectors.toMap(User::getEsntlId, User::getUserNm, (first, second) -> first));
     }
 
     private static String currentApplicant() {

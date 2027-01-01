@@ -5,8 +5,8 @@ status: active
 authority: adr-index
 scope: repository
 sensitivity: public-repo-safe
-verified_at: 2026-12-31
-verified_against: dd26d80c67d3baa88de516f45960202c66f55725
+verified_at: 2027-01-01
+verified_against: 3cfa0a4af202ee9d0333495976a8465bb25f0a41
 canonical_sources:
   - ../../AGENTS.md
   - ../../docs/02-architecture/decisions/README.md
@@ -35,7 +35,7 @@ refresh_triggers:
 3. `DEC-OPS-375` / OCI 적용 경계: 부서 미배정자의 개인 주관 일정에 적용하는 '부서 공유'(기본조직 묶기)와 일반 관리자의 보호 관리자 기본정보 수정 권한을 유지한다. [ADR-0090](../../docs/02-architecture/decisions/ADR-0090-schedule-ownership.md)의 부서 공식 일정 등록은 실제 소속 부서가 필요하며, 담당 인수 자체로 열람 권한을 얻지 않는다. 공유 OCI DB 마이그레이션은 반드시 백업 후 명시 승인을 받아 적용하고 [적용 로그](../../docs/04-operations/shared-oci-migration-apply-log.md)에 기록한다(DEC 아님).
 4. `DEC-OPS-379`: 이미 적용된 Flyway 마이그레이션/체크섬 사후 변조 및 예약 집행 전 진단에서 나온 미래 시작일·형식 오류 행 임의 보정 금지; 스키마 변경은 Expand–Sync–Redirect–Contract를 따른다.
 5. `GAP-STD-001`: 기승인 `version` 기술 명칭 예외(`DEC-OPS-378`)와 1차 C 유지 승인 항목은 미등록 정정 후보에서 제외하며, 등록 단어 조합만으로 DB 표준 적합 판정을 내리지 않는다.
-6. `GAP-ZDM-001`: Contract waiver의 `expandRelease` 대조는 기록 검증이지 실제 배포·관측 증명이 아니며, 도입 기관은 `V2_127` 한 건 예외(`DEC-OPS-233`)를 승계하지 않는다.
+6. `GAP-ZDM-001`: Contract waiver의 `expandRelease` 대조는 기록 검증이지 실제 배포·관측 증명이 아니며, 도입 기관은 `V2_127`·`V2_204` 개별 예외를 승계하지 않는다.
 7. `DEC-OPS-396`: 모든 날짜·시각은 KST(`Asia/Seoul`), 시간대 없는 컬럼은 한국 벽시계 `LocalDateTime`, 프런트 '오늘'은 브라우저가 아닌 KST다(날짜 경계 변경 시 `TZ=UTC` 교차 확인).
 8. `DEC-OPS-134 ④` / `DEC-OPS-417`: CSV 반출은 수식 시작 글자(`= + - @` 탭·CR) 앞에 `'`를 붙이고 한국 날짜를 쓴다; 화면 문구는 서술 `~니다`·요청 `~해 주세요`/`~하세요`를 쓰고 `~하십시오`를 금지하며(화면 용어 원장 소유자는 저장소 소유자, 승인 표지 임의 변경 금지).
 
@@ -78,18 +78,15 @@ refresh_triggers:
 | DEC-OPS-375 | accepted | 부서 미배정 사용자의 '부서 공유' 일정을 기본조직으로 묶어 미배정자끼리 공유하는 현재 동작과, 일반 사용자 관리자(USER_UPDATE·USER_DEPT)가 보호 관리자 계정의 이름·연락처·부서를 바꿀 수 있는 현재 권한 의미를 유지한다(2026-10-21 사용자 결정). | 2026-10-21 | - |
 | DEC-OPS-379 | accepted | ADR-0040 의 스키마 변경을 저장소 Flyway 로 일괄 승인하고, 공유 OCI 적용은 PR 병합마다 하며, 예약 집행 전 진단에서 나온 미래 시작일·형식 오류 행은 보정하지 않는다(2026-10-23 사용자 결정). | 2026-10-23 | - |
 | DEC-OPS-382 | accepted | 방법론 보완 배치를 한 결정으로 묶는다(설계 검토 예산 §7, 시안≠승인 분리, 산출물 `build/deliverables` 비규범 파생물 및 금지 입력, 스캐폴더 최소 정합화, OpenAPI PUBLIC `security: []`). | 2026-10-24 | - |
-| DEC-OPS-385 | accepted | 병렬 에이전트·워크플로 중 무거운 검증 금지, 의미 변경 L2 병합 전 독립 적대 검토(사용자 원문+diff, §2.3), 동시 작업 별도 작업 트리, 섞인 경로 커밋 중단. | 2026-10-26 | DEC-OPS-381 의 '공용 결정 인덱스에는 Accepted ADR(5열)' 가운데 Accepted ADR 전부를 자동 로드하는 부분 |
 | DEC-OPS-386 | accepted | 세 에이전트 하네스 공용화(스킬 정본 `.agent/skills` + `npm run regen`, `scripts/agent-guard.mjs` 규칙 표 정본, `npm run dev` 원격 DB Flyway 차단, 다른 회사 모델 독립 검토). | 2026-10-27 | - |
-| DEC-OPS-387 | accepted | 다른 회사 모델 독립 검토로 diff·사용자 원문 전송 예외(비밀·개인정보·`.env` 제외), 포괄 승인≠Workflow 동의, 훅 우회 명시 지시 한정, 병합 브랜치 삭제와 작업 트리 삭제 분리. | 2026-10-27 | SOP §2.1 이 포괄 승인을 Workflow 도구 동의로 보던 문구(DEC 없음), 실행 전 가드가 작업 트리 이름 `setup` 을 막던 부분(DEC-OPS-386 ② 구현) |
+| DEC-OPS-387 | accepted | 다른 회사 모델 독립 검토로 diff·사용자 원문 전송 예외(비밀·개인정보·`.env` 제외), 포괄 승인≠Workflow 동의, 훅 우회 명시 지시 한정, 병합 브랜치 삭제와 작업 트리 삭제 분리. | 2026-10-27 | DEC-OPS-386 ②·SOP §2.1 문구 (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-387)) |
 | DEC-OPS-395 | accepted | 변경 작업은 도구별 고정 작업 트리와 작업별 브랜치를 사용한다(SOP §6.6 정본, 완료 시 자기 브랜치만 정리하고 고정 디렉터리·의존성·캐시 유지). | 2026-10-31 | DEC-OPS-385 ⑥ 의 동시 작업 시 매번 새 작업 트리를 만들던 운영을 고정 트리 우선 재사용으로 구체화 |
-| DEC-OPS-413 | accepted | Windows 무거운 검증 대기열(`scripts/heavy-run-queue.mjs`, SOP §6.3)을 둔다 — 관측 가능한 남은 실행 대기, 미확인 시 `confirm-idle` 대기, 대기열은 증거를 만들거나 면제하지 않는다. | 2026-11-10 | DEC-OPS-385 ⑥ 의 '잠금은 두지 않는다' 가운데 무거운 검증의 실행 잠금 부분, DEC-OPS-412 ② 의 '남은 자식·컨테이너는 살아 있음'(관측할 수 있는 것으로 좁힘) |
-| DEC-OPS-414 | accepted | 임시 작업 트리를 예외로 좁히고 수명을 닫는다(`git worktree add` 전 실행 전 가드 승인, 병합 후 사용 여부 확인 뒤 완료 보고에서 삭제 질의, SOP §6.6). | 2026-11-11 | DEC-OPS-395 ② 가운데 임시 트리를 묻지 않고 만들던 운영 |
-| DEC-OPS-432 | accepted | 품질 평가 개선 과제 일괄 진행 확정(운영 API 8080 루프백, ES256 비대칭 JWT 전환 완료 및 HMAC/`JWT_SECRET` 제거, 주민번호 키링 필수, 사용자 버전·검색 trigram Flyway, 단독 운영 리뷰 유지). | 2026-11-25 | docker-compose.yml egov-net 주석의 2026-08-04 사용자 답변 ②(백엔드 8080 을 브라우저가 직접 도달) 가운데 공개 바인딩, ADR-0060 결정 5 의 1차 배포 전환 상태(2차 반영으로 끝남) |
+| DEC-OPS-413 | accepted | Windows 무거운 검증 대기열(`scripts/heavy-run-queue.mjs`, SOP §6.3)을 둔다 — 관측 가능한 남은 실행 대기, 미확인 시 `confirm-idle` 대기, 대기열은 증거를 만들거나 면제하지 않는다. | 2026-11-10 | DEC-OPS-385 ⑥·412 ② (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-413)) |
+| DEC-OPS-414 | accepted | 임시 작업 트리를 예외로 좁히고 수명을 닫는다(`git worktree add` 전 실행 전 가드 승인, 병합 후 사용 여부 확인 뒤 완료 보고에서 삭제 질의, SOP §6.6). | 2026-11-11 | DEC-OPS-395 ② (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-414)) |
+| DEC-OPS-432 | accepted | 품질 평가 개선 과제 일괄 진행 확정(운영 API 8080 루프백, ES256 비대칭 JWT 전환 완료 및 HMAC/`JWT_SECRET` 제거, 주민번호 키링 필수, 사용자 버전·검색 trigram Flyway, 단독 운영 리뷰 유지). | 2026-11-25 | ADR-0060 결정 5·compose 공개 바인딩 (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-432)) |
 | DEC-OPS-433 | accepted | 목록 API 의 클라이언트 정렬은 허용 목록(`@SortableBy` + 인덱스)으로만 받는다(`SortParameterGuard` 기본 거부 및 `OpenApiConfig` 제외). | 2026-11-26 | - |
-| DEC-OPS-434 | accepted | 운영 계약 2분할(`core` vs `composer`) 및 작업 브랜치 `pre-push` 로컬 운영 계약/`verify:post-push` 폐기(PR Required CI `secret-scan` 일원화, Windows 분기 `GAP-WIN-001`). | 2026-11-25 | DEC-OPS-410 의 작업 브랜치 push 뒤 로컬 `verify:post-push` 의무와 `pr-checks-wait` 의 로컬 Windows 기록(종료 코드 5) 요구, DEC-OPS-364 의 모든 PR 운영 계약 전수 실행 |
-| DEC-OPS-435 | accepted | 거버넌스 다이어트 Phase 2 확정(`Do-Not-Break` 25항목 승격, 4개 영역 결정 색인·`known-gaps-detail.md`·`decision-indexes.mjs`·`ledger-count-restatement.mjs` 폐기, 단일 보관 원문·ADR 색인·활성 gap 표, SOP·메타 계약 축소 및 3대 유용 검사 보존). | 2026-11-26 | DEC-OPS-340 의 원장 수치 재진술·개별 상한 검사, DEC-OPS-381 의 영역 결정 색인 4분할·6분할 매핑, DEC-OPS-389 의 `decision-indexes.mjs`·`known-gaps-detail.md` 분할 및 바이트 상한 |
-| DEC-OPS-436 | accepted | 안전형 거버넌스 3단계 확정(`agent-guard` 동결, `heavy-run-queue` 유지 + `verification-record` JSONL·단계별 CIM 폴링 폐지, `pre-push-ref-contract` 속도 최적화, 타사 L2 독립 검토를 `H1·H2·H3` 필수 범위로 한정). | 2026-11-26 | `DEC-OPS-385`·`DEC-OPS-386 ⑥` 의 `H1·H2·H3` 밖 L2 타사 검토 필수 부분, `DEC-OPS-385 ③` 의 JSONL 실행 기록·단계별 겹침/입력 변경 표본 감시, `DEC-OPS-390` ① 의 JSONL 부가 기록 |
-| DEC-OPS-437 | accepted | 거버넌스 안전 감사 보정 확정(Governance Atlas·`decisions↔history` 정합 검사 완전 퇴역, `AGENTS.md` `agent-guard` 동결 명시, `verification-record*` 제거 및 프로세스 보조 `heavy-run-pipes.mjs` 통합, `pre-push-ref-contract` 비동기 병렬화). | 2026-11-26 | DEC-OPS-336·DEC-OPS-371·DEC-OPS-398·DEC-OPS-420 ⑤ 의 Atlas·정합 검사 유지 부분, DEC-OPS-436 ② 중 `verification-record.mjs` 잔존 부분 |
-| DEC-OPS-438 | accepted | 운영 계약 3분할(`core`·`composer`·`requirements`) 및 `secret-scan` 의 `requirements` 의존·Chromium 설치 조건부화(`requirementsContracts` fail-closed 범위 가드, `OPERATIONAL_CONTRACTS_RUNNER` 유지). | 2026-11-26 | DEC-OPS-434 ① 중 `tools/requirements-workspace/*.test.mjs` 가 `:core` 에 포함되던 부분 |
+| DEC-OPS-434 | accepted | 작업 브랜치만 푸시하면 운영 계약을 PR의 필수 검사 `secret-scan`에서 실행한다. Windows 분기는 별도로 확인한다(`GAP-WIN-001`, [SOP §6.2](../../docs/03-guides/orchestration-protocol.md#62-검증은-한-커밋에-한-번)). | 2026-11-25 | DEC-OPS-410·364 (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-434)) |
+| DEC-OPS-436 | accepted | 실행 전 가드는 동결하고 무거운 검증은 한 번에 하나씩 실행한다. [SOP §2.3](../../docs/03-guides/orchestration-protocol.md#23-audit-귀속-원칙-및-위임-산출물-직접-재검증)에 따라 H1·H2·H3 변경은 병합 전 독립 검토가 필수이며 그 밖의 L2 변경은 위험에 따라 선택한다. | 2026-11-26 | DEC-OPS-385·386 ⑥·390 ① (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-436)) |
+| DEC-OPS-438 | accepted | 운영 계약은 `core`·`composer`·`requirements` 세 묶음이다. [CI](../../.github/workflows/ci.yml)는 의존 경로에 따라 묶음을 선택하고 미지 범위는 모두 실행한다. | 2026-11-26 | DEC-OPS-434 ① (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-438)) |
 | DEC-OPS-440 | accepted | 코드 주석은 근거만 쓰고 날짜 표지·변경 경위는 커밋·PR 설명에 둔다(기존 이력 주석 일괄 정리 금지, 고치는 코드의 주석만 줄임, 도구가 읽는 표지 보존·원장 해시 결속 확인, 주석 정리만을 위한 Flyway `V`/`R` 수정 금지, 게이트 없음). | 2026-11-27 | - |
-| DEC-OPS-441 | accepted | 사용자가 승인한 묶음에 한해 기존 이력 주석을 정리한다(문단마다 판단·토큰열 대조로 코드 불변 증명·`.git-blame-ignore-revs` 등록, 시험·Flyway·생성물·도구 표지·Windows 분기 스크립트 제외, 1단계 운영 파일 9개 시범, 2단계는 2026-12-06 승인으로 백엔드 운영 소스의 주석 상위 20% 191개 파일만 — 프런트·스크립트 보류). | 2026-11-28 | DEC-OPS-440 ② 의 일괄 정리 금지 가운데 승인된 정리 묶음 부분 |
+| DEC-OPS-441 | accepted | 사용자가 승인한 묶음에 한해 기존 이력 주석을 정리한다(문단마다 판단·토큰열 대조로 코드 불변 증명·`.git-blame-ignore-revs` 등록, 시험·Flyway·생성물·도구 표지·Windows 분기 스크립트 제외, 1단계 운영 파일 9개 시범, 2단계는 2026-12-06 승인으로 백엔드 운영 소스의 주석 상위 20% 191개 파일만 — 3단계는 2027-01-01 승인으로 프런트 운영 소스 상위 20% 81개 + 안전 스크립트 10개 합계 91개 파일 정리). | 2026-11-28 | DEC-OPS-440 ② (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-441)) |

@@ -15,7 +15,7 @@
     {
       "jobId": "reusable-custom",
       "name": "Generate and verify custom composition",
-      "run": "node scripts/verify-project-composer.mjs --layout ${{ matrix.layout }}"
+      "run": "node scripts/verify-project-composer.mjs --layout ${{ matrix.scenario == 'approval-survey' && 'single-module --runtime approval-survey' || matrix.scenario }}"
     },
     {
       "jobId": "reusable-vendor",
@@ -41,12 +41,6 @@
       "jobId": "reusable-base",
       "name": "Generate and verify reusable profile",
       "run": "node scripts/verify-reusable-base.mjs --profile ${{ matrix.profile }} --layout ${{ matrix.layout }} ${{ matrix.profile == 'core' && matrix.layout == 'multi-module' && '--runtime core' || '' }}"
-    },
-    {
-      "jobId": "reusable-custom",
-      "name": "Generate and run the approval and survey composition",
-      "if": "matrix.layout == 'single-module'",
-      "run": "node scripts/verify-project-composer.mjs --layout single-module --runtime approval-survey"
     },
     {
       "jobId": "backend-build",
@@ -204,7 +198,7 @@
           ],
           "sourceJobIf": "!cancelled() && needs.change-scope.result == 'success' && needs.change-scope.outputs['reusable-custom'] == 'true'",
           "sourceStepName": "Generate and verify custom composition",
-          "sourceRun": "node scripts/verify-project-composer.mjs --layout ${{ matrix.layout }}",
+          "sourceRun": "node scripts/verify-project-composer.mjs --layout ${{ matrix.scenario == 'approval-survey' && 'single-module --runtime approval-survey' || matrix.scenario }}",
           "sourceWorkingDirectory": null,
           "sourceEnv": {},
           "aggregateStepName": "사용자 구성 결과 집계",
@@ -356,6 +350,7 @@
           "sourceRun": "./gradlew ${{ matrix.gradle }} --warning-mode fail --console=plain",
           "sourceWorkingDirectory": null,
           "sourceEnv": {
+            "PIT_SCOPE": "${{ matrix.scope }}",
             "PIT_TARGET_CLASSES": "${{ matrix.classes }}",
             "PIT_TARGET_TESTS": "${{ matrix.tests }}",
             "STRICT_MUTATION": "true",

@@ -2,19 +2,13 @@ import { summarizeError } from '@/lib/safe-error-log';
 import type { MenuStructureItem } from '@/services/foundation/system/MenuAdminService';
 
 /**
- * 화면 관리가 읽는 메뉴 구조의 출처 상태(순수 계산, 2026-10-02 D3).
+ * 화면 관리가 읽는 메뉴 구조의 출처 상태(순수 계산). DB 를 직접 읽는 `getMenuStructure`(MENU_READ) 결과를 담으며,
+ * MENU_READ 가 없으면 요청을 보내지 않고(403 거부 기록 방지) 거부·실패를 0건으로 위장하지 않는다.
  *
- * 화면 목록의 '연결 메뉴'(메뉴 경로가 여는 화면)는 메뉴 구조 조회 한 번(`getMenuStructure`, MENU_READ)을 읽는다.
- * 이 조회는 서버의 메뉴 목록 캐시를 거치지 않고 DB 를 직접 읽는다. 화면을 연 뒤에 다른 곳에서 바뀐 연결은 다시 불러와야
- * 보이므로 화면은 이 값을 참고 정보로 말한다. (2026-10-04 프로그램 목록 퇴역 전에는 이전 프로그램의 연결 메뉴도 같은 조회를 읽었다.)
- *
- * MENU_READ 가 없으면 조회를 보내지 않는다(서버에 403 거부 기록을 남기지 않는다). 2026-10-04 부터 이 화면의 진입 권한이
- * MENU_READ 라 들어온 사람은 늘 조회하지만, 진입 권한이 다시 바뀌어도 거부 기록이 생기지 않도록 판정을 남긴다. 조회가 거부·실패하면 0건으로 위장하지 않고 상태를 그대로 넘긴다.
- *
- * - checking: 권한을 확인하거나 메뉴를 불러오는 중이다
+ * - checking: 권한 확인 또는 조회 중
  * - loaded: 메뉴 구조 전체(사용 안 함 메뉴 포함)
- * - forbidden: 메뉴 조회 권한(MENU_READ)이 없다 — 조회를 보내지 않았거나 서버가 403 으로 거부했다
- * - failed: 그 밖의 이유로 메뉴를 불러오지 못했다
+ * - forbidden: MENU_READ 없음 또는 403
+ * - failed: 그 밖의 조회 실패
  */
 export type MenuStructureSource =
   | { status: 'checking' }
@@ -37,16 +31,11 @@ export interface MenuStructureQueryState {
   data?: { menus?: readonly MenuStructureItem[] | null } | null;
   error?: unknown;
   /**
-   * 화면을 연 뒤 첫 조회가 아직 끝나지 않았는가(캐시에 지난 방문의 결과가 있어도). [2026-10-05] 화면은 열 때마다 메뉴
-   * 구조를 다시 읽는데, 그동안 지난 결과를 쓰면 메뉴 관리에서 방금 메뉴에 넣은 화면이 '메뉴 없음'·'메뉴에 추가' 를 단 채
-   * 보이고 처음 보기도 그 낡은 값으로 정해진다. 이 동안은 불러오는 중으로 둔다.
+   * 화면을 연 뒤 첫 조회가 끝나지 않았는가(지난 캐시가 있어도 낡은 값으로 '메뉴 없음' 을 보이지 않게 불러오는 중으로 둔다).
    */
   awaitingFreshResult?: boolean;
   /**
-   * 실패를 본 사용자가 '연결 메뉴 다시 불러오기' 를 눌러 다시 불러오는 중인가. [2026-10-05 반박 리뷰] 받은 데이터가 없을 때
-   * 다시 조회하면 TanStack Query 가 상태를 'pending' 으로 되돌리고 오류도 지운다(query-core fetchState). 그대로 두면 출처가
-   * '불러오는 중' 이 되어 실패 안내와 그 단추가 눌린 순간 사라지고 포커스가 문서 맨 앞으로 간다(WCAG 2.4.3). 이 동안은
-   * 실패를 그대로 둔다 — 다시 불러오기는 실패('failed')에서만 보이므로 분류도 그대로다.
+   * 실패 안내의 '다시 불러오기' 진행 중 여부 — TanStack Query 가 pending 으로 돌릴 때도 실패 안내와 단추를 유지해 포커스를 지킨다(WCAG 2.4.3).
    */
   retryingAfterFailure?: boolean;
 }

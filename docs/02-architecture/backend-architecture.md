@@ -95,7 +95,7 @@ sequenceDiagram
 3. **도메인 캡슐화 원칙**:
    - 비즈니스 규칙과 상태 전이 로직은 Entity 내부 메서드에 캡슐화하여 도메인 모델의 자율성을 보장한다. Service는 트랜잭션 경계 관리와 흐름 제어에 집중한다. [백엔드 헌법 제5조]
 4. **N+1 쿼리 방어**:
-   - 일괄 조회 API는 반드시 **Fetch Join** 또는 **DTO Projection**을 사용하여 JPA Lazy Loading에 의한 N+1 쿼리 폭증을 차단한다. [백엔드 헌법 제14조]
+   - 일괄 조회는 [백엔드 헌법 제14조](../../.agent/knowledge/backend-api-constitution/artifacts/constitution.md)에 따라 단건 연관과 컬렉션을 구분한다. [쿼리 수 검사](jpa-performance-guardrail.md)와 함께 페이지 경계의 누락·중복과 총건수를 확인한다.
 
 ---
 

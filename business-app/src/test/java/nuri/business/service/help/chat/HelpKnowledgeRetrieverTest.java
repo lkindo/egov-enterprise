@@ -284,6 +284,21 @@ class HelpKnowledgeRetrieverTest {
     }
 
     @Test
+    @DisplayName("여러 낱말로 된 찾는 말은 질문에 낱말이 다 있을 때만 제목처럼 친다")
+    void countsKeywordPhraseOnlyWhenWhollyAsked() {
+        HelpKnowledgeEntry own = named("own", "로그인·비밀번호", "user", "현재 비밀번호를 적고 변경합니다.");
+        HelpKnowledgeEntry admin = named("users", "사용자 변경", "admin", "임시 비밀번호를 줍니다.", "비밀번호 초기화");
+        HelpKnowledgeEntry menus = named("menus", "프로그램", "admin", "차례를 정합니다.", "메뉴 숨기기");
+        HelpKnowledgeRetriever retriever = new HelpKnowledgeRetriever(List.of(() -> List.of(admin, own, menus)));
+
+        assertThat(retriever.retrieve("비밀번호 바꾸는 법", "/", true)).first().isEqualTo(own);
+        for (String reset : List.of("비밀번호 초기화해 주는 방법", "비밀번호초기화 방법")) {
+            assertThat(retriever.retrieve(reset, "/", true)).as(reset).first().isEqualTo(admin);
+        }
+        assertThat(retriever.retrieve("메뉴 바꾸는 방법", "/", true)).as("하나만 맞아도 본문의 말만큼은 친다").containsExactly(menus);
+    }
+
+    @Test
     @DisplayName("관리자에게도 똑같이 맞으면 사용자 매뉴얼을 먼저 보인다")
     void prefersUserManualOnTie() {
         HelpKnowledgeEntry admin = named("room-admin", "회의실 예약 관리", "admin", "회의실 예약 안내");
@@ -347,6 +362,10 @@ class HelpKnowledgeRetrieverTest {
                 assertThat(entry.content()).contains("새 비밀번호");
             });
         }
+        assertThat(retriever.retrieve("비밀번호 바꾸는 법", "/", true)).as("관리자가 묻는 제 비밀번호")
+                .first().extracting(HelpKnowledgeEntry::sourceId).asString().startsWith("manual:core/user-login-account-security.md#");
+        assertThat(retriever.retrieve("비밀번호 초기화해 주는 방법", "/", true))
+                .first().extracting(HelpKnowledgeEntry::sourceId).asString().startsWith("manual:core/admin-user-department-manage.md#");
         assertThat(retriever.retrieve("비밀번호 잊어버렸어요", "/my-info", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("비밀번호");
         assertThat(answer(retriever, "비밀번호 잊어버렸어요")).contains("관리자에게 초기화를 요청해 주세요");
@@ -363,6 +382,11 @@ class HelpKnowledgeRetrieverTest {
                         assertThat(hits).first().extracting(HelpKnowledgeEntry::title).asString().contains("쪽지");
                     }
                 });
+        if (source.loadEntries().stream().anyMatch(entry -> entry.title().startsWith("결재 허브"))) {
+            for (String question : List.of("결재 올린 거 취소하려면?", "결재 취소하는 방법")) {
+                assertThat(answer(retriever, question)).as(question).contains("**결재 회수**를 누릅니다");
+            }
+        }
         assertThat(retriever.retrieve("1:1 문의는 어떻게 하나요?", "/", false))
                 .first().extracting(HelpKnowledgeEntry::title).asString().contains("도움말 센터");
         assertThat(retriever.retrieve("도움말 센터 이용 방법", "/", false))

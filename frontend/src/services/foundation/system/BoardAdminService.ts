@@ -33,8 +33,6 @@ export type BoardMasterSummary = components['schemas']['BoardMasterSummaryRespon
 export type BoardMasterUpdateRequest = components['schemas']['BoardMasterUpdateRequest'];
 /** 게시판 변경 이력 한 건(ADR-0040 결정 9). */
 export type BoardChange = components['schemas']['BoardChangeDto'];
-/** 설정이 지정한 용도(공지·FAQ·업무). 서버가 nuri.boards.* 로 계산한다. */
-export type BoardDesignation = BoardMasterSummary['designations'][number];
 /** 운영 화면 빠른 편집의 게시 기간 변경(ADR-0040 결정 3·10). 목록에서 읽은 게시글 version 이 필수다. */
 export type BoardPostPeriodRequest = components['schemas']['BoardPostPeriodRequest'];
 /** 운영 화면의 게시 종료일 일괄 처리. END_DATE 는 새 종료일로 바꾸고 CLEAR_END 는 종료일을 비운다(대상 1~100건). */

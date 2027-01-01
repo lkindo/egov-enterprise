@@ -21,11 +21,8 @@ import { isConflictError } from '@/lib/query/list-query-defaults';
 import { EventApplicationsPanel } from './EventApplicationsPanel';
 
 /**
- * `<input type="date">` 는 `2026-05-01`(10자)을 준다. 그러나 evnt_bgng_ymd/evnt_end_ymd 는
- * length=8 YYYYMMDD 컬럼이고 DTO 도 @Size(max = 8) 이라, 종전에는 등록 요청이 **항상 400
- * (C001 "size must be between 0 and 8")** 으로 실패했다 = 행사 등록 기능이 동작한 적이 없다.
- * 저장소의 기존 관례(ScheduleCreateForm·ReportCreateForm·ScheduleDeptClient)와 동일하게
- * 경계에서 하이픈을 제거한다.
+ * `<input type="date">` 의 `yyyy-MM-dd` 를 `evnt_bgng_ymd`/`evnt_end_ymd` 컬럼 계약(`YYYYMMDD`, `@Size(max = 8)`)에
+ * 맞게 하이픈 없이 바꾼다.
  */
 const inputToYmd = (value?: string) => (value ?? '').replace(/-/g, '');
 
@@ -67,13 +64,7 @@ export const eventCreateSchema = EventInfoRequestSchema.pick({
   evntCn: EventInfoRequestSchema.shape.evntCn.unwrap().trim().min(1, '상세 내용을 입력해 주세요.'),
   evntBgngYmd: eventInputDate('행사 시작일', EventInfoRequestSchema.shape.evntBgngYmd),
   evntEndYmd: eventInputDate('행사 종료일', EventInfoRequestSchema.shape.evntEndYmd),
-  /*
-    [2026-08-28] 담당자(picNm)·준비사항(prepMttr)을 폼에 올린다.
-
-    서버 계약에는 있었지만 화면 어디에도 입력·표시가 없어, 저장은 보존만 하고
-    (' 이 창에서 보이지 않는 값은 그대로 유지됩니다') 값이 실제로 무엇인지는 제품 어디에서도
-    볼 수 없었다. 필수는 아니다 — 기존 행에 값이 없을 수 있고 서버도 요구하지 않는다.
-  */
+  /* 담당자(picNm)·준비사항(prepMttr)은 선택 입력이며 기존 행에 값이 없을 수 있다. */
   picNm: EventInfoRequestSchema.shape.picNm.unwrap().trim().optional(),
   prepMttr: EventInfoRequestSchema.shape.prepMttr.unwrap().trim().optional(),
   evntUseCnt: z.string()
@@ -151,11 +142,7 @@ import { useSingleFlight } from '@/hooks/use-single-flight';
 import { canPermission } from '@/lib/auth/permissions';
 
 /**
- * 이 라우트가 URL 에 싣는 쿼리 키 전수. 페이지 하나만 읽는다.
- *
- * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
- * 빠뜨리면 이동 시 조용히 사라진다.
+ * 이 라우트가 URL 에 싣는 쿼리 키 전수(`page`). 새 파라미터는 이 목록에 함께 추가해야 한다.
  */
 const LIST_PARAM_KEYS = ['page'] as const;
 
@@ -184,7 +171,7 @@ export default function EventManagementClient() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(EVENT_READ)만으로 들어온 사람은 종전에 눌러 본 뒤에야 403 을 만났다(표시 판정일 뿐, 서버 인가는 그대로다).
+  // 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로다, H3).
   const { user } = useAuth();
   const canReadEvent = canPermission(user, 'EVENT_READ');
   const canCreateEvent = canPermission(user, 'EVENT_CREATE');
@@ -219,7 +206,7 @@ export default function EventManagementClient() {
   if (page === 1 && pendingResetFilterKey !== null) setPendingResetFilterKey(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다.
+  // 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2).
   const searchWrd = listState.searchWrd;
   const status: EventStatusFilter = VALID_STATUSES.has(listState.status) ? (listState.status as EventStatusFilter) : 'ALL';
   const statusParam = status === 'ALL' ? undefined : status;
@@ -230,16 +217,8 @@ export default function EventManagementClient() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [form, setForm] = useState<EventCreateFormInput>(EMPTY_EVENT_FORM);
   /**
-   * 편집 중인 행사의 **원본 DTO**. null 이면 등록이다.
-   *
-   * [2026-08-28] 종전에는 등록·삭제만 있었다. 수정 경로는 위아래로 다 열려 있었는데
-   * (PUT /events/{evntSn} → eventService.updateEvent) 화면이 부르지 않았다. 그래서 오타 하나에도
-   * 행사를 지우고 다시 만들어야 했고, **필수로 입력한 '상세 내용'(evntCn)을 다시 볼 방법이
-   * 아예 없었다** — 목록 컬럼에 없고 상세 화면도 없었다.
-   *
-   * ⚠ 원본을 통째로 들고 있는 이유: PUT 은 전체 DTO 를 받는데 이 폼은 5개 필드만 다룬다.
-   *   폼 값만 보내면 picNm·prepMttr·evntTypeCd 같은 화면에 없는 값이 지워진다.
-   *   저장할 때 원본 위에 편집분만 덮는다. (승인 여부·승인일은 승인 흐름이 없어 2026-10-19 계약에서 걷었다.)
+   * 편집 중인 행사의 원본 DTO(null 이면 등록). PUT 은 전체 치환이므로 저장할 때 원본 위에 편집분만 덮어
+   * 폼에 없는 필드가 지워지지 않게 한다.
    */
   const [editingEvent, setEditingEvent] = useState<EventInfo | null>(null);
   const [isLoadingEvent, setIsLoadingEvent] = useState(false);
@@ -443,7 +422,7 @@ export default function EventManagementClient() {
     }
   };
 
-  // [2026-10-01] 폼에 입력이 있으면 Esc·배경·X 닫기 전에 확인한다(StandardModal 과 같은 보호).
+  // 폼에 입력이 있으면 Esc·배경·X 닫기 전에 확인한다(StandardModal 과 같은 보호).
   const unsavedGuard = useUnsavedCloseGuard({ isOpen: isCreateModalOpen, onClose: () => handleCreateModalOpenChange(false) });
 
   const handleSearchChange = (value: string) => {
@@ -554,7 +533,7 @@ export default function EventManagementClient() {
         const canDeleteRow = canDeleteEventRow(event);
         return (
         <div className="flex items-center justify-end gap-1 pr-4">
-          {/* 수정 경로는 서버·서비스에 이미 있었고 화면만 부르지 않았다(2026-08-28). */}
+          {/* 수정 경로 */}
           <Button
             variant="ghost"
             size="icon"
@@ -624,12 +603,7 @@ export default function EventManagementClient() {
         </Button>
       ) : undefined}
       filter={
-        /*
-          [2026-08-28] 라벨이 '행사 명칭' 이었지만 서버는 명칭과 상세 내용을 함께 찾는다
-          (EventInfoRepository: evntCn LIKE … OR evntNm LIKE …). 제목에 없는 검색어로 행이
-          섞여 나오는 이유를 화면이 말하지 않았고, 라벨은 오히려 '명칭으로 찾는다'고 단정했다.
-          라벨은 **서버가 실제로 검색하는 필드만** 적는다(EventInfoRepository 는 evntNm·evntCn 을 본다).
-        */
+        /* 서버가 실제로 검색하는 필드(EventInfoRepository: evntNm·evntCn)만 라벨에 적는다. */
         <KeywordFilter
           label="행사 명칭 · 상세 내용"
           searchHint="행사 명칭과 상세 내용에서 검색합니다."
@@ -714,16 +688,7 @@ export default function EventManagementClient() {
 
       {/* Creation Modal */}
       <Dialog open={isCreateModalOpen} onOpenChange={(open) => { if (open) handleCreateModalOpenChange(true); else unsavedGuard.requestClose(); }}>
-        {/*
-          [2026-08-28] `overflow-hidden` 단독을 걷어내고 세로 스크롤을 준다.
-
-          종전에는 높이 제한도 스크롤도 없이 넘치는 부분을 **잘라내기만** 했다. 폼이 뷰포트보다
-          길어지면 DialogFooter(제출·취소)가 잘린 영역으로 들어가 **물리적으로 누를 수 없다.**
-          담당자·준비사항 두 필드를 더하자 1280×720 에서 정확히 그 상태가 됐다 — 사용자는
-          다 입력하고도 저장할 방법이 없고, e2e 는 클릭이 영원히 대기하다 죽었다(PR #508 CI).
-
-          잘라내는 것과 스크롤을 주는 것의 차이가 곧 "저장할 수 있는가" 다.
-        */}
+        {/* 폼이 뷰포트보다 길어질 때 DialogFooter 가 잘리지 않도록 세로 스크롤을 허용한다. */}
         <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="max-h-[90vh] overflow-y-auto rounded-lg border-none p-0 shadow-lg">
           <div className="border-b border-border bg-card pb-3 pl-5 pr-10 pt-4">
             <DialogHeader>
@@ -904,12 +869,7 @@ export default function EventManagementClient() {
                   <p {...validation.messageProps('aplyDdlnYmd')} className="text-xs font-bold text-destructive-emphasis" />
                 ) : null}
               </div>
-              {/*
-                [2026-08-28] 담당자·준비사항을 화면에 올린다. 서버 계약에는 있었지만 입력도
-                표시도 없어서, 저장 시 보존만 하고("이 창에서 보이지 않는 값은 그대로
-                유지됩니다") 값이 무엇인지는 제품 어디에서도 볼 수 없었다. 필수는 아니다 —
-                기존 행에 값이 없을 수 있고 서버도 요구하지 않는다.
-              */}
+              {/* 담당자·준비사항은 선택 입력이다(기존 행에 값이 없을 수 있다). */}
               <div className="sm:col-span-2 space-y-2">
                 <Label htmlFor="picNm" className="text-[length:var(--font-size-body)] font-medium text-foreground">
                   담당자

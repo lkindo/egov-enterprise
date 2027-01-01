@@ -23,8 +23,8 @@ export interface AuthorizationHistoryFilters {
 }
 
 /**
- * 쓰기 응답의 그룹 스냅샷을 저장 기준선으로 쓸 수 있는지 확인한다(2026-10-02 S2 — 그룹 생성·수정·권한 저장·복제는
- * 저장 뒤 스냅샷을 돌려준다). 부분·중복 응답이나 다른 그룹의 응답은 기준선으로 쓰지 않는다.
+ * 쓰기 응답의 그룹 스냅샷을 저장 기준선으로 쓸 수 있는지 확인한다(그룹 생성·수정·권한 저장·복제는 저장 뒤
+ * 스냅샷을 돌려준다). 부분·중복 응답이나 다른 그룹의 응답은 기준선으로 쓰지 않는다.
  */
 function requireGroupSnapshot(value: unknown, code: string, verb: string): AuthorizationGroupSnapshot {
   const snapshot = authorizationGroupSnapshotSchema.parse(value);
@@ -45,7 +45,7 @@ class AuthorizationAdminService extends ApiService {
     return value;
   }
   /**
-   * [2026-10-02 D1·D4] 모든 그룹의 전체 권한(AUTHRT_READ). 그룹마다 완결 스냅샷(version 포함)이다 — 메뉴 편집기의 그룹 배정
+   * 모든 그룹의 전체 권한(AUTHRT_READ). 그룹마다 완결 스냅샷(version 포함)이다 — 메뉴 편집기의 그룹 배정
    * 저장은 여기의 version 을 groupVersion 으로 보낸다.
    */
   async getGrantMatrix(config?: AxiosRequestConfig): Promise<AuthorizationGrantMatrix> {
@@ -73,7 +73,7 @@ class AuthorizationAdminService extends ApiService {
       .then((value) => requireGroupSnapshot(value, code, '저장한'));
   }
   /**
-   * [2026-10-02 A6] 그룹 복제(AUTHRT_CREATE + 서비스가 AUTHRT_GRANT 도 요구, 원본에 보호 권한이 있으면 AUTHRT_ASSIGN 도).
+   * 그룹 복제(AUTHRT_CREATE + 서비스가 AUTHRT_GRANT 도 요구, 원본에 보호 권한이 있으면 AUTHRT_ASSIGN 도).
    * 원본(source)의 권한을 새 그룹(body.code)으로 복사하고 구성원은 복사하지 않는다. sourceVersion 이 비면 전송 전에 막는다.
    * 새 그룹의 스냅샷을 돌려준다.
    */
@@ -100,7 +100,7 @@ class AuthorizationAdminService extends ApiService {
     return authorizationGroupMembersPageSchema.parse(await this.executeGenerated(authzGroupMembersOperation, { path: { code }, query: { page, size } }));
   }
   /**
-   * [2026-10-02 D6] 그룹 쪽 구성원 일괄 추가·회수(AUTHRT_ASSIGN + 서비스가 AUTHRT_READ 도 요구). 값은 esntlId 다.
+   * 그룹 쪽 구성원 일괄 추가·회수(AUTHRT_ASSIGN + 서비스가 AUTHRT_READ 도 요구). 값은 esntlId 다.
    * 빈 요청·중복·추가와 회수의 겹침·미완료 요청은 서버 400 과 같은 문구로, 빈 식별자·상한(목록마다 500명)은 한국어 안내로
    * 전송 전에(동기로) 막는다(authorizationGroupMembersRequestSchema). 다른 곳에서 구성원이
    * 바뀌었으면 서버가 사람을 밝혀 409 로 거부한다 — 구성원 목록을 다시 읽어야 한다. 그룹 version 은 바뀌지 않는다.

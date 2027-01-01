@@ -42,8 +42,7 @@ interface CommandItem {
 }
 
 /**
- * 결과를 묶어 그리는 분류 순서. 방향키가 고르는 순서도 이 순서다 — 그리는 순서와 고르는 순서가 다르면 '다음 항목' 이
- * 화면의 다음 항목이 아니게 된다(2026-10-10: 메뉴가 있으면 협업 허브 다음이 맨 아래 로그아웃이었다).
+ * 결과를 묶어 그리는 분류 순서 — 방향키 이동 순서와 일치해야 한다.
  */
 const CATEGORY_ORDER = ['favorites', 'recents', 'menus', 'actions', 'system', 'search'] as const;
 type CommandCategory = (typeof CATEGORY_ORDER)[number];
@@ -83,8 +82,7 @@ export function GlobalCommandCenter() {
         ? t('commandSearchErrorTooLong', { maxLength: SEARCH_URL_STATE.maxLength })
         : t('commandSearchErrorInvalid');
   const [selectedIndex, setSelectedIndex] = useState(0);
-  // [2026-09-26 DIP B5 F2] 검색어가 비었을 때 먼저 보일 즐겨찾기·최근 방문. 메뉴 번호만 들고, 보일 때 지금 볼 수
-  //   있는 메뉴 목록과 맞춰 본다 — 배정이 회수된 메뉴는 기록에 있어도 보이지 않는다.
+  // 검색어가 비었을 때 먼저 보일 즐겨찾기·최근 방문(메뉴 번호만 두고 표시 시 현재 목록과 맞춰 회수된 메뉴를 숨긴다).
   const [recentSnapshot, setRecentSnapshot] = useState<{ userKey?: string; menuNos: number[] }>({ menuNos: [] });
 
   const router = useRouter();
@@ -196,9 +194,8 @@ export function GlobalCommandCenter() {
       ? searchCommands(combined, search, item => t(`commandCategory_${item.category}`))
       : combined;
 
-    // [2026-09-26 DIP V9] 통합 검색 제안은 검색어가 있으면 **항상** 마지막에 둔다. 종전에는 일치하는 메뉴가
-    //   하나도 없을 때만 나와, 메뉴 이름에 걸리는 검색어로는 게시글·임직원을 찾으러 갈 길이 없었다.
-    //   이름도 실제 범위로 말한다 — 통합 검색은 게시글 제목·임직원 성명·메뉴만 찾고 본문은 찾지 않는다.
+    // 통합 검색 제안은 유효한 검색어가 있으면 일치하는 메뉴 여부와 무관하게 항상 마지막에 둔다
+    //   (검색 범위는 ADR-0076 기준 — 게시글 제목·본문, 내 업무·일정·결재·보고, 임직원 성명, 메뉴).
     if (search && !searchQueryError) {
       const globalSearch: CommandItem = {
         id: 'global-search',
@@ -412,8 +409,7 @@ export function GlobalCommandCenter() {
           <div className="p-2 bg-primary/10 rounded-lg text-primary shrink-0">
             <Search size={18} aria-hidden="true" />
           </div>
-          {/* [2026-09-26 DIP V9] 입력은 결과 목록을 조종하는 combobox 다. 방향키로 옮긴 항목을
-              aria-activedescendant 로 보조기술에 알린다 — 종전에는 강조만 바뀌고 무엇이 골라졌는지 말하지 않았다. */}
+          {/* 입력은 결과 목록을 조종하는 combobox 이며 방향키 이동을 aria-activedescendant 로 알린다. */}
           <input
             ref={inputRef}
             role="combobox"

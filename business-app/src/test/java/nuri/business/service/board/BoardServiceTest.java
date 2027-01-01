@@ -1000,8 +1000,7 @@ class BoardServiceTest {
         givenReadablePost(bbsId, pstSn, "writer");
         securityUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of("liker"));
 
-        // 종전에는 비관적 락으로 엔티티를 잡고 필드를 증가시켰다. 유실은 없었지만 저장이 @Version 을
-        // 올려, 인기글 편집자가 아무도 고치지 않았는데 409 를 받았다(조회수와 같은 뿌리).
+        // 추천 수 변경으로 편집 중인 글의 version이 올라가면 안 된다.
         given(boardRepository.incrementLikeCntAtomic(pstSn)).willReturn(1);
         given(boardRepository.findById(pstSn)).willReturn(Optional.of(updated));
 
@@ -1010,6 +1009,11 @@ class BoardServiceTest {
 
         // then
         assertThat(result).isEqualTo(1);
+        // ID가 이미 있어도 INSERT여야 동시에 들어온 중복 추천이 PK 충돌로 드러난다.
+        verify(recommendationRepository).saveAndFlush(assertArg((BoardRecommendation history) -> {
+            assertThat(history.isNew()).isTrue();
+            assertThat(history.getId()).isEqualTo(new BoardRecommendationId(pstSn, "liker"));
+        }));
         verify(boardRepository, times(1)).incrementLikeCntAtomic(pstSn);
     }
 

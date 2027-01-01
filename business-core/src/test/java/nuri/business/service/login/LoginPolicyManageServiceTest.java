@@ -3,6 +3,8 @@ import nuri.foundation.core.exception.CommonErrorCode;
 
 import nuri.foundation.core.exception.BusinessException;
 import nuri.business.domain.login.LoginPolicy;
+import nuri.business.domain.login.LoginPolicyListFilter;
+import nuri.business.domain.login.LoginPolicySearchResult;
 import nuri.business.domain.login.LoginPolicyRepository;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.exception.UserErrorCode;
@@ -22,7 +24,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -37,7 +41,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
-import org.springframework.data.domain.PageRequest;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("LoginPolicyManageService 단위 테스트")
@@ -76,22 +79,30 @@ class LoginPolicyManageServiceTest {
 
     @Test
     @DisplayName("로그인 정책 목록 조회 테스트 - 정책 있음/없음 믹스")
-    void selectLoginPolicyListTest() {
+    void pageIncludesRegisteredAndUnregisteredUsers() {
         BaseSearchDto searchVO = new BaseSearchDto();
         searchVO.setPageIndex(1);
         searchVO.setPageUnit(10);
 
-        nuri.business.domain.login.LoginPolicySearchResult res1 = nuri.business.domain.login.LoginPolicySearchResult.builder()
-                .userId("USER1").userNm("Name1").regYn("Y").build();
-        nuri.business.domain.login.LoginPolicySearchResult res2 = nuri.business.domain.login.LoginPolicySearchResult.builder()
+        var registered = LoginPolicySearchResult.builder()
+                .userId("USER1").userNm("Name1").regYn("Y").lmtYn("Y").otpUseYn("Y")
+                .bgngTm("090000").endTm("180000").version(7).build();
+        var unregistered = LoginPolicySearchResult.builder()
                 .userId("USER2").userNm("Name2").regYn("N").build();
-        
-        given(loginPolicyRepository.searchLoginPolicies(any(), any(), any(Pageable.class))).willReturn(new PageImpl<>(List.of(res1, res2)));
+        given(loginPolicyRepository.searchLoginPolicies(any(), eq(LoginPolicyListFilter.empty()), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(registered, unregistered)));
 
-        List<LoginPolicyDto> result = loginPolicyManageService.selectLoginPolicyList(searchVO);
+        List<LoginPolicyDto> result = loginPolicyManageService
+                .selectLoginPolicyPage(searchVO, LoginPolicyListFilter.empty(), Sort.unsorted()).getContent();
 
         assertEquals(2, result.size());
         assertEquals("Y", result.get(0).getRegYn());
+        assertEquals("Y", result.get(0).getLmtYn());
+        assertEquals("Y", result.get(0).getOtpUseYn());
+        assertEquals("090000", result.get(0).getBgngTm());
+        assertEquals("180000", result.get(0).getEndTm());
+        assertEquals(7, result.get(0).getVersion());
+        assertNull(result.get(1).getVersion());
         assertEquals("N", result.get(1).getRegYn());
     }
 
@@ -792,11 +803,13 @@ class LoginPolicyManageServiceTest {
     @DisplayName("목록 총건수는 저장소의 totalElements 를 그대로 돌려준다")
     void totalCountReflectsRepositoryTotal() {
         BaseSearchDto vo = new BaseSearchDto();
-        given(loginPolicyRepository.searchLoginPolicies(any(), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(), PageRequest.of(0, 1), 42));
+        given(loginPolicyRepository.searchLoginPolicies(any(), eq(LoginPolicyListFilter.empty()), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 42));
 
-        // `replaced int return with 0` 뮤턴트가 여기서 죽는다 — 0 은 "정책 없음" 으로 오독된다.
-        assertEquals(42, loginPolicyManageService.selectLoginPolicyListTotCnt(vo));
+        var page = loginPolicyManageService.selectLoginPolicyPage(vo, LoginPolicyListFilter.empty(), Sort.unsorted());
+        assertEquals(42, page.getTotalElements());
+        verify(loginPolicyRepository).searchLoginPolicies(any(), any(), any(Pageable.class));
+        verifyNoMoreInteractions(loginPolicyRepository);
     }
 
     @Test
@@ -1410,7 +1423,7 @@ class LoginPolicyManageServiceTest {
         given(loginPolicyRepository.searchLoginPolicies(any(), any(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of()));
 
-        loginPolicyManageService.selectLoginPolicyList(vo);
+        loginPolicyManageService.selectLoginPolicyPage(vo, LoginPolicyListFilter.empty(), Sort.unsorted());
 
         org.mockito.ArgumentCaptor<Pageable> captor = org.mockito.ArgumentCaptor.forClass(Pageable.class);
         verify(loginPolicyRepository).searchLoginPolicies(any(), any(), captor.capture());
@@ -1425,8 +1438,8 @@ class LoginPolicyManageServiceTest {
         vo.setPage(2);
         vo.setSize(20);
         vo.setSearchKeyword("kim");
-        var filter = nuri.business.domain.login.LoginPolicyListFilter.of("Y", "N");
-        var sort = org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "userNm");
+        var filter = LoginPolicyListFilter.of("Y", "N");
+        var sort = Sort.by(Sort.Direction.DESC, "userNm");
         given(loginPolicyRepository.searchLoginPolicies(eq("kim"), eq(filter), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of()));
 

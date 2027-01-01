@@ -51,11 +51,9 @@ export function useDeptTree({
     enabled,
     initialData: !deptKeyword ? (initialDepts ?? undefined) : undefined,
     /*
-      [2026-10-07] 응답이 배열이라 전역 목록 규칙(list-query-defaults.ts 의 C1·C2, 페이지 모양 응답에만 적용)이 이 쿼리에
-      닿지 않는다. 그 규칙이 막던 두 일을 여기서 직접 막는다.
-      - C1: 검색어를 바꾸는 동안 이전 트리를 유지한다. 비우면 트리 영역이 깜빡인다.
-      - C2: 검색 조회의 5xx 는 부서 탭의 인라인 오류(다시 시도)로 보인다. 오류 경계로 올리면 허브 전체가
-        교체되고 저장하지 않은 드래그 편집도 함께 사라진다. 검색어가 없는 최초 로드의 승격은 전역 규칙에 맡긴다.
+      응답이 배열이라 전역 목록 규칙(list-query-defaults.ts, 페이지 모양 응답에만 적용)이 닿지 않으므로 직접 지킨다.
+      - 검색어를 바꾸는 동안 이전 트리를 유지해 깜빡임을 막는다.
+      - 검색 조회의 5xx 는 부서 탭 인라인 오류로 처리한다(오류 경계로 올리면 미저장 드래그 편집이 사라진다).
       throwOnError 에 undefined 를 넘기면 전역 기본값을 덮으므로 조건부로만 지정한다.
     */
     placeholderData: (previous, previousQuery) => keepCachedPreviousData(queryClient, previous, previousQuery),
@@ -73,8 +71,6 @@ export function useDeptTree({
 
   /**
    * 드래그 중 투영(projection) — 지금 놓으면 어떤 깊이/부모가 되는지 실시간 계산한다.
-   * 종전에는 onDragEnd 에서만 계산해, 끄는 동안 결과를 알 수 없었고 최상단 이동이나
-   * 부모 전환이 의도대로 됐는지 놓아봐야만 알 수 있었다. (메뉴 관리와 동일한 패턴)
    */
   const deptProjected = useMemo(() => {
     if (!activeDeptId || !overDeptId) return null;
@@ -93,10 +89,9 @@ export function useDeptTree({
     return (deptsData ?? []).filter(Boolean);
   }, [deptsData]);
 
-  // 평탄화는 탭과 무관하게 수행한다. 종전에는 DEPTS 탭 조건이 걸려 있어 USERS 탭의
-  // '부서 이동' 모달이 렌더하는 flattenedDepts 가 언제나 빈 배열이었다.
+  // 평탄화는 탭과 무관하게 수행한다(USERS 탭의 '부서 이동' 모달도 사용한다).
   //
-  // ⚠ [2026-09-22] 렌더 중 파생 패턴은 **변화만** 처리한다. 초기값을 `useState(departments)` 로
+  // 렌더 중 파생 패턴은 **변화만** 처리한다. 초기값을 `useState(departments)` 로
   //   두면 첫 렌더 값과 같아 조건이 한 번도 성립하지 않는데, 이 훅은 `initialDepts`(서버
   //   프리페치 시드)를 initialData 로 쓰므로 **첫 렌더에 이미 데이터가 있다.** 그래서
   //   부서 트리가 빈 채로 렌더됐다(계약 4건 red 로 실측). useEffect 는 마운트 후 무조건
@@ -111,9 +106,7 @@ export function useDeptTree({
   if (departments !== prevDepartments) {
     setPrevDepartments(departments);
     /*
-      [2026-09-26 DIP C5] 저장하지 않은 드래그가 있으면 재조회가 트리를 덮지 않는다. 종전에는 서버 목록으로
-      다시 그려 드래그가 조용히 사라졌는데 '변경됨' 은 남아, 저장을 눌러도 아무것도 바뀌지 않았다.
-      대신 목록이 바뀌었다는 사실을 알리고, 사용자가 저장하거나 변경을 취소하게 한다.
+      저장하지 않은 드래그가 있으면 재조회가 트리를 덮지 않도록 알리고, 사용자가 저장하거나 변경을 취소하게 한다.
     */
     if (hasDeptChanges) {
       setDeptListChangedWhileEditing(true);
@@ -169,9 +162,7 @@ export function useDeptTree({
       // 위치 변경 여부가 아니라 투영 결과를 기준으로 반영한다.
       if (over && deptProjected) {
         /*
-          ⚠ 잡았다 놓기만 해도 '변경됨' 이 되면 안 된다 — 저장 버튼이 켜지지만 바꿀 것이 없다(G10).
-            종전에는 투영이 있다는 사실만 봐서, 가로로 밀지 않고 제자리에 놓아도 켜졌다.
-            자리(순서)나 상위·깊이 중 하나라도 실제로 달라졌을 때만 켠다.
+          자리(순서)나 상위·깊이 중 하나라도 실제로 달라졌을 때만 '변경됨'을 켠다(제자리 드롭 오작동 방지, G10).
         */
         const before = flattenedDepts.find((n) => n.ognzId === active.id);
         const changed =
@@ -206,7 +197,7 @@ export function useDeptTree({
     },
   };
 
-  /** [2026-10-01] 드래그의 키보드 대안 — 상위 부서를 바꾼다. 바뀌었으면 true. 저장은 드래그와 같이 계층 저장이 한다. */
+  /** 드래그의 키보드 대안 — 상위 부서를 바꾼다. 바뀌었으면 true. 저장은 드래그와 같이 계층 저장이 한다. */
   const moveDeptToParent = (ognzId: string, newParentId: string | null): boolean => {
     const next = reparentFlattened(flattenedDepts, ognzId, newParentId);
     if (!next) return false;
@@ -215,7 +206,7 @@ export function useDeptTree({
     return true;
   };
 
-  /** [2026-10-01] 드래그의 키보드 대안 — 같은 상위 아래에서 한 칸 옮긴다. 옮겼으면 true. */
+  /** 드래그의 키보드 대안 — 같은 상위 아래에서 한 칸 옮긴다. 옮겼으면 true. */
   const shiftDept = (ognzId: string, direction: 'up' | 'down'): boolean => {
     const next = shiftFlattened(flattenedDepts, ognzId, direction);
     if (!next) return false;

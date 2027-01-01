@@ -84,8 +84,7 @@ export default function MailHistoryHubClient() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
-  // [2026-10-01] 발송·삭제 버튼은 그 동작의 기능 권한으로 보인다. 이 화면은 조회 권한만으로 이력을 볼 수 있어,
-  //   종전에는 신규 발송·다시 보내기·이력 삭제가 모두 보였고 누른 뒤에야 403 을 만났다. 서버 인가는 그대로 집행된다(H3).
+  // 발송·삭제 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로다, H3).
   const { user } = useAuth();
   const canSendMail = canPermission(user, 'MAIL_SEND');
   const canDeleteMail = canPermission(user, 'MAIL_DELETE');
@@ -116,8 +115,7 @@ export default function MailHistoryHubClient() {
       searchCondition: appliedField,
       ...(resultFilter ? { resultCode: resultFilter } : {}),
     }),
-    // [2026-10-01] 발송은 비동기라 보낸 직후의 이력은 '대기' 다. 대기가 보이면 기한 안에서 다시 읽어 결과를 반영한다 —
-    //   종전에는 새로고침을 눌러야 성공·실패가 보였다.
+    // 발송은 비동기라 보낸 직후 이력이 '대기' 로 보이므로 기한 안에서 다시 읽어 결과를 반영한다.
     refetchInterval: (query) => {
       const list = query.state.data?.list ?? [];
       if (!list.some((mail) => mail.sndngResultCode === MAIL_SEND_RESULT.PENDING)) return false;
@@ -485,8 +483,7 @@ export default function MailHistoryHubClient() {
                         <span className="mt-2 block text-xs tabular-nums text-muted-foreground">
                           {mail.dsptchPerson ? `${mail.dsptchPerson} · ` : ''}{mail.sndngDe}
                         </span>
-                        {/* [2026-09-26 DIP B5 F7] 여러 명에게 보낸 메일은 수신자마다 이력이 한 줄씩 생긴다. 받는 사람을
-                            보이지 않으면 같은 제목·발신자·시각의 줄이 구분되지 않는다. */}
+                        {/* 여러 명에게 보낸 메일은 수신자마다 한 줄씩 생기므로 받는 사람을 표시해 구분한다. */}
                         <span className="mt-1 block break-all text-xs text-muted-foreground">
                           받는 사람 {mail.recptnPerson || '-'}
                         </span>

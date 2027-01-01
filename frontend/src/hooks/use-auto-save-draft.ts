@@ -4,6 +4,7 @@ import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import {
   buildBoardDraftStorageKey,
   boardDraftMemoryStorage,
+  clearSubmittedSuspendedDraft,
   getBoardDraftEpoch,
   purgePersistedBoardDraftStorage,
   type BoardDraftScope,
@@ -165,10 +166,10 @@ export function useAutoSaveDraft(options: AutoSaveOptions) {
 
   // 삭제 (정상 제출 시 호출)
   const clearDraft = useCallback(() => {
-    if (epoch.value !== getBoardDraftEpoch()) return;
-    discardDraft();
+    if (epoch.value === getBoardDraftEpoch()) discardDraft();
+    else if (!fullKey || !clearSubmittedSuspendedDraft(fullKey, epoch.value)) return;
     clearedDataRef.current = JSON.stringify(getDataRef.current());
-  }, [discardDraft, epoch]);
+  }, [discardDraft, epoch, fullKey]);
 
   // fullKey 변경 시 임시저장 상태 동기화
   const [prevFullKey, setPrevFullKey] = useState(fullKey);
