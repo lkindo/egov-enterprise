@@ -141,6 +141,7 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
     expect(markedDaysInMonth(container, '2027-03')).toEqual(['2027-03-05']);
     expect(screen.queryByText('3월 5일 회의')).not.toBeInTheDocument();
     fireEvent.click(within(container.querySelector<HTMLElement>('[role="gridcell"][data-day="2027-03-05"]')!).getByRole('button'));
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ queryKey: ['work-schedules', '202703'] }));
 
     expect(within(screen.getByRole('list', { name: '표시 일정' })).getAllByRole('listitem')
       .map(row => row.textContent)).toEqual(['3월 5일 회의']);
