@@ -5,21 +5,24 @@ import nuri.business.domain.user.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
- * [2026-11-19] 결재 알림을 받을 수 있는 사람 — 계정이 있는 사람만, 정렬·중복 제거·null 제외, 조회는 한 번(esntlId 축).
+ * 결재 알림을 받을 수 있는 사람 — 계정 삭제와 같은 esntlId 오름차순으로 행을 잠그며 계정이 있는 사람만 고른다.
  */
 @ExtendWith(MockitoExtension.class)
 class ApprovalRecipientsTest {
@@ -31,13 +34,18 @@ class ApprovalRecipientsTest {
     private ApprovalRecipients recipients;
 
     @Test
-    @DisplayName("지워진 계정은 빼고, 남은 사람을 정렬해 한 번의 조회로 고른다")
+    @DisplayName("지워진 계정은 빼고, 후보를 esntlId 오름차순으로 잠그며 고른다")
     void keepsOnlyExistingAccountsSortedAndDistinct() {
-        given(userRepository.findAllById(List.of("a", "b", "gone")))
-                .willReturn(List.of(user("b"), user("a")));
+        given(userRepository.findByEsntlIdForUpdate("a")).willReturn(Optional.of(user("a")));
+        given(userRepository.findByEsntlIdForUpdate("b")).willReturn(Optional.of(user("b")));
+        given(userRepository.findByEsntlIdForUpdate("gone")).willReturn(Optional.empty());
 
         assertThat(recipients.existing(Arrays.asList("b", null, "gone", "a", "b"))).containsExactly("a", "b");
-        verify(userRepository).findAllById(List.of("a", "b", "gone"));
+        InOrder order = inOrder(userRepository);
+        order.verify(userRepository).findByEsntlIdForUpdate("a");
+        order.verify(userRepository).findByEsntlIdForUpdate("b");
+        order.verify(userRepository).findByEsntlIdForUpdate("gone");
+        verify(userRepository, never()).findAllById(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -45,10 +53,10 @@ class ApprovalRecipientsTest {
     void emptyCandidatesSkipLookupAndSingleCheckFollowsTheSameRule() {
         assertThat(recipients.existing(Arrays.asList((String) null))).isEmpty();
         assertThat(recipients.exists(null)).isFalse();
-        verify(userRepository, never()).findAllById(any());
+        verify(userRepository, never()).findByEsntlIdForUpdate(anyString());
 
-        given(userRepository.findAllById(List.of("gone"))).willReturn(List.of());
-        given(userRepository.findAllById(List.of("kept"))).willReturn(List.of(user("kept")));
+        given(userRepository.findByEsntlIdForUpdate("gone")).willReturn(Optional.empty());
+        given(userRepository.findByEsntlIdForUpdate("kept")).willReturn(Optional.of(user("kept")));
         assertThat(recipients.exists("gone")).isFalse();
         assertThat(recipients.exists("kept")).isTrue();
     }

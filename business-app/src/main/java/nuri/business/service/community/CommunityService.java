@@ -37,10 +37,14 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -347,6 +351,12 @@ public class CommunityService {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "비활성 상태인 커뮤니티에는 가입할 수 없습니다.");
         }
 
+        // 알림을 쓰기 전에 신청자와 모든 수신자를 esntlId 오름차순으로 함께 잠가 계정 삭제(사용자 → 멤버십)와 순서를 맞춘다.
+        Map<String, String> routesByReceiver = collectApproverRoutes(community, userId);
+        Set<String> usersToLock = new TreeSet<>(routesByReceiver.keySet());
+        usersToLock.add(userId);
+        Set<String> existingUsers = lockExistingUsers(usersToLock);
+
         CommunityUserId id = new CommunityUserId(cmntySn, userId);
         Optional<CommunityUser> existing = communityUserRepository.findByIdForUpdate(id);
         if (existing.isPresent()) {
@@ -357,7 +367,7 @@ public class CommunityService {
                 throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 가입했거나 가입을 신청한 상태입니다.");
             }
             member.requestAgain(today());
-            notifyApprovers(community, userId);
+            publishApproverNotices(community, routesByReceiver, existingUsers);
             return;
         }
 
@@ -370,30 +380,54 @@ public class CommunityService {
                 .build();
 
         communityUserRepository.save(communityUser);
-        notifyApprovers(community, userId);
+        publishApproverNotices(community, routesByReceiver, existingUsers);
     }
 
-    /** 가입 승인 권한자에게 새 신청을 알린다. 신청자 자신은 빼고, 수신자는 상한까지만 둔다. */
-    private void notifyApprovers(Community community, String applicantEsntlId) {
+    /** 가입 승인 권한자와 운영자의 알림 경로를 중복 없이 모은다. 신청자 자신은 빼고, 각각 상한까지만 둔다. */
+    private Map<String, String> collectApproverRoutes(Community community, String applicantEsntlId) {
         // 상한 + 1 만 읽는다 — 신청자 자신이 보유자여도 빼고 나서 상한을 채운다(보유자 전체를 메모리로 올리지 않는다).
         List<String> approvers = userRepository.findActiveEsntlIdsHoldingPermission("COMMUNITY_APPROVE",
                         Limit.of(MAX_APPROVER_NOTICES + 1)).stream()
                 .filter(id -> !id.equals(applicantEsntlId))
                 .limit(MAX_APPROVER_NOTICES)
                 .toList();
+        Map<String, String> routesByReceiver = new TreeMap<>();
+        approvers.forEach(receiver -> routesByReceiver.put(receiver, COMMUNITY_MANAGE_ROUTE));
+        // [GAP-CMTY-001] 그 커뮤니티의 운영자에게도 알린다 — 운영자는 관리 화면이 아니라 커뮤니티 상세의 운영 패널에서 처리한다.
+        //   권한 보유자로 이미 알린 사람과 신청자 자신은 뺀다.
+        String detailRoute = communityDetailRoute(community.getCmntySn());
+        communityUserRepository.findOperatorIds(community.getCmntySn()).stream()
+                .filter(id -> !id.equals(applicantEsntlId) && !routesByReceiver.containsKey(id))
+                .limit(MAX_APPROVER_NOTICES)
+                .forEach(operator -> routesByReceiver.put(operator, detailRoute));
+        return routesByReceiver;
+    }
+
+    /** 정렬된 집합 순으로 사용자 행을 잠그고 실제로 있는 사람만 돌려준다. */
+    private Set<String> lockExistingUsers(Set<String> sortedEsntlIds) {
+        Set<String> existing = new HashSet<>();
+        for (String id : sortedEsntlIds) {
+            if (userRepository.findByEsntlIdForUpdate(id).isPresent()) {
+                existing.add(id);
+            }
+        }
+        return existing;
+    }
+
+    private void publishApproverNotices(Community community, Map<String, String> routesByReceiver,
+                                        Set<String> existingUsers) {
+        if (routesByReceiver.isEmpty()) {
+            return;
+        }
         String title = "커뮤니티 가입 신청이 들어왔습니다";
         String content = communityName(community) + " 에 새 가입 신청이 있습니다.";
         UUID eventId = UUID.randomUUID();
-        approvers.stream().sorted().forEach(receiver -> eventPublisher.publishEvent(
-                new nuri.foundation.core.event.NotificationRequestedEvent(eventId, CommunityNotificationTopics.APPLY, receiver,
-                        title, content, COMMUNITY_MANAGE_ROUTE)));
-        // [GAP-CMTY-001] 그 커뮤니티의 운영자에게도 알린다 — 운영자는 관리 화면이 아니라 커뮤니티 상세의 운영 패널에서 처리한다.
-        //   권한 보유자로 이미 알린 사람과 신청자 자신은 뺀다.
-        communityUserRepository.findOperatorIds(community.getCmntySn()).stream()
-                .filter(id -> !id.equals(applicantEsntlId) && !approvers.contains(id))
-                .limit(MAX_APPROVER_NOTICES)
-                .forEach(operator -> eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(
-                        eventId, CommunityNotificationTopics.APPLY, operator, title, content, communityDetailRoute(community.getCmntySn()))));
+        for (Map.Entry<String, String> entry : routesByReceiver.entrySet()) {
+            if (existingUsers.contains(entry.getKey())) {
+                eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(
+                        eventId, CommunityNotificationTopics.APPLY, entry.getKey(), title, content, entry.getValue()));
+            }
+        }
     }
 
     private static String communityDetailRoute(Long cmntySn) {
@@ -449,6 +483,8 @@ public class CommunityService {
     @Transactional
     public void approveMember(Long cmntySn, String userId) {
         assertOperatorOrPermission(cmntySn, "COMMUNITY_APPROVE");
+        // 계정 삭제(사용자 → 멤버십)와 같은 순서로 사용자 행을 먼저 잠가 교착과 알림 FK 위반을 막는다.
+        boolean applicantExists = userRepository.findByEsntlIdForUpdate(userId).isPresent();
         CommunityUser member = requireMembership(cmntySn, userId);
         if (!member.isRequested()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "가입 신청 상태가 아니어서 승인할 수 없습니다.");
@@ -461,7 +497,9 @@ public class CommunityService {
                     "사용 안 함(폐쇄) 상태인 커뮤니티의 가입 신청은 승인할 수 없습니다. 사용 여부를 '사용'으로 바꾼 뒤 승인하거나 신청을 반려하세요.");
         }
         member.approve();
-        notifyApplicant(cmntySn, userId, true);
+        if (applicantExists) {
+            notifyApplicant(cmntySn, userId, true);
+        }
     }
 
     /**
@@ -471,13 +509,16 @@ public class CommunityService {
     @Transactional
     public void rejectMember(Long cmntySn, String userId) {
         assertOperatorOrPermission(cmntySn, "COMMUNITY_REJECT");
+        boolean applicantExists = userRepository.findByEsntlIdForUpdate(userId).isPresent();
         CommunityUser member = requireMembership(cmntySn, userId);
         if (!member.isRequested()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE,
                     "가입 신청 상태가 아니어서 반려할 수 없습니다. 회원은 탈퇴 처리를 사용하세요.");
         }
         communityUserRepository.delete(member);
-        notifyApplicant(cmntySn, userId, false);
+        if (applicantExists) {
+            notifyApplicant(cmntySn, userId, false);
+        }
     }
 
     /**

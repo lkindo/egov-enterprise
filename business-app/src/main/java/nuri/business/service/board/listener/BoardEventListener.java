@@ -3,7 +3,10 @@ package nuri.business.service.board.listener;
 import nuri.business.domain.board.Board;
 import nuri.business.domain.board.BoardRepository;
 import nuri.business.domain.board.exception.BoardErrorCode;
+import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.board.BoardNotificationTopics;
+import nuri.business.service.user.NotificationReceivers;
+import java.util.List;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.event.PostCommentCountChangedEvent;
 import nuri.foundation.core.event.PostCommentedEvent;
@@ -28,6 +31,7 @@ import org.springframework.util.StringUtils;
 public class BoardEventListener {
 
     private final BoardRepository boardRepository;
+    private final UserRepository userRepository;
 
     /**
      * 알림은 {@code NotificationService} 를 주입하지 않고 foundation 이벤트로 요청한다 —
@@ -74,13 +78,22 @@ public class BoardEventListener {
     @Transactional(propagation = Propagation.MANDATORY)
     public void handlePostCommented(PostCommentedEvent event) {
         Board post = boardRepository.findById(event.pstSn())
-                .filter(found -> event.bbsId().equals(found.getBbsId()))
+                .filter(found -> event.bbsId().equals(found.getBbsId()) && !"N".equals(found.getUseYn()))
                 .orElse(null);
         if (post == null) {
             return;
         }
         String authorEsntlId = post.getUserId();
         if (!StringUtils.hasText(authorEsntlId) || authorEsntlId.equals(event.commenterEsntlId())) {
+            return;
+        }
+        // 계정 삭제와 같은 esntlId 오름차순으로 사용자 행을 먼저 잠가 교착과 알림 FK 위반을 막는다.
+        List<String> userIds = StringUtils.hasText(event.commenterEsntlId())
+                ? List.of(authorEsntlId, event.commenterEsntlId())
+                : List.of(authorEsntlId);
+        NotificationReceivers.LockedUsers locked = new NotificationReceivers(userRepository)
+                .lockInOrder(userIds);
+        if (locked.find(authorEsntlId).isEmpty()) {
             return;
         }
         String commenter = StringUtils.hasText(event.commenterName()) ? event.commenterName() : "누군가";

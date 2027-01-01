@@ -170,18 +170,20 @@ public class CommentService {
      */
     @Transactional
     public Long createComment(String wrterEsntlId, String wrterNm, CommentDto commentDto) {
+        String content = requireContent(commentDto.getAnsCn());
+        // 알림의 사용자 FK 잠금이 게시글·댓글 잠금보다 먼저 오게 해 계정 삭제(사용자 → 게시글)와 순서를 맞춘다.
+        publishCommented(commentDto.getBbsId(), commentDto.getPstSn(), wrterEsntlId, wrterNm);
         Comment comment = Comment.builder()
                 .pstSn(commentDto.getPstSn())
                 .bbsId(commentDto.getBbsId())
                 .wrterId(wrterEsntlId)
                 .wrterNm(wrterNm)
-                .ansCn(requireContent(commentDto.getAnsCn()))
+                .ansCn(content)
                 .useYn("Y")
                 .build();
 
         Long ansSn = commentRepository.save(comment).getAnsSn();
         publishCountDelta(comment.getBbsId(), comment.getPstSn(), 1);
-        publishCommented(comment.getBbsId(), comment.getPstSn(), wrterEsntlId, wrterNm);
         return ansSn;
     }
 
