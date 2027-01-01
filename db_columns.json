@@ -5577,14 +5577,6 @@
   },
   {
     "table_name": "tb_user_info",
-    "column_name": "pswd_hint"
-  },
-  {
-    "table_name": "tb_user_info",
-    "column_name": "pswd_crans"
-  },
-  {
-    "table_name": "tb_user_info",
     "column_name": "chg_pswd_last_dt"
   },
   {

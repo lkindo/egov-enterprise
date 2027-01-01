@@ -35,7 +35,7 @@ refresh_triggers:
 3. `DEC-OPS-375` / OCI 적용 경계: 부서 미배정자의 개인 주관 일정에 적용하는 '부서 공유'(기본조직 묶기)와 일반 관리자의 보호 관리자 기본정보 수정 권한을 유지한다. [ADR-0090](../../docs/02-architecture/decisions/ADR-0090-schedule-ownership.md)의 부서 공식 일정 등록은 실제 소속 부서가 필요하며, 담당 인수 자체로 열람 권한을 얻지 않는다. 공유 OCI DB 마이그레이션은 반드시 백업 후 명시 승인을 받아 적용하고 [적용 로그](../../docs/04-operations/shared-oci-migration-apply-log.md)에 기록한다(DEC 아님).
 4. `DEC-OPS-379`: 이미 적용된 Flyway 마이그레이션/체크섬 사후 변조 및 예약 집행 전 진단에서 나온 미래 시작일·형식 오류 행 임의 보정 금지; 스키마 변경은 Expand–Sync–Redirect–Contract를 따른다.
 5. `GAP-STD-001`: 기승인 `version` 기술 명칭 예외(`DEC-OPS-378`)와 1차 C 유지 승인 항목은 미등록 정정 후보에서 제외하며, 등록 단어 조합만으로 DB 표준 적합 판정을 내리지 않는다.
-6. `GAP-ZDM-001`: Contract waiver의 `expandRelease` 대조는 기록 검증이지 실제 배포·관측 증명이 아니며, 도입 기관은 `V2_127` 한 건 예외(`DEC-OPS-233`)를 승계하지 않는다.
+6. `GAP-ZDM-001`: Contract waiver의 `expandRelease` 대조는 기록 검증이지 실제 배포·관측 증명이 아니며, 도입 기관은 `V2_127`·`V2_204` 개별 예외를 승계하지 않는다.
 7. `DEC-OPS-396`: 모든 날짜·시각은 KST(`Asia/Seoul`), 시간대 없는 컬럼은 한국 벽시계 `LocalDateTime`, 프런트 '오늘'은 브라우저가 아닌 KST다(날짜 경계 변경 시 `TZ=UTC` 교차 확인).
 8. `DEC-OPS-134 ④` / `DEC-OPS-417`: CSV 반출은 수식 시작 글자(`= + - @` 탭·CR) 앞에 `'`를 붙이고 한국 날짜를 쓴다; 화면 문구는 서술 `~니다`·요청 `~해 주세요`/`~하세요`를 쓰고 `~하십시오`를 금지하며(화면 용어 원장 소유자는 저장소 소유자, 승인 표지 임의 변경 금지).
 

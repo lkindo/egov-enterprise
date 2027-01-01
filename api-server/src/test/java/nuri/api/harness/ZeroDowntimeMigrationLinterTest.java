@@ -102,13 +102,7 @@ class ZeroDowntimeMigrationLinterTest {
             "ZDM-2026-0039|api-server/src/main/resources/db/migration/V2_96__contract_institution_times_and_encrypted_rrno.sql|api-server/src/main/resources/db/migration/V2_95__fence_institution_times_and_menu_program_refs.sql",
             "ZDM-2026-0040|api-server/src/main/resources/db/migration/V2_96__contract_institution_times_and_encrypted_rrno.sql|api-server/src/main/resources/db/migration/V2_94__expand_program_keys_and_encrypted_rrno.sql");
 
-    /**
-     * 사용자가 관측 기간 없이 승인한 Contract waiver 다(2026-10-05 — "이번만 내 승인하에 규칙을 무시하고
-     * 진행해"). 템플릿 프로젝트라 선행 Expand 와 같은 릴리스에 싣는다. 운영 중인 도입 기관은 승계하지 않는다.
-     *
-     * <p>정책 완화가 아니라 <b>이름 붙은 한 건의 예외</b>다. {@code id|대상|expandMigration} 조합이 정확히 일치할 때만
-     * 면제한다 — 다른 Contract 는 종전대로 릴리스 기록과 7일 관측을 요구한다. 선행 Expand 의 실재·버전 선후 검사는 그대로다.
-     */
+    // 도입 기관에 승계되지 않는 같은 릴리스 예외. 선행 Expand의 실재와 버전 선후는 항상 검사한다.
     private static final Set<String> USER_APPROVED_SAME_RELEASE_CONTRACTS = Set.of(
             "ZDM-2026-0041|api-server/src/main/resources/db/migration/V2_127__drop_retired_program_ledger_and_personal_page_contents.sql|api-server/src/main/resources/db/migration/V2_126__backfill_menu_routes_from_legacy_program_names.sql",
             "ZDM-2026-0042|api-server/src/main/resources/db/migration/V2_127__drop_retired_program_ledger_and_personal_page_contents.sql|api-server/src/main/resources/db/migration/V2_124__retire_program_permission_grants.sql",
@@ -1030,25 +1024,7 @@ class ZeroDowntimeMigrationLinterTest {
         log.info("모든 Flyway SQL과 ZDM waiver registry가 fail-closed 계약을 준수합니다.");
     }
 
-    /**
-     * Contract 단계 waiver 가 <b>선행 Expand 를 지목했는가</b>를 합성 입력으로 검증한다.
-     *
-     * <p>[왜 합성 입력인가] 실제 레지스트리의 {@code waivers} 는 현재 0건이다. 이 규칙을 실물로
-     * 증명하려면 가짜 waiver 와 그것을 가리키는 SQL marker 를 저장소에 넣어야 하는데, 그러면
-     * 증명하려고 만든 예외가 영구히 남는다. 검증 로직이 순수 함수라 JSON 만으로 green 과 red 를
-     * 모두 보일 수 있다.
-     *
-     * <p><b>[2026-09-12] 픽스처를 저장소의 실제 migration 에서 격리 sandbox 로 옮겼다.</b> 종전에는
-     * {@code V2_16}·{@code V2_13}·{@code V2_18}·{@code V2_10} 을 <b>이름으로</b> 지목했는데, 재사용 base
-     * 투영본은 원본 V2 체인을 검증된 V1 baseline 으로 통째로 교체하므로 그 파일들이 없어 네 판정이
-     * 모두 vacuous 해지고 이 테스트가 red 였다(demo 투영본 실측). 규칙은 저장소 내용과 무관하므로
-     * 임시 디렉터리에 픽스처를 만들어 증명한다 — 본체에서도 투영본에서도 <b>같은 네 판정이 실제로</b>
-     * 실행되며, 역사적 migration 의 개명·삭제에 더 이상 끌려다니지 않는다.
-     *
-     * <p>[무엇이 red 여야 하는가] ① Contract DDL 인데 expandMigration 이 없다 ② 자기 자신을
-     * 지목한다(같은 마이그레이션에서 Expand 와 Contract 를 함께 하는 것) ③ 지목한 Expand 가
-     * 오히려 뒤 버전이다. 셋 다 무중단을 깨는 형태다.
-     */
+    // 재사용 투영본은 V2 체인을 교체하므로 저장소 SQL에 의존하지 않는 격리 픽스처로 검사한다.
     @Test
     @DisplayName("Contract waiver는 선행 Expand 마이그레이션을 지목해야 한다")
     void contractWaiverRequiresPrecedingExpand(@TempDir Path root) throws IOException {
@@ -1687,22 +1663,22 @@ class ZeroDowntimeMigrationLinterTest {
         }
     }
 
-    /**
-     * Contract(축소) waiver 는 <b>선행 Expand 마이그레이션</b>을 지목해야 한다.
-     *
-     * <p>[왜 필요한가] 헌법 제7조는 Expand → Sync → Redirect → Contract 4단계를 예외 없이
-     * 요구한다. 그런데 하네스는 파괴적 DDL 차단과 waiver 메타데이터만 봤기 때문에,
-     * <b>한 파일에서 Expand 와 Contract 를 함께 해도 waiver 만 있으면 통과</b>했다.
-     * 그러면 구버전 애플리케이션이 참조하던 구조가 같은 배포에서 사라져 무중단이 깨진다.
-     *
-     * <p>[무엇을 검사하는가] 버전 순서만 검사한다 — 지목한 Expand 가 실재하고, waiver 대상보다
-     * <b>엄격히 앞선 버전</b>이어야 한다. 같은 파일을 지목하는 자기참조도 막는다.
-     *
-     * <p>[무엇을 검사하지 않는가] 호환 기간(관측 창)과 backfill 완료는 검사하지 않는다 —
-     * 이 저장소에는 release·배포 시점을 나타내는 모델이 없어 "몇 번의 릴리스가 지났는가" 를
-     * 판정할 근거가 없다. 없는 근거로 필드를 만들면 첫 실제 사용에서 맞지 않는다.
-     * 그 축은 GAP-ZDM-001 에 남긴다.
-     */
+    private static final String HINT_CONTRACT = "api-server/src/main/resources/db/migration/V2_204__drop_unused_password_hint_columns.sql";
+    private static final String HINT_EXPAND = "api-server/src/main/resources/db/migration/V2_203__validate_unused_password_hint_fence.sql";
+
+    @Test
+    void immediateHintRemovalRejectsDifferentSql(@TempDir Path root) throws IOException {
+        Path dir = root.resolve(HINT_CONTRACT).getParent();
+        Files.createDirectories(dir);
+        writeFixture(root, HINT_EXPAND, "SELECT 1;");
+        writeFixture(root, HINT_CONTRACT, "ALTER TABLE tb_user_info DROP COLUMN pswd;");
+        var entry = JSON.createObjectNode().put("id", "ZDM-2027-0001").put("expandMigration", HINT_EXPAND);
+        List<String> violations = new ArrayList<>();
+        validateExpandPrecedesContract(root, dir, entry, HINT_CONTRACT, "fixture", LocalDate.now(), violations);
+        assertThat(violations).anyMatch(v -> v.contains("PD-DB-006"));
+    }
+
+    /** 지목한 선행 Expand가 실재하며 엄격히 앞선 버전인지 확인한다. 실제 배포·관측 증거는 운영에서 확인한다. */
     private static void validateExpandPrecedesContract(
             Path repoRoot, Path migrationDir, JsonNode entry, String waivedPath,
             String label, LocalDate today, List<String> violations) {
@@ -1713,6 +1689,17 @@ class ZeroDowntimeMigrationLinterTest {
         } catch (IOException failure) {
             violations.add(label + ": waiver 대상 SQL을 읽지 못했습니다 — " + waivedPath);
             return;
+        }
+        // 첫 줄의 예외 마커는 ALTER 문 전체에 작용하므로, 추가 DROP이나 사전 검사 제거도 차단한다.
+        boolean hintRemoval = HINT_CONTRACT.equals(waivedPath);
+        boolean hintApproval = "ZDM-2027-0001".equals(entry.path("id").asString(""));
+        if (hintRemoval || hintApproval) {
+            if (!hintRemoval || !hintApproval
+                    || !HINT_EXPAND.equals(entry.path("expandMigration").asString(""))
+                    || !"b2cb54a242806bc19fcecedc2ff2bb06081f022c534e45ad243ae8356d334899".equals(sha256(waivedSql))) {
+                violations.add(label + ": PD-DB-006 즉시 제거 승인 범위와 다릅니다.");
+                return;
+            }
         }
         if (!isContractPhaseDdl(waivedSql)) {
             return; // Contract 성격이 아니면 선행 Expand 를 요구하지 않는다.
@@ -1744,23 +1731,13 @@ class ZeroDowntimeMigrationLinterTest {
         } else if (order >= 0) {
             violations.add(label + ": expandMigration은 waiver 대상보다 앞선 버전이어야 합니다 — "
                     + expandPath + " ≥ " + waivedPath);
-        } else {
+        } else if (!hintRemoval) {
             validateExpandReleaseObservation(
                     repoRoot, entry, waivedPath, expandPath, label, today, violations);
         }
     }
 
-    /**
-     * 선행 Expand 가 <b>먼저 배포되고 관측 기간을 지났는지</b>를 기록으로 확인한다.
-     *
-     * <p>[왜 필요한가] 버전 순서 검사는 두 migration 의 선후만 본다. 같은 릴리스에 함께 실으면
-     * 구버전 인스턴스가 살아 있는 동안 구조가 사라지므로 무중단이 깨지는데, 순서 검사만으로는
-     * 그것을 구분할 수 없다.
-     *
-     * <p>[무엇을 증명하고 무엇을 증명하지 않는가] 이 검사는 저장소 안의 릴리스 기록과 날짜를
-     * 대조한다. 실제로 그 릴리스가 운영에 배포됐는지는 운영 증거의 몫이며(GAP-ZDM-001) 여기서
-     * 증명하지 않는다. 기록이 없거나 읽을 수 없으면 통과가 아니라 위반이다.
-     */
+    /** 같은 릴리스의 축소와 관측 기간 미달을 거른다. 실제 구버전 소비 종료는 기록만으로 입증할 수 없다. */
     private static void validateExpandReleaseObservation(
             Path repoRoot, JsonNode entry, String waivedPath, String expandPath,
             String label, LocalDate today, List<String> violations) {
