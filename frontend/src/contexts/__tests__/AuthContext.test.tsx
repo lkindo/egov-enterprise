@@ -14,6 +14,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AUTHORIZATION_CHANGED_EVENT, getAuthorizationRequestEpoch, isSignedOut, markSignedIn } from '@/lib/auth/authorization-state';
 import { pendingApprovalCommits, scheduleApprovalCommit } from '@/app/approvals/approval-undo-queue';
 import { registerBeforeSignOut, registerOnSessionLost } from '@/lib/auth/before-sign-out';
+import { boardDraftMemoryStorage as drafts, buildBoardDraftStorageKey } from '@/lib/drafts/board-draft-storage';
+
+const draftKey = buildBoardDraftStorageKey({ ownerId: 'u1', boardId: 'BBS-1', action: 'create', recordId: 'new' });
 
 const sessionBroadcast = vi.hoisted(() => ({
   handler: null as null | ((message: { type: 'signed-out' } | { type: 'signed-in' }) => void),
@@ -43,6 +46,7 @@ describe('AuthContext', () => {
   let queryClient: QueryClient;
   beforeEach(() => {
     vi.clearAllMocks();
+    drafts.clear();
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     if (typeof window !== 'undefined') {
       window.localStorage.clear();
@@ -276,6 +280,10 @@ describe('AuthContext', () => {
 
   it('로그아웃 시 사용자 세션 정보가 비워져야 함', async () => {
     (authService.logout as any).mockResolvedValue({});
+    vi.mocked(authService.getCurrentUser).mockReset().mockResolvedValueOnce({ id: 'u1', name: 'User', groups: [], permissions: [], authorizationVersion: 'v1' });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user?.id).toBe('u1'));
+    drafts.setItem(draftKey, 'draft');
     localStorage.setItem('egov-board-draft:v2:user-1:BBS-1:create:new', 'draft');
     localStorage.setItem('egov-draft-board_insert_BBS-1', 'legacy');
     localStorage.setItem('autosave_bbs_write', 'legacy');
@@ -284,12 +292,11 @@ describe('AuthContext', () => {
     sessionStorage.setItem('egov.list-session.v1:help-center', JSON.stringify({ keyword: '급여 정정 문의' }));
     sessionStorage.setItem('unrelated-session-preference', 'keep');
 
-    const { result } = renderHook(() => useAuth(), { wrapper });
-
     await act(async () => {
       await result.current.logout();
     });
 
+    expect(drafts.getItem(draftKey)).toBeNull();
     expect(sessionStorage.getItem('egov.list-session.v1:help-center')).toBeNull();
     expect(sessionStorage.getItem('unrelated-session-preference')).toBe('keep');
     sessionStorage.removeItem('unrelated-session-preference');
@@ -557,6 +564,7 @@ describe('AuthContext', () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.user?.id).toBe('u1'));
     queryClient.setQueryData(['private-records'], ['draft-context']);
+    drafts.setItem(draftKey, 'draft');
 
     vi.useFakeTimers();
     try {
@@ -574,6 +582,7 @@ describe('AuthContext', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(TRANSIENT_AUTH_RETRY_DELAYS_MS[1]); });
 
       expect(authService.getCurrentUser).toHaveBeenCalledTimes(4);
+      expect(drafts.getItem(draftKey)).toBe('draft');
       expect(result.current.user?.id).toBe('u1');
       expect(queryClient.getQueryData(['private-records'])).toEqual(['draft-context']);
       await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
@@ -583,18 +592,20 @@ describe('AuthContext', () => {
     }
   });
 
-  it('세션이 끝났다는 답(401)이면 지금처럼 사용자와 조회 캐시를 지운다', async () => {
+  it('세션이 끝났다는 답(401)이면 사용자·조회 캐시와 게시글 초안을 지운다', async () => {
     const signedIn = { id: 'u1', name: 'User', groups: ['USER'], permissions: [], authorizationVersion: 'v1' };
     vi.mocked(authService.getCurrentUser).mockReset().mockResolvedValueOnce(signedIn);
     const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.user?.id).toBe('u1'));
     queryClient.setQueryData(['private-records'], ['previous-account']);
+    drafts.setItem(draftKey, 'draft');
 
     vi.mocked(authService.getCurrentUser).mockRejectedValueOnce({ response: { status: 401 } });
     await act(async () => { await result.current.checkAuth(); });
 
     expect(result.current.user).toBeNull();
     expect(queryClient.getQueryData(['private-records'])).toBeUndefined();
+    expect(drafts.getItem(draftKey)).toBeNull();
   });
 
   it('다른 탭 로그인·권한 변경 신호 뒤의 확인은 답을 받지 못해도 이전 사용자와 캐시를 남기지 않는다', async () => {
@@ -604,6 +615,7 @@ describe('AuthContext', () => {
       const { result, unmount } = renderHook(() => useAuth(), { wrapper });
       await waitFor(() => expect(result.current.user?.id).toBe('u1'));
       queryClient.setQueryData(['private-records'], ['previous-account']);
+      drafts.setItem(draftKey, 'draft');
 
       vi.mocked(authService.getCurrentUser).mockRejectedValueOnce({ response: { status: 503 } });
       await act(async () => {
@@ -613,6 +625,7 @@ describe('AuthContext', () => {
 
       await waitFor(() => expect(result.current.user, signal).toBeNull());
       expect(queryClient.getQueryData(['private-records']), signal).toBeUndefined();
+      expect(drafts.getItem(draftKey), signal).toBeNull();
       unmount();
     }
   });
@@ -814,6 +827,8 @@ describe('AuthContext', () => {
     const { result } = renderHook(() => useAuth(), { wrapper });
     await waitFor(() => expect(result.current.user?.id).toBe('user-a'));
     queryClient.setQueryData(['private-key'], ['a-data']);
+    const previousDraft = buildBoardDraftStorageKey({ ownerId: 'A', boardId: 'BBS-1', action: 'create', recordId: 'new' });
+    drafts.setItem(previousDraft, 'draft');
     const onCancel = vi.fn();
     expect(scheduleApprovalCommit(888, vi.fn().mockResolvedValue(undefined), { onCancel })).toBe(true);
     const epochBefore = getAuthorizationRequestEpoch() ?? 0;
@@ -826,6 +841,7 @@ describe('AuthContext', () => {
     expect((getAuthorizationRequestEpoch() ?? 0) > epochBefore).toBe(true);
     expect(result.current.user).toBeNull();
     expect(queryClient.getQueryData(['private-key'])).toBeUndefined();
+    expect(drafts.getItem(previousDraft)).toBeNull();
     expect(pendingApprovalCommits()).toEqual([]);
     expect(onCancel).toHaveBeenCalledTimes(1);
 
