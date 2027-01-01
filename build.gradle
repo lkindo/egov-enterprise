@@ -304,10 +304,12 @@ subprojects { subproject ->
         outputFormats = ['HTML', 'XML']
         timestampedReports = false
         threads = 4
-        // [운영 패리티] PIT 는 Test 태스크 밖의 자기 JVM 에서 시험을 돌려, 위 Test 태스크의 시간대 고정이 닿지 않는다. 고정이 없던 동안
-        // 변이 시험은 러너 시간대(CI 는 UTC)로 돌았고, JVM 기본 날짜가 한국 날짜보다 하루 늦은 한국 0시~9시에만 오늘 날짜를 읽는
-        // 시험이 "변이 없이도 실패"해 required mutation-test 가 붉었다(2026-11-21 main). Test 태스크와 같은 값으로 고정한다.
+        // PIT 자식 JVM에도 Test 태스크와 같은 시간대를 지정해 날짜 경계에 따른 실패를 막는다.
         jvmArgs.add("-Duser.timezone=${testJvmZone}".toString())
+        // 게시판 범위는 짧게 실행되는 PIT 자식 JVM의 최적화 컴파일 비용을 줄인다.
+        if (subproject.name == 'business-app' && System.getenv('PIT_SCOPE') == 'business-app-board') {
+            jvmArgs.add('-XX:TieredStopAtLevel=1')
+        }
         // 대상 글롭이 잘못되거나 제외 규칙이 전부 삼킨 경우 "분석할 mutation 0건"을 성공으로 보지 않는다.
         failWhenNoMutations = true
 
@@ -356,22 +358,9 @@ subprojects { subproject ->
         // History 플러그인 없이 선택한 스코프의 변이를 매번 재계산한다.
         enableDefaultIncrementalAnalysis = false
 
-        // 백엔드 헌법 제16조 (핵심 서비스 Mutation Score 75% 이상) — 임계값을 헌법 기준과 75% 로 통일
-        //
-        // [2026-08-08 정정] 종전 주석은 "현행은 리포트 전용" 이라고 적혀 있었다. **사실이 아니었다.**
-        //   ci.yml 의 mutation-test 잡은 2026-07-26(커밋 2c756ca84)부터 두 스코프 모두
-        //   STRICT_MUTATION: "true" 를 설정한다 — 즉 CI 에서는 75% 하드게이트가 강제돼 왔다.
-        //   그 상태로 2026-08-08 에 mutation-test 가 required status check 로 등재됐으므로,
-        //   이제 스코어가 75% 아래로 떨어지면 **병합이 막힌다.**
-        //
-        // 정리하면:
-        //   · 로컬(`./gradlew :module:pitest`) — 환경변수 미설정 → threshold 0, 리포트 전용
-        //   · CI(mutation-test 잡)        — STRICT_MUTATION=true → 범위 하한, 미달 시 빌드 파손
-        //
-        // [2026-10-29 ADR-0044] 범위별 하한 — CI 행렬이 범위마다 PIT_MUTATION_THRESHOLD 를 넘긴다. 값의 정본은 gates.json
-        //   QUALITY-BACKEND-MUTATION-SCORE 의 scopeFloors(변이 800개 이상 범위의 실측 −5, 없으면 75)이고 거버넌스 계약이
-        //   행렬 값과 대조한다. 헌법의 75 는 최저선이라 더 낮은 값·빈 값은 75 가 되고, 숫자가 아니면 구성이 실패한다.
-        //   로컬에서 한 범위를 CI 와 같게 돌리려면 STRICT_MUTATION=true 와 그 범위의 PIT_MUTATION_THRESHOLD 를 함께 준다.
+        // STRICT_MUTATION=true일 때만 범위별 하한을 강제한다. 그 밖에는 로컬 리포트용이다.
+        // CI 행렬은 gates.json의 scopeFloors와 일치해야 한다(ADR-0044). 하한이 비거나 낮으면
+        // 헌법 제16조의 75%를 적용하고 숫자가 아닌 값은 구성 단계에서 거부한다.
         mutationThreshold = System.getenv('STRICT_MUTATION') == 'true' ? Math.max(75, (System.getenv('PIT_MUTATION_THRESHOLD') ?: '75') as int) : 0
     }
 

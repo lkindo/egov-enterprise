@@ -350,6 +350,7 @@
           "sourceRun": "./gradlew ${{ matrix.gradle }} --warning-mode fail --console=plain",
           "sourceWorkingDirectory": null,
           "sourceEnv": {
+            "PIT_SCOPE": "${{ matrix.scope }}",
             "PIT_TARGET_CLASSES": "${{ matrix.classes }}",
             "PIT_TARGET_TESTS": "${{ matrix.tests }}",
             "STRICT_MUTATION": "true",

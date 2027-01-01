@@ -1723,8 +1723,6 @@ jobs:
           # tests 는 대상 클래스의 패키지 가운데 시험이 있는 것과 그 밖에서 변이를 잡은 시험 클래스다(ADR-0061 결정 2, 2026-11-19
           # main 44334776860 의 killingTest 실측). 모듈 시험 전체를 돌던 커버리지 단계를 줄인다. 밖의 시험이 새로 잡는 변이는 세지
           # 않으므로 점수는 낮아지는 쪽으로만 움직인다 — 하한에 닿으면 그 시험을 여기에 더한다(하한을 내리지 않는다).
-          # 종전 단일 business-app 범위는 1,279 mutations, 14분 12초였다. 현재 report를
-          # 겹침 없는 세 모집단으로 나누고 각 모집단에 75%를 따로 적용해 gate를 강화한다.
           - scope: business-app-board
             gradle: ":business-app:pitest"
             classes: "nuri.business.domain.board.*,nuri.business.service.board.*,nuri.business.service.comment.*"
@@ -1910,6 +1908,7 @@ jobs:
       - name: Mutation Test (${{ matrix.scope }})
         run: ./gradlew ${{ matrix.gradle }} --warning-mode fail --console=plain
         env:
+          PIT_SCOPE: ${{ matrix.scope }}
           PIT_TARGET_CLASSES: ${{ matrix.classes }}
           PIT_TARGET_TESTS: ${{ matrix.tests }}
           STRICT_MUTATION: "true"
