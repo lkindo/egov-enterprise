@@ -412,7 +412,7 @@ echo -e "${GREEN}API, frontend and edge are healthy on the verified release imag
 
 # 배포와 독립된 관측이다. 조회 실패나 예상 밖 출력은 원문을 남기지 않고 미확인으로 표시한다.
 if [[ $DEPLOY_DB_MODE_EFFECTIVE == bundled && $DB_URL == jdbc:postgresql:* ]]; then
-    if summary=$(docker compose "${COMPOSE_FILES[@]}" exec -T db sh -c \
+    if summary=$(timeout -k 2s 10s docker compose "${COMPOSE_FILES[@]}" exec -T db sh -c \
         'exec psql -XqAtw -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' 2>/dev/null <<'SQL'
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '3s';

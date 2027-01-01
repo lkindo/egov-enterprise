@@ -23,7 +23,7 @@ export function deployment(job, run, log) {
 
 export function draft(before, after, files, tags) {
   if (before.time >= after.time || before.sha === after.sha) throw new Error('서로 다른 배포를 시간순으로 지정하세요.');
-  if (!files.length || files.some(name => !/^V[0-9._]+__[\w.-]+\.sql$/.test(name))) {
+  if (!files.length || files.some(name => !/^V\d+(?:[._]\d+)*__[\w.-]+\.sql$/.test(name))) {
     throw new Error('추가된 버전 마이그레이션 목록을 확인하세요.');
   }
   const list = files.join(', ');
@@ -31,10 +31,15 @@ export function draft(before, after, files, tags) {
   const lines = ['검토용 초안 — 두 배포의 연속 여부는 검사하지 않습니다. 중간 배포가 없는지, DB 최초 적용과 관측 완료 여부를 별도로 확인하세요.', before.sha + ' → ' + after.sha, after.time + ' ' + after.url];
   lines.push('Flyway (public) ' + (after.database ?? '미확인'));
   const versions = tags.filter(tag => /^v\d+\.\d+\.\d+$/.test(tag));
-  if (versions.length === 1) {
-    lines.push(['', versions[0], after.time.slice(0, 10), 'production', list, evidence, ''].join(' | ').trim());
-  } else {
+  const latest = files.map(name => name.split('__')[0].slice(1).replaceAll('_', '.'))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
+  if (versions.length !== 1) {
     lines.push('배포 커밋의 릴리스 태그가 없거나 여러 개여서 표 행을 보류합니다. 후보 파일: ' + list);
+  } else if (!after.database?.startsWith('latest=' + latest + ' ') ||
+      !after.database.endsWith(' failed=0 unvalidated_checks=0')) {
+    lines.push('최신 버전 일치·실패 0건·미검증 CHECK 0건을 확인하지 못해 표 행을 보류합니다. 후보 파일: ' + list);
+  } else {
+    lines.push(['', versions[0], after.time.slice(0, 10), 'production', list, evidence, ''].join(' | ').trim());
   }
   return lines.join('\n');
 }
