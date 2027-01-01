@@ -306,8 +306,9 @@ subprojects { subproject ->
         threads = 4
         // PIT 자식 JVM에도 Test 태스크와 같은 시간대를 지정해 날짜 경계에 따른 실패를 막는다.
         jvmArgs.add("-Duser.timezone=${testJvmZone}".toString())
-        // 게시판 범위는 짧게 실행되는 PIT 자식 JVM의 최적화 컴파일 비용을 줄인다.
-        if (subproject.name == 'business-app' && System.getenv('PIT_SCOPE') == 'business-app-board') {
+        // 변이 실행 단위가 많은 세 범위에서 짧게 실행되는 자식 JVM의 최적화 컴파일 비용을 줄인다.
+        if (subproject.name == 'business-app' && System.getenv('PIT_SCOPE') in [
+                'business-app-board', 'business-app-delivery-operation', 'business-app-workflow']) {
             jvmArgs.add('-XX:TieredStopAtLevel=1')
         }
         // 대상 글롭이 잘못되거나 제외 규칙이 전부 삼킨 경우 "분석할 mutation 0건"을 성공으로 보지 않는다.

@@ -11,7 +11,7 @@
 | 엔진·플러그인 | PIT 엔진 `1.25.9` 명시 고정, 루트 Gradle 플러그인 `1.19.0`, JUnit 5 플러그인 `1.2.1`; 하위 Java 모듈에 공통 적용 |
 | 대상 | `PIT_TARGET_CLASSES`·`PIT_TARGET_TESTS`의 쉼표 구분 클래스명 glob. 미설정 시 각각 `nuri.*` |
 | CI | 제품 스코프(`mutation-scope`, 설문·참여·사용자/조직 셋과 업무 홈·홍보·관측 둘 추가)와 이관 도구 스코프(`mutation-scope-migration`, ADR-0029 L3a-1·L3a-2·L3b·L3c·L3d·L3e)를 병렬 실행하고 안정 required context `mutation-test`가 두 잡을 집계. 스코프 목록은 [ci.yml](../../.github/workflows/ci.yml)의 두 잡 행렬이 정본이고, [gate registry](../../config/governance/gates.json)는 읽을 소스 잡(`sourceJobIds`)만 정한다 |
-| JVM | 제품 CI가 전달한 `PIT_SCOPE`가 `business-app-board`일 때만 `business-app`의 PIT 자식 JVM에 `-XX:TieredStopAtLevel=1`을 적용한다. 로컬에서 CI와 같은 조건을 재현할 때는 [실행 예시](../03-guides/cicd-pipeline.md)에 따라 범위 이름도 지정한다. |
+| JVM | 제품 CI의 `PIT_SCOPE`가 `business-app-board`·`business-app-delivery-operation`·`business-app-workflow` 중 하나일 때만 `business-app`의 PIT 자식 JVM에 `-XX:TieredStopAtLevel=1`을 적용한다. 로컬에서 CI와 같은 조건을 재현할 때는 [실행 예시](../03-guides/cicd-pipeline.md)에 따라 범위 이름도 지정한다. |
 | 하한 | `STRICT_MUTATION=true`일 때 범위 하한(`PIT_MUTATION_THRESHOLD`, 없거나 75 미만이면 75), 미설정 로컬 실행은 threshold 0의 리포트 모드. `CI=true`만으로 활성화되지 않음. 범위 하한의 정본은 gate registry `QUALITY-BACKEND-MUTATION-SCORE` 의 `scopeFloors`(변이 800개 이상 범위는 실측 −5)이고 CI matrix 의 `threshold` 가 같은 값을 넘긴다([ADR-0044](decisions/ADR-0044-ci-tuning-values-and-pit-scope-floors.md)) |
 | 빈 모집단 | `failWhenNoMutations = true`이므로 대상 오타·과도한 제외로 mutation이 0건이면 로컬도 실패 |
 | 결과 | 모듈별 `build/reports/pitest`의 HTML/XML; 정확한 하위 경로는 해당 실행 출력 확인 |
