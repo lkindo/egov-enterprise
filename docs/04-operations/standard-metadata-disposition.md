@@ -28,7 +28,7 @@ PostgreSQL 17에서 Flyway 파일별 트랜잭션(`group=false`)으로 검증했
 
 ### 비밀번호 힌트·정답 폐기 (PD-DB-006)
 
-2026-12-31 승인한 쓰기 차단(`V2_202`·`V2_203`)에 이어 2027-01-01 사용자가 `tb_user_info.pswd_hint`·`pswd_crans` 두 컬럼의 즉시 제거를 승인했다. [ZDM-2027-0001](../../config/governance/zdm-waivers.json)은 공유 개발 DB와 샘플 운영의 [V2_204](../../api-server/src/main/resources/db/migration/V2_204__drop_unused_password_hint_columns.sql)에 한해 태그 기록·7일 관측을 면제한다. [샘플 운영의 선행 배포](https://github.com/lkindo/egov-enterprise/actions/runs/53124623604/job/164511516826)에서 2.203을 확인했다. 도입 기관은 이 예외를 승계하지 않는다. 구버전 앱·외부 이관이 두 컬럼을 참조하면 먼저 중지하거나 수정한다.
+2026-12-31 승인한 쓰기 차단(`V2_202`·`V2_203`)에 이어 2027-01-01 사용자가 `tb_user_info.pswd_hint`·`pswd_crans` 두 컬럼의 즉시 제거를 승인했다. [ZDM-2027-0001](../../config/governance/zdm-waivers.json)은 공유 개발 DB와 샘플 운영의 [V2_204](../../api-server/src/main/resources/db/migration/V2_204__drop_unused_password_hint_columns.sql)에 한해 태그 기록·7일 관측을 면제한다. [샘플 운영의 선행 배포](https://github.com/lkindo/egov-enterprise/actions/runs/53124623604/job/164511516826)에서 2.203을, [자동 배포 결과](https://github.com/lkindo/egov-enterprise/actions/runs/53136212778/job/164547378447)에서 2.204와 실패 이력·미검증 CHECK 0건을 확인했다. 도입 기관은 이 예외를 승계하지 않는다. 구버전 앱·외부 이관이 두 컬럼을 참조하면 먼저 중지하거나 수정한다.
 
 1. **적용 전** DB를 백업하고 다음 결과가 모두 0인지 확인한다. 값이 남으면 중단하고 별도 승인 없이 비우지 않는다. 과거 백업에는 값이 남아 있을 수 있다.
 
