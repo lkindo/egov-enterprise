@@ -173,7 +173,7 @@ main push·수동 실행·이벤트 미상과 `ci.pr` 이 없는 profile은 두 
 PR 의 운영 계약이 매번 대조한다. `ci.main` 은 두 layout 전부여야 하며, PR 에서 빼면서 적지 않거나 하나로 줄이면 스키마와
 분류기가 멈춘다. PR 에서 고른 시작 구성이 모두 PR 제외면 재사용 검증을 고르지 않는다(빈 matrix 를 넘기지 않는다). PR이 놓친 layout 고유 회귀는 병합 뒤 main이 붉은 동안만 보이므로,
 생성기를 크게 바꾸는 PR은 병합 전에 `gh workflow run ci.yml --ref <브랜치>`로 전수를 한 번 받는다.
-core가 선택되면 `reusable-custom`은 분류 직후 단일 모듈과 멀티 모듈 기본 구성, 단일 모듈 결재·설문 런타임 구성을 독립적으로 검증한다. 세 조합 모두 성공해야 하며 결과물은 조합별로 보관한다. profile은 frontend production 완료 뒤 함께 입장한다. 문서 전용 변경은 둘 다 명시적으로 skip하며 실패·취소·예상 밖 skip은 `backend-build`의 독립
+core가 선택되면 `reusable-custom`은 분류 직후 단일 모듈과 멀티 모듈 기본 구성, 단일 모듈 결재·설문 런타임 구성을 독립적으로 검증한다. main과 러너를 나눠 쓰므로 PR에서만 동시 실행을 두 조합으로 제한한다. 세 조합 모두 성공해야 하며 결과물은 조합별로 보관한다. profile은 frontend production 완료 뒤 함께 입장한다. 문서 전용 변경은 둘 다 명시적으로 skip하며 실패·취소·예상 밖 skip은 `backend-build`의 독립
 집계에서 통과하지 않는다. 원본 제품 회귀 테스트는 기존 실행 경로에 남는다.
 
 PostgreSQL 외 DB 는 `reusable-vendor` 가 본다. [원장](../../config/db-vendors.json)의 `ci: true` 벤더(2026-11-21 인증 중단 뒤로는 없다 — [중단과 재개](../04-operations/vendor-rerecord-batch.md#인증-중단과-재개))로 대표 구성을 생성해 전체 검증을 돌리고 `backend-build` 에 집계한다.
@@ -449,7 +449,7 @@ dependencyCheck {
 - **위치**: GitHub Actions 캐시 + 로컬 `.gradle`
 - **구성**: `setup-gradle`은 검토 핀 원장(`REVIEWED_ACTION_PINS`, [필수 체크 계약](../../scripts/required-checks-contract.mjs))의 커밋과 `cache-provider: basic`을 명시한다. 캐시 제공 방식 변경은 테스트 생략 승인이 아니며 Gradle task 입력과 필수 실패 판정은 유지한다.
 - **저장 책임**: upstream CI는 backend 하나만 저장하고, backend가 명시적으로 false인 이관 전용 실행에서만 migration이 저장한다. 재사용·PIT·별도 이관 점검·의존성 감사·릴리스·재사용 생성물 야간 시험은 읽기 전용이다. 생성된 독립 제품은 자체 단일 writer를 유지한다. 캐시 miss에 따른 다운로드는 정상 동작이며 실패 경고를 숨기지 않는다. 읽기 전용 PIT 잡이 받는 외부 의존성(PIT 런처·컴파일·시험·testFixtures 컴파일 classpath)은 그 실행의 writer(backend-scope, 이관 전용 실행이면 migration-test-scope 0번 샤드)가 `resolvePitDependencies` 로 받아 둔다(2026-10-24, Maven Central 429·403 대응 — 해석만 하고 재시도하지 않는다). 새 키는 첫 writer 가 저장한 뒤 다시 저장되지 않으므로 두 writer 가 모두 받는다. 이관 전용 실행의 0번 샤드는 온라인 모듈의 의존성까지 받으므로, 원격 일시 장애(429·403)면 그 샤드를 거쳐 required `backend-build` 가 붉을 수 있다 — 실패한 잡만 다시 돌린다.
-- **키·입력** — `setup-gradle`의 basic 캐시는 Gradle 빌드 파일 등 입력 해시가 같은 키를 복원한다. 같은 키는 다시 저장하지 않으므로 저장 내용을 바꾸려면 빌드 입력 변경으로 새 키가 필요하다. [CI](../../.github/workflows/ci.yml)의 [Gradle 준비 액션](../../.github/actions/prepare-gradle/action.yml)은 Linux x64 잡에서 `setup-gradle` 뒤에도 `caches`와 `wrapper`가 모두 없으면 같은 플랫폼의 이전 키로 한 번 더 조회한다. 두 경로의 순서와 절대 경로가 basic의 캐시 버전과 맞아야 하므로 핀을 올릴 때 함께 대조한다.
+- **키·입력** — `setup-gradle`의 basic 캐시는 Gradle 빌드 파일 등 입력 해시가 같은 키를 복원한다. 같은 키는 다시 저장하지 않으므로 저장 내용을 바꾸려면 빌드 입력 변경으로 새 키가 필요하다. [CI](../../.github/workflows/ci.yml)의 [Gradle 준비 액션](../../.github/actions/prepare-gradle/action.yml)은 Linux x64에서 `caches`와 `wrapper`가 모두 없으면 같은 플랫폼의 이전 키를 조회한다. 일반 빌드는 `setup-gradle` 뒤에, main push의 Java CodeQL은 `setup-gradle` 없이 이 경로만 사용한다. 두 경로의 순서와 절대 경로가 basic의 캐시 버전과 맞아야 하므로 핀을 올릴 때 함께 대조한다.
 - 이전 키에서 복원한 내용은 임시 디렉터리로 옮긴다. 복원에 성공한 경우에만 [Gradle 의존성](https://docs.gradle.org/current/userguide/dependency_caching.html#sec:cache-copy) 중 `modules-2`를 다시 사용하며 잠금 파일, `gc.properties`, 배포본과 빌드 결과는 넘기지 않는다. 사용하지 않는 의존성의 누적을 막기 위해 이전 키의 `modules-2`가 512 MiB를 넘거나 두 키가 모두 없으면 정상 다운로드한다. 새 키 저장은 기존 writer가 맡는다.
 - **OpenAPI 경로**는 API 문서를 내보내는 시험(다중 모듈의 `:api-server:test`, 단일 모듈의 `:test`)에만 `-Dopenapi.export.path`로 전달한다. main의 캐시 우회 검사 뒤 다른 입력이 같으면 같은 잡의 온라인 빌드에서 `:foundation:test`는 `UP-TO-DATE`가 된다.
 - **효과 확인**: 캐시 hit 여부와 실행 시간은 대상 workflow run에서 확인한다. 과거 측정치를 현재 성능 보장으로 사용하지 않는다.
@@ -652,7 +652,7 @@ export NVD_API_KEY=your-key
 
 ## 시큐어코딩 정적 분석 (SAST)
 
-[`sast-policy.json`](../../config/security/sast-policy.json)이 CodeQL 버전·보안 점수 임계값·언어를 정의한다. Java는 5개 모듈의 production `compileJava`를 캐시 없이 추적하여 Lombok 생성 코드까지 분석한다. JavaScript/TypeScript는 [`codeql.yml`](../../config/security/codeql.yml)의 프론트엔드·운영 스크립트와 로컬 작업공간(`tools/migration-workspace`·`tools/requirements-workspace`·`tools/project-composer`) 경로를 분석한다. `security-extended`는 기본 보안 쿼리와 추가 보안 쿼리를 포함한다([GitHub 공식 설명](https://docs.github.com/en/code-security/reference/code-scanning/workflow-configuration-options)).
+[`sast-policy.json`](../../config/security/sast-policy.json)이 CodeQL 버전·보안 점수 임계값·언어를 정의한다. Java는 PR 캐시가 보안 분석에 쓰이지 않도록 main push에서만 첫 Gradle 호출 전에 [의존성 모듈을 복원](#gradle-캐싱)한다. 필요한 의존성이 없으면 예열 때 내려받는다. CodeQL은 5개 모듈의 production `compileJava`를 빌드 캐시 없이 다시 실행해 Lombok 생성 코드까지 분석한다. JavaScript/TypeScript는 [`codeql.yml`](../../config/security/codeql.yml)의 프론트엔드·운영 스크립트와 로컬 작업공간(`tools/migration-workspace`·`tools/requirements-workspace`·`tools/project-composer`) 경로를 분석한다. `security-extended`는 기본 보안 쿼리와 추가 보안 쿼리를 포함한다([GitHub 공식 설명](https://docs.github.com/en/code-security/reference/code-scanning/workflow-configuration-options)).
 
 - PR과 main/master push의 코드·설정 변경에서는 두 언어의 전체 대상 소스를 분석하며, 명시적인 문서 전용 변경만 생략한다. 이관만 바뀌어도 양언어 분석을 유지한다. 분류 실패·언어 누락·분석 실패는 통과로 처리하지 않는다.
 - 보안 점수 7.0 이상(High/Critical)은 기존·신규 여부와 관계없이 실패시킨다. 예외는 [승인 목록](../04-operations/sast-findings-review.md)에 정확한 위치·fingerprint·소스/방어 해시·만료일로 묶인 탐지뿐이다(2026-10-21 부터 목록은 비어 있다). 그 미만의 탐지도 리포트에 남긴다. 리포트 누락·잘못된 버전·빈 쿼리 집합·실행 오류·예외 건수 불일치는 별도 오류로 실패한다.
