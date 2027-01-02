@@ -3,6 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureQueued } from './heavy-run-queue.mjs';
 import { createComposerEngine } from './project-composer.mjs';
 import { normalizeBackendLayout } from './reusable-layout.mjs';
 import { reusableRuntimePlan, verifyReusableRuntime } from './reusable-runtime-scenarios.mjs';
@@ -20,10 +21,7 @@ export function parseComposerVerificationArgs(args) {
   return { layout, vendor: args[3] };
 }
 
-/**
- * 벤더 실행은 대표 E2E·증거와 같은 시작 구성을 쓴다. 인증 입력은 모든 기능의 엔티티·마이그레이션이라 일부 기능 구성으로는 바뀐 입력을 돌리지 못한다.
- * 어떤 구성을 도는지는 시험 원장이 정한다.
- */
+/** 벤더 실행은 시험 원장의 대표 E2E 시작 구성을 쓴다(인증 입력은 모든 기능의 엔티티·마이그레이션이다). */
 export function composerVerificationRecipe({ layout, vendor, runtime, sourceRef, preset }) {
   const selection = vendor ? { preset } : { domains: runtime ? reusableRuntimePlan(runtime).domains
     : layout === 'multi-module' ? ['mail', 'schedule'] : ['board', 'survey'] };
@@ -33,6 +31,7 @@ export function composerVerificationRecipe({ layout, vendor, runtime, sourceRef,
 }
 
 async function main(args) {
+  ensureQueued('composer-verify');
   const options = parseComposerVerificationArgs(args);
   const { layout, vendor, runtime } = options;
   const { preset } = JSON.parse(readFileSync(resolve(import.meta.dirname, '../config/governance/vendor-test-ledger.json'), 'utf8')).representativeE2e;

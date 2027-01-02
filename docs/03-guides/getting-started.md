@@ -158,7 +158,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | `ALGORITHM_KEY` | PII(주민번호 등) 암복호화 마스터키 | **운영 필수**, 로테이션 시 재암호화 선행 |
 | `OLD_ALGORITHM_KEY` | PII 키 회전 중 구키 복호화 폴백 | 평상시 미설정, 회전 창에서만 임시 주입 후 폐기 |
 | `RRNO_ACTIVE_KEY_ID` / `RRNO_KEYS_JSON` | 주민등록번호를 암호화하는 키링(AES-256-GCM) | 운영 오버레이 필수 — 둘 중 하나만 있거나 활성 키가 키링에 없으면 기동하지 않는다. 형식·교체는 [키 교체 런북 7절](../04-operations/crypto-key-rotation.md) |
-| `ADMIN_INITIAL_PASSWORD` | 최초 기동에서 관리자 비밀번호를 정한다 | 운영 오버레이와 `deploy.sh` 는 배포할 때마다 이 값이 없으면 기동 전에 중단한다 |
+| `ADMIN_INITIAL_PASSWORD` | 최초 기동에서 관리자 비밀번호를 정한다 | 운영 오버레이와 `deploy.sh` 는 배포할 때마다 이 값이 없으면 기동 전에 중단하며, 앱 최초 설정 때 `AdminPasswordProvisioner` 가 추측 가능한 비밀번호도 `PasswordPolicy.assertNotGuessable` 로 거부한다(이미 설정된 뒤에는 무시) |
 | `MAIL_HOST` | SMTP 서버 | 없으면 메일이 로그로만 남으므로 운영 오버레이가 기동을 거부한다 |
 | `CORS_ORIGIN_1` | 운영 CORS 허용 기본 오리진 | 운영 오버레이(`:?`), `deploy.sh`, `application-prod.yml`·`ProdRequiredPropertiesGuard` 가 누락·공백·`*` 를 차단한다(`CORS_ORIGIN_2` 는 선택) |
 | `MFA_ACTIVE_KEY_ID` / `MFA_KEYS_JSON` | 보호계정 MFA 비밀을 암호화하는 키링 | 운영 오버레이 기본값(`MFA_REQUIRE_PROTECTED=true`)에서 필수 — 준비 절차는 [MFA 운영](../04-operations/mfa-operations.md#키-회전백업운영-적용) |
@@ -266,7 +266,7 @@ public class ProductApiController {
     @Operation(summary = "상품 목록 조회")
     @GetMapping
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.ProductApiController#getProducts')")
-    public ResponseEntity<ApiResponse<PageResponse<ProductDto>>> getProducts(
+    public ResponseEntity<ApiResponse<PageResponse<ProductResponse>>> getProducts(
             @RequestParam(required = false) String keyword,
             @PageableDefault(size = 10) Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -279,9 +279,9 @@ public class ProductApiController {
     @PostMapping
     public ResponseEntity<ApiResponse<String>> createProduct(
             @LoginUser CustomUserDetails userDetails,           // 로그인 주체 주입
-            @Valid @RequestBody ProductDto dto) {
+            @Valid @RequestBody ProductCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(
-                productService.createProduct(userDetails.getEsntlId(), dto)));
+                productService.createProduct(userDetails.getEsntlId(), request)));
     }
 }
 ```
@@ -291,10 +291,11 @@ public class ProductApiController {
 | 응답은 **항상** `ResponseEntity<ApiResponse<T>>` | `nuri.foundation.core.response.ApiResponse` — `ApiResponse.success(data)` | BE 헌법 제6조 |
 | 생성(`POST`) 응답은 `201 Created` | `@ResponseStatus(HttpStatus.CREATED)` + `ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(...))` | BE 헌법 제6조 |
 | 페이징 응답은 `PageResponse.of(page)` 로 감싼다 | `nuri.foundation.core.response.PageResponse` | BE 헌법 제6조 |
+| 클라이언트 정렬 허용 시 `@SortableBy` 명시 | [`nuri.api.support.SortableBy`](../../api-server/src/main/java/nuri/api/support/SortableBy.java) — 미선언 시 `sort` 요청을 400 으로 거부(걷어 내며 무시하려면 `@UnsortedPageable`) | — |
 | Entity 를 반환하지 않는다 (DTO 전용) | `ArchitectureTest.controller_should_not_depend_on_entity`(ArchUnit) | BE 헌법 제3조 |
 | 비공개 읽기·쓰기에 명시적 인가 경계 필수 | `@PreAuthorize("@permissionPolicy.allowed(authentication, '정규클래스#메서드')")`와 원장의 정확한 기능 코드 | BE 헌법 제8조 1항 |
 | 로그인 주체는 `@LoginUser CustomUserDetails` 로 받는다 | `nuri.business.security.annotation.LoginUser` | — |
-| 요청 본문 검증은 `@Valid @RequestBody` | jakarta validation | — |
+| 요청 본문 검증은 `@Valid @RequestBody` | jakarta validation (`ProductCreateRequest`·`ProductUpdateRequest`·`ProductResponse` record 분리) | — |
 
 > `SecurityAuthAnnotationLinterTest`는 실제 MVC method/path/handler 전체 집합과 검토된 `operationBindings`, 각 handler의 정확한 가드를 대조한다. 등록된 서비스 가드의 기능 코드와 helper 인자도 검사한다. `SecurePathsDeclarationSyncLinterTest`는 카탈로그·런타임 생성물과 실제 필터 연결을 확인한다. 검사 범위나 최소 커버리지를 줄여 새 경로를 통과시키지 않는다.
 >
@@ -311,14 +312,14 @@ public class ProductService extends BaseAbstractService {
     private final ProductRepository productRepository;
     private final ProductMapper productMapper;  // MapStruct
 
-    public ProductDto getProduct(String id) {
+    public ProductResponse getProduct(String id) {
         return productRepository.findById(id)
-                .map(productMapper::toDto)
+                .map(productMapper::toResponse)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
     @Transactional                              // 쓰기 메서드만 오버라이드
-    public String createProduct(String userId, ProductDto dto) {
+    public String createProduct(String userId, ProductCreateRequest request) {
         // 신규 @Entity 의 단일 PK 는 JPA 관리 생성(@GeneratedValue: SEQUENCE/IDENTITY/UUID)을 사용한다(DB 헌법 제5조 5항).
         // IdGenerationUtil 은 이미 영속된 레거시 수동 문자열 PK(@GeneratedValue 없음)에서만 쓰며, 접두사+길이 합이 컬럼 상한 이하여야 한다.
         String id = IdGenerationUtil.generateUniqueId("PROD_", 15, productRepository::existsById);
@@ -327,11 +328,11 @@ public class ProductService extends BaseAbstractService {
     }
 
     @Transactional
-    public void updateProduct(String id, ProductDto dto) {
+    public void updateProduct(String id, ProductUpdateRequest request) {
         Product entity = productRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "PRODUCT_UPDATE_ALL");   // IDOR 방어(서비스 계층 재검증)
-        entity.update(dto.getTitle() /* ... */);                   // 더티 체킹 — save() 재호출 불필요
+        entity.update(request.title() /* ... */);                   // 더티 체킹 — save() 재호출 불필요
     }
 }
 ```

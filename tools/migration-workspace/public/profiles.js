@@ -7,6 +7,7 @@ import {
   buildProfilePayload,
   resolveCredentialAction,
   vendorFieldConfig,
+  vendorNotice,
 } from './workspace-logic.mjs';
 
 const forms = new Map();
@@ -44,9 +45,10 @@ export function createProfiles(onSave) {
     add('driverClass', 'JDBC driver class', { readonly: true, hint: '선택한 DBMS의 고정 driver class를 사용합니다.' }, advancedFields);
     advanced.append(advancedFields, element('p', { className: 'subtext', text: '임의 JDBC URL·TNS 별칭·통합 인증·터널 자동 구성은 현재 제공하지 않습니다. 지원되지 않는 TLS 조합은 실행기에서 차단합니다.' }));
     const submit = element('button', { type: 'submit', className: 'button primary', text: '연결 설정 저장', 'data-profile-save': role });
+    const notice = element('p', { id: `${role}-vendor-notice`, className: 'subtext', role: 'note', hidden: true });
     const status = element('p', { id: `${role}-profile-feedback`, role: 'status' });
     form.append(element('div', { className: 'panel-head' }, element('h2', { text: title }), element('span', { className: 'pill neutral', id: `${role}-profile-status`, text: '미저장' })), body);
-    body.append(vendor.wrapper, grid, keepWrapper, advanced, submit, status);
+    body.append(vendor.wrapper, notice, grid, keepWrapper, advanced, submit, status);
     const entry = { form, controls, dirty: false, initialized: false, editGeneration: 0, credentialReady: false, savedProfile: undefined };
     forms.set(role, entry);
     const currentProfile = () => Object.fromEntries([...controls].filter(([name]) => name !== 'password').map(([name, input]) => [name, input.value]));
@@ -73,6 +75,9 @@ export function createProfiles(onSave) {
       controls.get('port').disabled = cfg.portDisabled;
       database.wrapper.firstElementChild.textContent = cfg.databaseLabel;
       schema.input.placeholder = cfg.schemaPlaceholder;
+      const vendorNote = vendorNotice(value, role);
+      notice.textContent = vendorNote;
+      notice.hidden = !vendorNote;
       updateCredentialChoice();
     };
     entry.updateFields = updateFields;
