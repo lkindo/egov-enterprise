@@ -416,11 +416,16 @@ export function buildDurationBalancedPlan(profile, shardCount, selectedSpecs = d
   const weightedSpecs = Object.entries(profile.durationsMs).filter(([spec]) => selectedSpecs.includes(spec))
     .sort(([leftName, leftMs], [rightName, rightMs]) => rightMs - leftMs || leftName.localeCompare(rightName));
 
+  // 첫 샤드의 두 브라우저 시험을 위한 배정 가중치다. 1.06 / 0.94 ≈ 1.13으로 스펙 합 편차 한도(1.15)에 여유를 둔다.
+  const bias = shardCount === 2 && weightedSpecs.length === Object.keys(profile.durationsMs).length
+    ? Math.floor(weightedSpecs.reduce((sum, [, ms]) => sum + ms, 0) * 0.06) : 0;
+  shards[0].estimatedMs += bias;
   for (const [spec, durationMs] of weightedSpecs) {
     const target = [...shards].sort((left, right) => left.estimatedMs - right.estimatedMs || left.index - right.index)[0];
     target.specs.push(spec);
     target.estimatedMs += durationMs;
   }
+  shards[0].estimatedMs -= bias;
   for (const shard of shards) shard.specs.sort();
   return shards;
 }

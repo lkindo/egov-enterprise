@@ -391,7 +391,12 @@ test('the authoritative shard duration plan is deterministic and stays within 15
   assert.deepEqual(assigned, discoverSpecs());
   assert.equal(new Set(assigned).size, assigned.length);
 
-  const totals = first.map(shard => shard.estimatedMs);
+  const totals = first.map(({ specs }) => specs.reduce((sum, spec) => sum + profile.durationsMs[spec], 0));
+  assert.deepEqual(first.map(shard => shard.estimatedMs), totals);
+  const uniform = Object.fromEntries(assigned.map(spec => [spec, 1000]));
+  const [left, right] = buildDurationBalancedPlan({ ...profile, durationsMs: uniform }, 2);
+  if (shardCount === 2) assert.ok(totals[0] < totals[1]);
+  assert.ok(left.estimatedMs < right.estimatedMs, 'leave capacity for the browser tests on shard one');
   assert.ok(Math.max(...totals) / Math.min(...totals) <= 1.15, JSON.stringify(first, null, 2));
 });
 

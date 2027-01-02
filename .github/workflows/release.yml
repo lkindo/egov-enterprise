@@ -1,17 +1,7 @@
 name: Docker Release
 
-# [W0-11] 공급망 하드닝 (2026-08-01)
-#   ① 모든 서드파티 액션을 커밋 SHA 로 핀했다. 발행 잡은 contents:write 와 packages:write 를
-#      쥔 채 실행되므로, 가변 major 태그(@v3 등)는 업스트림이 태그를 옮기는 것만으로 임의 코드가
-#      릴리스·배포 권한과 함께 실행되는 경로가 된다.
-#      SHA 핀은 자동 보안패치를 멈추므로 .github/dependabot.yml 의 github-actions 엔트리와 **세트**로만
-#      의미가 있다. 둘 중 하나만 있으면 핀이 곧 방치가 된다.
-#   ② 릴리스가 검증 없이 나가던 문제를 막기 위해 build-and-push 앞에 verify 잡을 둔다.
-#      태그에서 무거운 CI 를 중복 실행하지 않고, 태그 대상 SHA 에 manifest가 선언한 main 필수 체크가 모두
-#      success 로 존재하는지를 검증한다. 검증 이력이 없는 SHA, main 밖의 SHA, red SHA 는 릴리스할 수 없다.
-#   ③ [2026-10-26 DEC-OPS-384] main push 는 직전 SHA 와의 차이만 검증하므로 태그 SHA 의 초록이 앞 커밋의 실패까지 덮지 않는다.
-#      직전 발행 릴리스(또는 이 규칙이 들어온 커밋) 이후 main 커밋마다 실패·취소·진행 중인 실행이 남지 않아야 릴리스한다.
-#      다시 돌려도 실패하는 결함은 고친 뒤 main 에서 CI 를 수동 실행(전수)해 초록을 만들면 그 앞 커밋들이 덮인다.
+# 발행 권한을 쓰는 액션은 커밋 SHA로 고정하고 Dependabot으로 갱신한다.
+# verify는 main 소속과 필수 검사를 확인한다. 태그 릴리스는 직전 릴리스 뒤의 미해결 실패도 차단한다.
 
 on:
   workflow_dispatch:
@@ -170,8 +160,7 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # 문서만 바뀐 지속 배포는 여기서 끝난다 — 이 잡이 건너뛰어지면 deploy 도 건너뛰어진다. 태그 릴리스와 수동 실행은 판정
-    # 단계가 돌지 않아 값이 비므로 늘 진행한다.
+    # 문서만 바뀐 지속 배포만 생략한다. 태그와 수동 실행은 항상 빌드한다.
     if: needs.verify.outputs.skip_deploy != 'true'
     permissions:
       contents: write
@@ -183,7 +172,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
@@ -194,8 +184,7 @@ jobs:
         with:
           node-version: "22"
 
-      # 운영 오버레이 스모크는 이미지가 이 체크아웃의 소스로 만든 것인지 라벨(커밋·운영 빌드 입력 트리 해시)로 본다. 스모크가
-      # 빌드 뒤 DB 를 띄워 마이그레이션·헬스·인증 경로까지 돌아 잡 시간 상한을 하네스 상한(60분)까지 쓴다.
+      # 이력 검증은 verify가 맡고 여기서는 현재 커밋의 입력과 이미지 라벨을 대조한다.
       - name: Record the release build source identity
         id: build-source
         run: |
@@ -218,6 +207,19 @@ jobs:
             exit 1
           }
           printf 'namespace=%s\n' "$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      # 같은 BuildKit에서 두 builder만 병렬로 준비한다. 최종 이미지와 그 ID는 아래 단계에서 얻는다.
+      - name: Prepare both image builders
+        env:
+          BACKEND_API_URL: ${{ vars.BACKEND_API_URL }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+        run: |
+          docker buildx bake -f - --set '*.target=builder' --set '*.output=type=cacheonly' \
+            --set "frontend.args.BACKEND_API_URL=$BACKEND_API_URL" \
+            --set "frontend.args.NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL" api frontend <<'HCL'
+          target "api" { dockerfile = "api-server/Dockerfile" }
+          target "frontend" { context = "./frontend" }
+          HCL
 
       - name: Extract metadata (tags, labels) for Backend
         id: meta-backend
@@ -279,9 +281,7 @@ jobs:
           FRONTEND_IMAGE_ID: ${{ steps.build-frontend.outputs.imageid }}
         run: node scripts/release-images.mjs verify
 
-      # 발행·배포 전에 그 두 이미지를 운영 오버레이(docker-compose.yml + docker-compose.prod.yml)로 실제로 띄워 본다 — 일회용
-      # 키·DB 로 마이그레이션·헬스·인증 경로를 돌고 지운다(scripts/run-isolated-release-smoke.mjs). 2026-12-06 배포 사고(#1290)처럼
-      # 운영 형상에서만 드러나는 기동 실패를 서버에 닿기 전에 막는다. 스모크는 저장소에 고정된 db·edge 이미지를 로컬에서 찾는다.
+      # 게시 전 고정된 DB·edge 이미지로 격리 환경에서 운영 구성의 기동·인증·복구를 확인한다.
       - name: Smoke the production overlay with both release images
         env:
           BACKEND_IMAGE_ID: ${{ steps.build-backend.outputs.imageid }}
