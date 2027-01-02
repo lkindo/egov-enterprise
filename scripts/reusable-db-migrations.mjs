@@ -62,10 +62,11 @@ export function planAuthorizationMigrationStages(migrations) {
 /** Synchronous restore failures stop the sequence; later migrations cannot precede Contract. */
 export function runAuthorizationMigrationStages(migrations, actions) {
   const stages = planAuthorizationMigrationStages(migrations);
-  for (const migration of stages.beforeContract) actions.migrate(migration);
+  const migrate = actions.migrateBatch ?? (group => group.forEach(row => actions.migrate(row)));
+  migrate(stages.beforeContract);
   actions.repeatables();
   actions.contract();
-  for (const migration of stages.afterContract) actions.migrate(migration);
+  if (stages.afterContract.length) migrate(stages.afterContract);
   actions.repeatables();
 }
 

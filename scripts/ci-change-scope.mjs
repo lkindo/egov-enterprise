@@ -707,6 +707,9 @@ function bool(value) {
 }
 
 export function githubOutputs(result) {
+  // 실행할 행렬에서만 가장 오래 걸리는 demo 를 앞세운다. 러너 배정 순서는 보장되지 않는다.
+  const priority = ({ profile, layout }) => profile !== 'demo' ? 2 : layout === 'single-module' ? 0 : 1;
+  const matrix = result.reusableMatrix;
   return {
     docs_only: bool(result.docsOnly),
     governance: bool(result.governance),
@@ -723,7 +726,8 @@ export function githubOutputs(result) {
     requirements_contracts: bool(result.requirementsContracts),
     reusable: bool(result.reusable),
     reusable_custom: bool(result.reusableCustom),
-    reusable_matrix: JSON.stringify(result.reusableMatrix),
+    reusable_matrix: JSON.stringify(result.reusable
+      ? { ...matrix, include: matrix.include.toSorted((a, b) => priority(a) - priority(b)) } : matrix),
     reusable_vendor: bool(result.reusableVendor),
     reusable_vendor_matrix: JSON.stringify(result.reusableVendorMatrix),
     unknown_count: String(result.unknownFiles.length),

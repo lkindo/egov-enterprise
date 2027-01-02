@@ -41,26 +41,23 @@ test('base execution completes real Contract before later migrations and stops o
   const migrations = ['V2_98__expand_authorization_grants_and_history.sql',
     'V2_99__seed_explicit_operation_grants.sql', 'V2_100__reorganize_menu_information_architecture.sql']
     .map(name => ({ name, sql: Buffer.from(name) }));
-  const trace = [];
-  runAuthorizationMigrationStages(migrations, {
-    migrate: migration => trace.push(migration.name),
-    repeatables: () => trace.push('repeatables'),
-    contract: () => trace.push('actual Contract'),
-  });
-  assert.deepEqual(trace, [migrations[0].name, migrations[1].name, 'repeatables',
-    'actual Contract', migrations[2].name, 'repeatables']);
-  for (const failureStep of [migrations[0].name, 'repeatables', 'actual Contract']) {
-    const executed = [];
-    const execute = name => {
-      executed.push(name);
-      if (name === failureStep) throw new Error('evidence failure');
-    };
-    assert.throws(() => runAuthorizationMigrationStages(migrations, {
-      migrate: migration => execute(migration.name), repeatables: () => execute('repeatables'),
-      contract: () => execute('actual Contract'),
-    }), /evidence failure/);
-    assert.ok(!executed.includes(migrations[2].name), 'post-Contract migration must never run on failure');
-    assert.equal(executed.at(-1), failureStep);
+  for (const batch of [false, true]) {
+    const before = batch ? [migrations.slice(0, 2)] : migrations.slice(0, 2);
+    const after = batch ? migrations.slice(2) : migrations[2];
+    const expected = [...before, 'repeatables', 'actual Contract', after, 'repeatables'];
+    for (const failAt of [-1, 0, before.length, before.length + 1]) {
+      const trace = [];
+      const execute = step => {
+        if (trace.push(step) - 1 === failAt) throw new Error('evidence failure');
+      };
+      const run = () => runAuthorizationMigrationStages(migrations, {
+        [batch ? 'migrateBatch' : 'migrate']: execute,
+        repeatables: () => execute('repeatables'), contract: () => execute('actual Contract'),
+      });
+      if (failAt === -1) run();
+      else assert.throws(run, /evidence failure/);
+      assert.deepEqual(trace, failAt === -1 ? expected : expected.slice(0, failAt + 1));
+    }
   }
   const generator = readFileSync(new URL('./generate-reusable-base-db.mjs', import.meta.url), 'utf8');
   assert.match(generator, /runAuthorizationMigrationStages\(migrations, \{/);

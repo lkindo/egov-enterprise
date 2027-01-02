@@ -584,6 +584,11 @@ test('pull requests verify one layout per preset while every other event keeps b
     { profile: 'demo', layout: 'single-module' },
   ]);
   assert.equal(pullRequest.reusableCustom, true, 'the custom composition jobs stay on pull requests');
+  for (const scope of [pullRequest, classifyChangedFiles(common, { event: 'push' })]) {
+    const rows = scope.reusableMatrix.include;
+    assert.deepEqual(JSON.parse(githubOutputs(scope).reusable_matrix).include,
+      [...rows.filter(row => row.profile === 'demo').reverse(), ...rows.filter(row => row.profile !== 'demo')]);
+  }
 
   assert.equal(classifyChangedFiles([], { event: 'pull_request' }).reusableMatrix.include.length, 3,
     'a full pull request run still covers every preset verified on pull requests once');
@@ -870,18 +875,8 @@ test('GitHub outputs are explicit strings for job conditions', () => {
     // 인증 중단 동안 원장에 ci 벤더가 없어 비어 있다. 다시 열면 원장 순서의 벤더 × 두 레이아웃이 돌아온다.
     reusable_vendor_matrix: JSON.stringify({ include: [] }),
     reusable_matrix: JSON.stringify({
-      include: [
-        { profile: 'core', layout: 'multi-module' },
-        { profile: 'core', layout: 'single-module' },
-        { profile: 'collaboration', layout: 'multi-module' },
-        { profile: 'collaboration', layout: 'single-module' },
-        { profile: 'demo', layout: 'multi-module' },
-        { profile: 'demo', layout: 'single-module' },
-        { profile: 'survey', layout: 'multi-module' },
-        { profile: 'survey', layout: 'single-module' },
-        { profile: 'approval', layout: 'multi-module' },
-        { profile: 'approval', layout: 'single-module' },
-      ],
+      include: ['core', 'collaboration', 'demo', 'survey', 'approval']
+        .flatMap(profile => ['multi-module', 'single-module'].map(layout => ({ profile, layout }))),
     }),
     unknown_count: '0',
   });

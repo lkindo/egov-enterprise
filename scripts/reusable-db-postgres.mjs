@@ -3,6 +3,7 @@
  * 임시 DB 이름은 test_reusable_base_ 로 시작하는 것만 지운다.
  */
 import { spawnSync } from 'node:child_process';
+import { COMPOSER_POSTGRES_IMAGE } from './project-composer-postgres.mjs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -122,6 +123,7 @@ export function inspectContainer(container) {
     }),
   );
   return {
+    image: inspection.Config?.Image,
     user: assertIdentifier(env.POSTGRES_USER, 'POSTGRES_USER'),
     database: assertIdentifier(env.POSTGRES_DB, 'POSTGRES_DB'),
   };
@@ -179,11 +181,34 @@ export function dumpTableData(container, user, database, tables, args = []) {
   ]);
 }
 
+const restoreCommand = (user, database) => ['psql', '--username', user, '--dbname', database, '--no-psqlrc', '--set', 'ON_ERROR_STOP=1'];
+
 export function restore(container, user, database, sql) {
-  dockerExec(
-    container,
-    ['psql', '--username', user, '--dbname', database, '--no-psqlrc', '--set', 'ON_ERROR_STOP=1'],
-    { input: Buffer.isBuffer(sql) ? sql : Buffer.from(sql, 'utf8'), quiet: true },
-  );
+  dockerExec(container, restoreCommand(user, database), { input: Buffer.isBuffer(sql) ? sql : Buffer.from(sql, 'utf8'), quiet: true });
+}
+
+/** Contract 앞뒤를 따로 전송하고, 파일마다 새 psql 세션과 트랜잭션을 쓴다. */
+export function restoreVersioned(container, { user, image }, database, migrations) {
+  const blocks = migrations.map(({ sql }) => Buffer.from(`BEGIN;\n${sql.toString('utf8')}\nCOMMIT;`));
+  if (image !== COMPOSER_POSTGRES_IMAGE) {
+    for (const block of blocks) restore(container, user, database, block);
+    return;
+  }
+  // 파이프의 짧은 읽기는 fullblock 으로 모으고, 다음 파일은 읽지 않는다. COMMIT; 으로 끝나 명령 치환이 줄바꿈을 잃지 않는다.
+  // 실패 시 입력을 끝까지 받아야 Docker 의 쓰기 오류가 psql 오류를 덮지 않는다.
+  const script = `set -o pipefail
+    sizes=$1
+    shift
+    fail() { echo "$2 migration #$index (batch from $0)" >&2; cat >/dev/null; exit "$1"; }
+    index=0
+    for size in $sizes; do
+      index=$((index + 1))
+      block=$(dd bs="$size" count=1 iflag=fullblock status=none) || fail "$?" Read
+      [ "$(printf %s "$block" | wc -c)" -eq "$size" ] || fail 1 Incomplete
+      printf %s "$block" | "$@" || fail "$?" Failed
+    done`;
+  const firstVersion = migrations[0].name.split('__')[0];
+  dockerExec(container, ['sh', '-ec', script, firstVersion, blocks.map(block => block.length).join(' '), ...restoreCommand(user, database)],
+    { input: Buffer.concat(blocks), quiet: true });
 }
 
