@@ -233,9 +233,9 @@ test('복원 훈련 결과는 --output-dir 아래 실행마다 새 경로이고,
   assert.doesNotMatch(service, /--output "/u);
   assert.doesNotMatch(service, /--backup-dir "/u);
   const cron = readFileSync(path.join(ROOT, 'config/backup/templates/egov-backup.cron'), 'utf8');
-  assert.match(cron, /^# 0 4 \* \* 0 .*git fetch --quiet; .*restore-drill\.mjs --latest-in "\$\{DRILL_BACKUPS_ROOT\}" --release-migrations --output-dir "\$\{DRILL_RESULT_DIR\}"/mu);
+  assert.match(cron, /^# 0 4 \* \* 0 .*timeout 5m git fetch --quiet; .*restore-drill\.mjs --latest-in "\$\{DRILL_BACKUPS_ROOT\}" --release-migrations --output-dir "\$\{DRILL_RESULT_DIR\}"/mu);
   // 최신 백업을 자동으로 고르면서 마이그레이션 폴더를 사람이 맞추게 두면 릴리스 뒤 첫 훈련이 flyway-validate 에서 실패한다.
-  assert.match(service, /^ExecStartPre=-\S+ git fetch --quiet$/mu);
+  assert.match(service, /^ExecStartPre=-\S+ timeout 5m git fetch --quiet$/mu);
   assert.match(service, /^ExecStart=.* --release-migrations /mu);
 });
 

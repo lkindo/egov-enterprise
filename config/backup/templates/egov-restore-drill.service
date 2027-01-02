@@ -8,7 +8,7 @@ Type=oneshot
 WorkingDirectory=/opt/egov-enterprise-drill
 EnvironmentFile=/etc/egov-enterprise/restore-drill.env
 # 백업을 만든 릴리스 커밋을 받아 둔다. 받지 못해도 이미 있는 커밋으로 훈련하고, 그 커밋이 없으면 flyway-validate 가 실패로 알린다.
-ExecStartPre=-/usr/bin/env git fetch --quiet
+ExecStartPre=-/usr/bin/env timeout 5m git fetch --quiet
 ExecStart=/usr/bin/env node scripts/restore-drill.mjs --latest-in "${DRILL_BACKUPS_ROOT}" --release-migrations --output-dir "${DRILL_RESULT_DIR}"
 UMask=0077
 NoNewPrivileges=yes
