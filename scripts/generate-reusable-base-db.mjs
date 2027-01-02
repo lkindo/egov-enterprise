@@ -24,7 +24,7 @@ import { buildVendorModel, vendorSnapshotSql } from './project-composer-vendor-m
 import { vendorRowsSql } from './project-composer-vendor-sql.mjs';
 import { loadVendorLedger, selectableVendors, translateForAllVendors } from './project-composer-vendors.mjs';
 import { TEMP_DB_PREFIX, assertContainerName, assertIdentifier, createDatabase, dropTemporaryDatabase, dump, dumpTableData, git, inspectContainer, listObjects, listSequenceDetails, psql,
-  quoteSqlIdentifier, restore, sanitizePgDump } from './reusable-db-postgres.mjs';
+  quoteSqlIdentifier, restore, restoreVersioned, sanitizePgDump } from './reusable-db-postgres.mjs';
 import { buildIsolatedContractSql, readReviewedAuthorizationCatalogVersion, runAuthorizationMigrationStages, versionedMigrations } from './reusable-db-migrations.mjs';
 import { BOARD_MASTER_SEED, REFERENCE_SEED_NAME, boardMasterIds, omitCodeGroupsSql, referenceDataPlan } from './reusable-reference-data.mjs';
 import { loadComposerModules, moduleDatabaseInventory, sourceDatabaseSnapshot } from './composer-modules.mjs';
@@ -211,7 +211,7 @@ async function main() {
     const catalogVersion = readReviewedAuthorizationCatalogVersion(reviewedSeed?.sql.toString('utf8') ?? '');
     const contractSql = readFileSync(join(ROOT, 'api-server/src/main/resources/db/cutover/authorization-contract.sql'), 'utf8');
     runAuthorizationMigrationStages(migrations, {
-      migrate: migration => restore(args.container, user, workingDb, `BEGIN;\n${migration.sql.toString('utf8')}\nCOMMIT;`),
+      migrateBatch: group => restoreVersioned(args.container, containerInfo, workingDb, group),
       repeatables: () => {
         for (const seed of ['R__seed_framework.sql', 'R__zz_seed_base_admin.sql']) {
           restore(args.container, user, workingDb, readFileSync(join(ROOT, 'api-server/src/main/resources/db/migration', seed)));
@@ -379,17 +379,15 @@ async function main() {
     assertSchemaPreserved(selectedSchema.snapshot, reappliedSchema, '재적용 DB physical schema');
     assertSameSet(psql(args.container, user, verifyDb, 'SELECT menu_sn FROM public.tb_menu_info ORDER BY menu_sn').split(/\r?\n/),
       menuProjection.menus.map(menu => String(menu.menu_sn)), '재적용 DB selected menus');
-    assertCompositionOperationGrants(JSON.parse(psql(args.container, user, verifyDb,
-      "SELECT COALESCE(json_agg(json_build_array(authrt_cd, authrt_grnt_cd) ORDER BY authrt_cd, authrt_grnt_cd),'[]'::json)::text FROM public.tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")),
-    composition.permissionCodes, JSON.parse(readFileSync(join(ROOT, 'config/governance/permission-catalog.json'), 'utf8')));
+    const operationGrants = JSON.parse(psql(args.container, user, verifyDb,
+      "SELECT COALESCE(json_agg(json_build_array(authrt_cd, authrt_grnt_cd) ORDER BY authrt_cd, authrt_grnt_cd),'[]'::json)::text FROM public.tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'"));
+    assertCompositionOperationGrants(operationGrants, composition.permissionCodes, permissionCatalog);
     // 그룹별 메뉴 표시는 원본 배정의 투영과 정확히 같고, 그룹마다 표시하는 메뉴에 실제로 들어갈 수 있어야 한다.
     const reappliedNavigation = JSON.parse(psql(args.container, user, verifyDb, `SELECT COALESCE(json_agg(json_build_object('authrt_cd',authrt_cd,'menu_sn',authrt_grnt_cd::bigint)
       ORDER BY authrt_cd, authrt_grnt_cd::bigint),'[]'::json)::text FROM public.tb_authrt_grnt_map WHERE authrt_type_cd='NAVIGATION'`));
     assertSameSet(reappliedNavigation.map(row => `${row.authrt_cd}:${row.menu_sn}`),
       navigationProjection.map(row => `${row.authrt_cd}:${row.menu_sn}`), '재적용 DB group NAVIGATION grants');
-    assertNavigationEnterable({ menus: menuProjection.menus, navigation: reappliedNavigation, pageAccess,
-      operationGrants: JSON.parse(psql(args.container, user, verifyDb,
-        "SELECT COALESCE(json_agg(json_build_array(authrt_cd, authrt_grnt_cd)),'[]'::json)::text FROM public.tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")) });
+    assertNavigationEnterable({ menus: menuProjection.menus, navigation: reappliedNavigation, pageAccess, operationGrants });
     // 참조 데이터는 임시 DB 에서 고른 몫과 정확히 같다.
     assertSameSet(psql(args.container, user, verifyDb, 'SELECT cd_id FROM public.tb_com_cd ORDER BY cd_id').split(/\r?\n/).filter(Boolean),
       referenceCodeGroups, '재적용 DB 공통코드 그룹');

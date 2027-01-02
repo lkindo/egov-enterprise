@@ -133,7 +133,7 @@ profile 과 순서를 같은 PR 에서 고친다. 각 job의 30/40분 안전 상
 재사용 여덟 job은 즉시 시작했지만 migration 3번 shard가 5분 20초 기다렸다. 다음
 [실행 36583969340](https://github.com/lkindo/egov-enterprise/actions/runs/36583969340)에서 `reusable-base`를
 다섯 개로 제한하자 migration 대기는 줄었지만 뒤로 밀린 `demo/single-module`이 7분 52초 걸려 전체가
-14분 42초가 됐다. 따라서 profile별 상한은 두지 않는다. `secret-scan`은 분류 직후(`needs: [change-scope]`) 시작하고, 선택된 profile job은 `frontend-scope` 완료 뒤 시작해 초기 슬롯은 세 migration shard에 주고 frontend가 반납한 슬롯에서 profile을 함께 실행한다. reusable source는 `!cancelled()`와 분류 성공 검사를 써 취소에는 반응하면서
+14분 42초가 됐다. 따라서 profile별 상한은 두지 않는다. [실행 53275848673](https://github.com/lkindo/egov-enterprise/actions/runs/53275848673)에서 가장 오래 걸린 `demo/single-module`(13분 19초)과 `demo/multi-module`(12분 59초)은 선택된 경우 GitHub에 넘기는 행렬 앞에 이 순서로 둔다. 나머지 순서는 유지하며 실제 러너 배정 순서는 달라질 수 있다. `secret-scan`은 분류 직후(`needs: [change-scope]`) 시작하고, 선택된 profile job은 `frontend-scope` 완료 뒤 시작해 초기 슬롯은 세 migration shard에 주고 frontend가 반납한 슬롯에서 profile을 함께 실행한다. reusable source는 `!cancelled()`와 분류 성공 검사를 써 취소에는 반응하면서
 frontend 실패·skip에서도 선택된 검증을 실행한다. `secret-scan`은 `always()`를 유지한다. 검사 모집단·
 required context·실패 판정은 바뀌지 않는다.
 

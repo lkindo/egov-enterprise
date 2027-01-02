@@ -89,6 +89,7 @@ pack 순위 검사를 대신했다), 물리 테이블·독립 시퀀스는 한 �
 - Docker와 실행 중인 PostgreSQL 컨테이너가 필요하다. 컨테이너 이름은 `--container <name>`으로 반드시
   지정한다(기본값이 없다).
 - 생성기는 이름이 `test_reusable_base_*`인 일회용 DB만 만들고 종료 시 제거한다.
+- 생성기 기본 이미지에서는 인가 Contract 전후로 버전 마이그레이션을 나눠 각 묶음을 Docker에 한 번씩 보낸다. 다른 이미지는 파일별로 전송한다. 두 방식 모두 파일마다 새 psql 세션과 트랜잭션을 쓰며 실패 시 다음 파일을 실행하지 않는다.
 - 원본 frontend 의존성이 설치돼 있어야 한다(`pnpm -C frontend install --frozen-lockfile`). 소스 생성기는 생성물의 API 계약을
   원본의 TypeScript·openapi-typescript 로 다시 만들며(§3.5), 없으면 출력 폴더를 만들기 전에 `TOOL_UNAVAILABLE` 로 멈춘다.
 
