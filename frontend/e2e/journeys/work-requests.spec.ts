@@ -18,10 +18,13 @@ test.describe('업무 요청', () => {
     const title = `E2E26_노트북_${stamp}`;
     const memberRequest = await playwright.request.newContext({ baseURL, ...anonymousCsrfRequestState(baseURL) });
     const people: Awaited<ReturnType<typeof createVisualAdmin>>[] = [];
+    const openPages = [page];
     const join = async () => {
       const person = await createVisualAdmin(memberRequest, baseURL!, { group: 'ROLE_USER' });
       people.push(person);
-      return { ...person, ...await actorPage({ storageState: person.storageState }) };
+      const actor = await actorPage({ storageState: person.storageState });
+      openPages.push(actor.page);
+      return { ...person, ...actor };
     };
     const desks: { sn: number; name: string; handlerId: string }[] = [];
     try {
@@ -184,7 +187,8 @@ test.describe('업무 요청', () => {
     }
     finally {
       try {
-        await page.goto('about:blank');
+        // 열린 요청 화면은 늦게 온 알림에도 다시 읽는다. 계정을 지우기 전에 모두 닫는다.
+        for (const target of openPages) await target.goto('about:blank');
         for (const desk of desks) {
           // 창구는 지우는 기능이 없다. 다른 시험의 창구 목록에 나오지 않게 사용하지 않음으로 바꾼다.
           const { version } = (await (await adminRequest.get(`${DESK_API}/${desk.sn}`)).json()).data as { version: number };

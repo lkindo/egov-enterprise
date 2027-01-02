@@ -21,7 +21,10 @@ test.describe('회의록', () => {
       const join = async () => {
         const person = await createVisualAdmin(memberRequest, baseURL!, { group: 'ROLE_USER' });
         cleanups.push(person.dispose);
-        return { ...person, page: (await actorPage({ storageState: person.storageState })).page };
+        const actor = await actorPage({ storageState: person.storageState });
+        // 열린 회의록 화면은 늦게 온 알림에도 다시 읽는다. 계정을 지우기 전에 닫는다.
+        cleanups.push(() => actor.page.goto('about:blank'));
+        return { ...person, page: actor.page };
       };
       const writer = await join();
       const attendee = await join();
