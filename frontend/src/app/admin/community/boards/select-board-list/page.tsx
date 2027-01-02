@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { initialDataPrincipalOf } from '@/lib/auth/initial-data-principal';
 import { getServerUser } from '@/lib/auth/server-user';
+import { fromQueryDate, parsePositivePage } from '@/lib/navigation/url-state-values';
 import { BoardListClient } from './BoardListClient';
 import { getBoardTitle, getInitialBoardData } from './BoardListServer';
 import { resolveDefaultBoardId } from './BoardListServer';
@@ -42,13 +43,15 @@ export default async function BoardListPage({ searchParams }: { searchParams: Bo
    */
   const rawBbsId = toSingleString(resolvedSearchParams.bbsId);
   const bbsId = rawBbsId || await resolveDefaultBoardId();
-  const page = Number(toSingleString(resolvedSearchParams.page)) || 1;
+  const page = parsePositivePage(toSingleString(resolvedSearchParams.page));
   const searchWrd = toSingleString(resolvedSearchParams.searchWrd) || '';
   const searchCnd = toSingleString(resolvedSearchParams.searchCnd) || '0';
   const rawOrderBy = toSingleString(resolvedSearchParams.orderBy);
   const orderBy = rawOrderBy === 'views' || rawOrderBy === 'comments' ? rawOrderBy : 'date';
-  const startDate = toSingleString(resolvedSearchParams.startDate);
-  const endDate = toSingleString(resolvedSearchParams.endDate);
+  const rawStartDate = toSingleString(resolvedSearchParams.startDate);
+  const rawEndDate = toSingleString(resolvedSearchParams.endDate);
+  const startDate = fromQueryDate(rawStartDate) && rawStartDate;
+  const endDate = fromQueryDate(rawEndDate) && rawEndDate;
 
   // 첫 목록은 서버에서 완성한다. 중첩 Suspense의 숨겨진 결과를 클라이언트가
   // 드러낼 때까지 제목·설명이 기다리지 않도록, 이미 읽는 데이터를 먼저 전달한다.

@@ -19,6 +19,13 @@ const LIST = [
   { pstSn: 72, pstTtl: '추천한 글', likeCnt: 9, recommended: true } as never,
 ];
 
+it('글 주소는 게시판 ID를 한 값으로 싣는다 — 구분 문자가 다른 키로 갈라지지 않는다', () => {
+  const bbsId = 'BBS-1&pstSn=5';
+  render(<DefaultTemplate bbsId={bbsId} querySearchWrd="" handleLike={vi.fn()} pendingLikePstSn={null} likesOpen list={LIST} />);
+  const target = new URL(screen.getAllByRole('link', { name: /새 글/ })[0]!.getAttribute('href')!, 'https://example.test');
+  expect([...target.searchParams]).toEqual([['bbsId', bbsId], ['pstSn', '71']]);
+});
+
 describe('목록 템플릿 추천 버튼', () => {
   it('이미 추천한 글은 추천함으로 보이고 누를 수 없다, 아닌 글은 그대로 누를 수 있다', () => {
     const handleLike = vi.fn();

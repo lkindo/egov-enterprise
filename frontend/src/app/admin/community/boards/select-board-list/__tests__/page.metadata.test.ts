@@ -8,17 +8,19 @@ import { SITE_IDENTITY } from '@/config/site-identity';
  */
 const mocks = vi.hoisted(() => ({
   getBoardTitle: vi.fn(),
+  getInitialBoardData: vi.fn(),
   resolveDefaultBoardId: vi.fn(),
 }));
 
 vi.mock('../BoardListServer', () => ({
   getBoardTitle: mocks.getBoardTitle,
-  getInitialBoardData: vi.fn(),
+  getInitialBoardData: mocks.getInitialBoardData,
   resolveDefaultBoardId: mocks.resolveDefaultBoardId,
 }));
 vi.mock('../BoardListClient', () => ({ BoardListClient: () => null }));
+vi.mock('@/lib/auth/server-user', () => ({ getServerUser: vi.fn().mockResolvedValue(null) }));
 
-import { generateMetadata } from '../page';
+import BoardListPage, { generateMetadata } from '../page';
 
 const metadataFor = (searchParams: Record<string, string | string[] | undefined>) =>
   generateMetadata({ searchParams: Promise.resolve(searchParams) });
@@ -52,5 +54,19 @@ describe('게시판 이용 목록 문서 제목', () => {
 
     expect(mocks.getBoardTitle).toHaveBeenCalledWith('BBS_DEFAULT');
     expect(metadata.title).toBe(`공지사항 | ${SITE_IDENTITY.frameworkName}`);
+  });
+});
+
+describe('게시판 이용 목록의 서버 첫 목록', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([['3', 3], ['2.5', 1], ['Infinity', 1], ['-3', 1]])('주소의 쪽 번호 %s 는 %i쪽으로 조회한다', async (raw, page) => {
+    await BoardListPage({ searchParams: Promise.resolve({ bbsId: 'BBS_1', page: raw }) });
+    expect(mocks.getInitialBoardData).toHaveBeenCalledWith(expect.objectContaining({ bbsId: 'BBS_1', page }));
+  });
+
+  it('주소의 기간은 실제로 있는 날짜만 조회에 쓴다 — 서버가 400 으로 거부할 값을 보내지 않는다', async () => {
+    await BoardListPage({ searchParams: Promise.resolve({ bbsId: 'BBS_1', startDate: '2026-02-30', endDate: '2026-03-02' }) });
+    expect(mocks.getInitialBoardData).toHaveBeenCalledWith(expect.objectContaining({ startDate: undefined, endDate: '2026-03-02' }));
   });
 });

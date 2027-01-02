@@ -75,7 +75,7 @@ const toDisplayDate = (value: string | undefined) =>
   (value ? String(value).substring(0, 10) : '-');
 
 const detailHref = (bbsId: string, pstSn: number) =>
-  `/admin/community/boards/detail?bbsId=${bbsId}&pstSn=${pstSn}`;
+  `/admin/community/boards/detail?bbsId=${encodeURIComponent(bbsId)}&pstSn=${pstSn}`;
 
 /** 글 상태 표지가 읽는 서버 값. 게시판 목록 응답(BoardDto)과 지식 허브 목록이 같은 이름으로 싣는다. */
 export interface PostStateFields {

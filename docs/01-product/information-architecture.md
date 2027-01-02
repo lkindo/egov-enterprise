@@ -699,16 +699,13 @@ URL에 둘 상태 `s`는 다음 세 질문이 모두 `yes`일 때만 허용한�
 
 | Class | 상태 | 정확한 범위/경계 |
 |---|---|---|
-| `presentation-state` | 승인 | `page`·`tab`·`orderBy`·`startDate`·`endDate`; 값 검증과 기본값 정규화는 화면 계약을 따른다. |
-| `resource-identifier` | 승인 | `[id]`·`bbsId`·`groupId`·`nttId`·`pstSn`·`srvySn`; URL은 인가 증거가 아니며 서버 객체 가드를 유지한다. |
+| `presentation-state` | 승인 | `page`·`tab`·`orderBy`·`startDate`·`endDate`·`status`(후속 작업의 처리 상태); 값 검증과 기본값 정규화는 화면 계약을 따른다. |
+| `resource-identifier` | 승인 | `[id]`·`bbsId`·`groupId`·`nttId`·`pstSn`·`srvySn`, 바로 열 자료의 번호 `doc`·`report`·`revision`, 콘텐츠 주소 `[slug]`, 매뉴얼 이름 `[documentId]`, 정책 유형 `[type]`; URL은 인가 증거가 아니며 서버 객체 가드를 유지한다. |
 | `search-input` | 승인 | `/search?q`, 게시판 목록 route의 `searchCnd`·`searchWrd`; 2개 route binding·5개 census record에 한정하고(`/admin/community/[id]`는 2026-09-25 page-redirect가 되어 binding에서 빠졌다) client log·analytics에 복제하지 않는다. |
 | `control-flag` | 승인 | `auth_error`·`expired`; 정확한 의미와 소비자는 registry 근거를 따른다. |
 | `opaque` | 미해결 | 계산/폼/raw URL/source-query 등 정적으로 닫히지 않은 값. 검색 허용으로 승격하지 않는다. |
-| `path-intent` | 미해결 | `redirect`; login 복귀와 권한·loop·raw query 전달을 별도 판정한다. |
-| `hand-assembled-segment` | 미해결 | `[type]`; 조립·검증·canonicalization 계약을 별도 판정한다. |
-| `content-page-path` | 미해결 | 콘텐츠 주소 `[slug]`의 형식과 게시 상태별 접근을 확인한다. |
-| `status-filter` | 미해결 | 후속 작업의 `status` 허용 값과 화면·서버의 잘못된 값 처리를 확인한다. |
-| `opened-record` | 미해결 | 바로 열 자료의 번호 `doc`(결재 문서)·`report`(보고)·`revision`(게시글 수정 이력). 형식 검사와 서버의 열람 판정을 확인한다. |
+| `path-intent` | 미해결 | `redirect`; 로그인 복귀 경로에서 자료 번호·`/api`·`/ws`·`/login` 을 거부할지와 데이터 분류 어휘가 남았다([근거](../04-operations/url-state-class-approval-evidence.md)). |
+| `sso-answer` | 미해결 | 통합로그인의 1회용 `code`·`state`; 기관의 인증 서버와 앞단 기록을 함께 확인한다. |
 
 정확한 record와 source 결속은 승인 registry가 정본이다. 이름이 같거나 비슷하다는 이유만으로 새 route/key를 위 승인에 포함하지 않는다.
 

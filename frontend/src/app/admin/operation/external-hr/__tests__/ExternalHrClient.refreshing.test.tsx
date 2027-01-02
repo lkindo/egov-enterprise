@@ -142,6 +142,14 @@ describe('외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 �
     await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenLastCalledWith(expect.objectContaining({ name: '', page: 1, size: 10 })));
   });
 
+  it.each(['2.5', 'Infinity', '-3'])('주소의 쪽 번호가 %s 처럼 1 이상의 정수가 아니면 서버가 미리 채운 1쪽을 보인다', async (raw) => {
+    nav.params = new URLSearchParams({ page: raw });
+    mocks.getExternalHrList.mockResolvedValue(pageOf('다른 쪽 인사', 10));
+    renderList(pageOf('첫 쪽 인사', 10));
+    expect(await screen.findByText('첫 쪽 인사')).toBeInTheDocument();
+    expect(mocks.getExternalHrList).not.toHaveBeenCalled();
+  });
+
   it('PII 검색어는 sessionStorage 에 저장하지 않고 0건 조회 시 복구 막대를 보인다', async () => {
     mocks.getExternalHrList.mockResolvedValue({ list: [], total: 0, page: 1, size: 10, totalPage: 0 });
     renderList(pageOf('초기 인사', 10));
