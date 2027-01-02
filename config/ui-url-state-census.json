@@ -5,7 +5,6 @@
   "decision": {
     "searchPolicyAcceptedRef": "docs/02-architecture/decisions/ADR-0009-controlled-url-search-state.md",
     "unresolvedClasses": [
-      "path-intent",
       "opaque",
       "sso-answer"
     ],
@@ -27,7 +26,7 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "8f43e4b528e2b686e475099ae5460275b669f8b57734662432c072b785eeae2c"
+    "inventoryHash": "795edfba83ba96e265fd18e55240a9176152c4cf8894dbd8638b597b0be092f9"
   },
   "summary": {
     "records": 613,
@@ -104,7 +103,7 @@
       "id": "query-fragment-in-login-intent",
       "status": "implemented-local-policy-unapproved",
       "decisionSafe": false,
-      "description": "Login return intent must not preserve raw query, fragment, or record locator state.",
+      "description": "Login return intent must keep only the allowed structural query keys and drop every other query and the fragment.",
       "evidence": [
         "frontend/src/app/login/LoginClient.tsx",
         "frontend/src/app/login/__tests__/page.test.tsx"
@@ -142,7 +141,7 @@
         "URL-DC9A2D4FE78E61",
         "URL-B4A463254D5E80"
       ],
-      "requiredDecision": "Replace or constrain raw URL intent only after a registered global URL/privacy decision."
+      "requiredDecision": "Changing what the return path keeps or rejects needs a new review of the path-intent class."
     }
   ],
   "records": [
