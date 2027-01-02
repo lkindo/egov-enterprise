@@ -162,7 +162,9 @@ shard가 현재 런타임에서도 균형이 맞는다는 뜻은 아니다.
 ### 재사용 프로필과 독립 이관 검증
 
 `reusable-base`는 영향받는 시작 구성(core·collaboration·demo·survey·approval) profile과 layout matrix에서 `node scripts/verify-reusable-base.mjs --profile <profile>`을
-실행한다. 각 호출은 새 격리 PostgreSQL과 DB·소스 번들을 생성하고 산출물의 거버넌스 무결성·활성 원장·
+실행한다. `reusable-base`와 `reusable-custom`은 `fetch-depth: 0`과 `filter: blob:none`을 함께 써서 커밋 이력과 태그를 유지하고 체크아웃하는 버전의 파일 내용만 받는다. 두 잡은 인증 정보를 남기지 않으므로 과거 버전의 파일을 읽는 검증을 추가할 때는 해당 파일을 받을 수 있는지 먼저 확인한다.
+
+각 호출은 새 격리 PostgreSQL과 DB·소스 번들을 생성하고 산출물의 거버넌스 무결성·활성 원장·
 Java 컴파일·하네스·실 DB 스키마·프런트 타입·lint·build를 검사한다. 기능 파일(`config/modules`)로 소유가 증명된
 `business-app` 도메인·지원 파일·화면 경로만 그 기능을 담은 시작 구성으로 줄이고, 공용·미분류 입력은 선택한
 profile 전부로 돌아간다(11단계 C5 — 종전 v1 manifest 의 pack). layout은 이벤트로 나뉜다([ADR-0027](../02-architecture/decisions/ADR-0027-ci-reusable-admission-layout-and-nightly.md)).
