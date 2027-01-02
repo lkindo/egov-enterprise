@@ -616,7 +616,7 @@ type GrantEntry = { type: 'OPERATION' | 'NAVIGATION'; code: string };
  */
 async function createMenuManagementDisplay(request: APIRequestContext) {
     const administrator = { Authorization: `Bearer ${getAdminBearerToken()}` };
-    const groupCode = `E2E_CMD_${randomBytes(4).toString('hex').toUpperCase()}`;
+    const groupCode = `ROLE_E2E_${randomBytes(4).toString('hex').toUpperCase()}`;
     const read = async <T>(path: string, label: string): Promise<T> => {
         const response = await request.get(path, { headers: administrator });
         expect(response.status(), label).toBe(200);

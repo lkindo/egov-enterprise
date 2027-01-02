@@ -179,7 +179,7 @@ const test = baseTest.extend<{ subject: AuditActor; auditor: AuditActor }>({
     auditor: async ({ playwright, baseURL }, use) => {
         const fixtureRequest = await playwright.request.newContext({ baseURL: requireLoopback(baseURL), ...anonymousCsrfRequestState(requireLoopback(baseURL)) });
         const administrator = { Authorization: `Bearer ${getAdminBearerToken()}` };
-        const groupCode = `E2E_ADT_${randomBytes(4).toString('hex').toUpperCase()}`;
+        const groupCode = `ROLE_E2E_${randomBytes(4).toString('hex').toUpperCase()}`;
         let groupCreated = false;
         try {
             const created = await fixtureRequest.post(`${AUTHORIZATION}/groups`, {

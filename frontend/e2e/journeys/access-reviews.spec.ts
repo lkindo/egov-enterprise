@@ -13,7 +13,7 @@ test.describe('정기 점검', () => {
   test.use({ storageState: 'playwright/.auth/admin.json', viewport: { width: 1440, height: 1000 } });
 
   test('권한 점검을 시작해 한 사람은 유지하고 한 사람은 회수한 뒤 완료하고 증적을 받는다', async ({ adminRequest, actorPage, baseURL, playwright }) => {
-    const code = `E2E_RV_${randomInt(100_000_000, 1_000_000_000)}`;
+    const code = `ROLE_E2E_RV_${randomInt(10_000_000, 100_000_000)}`;
     const name = `E2E 점검 ${code}`;
     const memberRequest = await playwright.request.newContext({ baseURL, ...anonymousCsrfRequestState(baseURL) });
     const cleanups: (() => Promise<unknown>)[] = [() => memberRequest.dispose()];
