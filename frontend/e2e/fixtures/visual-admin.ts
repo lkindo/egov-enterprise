@@ -11,11 +11,11 @@ import { anonymousCsrfRequestState } from './csrf';
  * 대신 이 일회용 주체를 쓴다 — `group: 'ROLE_USER'` 이면 관리자 배정 없이 일반 사용자로 둔다.
  */
 export async function createVisualAdmin(request: APIRequestContext, baseURL: string,
-    options: { group?: 'ROLE_ADMIN' | 'ROLE_USER' | `E2E_RV_${number}` } = {}) {
+    options: { group?: 'ROLE_ADMIN' | 'ROLE_USER' | `ROLE_E2E_RV_${number}` } = {}) {
     const group = options.group ?? 'ROLE_ADMIN';
     if (group !== 'ROLE_ADMIN' && group !== 'ROLE_USER') {
         await assertIsolatedTarget();
-        expect(group).toMatch(/^E2E_RV_[0-9]{9}$/);
+        expect(group).toMatch(/^ROLE_E2E_RV_[0-9]{8}$/);
     }
     const target = await assertIsolatedTarget();
     if (new URL(baseURL).origin !== new URL(target.webUrl).origin) {

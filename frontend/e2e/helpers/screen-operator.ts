@@ -23,7 +23,7 @@ const access = {
 
 export async function createOperator(api: APIRequestContext, baseURL: string, route: keyof typeof access) {
   await assertIsolatedTarget();
-  const code = ('E2E_RV_' + randomInt(100_000_000, 1_000_000_000)) as `E2E_RV_${number}`;
+  const code = ('ROLE_E2E_RV_' + randomInt(10_000_000, 100_000_000)) as `ROLE_E2E_RV_${number}`;
   await writeData(api, auth + '/groups', { code, name: '격리' + code, description: '일회용 점검' });
   const group = auth + '/groups/' + code;
   const removeGroup = async () => {
