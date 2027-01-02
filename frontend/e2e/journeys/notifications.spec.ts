@@ -403,12 +403,16 @@ test('Notification: 참조 알림을 끄면 벨에 오지 않고 참조함에는
         const references = dialog.getByRole('switch', { name: '참조 문서' });
         await expect(references).toBeChecked();
         await expect(dialog.getByRole('region', { name: '항상 받는 알림' })).toContainText('내가 처리할 결재');
-        const [saved] = await Promise.all([
-            page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/notifications/settings' && response.request().method() === 'PUT'),
-            references.click(),
-        ]);
-        expect(saved.status(), '수신 설정 저장').toBe(200);
-        await expect(references).toHaveAttribute('aria-busy', 'false');
+        // 스위치는 저장 전에 바뀔 수 있다. 다음 상신은 서버가 설정을 저장한 뒤에 보낸다.
+        const toggleReferences = async () => {
+            const [saved] = await Promise.all([
+                page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/notifications/settings' && response.request().method() === 'PUT'),
+                references.click(),
+            ]);
+            expect(saved.status(), '수신 설정 저장').toBe(200);
+            await expect(references).toHaveAttribute('aria-busy', 'false');
+        };
+        await toggleReferences();
         await expect(references).not.toBeChecked();
 
         await submit('참조로 지정', { stages: [{ kind: 'APPROVAL', approverIds: [approver.esntlId] }], references: [recipient.esntlId] });
@@ -444,8 +448,7 @@ test('Notification: 참조 알림을 끄면 벨에 오지 않고 참조함에는
 
         await openSettings.click();
         await expect(references).not.toBeChecked();
-        await references.click();
-        await expect(references).toHaveAttribute('aria-busy', 'false');
+        await toggleReferences();
         await expect(references).toBeChecked();
         await submit('다시 켠 뒤 참조', { stages: [{ kind: 'APPROVAL', approverIds: [approver.esntlId] }], references: [recipient.esntlId] });
         expect((await inbox()).sort()).toEqual(['내가 처리할 결재: 결재 순서 도래', '참조 문서: 참조로 지정되었습니다']);
