@@ -271,6 +271,7 @@ test('standalone migration export retains independent verification and clears in
     ['heavy-run-pipes.mjs', 'heavy-run-queue.mjs'],
     ['heavy-run-queue.mjs', 'verify.mjs'],
     ['migration-test-shard.mjs', 'migration-verification-contract.test.mjs'],
+    ['testcontainers-policy.mjs', 'migration-verification-contract.test.mjs'],
     ['migration-profile-provenance.mjs', 'migration-verification-contract.test.mjs'],
     ['adoption-execute-fixtures.mjs', 'adoption-execute.test.mjs'],
   ]) {

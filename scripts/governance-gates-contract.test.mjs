@@ -412,7 +412,7 @@ test('a node-test runner command selects exactly the globs its catalogs declare'
   ]);
 });
 
-test('registry keeps the ten authoritative gate sets and seven runner catalogs', () => {
+test('registry keeps the authoritative gate sets and runner catalogs', () => {
   const registry = loadGovernanceRegistry(registryPath);
   const runnerSets = registry.gateSets.filter(({ selector }) => selector.type !== 'java-class-annotation');
   const byId = new Map(runnerSets.map((set) => [set.id, set]));

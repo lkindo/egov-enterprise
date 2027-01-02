@@ -18,6 +18,7 @@ export const MIGRATION_PRODUCT_INPUTS = Object.freeze([
   'config/migration-test-duration-profile.json', 'scripts/migration-test-shard.mjs', 'scripts/migration-profile-provenance.mjs',
   'scripts/verify.mjs', 'scripts/heavy-run-queue.mjs', 'scripts/heavy-run-pipes.mjs',
   'scripts/migration-verification-contract.test.mjs', 'scripts/required-checks-contract.mjs',
+  'scripts/testcontainers-policy.mjs',
   'scripts/adoption-review.mjs', 'scripts/adoption-execute.mjs', 'scripts/adoption-execute.test.mjs',
   'scripts/adoption-execute-fixtures.mjs',
   'scripts/release-images.mjs',
