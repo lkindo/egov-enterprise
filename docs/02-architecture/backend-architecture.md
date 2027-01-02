@@ -161,7 +161,7 @@ public class BoardService {
 
 ## 5. Security Context 및 SecurityUtil 기반 인증 위상
 
-[Spring Security 필터 체인](../../business-core/src/main/java/nuri/business/security/config/SecurityConfig.java)에서 [JWT 인증 필터](../../foundation/src/main/java/nuri/foundation/security/jwt/JwtAuthenticationFilter.java)가 인증 결과를 `SecurityContextHolder`에 설정한다. 서명 방식은 [ES256](decisions/ADR-0060-asymmetric-jwt-signing.md)이고 [JWT 구현](../../foundation/build.gradle)은 Nimbus JOSE + JWT를 쓴다. 서비스는 자원별 권한과 소유 관계를 다시 확인한다.
+[Spring Security 필터 체인](../../api-server/src/main/java/nuri/api/config/ApiSecurityConfig.java)(`business-core`의 [SecurityConfig](../../business-core/src/main/java/nuri/business/security/config/SecurityConfig.java)는 `@ConditionalOnMissingClass` 폴백)에서 [JWT 인증 필터](../../foundation/src/main/java/nuri/foundation/security/jwt/JwtAuthenticationFilter.java)가 인증 결과를 `SecurityContextHolder`에 설정한다. 서명 방식은 [ES256](decisions/ADR-0060-asymmetric-jwt-signing.md)이고 [JWT 구현](../../foundation/build.gradle)은 Nimbus JOSE + JWT를 쓴다. 서비스는 자원별 권한과 소유 관계를 다시 확인한다.
 
 온라인 앱은 [가상 스레드를 기본으로 활성화](../../api-server/src/main/resources/application.yml)한다. 별도 비동기 작업으로 넘어갈 때는 `SecurityContext`와 MDC가 자동으로 전달된다고 가정하지 않는다. 호출자의 인증 정보가 필요한 작업은 `DelegatingSecurityContextExecutorService` 등으로 위임하고 전파와 정리를 시험한다. Java 25에서 운반 스레드 고정은 [JFR로 측정](../04-operations/load-test-guide.md)하고 JDBC 풀 대기는 별도로 확인한다.
 

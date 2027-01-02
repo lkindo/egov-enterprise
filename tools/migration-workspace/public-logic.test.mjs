@@ -19,6 +19,7 @@ import {
   resolveCredentialAction,
   supportsOperation,
   vendorFieldConfig,
+  vendorNotice,
 } from './public/workspace-logic.mjs';
 
 test('profile identity, payload builder and credential transitions handle DBMS-specific fields', () => {
@@ -55,6 +56,16 @@ test('profile identity, payload builder and credential transitions handle DBMS-s
   assert.equal(vendorFieldConfig('tibero').driverClass, 'com.tmax.tibero.jdbc.TbDriver');
   assert.equal(vendorFieldConfig('oracle', 'sid').databaseLabel, 'Oracle SID');
   assert.equal(vendorFieldConfig('postgresql').schemaPlaceholder, 'public');
+  assert.equal(vendorNotice('postgresql', 'source'), '');
+  assert.equal(vendorNotice('oracle', 'target'), '');
+  for (const vendor of ['oracle', 'mysql', 'mariadb', 'sqlserver']) {
+    assert.match(vendorNotice(vendor, 'source'), /UNVERIFIED.*COMMIT이 차단/u, vendor);
+  }
+  assert.match(vendorNotice('oracle', 'source'), /service 방식의 verify-full만 지원/u);
+  for (const vendor of ['cubrid', 'tibero']) {
+    assert.match(vendorNotice(vendor, 'source'), /UNVERIFIED.*COMMIT이 차단.*UNSUPPORTED_TLS.*disable/u, vendor);
+  }
+  assert.match(vendorNotice('tibero', 'source'), /실행 검증 범위 밖/u);
 });
 
 test('artifact normalization, review staleness and operation readiness enforce blockers accurately', () => {

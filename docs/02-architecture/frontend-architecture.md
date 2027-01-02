@@ -78,6 +78,8 @@ src/
  ├── lib/             # auth·API client·navigation 등 공용 로직
  ├── hooks/           # Custom Hooks
  ├── contexts/        # React Context(인증·레이아웃·미저장 변경·WebSocket)
+ ├── extensions/      # 슬롯 등록·기능 확장 레지스트리
+ ├── i18n/            # 다국어(ko/en) 메시지·로케일 유틸
  ├── config/          # 사이트·모듈·게시판 설정
  ├── styles/          # 테마 CSS(brand profile)
  ├── types/           # TypeScript Definitions (Generated API)

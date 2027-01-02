@@ -213,7 +213,7 @@ export function createGenerator({ root, outputRoot, run, fingerprint, gitRun, pl
       await jobRun('npm', ['ci', '--ignore-scripts'], { root: paths.projectDirectory, log: logOf('install') });
       await jobRun('pnpm', ['-C', 'frontend', 'install', '--frozen-lockfile'], { root: paths.projectDirectory, log: logOf('install') });
       progress('verify');
-      // 검증기가 단계마다 찍는 머리줄로 검증 일곱 단계 중 어디인지 알린다(검증기 자체는 바꾸지 않는다).
+      // 검증기가 단계마다 찍는 머리줄로 검증 여섯 단계 중 어디인지 알린다(검증기 자체는 바꾸지 않는다).
       const markers = verificationStepMarkers({ profile: composition.profile, layout: composition.backendLayout, vendor: verificationVendor(composition.database) });
       const onLine = line => { const step = markers.get(line); if (step && timeline.step(step)) emit(); };
       // 벤더 검증이 띄우는 컨테이너에 이 작업의 표식을 붙이게 한다. 취소·복구가 그 표식으로 회수한다.

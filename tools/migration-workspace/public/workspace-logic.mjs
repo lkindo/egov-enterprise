@@ -66,6 +66,24 @@ export function vendorFieldConfig(vendor, oracleMode = 'service', instance = '')
   };
 }
 
+export function vendorNotice(vendor, role = 'source') {
+  if (role !== 'source' || vendor === 'postgresql') return '';
+  if (vendor === 'cubrid') {
+    return 'CUBRID는 현재 미검증(UNVERIFIED) 등급이라 공개 COMMIT이 차단되며 외부 JDBC JAR가 필요합니다. 검증된 JDBC TLS 옵션을 지원하지 않아 verify-full·require는 UNSUPPORTED_TLS로 차단되므로 격리망·터널 구성 후 TLS 사용 안 함(disable)을 명시 선택하세요.';
+  }
+  if (vendor === 'tibero') {
+    return 'Tibero는 현재 미검증(UNVERIFIED)·실행 검증 범위 밖이라 공개 COMMIT이 차단되며 외부 JDBC JAR가 필요합니다. 검증된 JDBC TLS 옵션을 지원하지 않아 verify-full·require는 UNSUPPORTED_TLS로 차단되므로 격리망·터널 구성 후 TLS 사용 안 함(disable)을 명시 선택하세요.';
+  }
+  if (vendor === 'oracle') {
+    return 'Oracle은 현재 미검증(UNVERIFIED) 등급이라 공개 COMMIT이 차단됩니다(외부 JDBC JAR 필요). TLS는 service 방식의 verify-full만 지원합니다(require 및 SID+TLS는 차단).';
+  }
+  if (['mysql', 'mariadb', 'sqlserver'].includes(vendor)) {
+    const label = vendor === 'sqlserver' ? 'SQL Server는' : vendor === 'mariadb' ? 'MariaDB는' : 'MySQL은';
+    return `${label} 현재 미검증(UNVERIFIED) 등급이라 공개 COMMIT이 차단됩니다(외부 JDBC JAR 필요).`;
+  }
+  return '';
+}
+
 export function evaluateCredentialChoice({ credentialReady, savedProfile, currentProfile, password, keepPassword }) {
   const changedIdentity = Boolean(savedProfile && profileIdentity(savedProfile) !== profileIdentity(currentProfile));
   const hasPassword = Boolean(password);

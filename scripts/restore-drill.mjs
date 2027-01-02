@@ -3,7 +3,8 @@
  * 복원 훈련 도구 — 백업·복원 런북 §2 형식의 백업 세트를 일회용 PostgreSQL 에 복원하고 §5.1 의 확인 항목을 실행한다.
  *
  * 사용법:
- *   node scripts/restore-drill.mjs --backup-dir <backup-YYYYMMDDThhmmssZ> [--migrations <폴더>] [--output <result.json> | --output-dir <폴더>]
+ *   node scripts/restore-drill.mjs (--backup-dir <backup-YYYYMMDDThhmmssZ> | --latest-in <백업 상위 디렉터리>)
+ *                                  [--migrations <폴더>] [--output <result.json> | --output-dir <폴더>]
  *                                  [--storage-prefix uploads] [--verbose]
  *   node scripts/restore-drill.mjs --synthetic-backup <새 디렉터리> [--migrations <폴더>] [--verbose]
  *     현재 스키마로 합성 백업 세트를 만든다(manifest 에 fixture=synthetic). 도구 자체 점검용이며 운영 증거가 아니다.
@@ -741,17 +742,57 @@ export function recordUpgrade(summary, upgrade) {
   if (upgrade.status !== 'PASS') summary.status = 'FAIL';
 }
 
+const BACKUP_DIR_NAME = /^backup-(\d{8}T\d{6}Z)$/u;
+
+function parseUtcStamp(stamp) {
+  const year = Number(stamp.slice(0, 4));
+  const month = Number(stamp.slice(4, 6));
+  const day = Number(stamp.slice(6, 8));
+  const hour = Number(stamp.slice(9, 11));
+  const minute = Number(stamp.slice(11, 13));
+  const second = Number(stamp.slice(13, 15));
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second);
+  const date = new Date(ms);
+  if (Number.isNaN(ms) || date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day
+    || date.getUTCHours() !== hour || date.getUTCMinutes() !== minute || date.getUTCSeconds() !== second) return null;
+  return ms;
+}
+
+/** 상위 디렉터리에서 유효한 UTC 시각과 일반 파일 sha256.txt(심볼릭 링크 아님)를 갖춘 가장 최신 backup-YYYYMMDDThhmmssZ 를 고른다. */
+export function resolveLatestBackupDir(rootDir) {
+  const rootInfo = lstatSync(rootDir, { throwIfNoEntry: false });
+  if (!rootInfo?.isDirectory() || rootInfo.isSymbolicLink()) throw fail('--latest-in 이 디렉터리가 아니다');
+  const candidates = [];
+  for (const entry of readdirSync(rootDir)) {
+    const match = BACKUP_DIR_NAME.exec(entry);
+    const ms = match ? parseUtcStamp(match[1]) : null;
+    if (ms === null) continue;
+    const candidate = path.join(rootDir, entry);
+    const info = lstatSync(candidate, { throwIfNoEntry: false });
+    if (!info?.isDirectory() || info.isSymbolicLink()) continue;
+    const checksumInfo = lstatSync(path.join(candidate, CHECKSUM_FILE), { throwIfNoEntry: false });
+    if (!checksumInfo?.isFile() || checksumInfo.isSymbolicLink()) continue;
+    candidates.push({ ms, path: candidate });
+  }
+  if (candidates.length === 0) throw fail('--latest-in 아래에 유효한 sha256.txt 백업 디렉터리가 없다');
+  candidates.sort((left, right) => right.ms - left.ms);
+  return candidates[0].path;
+}
+
 function parseArguments(argv) {
   const options = {};
-  const values = new Set(['--backup-dir', '--migrations', '--output', '--output-dir', '--storage-prefix', '--synthetic-backup', '--rehearse-upgrade']);
+  const values = new Set(['--backup-dir', '--latest-in', '--migrations', '--output', '--output-dir', '--storage-prefix', '--synthetic-backup', '--rehearse-upgrade']);
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
     if (argument === '--verbose') options.verbose = true;
     else if (values.has(argument) && argv[index + 1] && !argv[index + 1].startsWith('--')) options[argument.slice(2)] = argv[++index];
     else throw fail(`알 수 없는 인자: ${argument}`);
   }
-  if (Boolean(options['backup-dir']) === Boolean(options['synthetic-backup'])) throw fail('--backup-dir 와 --synthetic-backup 중 하나만 준다');
-  if (options['rehearse-upgrade'] && !options['backup-dir']) throw fail('--rehearse-upgrade 는 --backup-dir 가 필요하다');
+  const sources = [options['backup-dir'], options['latest-in'], options['synthetic-backup']].filter(Boolean).length;
+  if (sources !== 1) throw fail('--backup-dir, --latest-in, --synthetic-backup 중 하나만 준다');
+  if (options['rehearse-upgrade'] && !options['backup-dir'] && !options['latest-in']) {
+    throw fail('--rehearse-upgrade 는 --backup-dir 또는 --latest-in 이 필요하다');
+  }
   if (options.output && options['output-dir']) throw fail('--output 과 --output-dir 중 하나만 준다');
   if (options['storage-prefix'] && !/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/u.test(options['storage-prefix'])) throw fail('--storage-prefix 형식이 잘못됐다');
   return options;
@@ -771,7 +812,13 @@ async function main(argv) {
     process.stdout.write(`합성 백업 세트를 만들었다(운영 증거 아님): ${output}\n`);
     return 0;
   }
-  const config = { backupDir: path.resolve(options['backup-dir']), migrations, storagePrefix: options['storage-prefix'] ?? 'uploads',
+  const backupDir = options['latest-in'] ? resolveLatestBackupDir(path.resolve(options['latest-in'])) : path.resolve(options['backup-dir']);
+  if (options['latest-in']) {
+    const stamp = BACKUP_DIR_NAME.exec(path.basename(backupDir))?.[1];
+    const ageHours = stamp ? Math.floor((Date.now() - parseUtcStamp(stamp)) / 3_600_000) : null;
+    process.stdout.write(`선택한 최신 백업: ${path.basename(backupDir)}${ageHours !== null ? ` (경과 ${ageHours}시간)` : ''}\n`);
+  }
+  const config = { backupDir, migrations, storagePrefix: options['storage-prefix'] ?? 'uploads',
     verbose: options.verbose };
   const upgrade = options['rehearse-upgrade'] && await rehearseUpgrade(config, path.resolve(options['rehearse-upgrade']));
   const summary = await runDrill(config);
