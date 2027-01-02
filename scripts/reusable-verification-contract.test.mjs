@@ -397,7 +397,6 @@ function validatePipeline(workflow, manifest) {
     /^          if-no-files-found: error$/m,
   ]) if (!expected.test(job)) errors.push(`missing reusable pipeline contract: ${expected}`);
   for (const expected of [
-    // ADR-0027: custom 세 조합은 분류 직후 실행 대상이다.
     /^    needs: \[change-scope\]$/m,
     /^    if: "!cancelled\(\) && needs\.change-scope\.result == 'success' && needs\.change-scope\.outputs\['reusable-custom'\] == 'true'"$/m,
     /^      fail-fast: false$/m,
@@ -441,6 +440,7 @@ test('required CI binds the fail-closed classifier matrix and rejects weakening 
   const customJob = parseWorkflowJobs(workflow).get('reusable-custom');
   for (const [name, mutate] of [
     ['wrong scope', value => value.replace("outputs['reusable-custom'] == 'true'", "outputs.backend == 'true'")],
+    ['fail fast', value => value.replace('fail-fast: false', 'fail-fast: true')],
     ['missing layout', value => value.replace(', multi-module]', ']')],
     ['missing runtime job', value => value.replace('[approval-survey, ', '[')],
     ['skipped verification', value => value.replace('        run: node scripts/verify-project-composer', '        if: false\n        run: node scripts/verify-project-composer')],

@@ -8,13 +8,16 @@ import { policy } from './sast-policy.mjs';
 const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8').replace(/\r\n/g, '\n');
 const config = fs.readFileSync('config/security/codeql.yml', 'utf8').replace(/\r\n/g, '\n');
 const manifest = JSON.parse(fs.readFileSync('.github/required-checks.json', 'utf8'));
+const cacheScope = "matrix.language == 'java' && github.event_name == 'push' && github.ref == 'refs/heads/main'";
 
 function verifyBinding(workflow) {
-  const jobs = parseWorkflowJobs(workflow);
-  const scan = jobs.get('sast-scope') ?? '';
+  const scan = parseWorkflowJobs(workflow).get('sast-scope') ?? '';
   const errors = validateStaticContract({ manifest, ciContent: workflow });
   if (!/^    env:\n(?:      #[^\n]*\n)*      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'$/m.test(scan)) {
     errors.push('SAST job must disable PR diff-informed analysis');
+  }
+  for (const step of scan.split(/^      - /m)) {
+    if (step.includes('./.github/actions/prepare-gradle') && !step.includes(`\n        if: ${cacheScope}\n`)) errors.push('Only main push Java may restore SAST dependencies');
   }
   for (const required of [
     'config-file: config/security/codeql.yml',
@@ -41,10 +44,12 @@ test('deleted gate, missing language, bypass, query config drift and detached pr
   for (const [from, to] of [
     ['run: node scripts/sast-policy.mjs build/sast/raw/', 'run: echo build/sast/raw/'],
     ['language: [java, javascript]', 'language: [java]'],
+    [cacheScope, "matrix.language == 'java'"],
     ['      - name: Enforce secure coding policy', '      - name: Enforce secure coding policy\n        continue-on-error: true'],
     ['config-file: config/security/codeql.yml', 'config-file: config/security/empty.yml'],
     ['run: node scripts/sast-probe.mjs', 'run: echo scripts/sast-probe.mjs'],
     ['--no-build-cache --rerun-tasks', '--no-build-cache'],
+    ['--no-build-cache --rerun-tasks', '--rerun-tasks'],
     ['sarif_file: build/sast/publish/', 'sarif_file: build/sast/raw/'],
     ['path: build/sast/sanitized/', 'path: build/sast/publish/'],
     ["CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'", "CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'true'"],
