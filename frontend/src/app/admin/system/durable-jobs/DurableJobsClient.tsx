@@ -18,7 +18,6 @@ import { canPermission } from '@/lib/auth/permissions';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
-import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { operationsRecordAdminService, type DurableJobStatus } from '@/services/foundation/system/OperationsRecordAdminService';
 
@@ -42,7 +41,6 @@ const STATUS_LABELS: Record<string, string> = {
   FAILED: '실패',
 };
 
-const DURABLE_JOBS_PARAM_KEYS = ['status', 'page'] as const;
 const formatDateTime = (value?: string | null) => toSeoulDisplayDateTime(value);
 
 /** 주소의 상태 값은 어휘 안의 것만 받는다 — 모르는 값으로 거르면 서버가 400 으로 거부한다. */
@@ -114,13 +112,15 @@ export default function DurableJobsClient() {
   const { data, isPending: isListPending, error, refetch, isPlaceholderData, isFetching } = jobsQuery;
   const total = data?.total ?? 0;
 
-  const setPage = (nextPage: number) => {
-    const params = pickAllowedParams(searchParams, DURABLE_JOBS_PARAM_KEYS);
-    if (nextPage <= 1) params.delete('page');
-    else params.set('page', String(nextPage));
+  // 주소는 화면이 해석한 값으로만 다시 만든다 — 화면이 버린 status 가 쪽을 옮길 때 따라가지 않는다.
+  const replaceAddress = (status: string | undefined, nextPage: number) => {
+    const params = new URLSearchParams();
+    if (status) params.set('status', status);
+    if (nextPage > 1) params.set('page', String(nextPage));
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
+  const setPage = (nextPage: number) => replaceAddress(statusFilter, nextPage);
 
   const isClamping = useQueryPageClamp({
     query: jobsQuery,
@@ -134,12 +134,7 @@ export default function DurableJobsClient() {
     enabled: !awaitingPageReset,
   });
 
-  const changeStatusFilter = (next: string) => {
-    const params = new URLSearchParams();
-    if (next) params.set('status', next);
-    const qs = params.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  };
+  const changeStatusFilter = (next: string) => replaceAddress(next, 1);
 
   const changeJobTypeFilter = (next: string) => {
     setJobTypeFilter(next);

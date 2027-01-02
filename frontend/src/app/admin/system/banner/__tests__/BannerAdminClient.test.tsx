@@ -281,6 +281,13 @@ describe('BannerAdminClient', () => {
     expect(mocks.replace).toHaveBeenCalledWith('/admin/system/banner?tab=popup&page=1', { scroll: false });
   });
 
+  it.each(['2.5', 'Infinity', '-3'])('주소의 쪽 번호가 %s 처럼 1 이상의 정수가 아니면 1쪽을 조회한다', async (raw) => {
+    mocks.query = new URLSearchParams({ tab: 'banner', page: raw }).toString();
+    renderClient();
+    expect(await screen.findByText('메인 배너')).toBeInTheDocument();
+    expect(new Set(mocks.getBanners.mock.calls.map(([params]) => params.page))).toEqual(new Set([1]));
+  });
+
   it('uploads and creates a banner through the validated form action', async () => {
     renderClient();
     fireEvent.click(screen.getByRole('button', { name: /신규 배너 등록/ }));

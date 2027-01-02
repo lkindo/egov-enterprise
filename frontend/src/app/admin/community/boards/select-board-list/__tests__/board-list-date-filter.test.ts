@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { formatYmdDash } from '@/lib/date-format';
-import { fromQueryDate, toQueryDate } from '../BoardListClient';
+import { fromQueryDate, toQueryDate } from '@/lib/navigation/url-state-values';
 
 describe('기간 필터 날짜 형식', () => {
   it('서버가 읽는 yyyy-MM-dd 로 만든다', () => {
