@@ -139,26 +139,21 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: temurin
 
-      # Gradle 배포본 확보만 제한 재시도한다(DEC-OPS-410 — 2026-11 PR 에서 배포판 내려받기 10초 시간 초과가 이 잡을 두 번 막았다).
-      # CodeQL 추적을 켜기 전에 끝내 내려받기가 추적되지 않게 하고, 아래 추적 컴파일은 한 번만 실행해 실패 신호를 보존한다.
+      - name: Restore Gradle dependencies for Java
+        if: matrix.language == 'java' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/prepare-gradle
+
       - name: Provision Gradle distribution with bounded retry
         if: matrix.language == 'java'
         run: |
-          for attempt in 1 2 3; do
-            if ./gradlew --version; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Gradle 배포본을 3회 시도 후에도 확보하지 못했습니다."
-              exit 1
-            fi
-            delay=$((attempt * 15))
-            echo "::warning::Gradle 배포본 확보 실패(${attempt}/3), ${delay}초 후 재시도합니다."
+          for delay in 15 30; do
+            if ./gradlew --version; then exit 0; fi
+            echo "::warning::Gradle 배포본 확보 실패, ${delay}초 후 재시도합니다."
             sleep "$delay"
           done
+          ./gradlew --version || { echo "::error::Gradle 배포본을 3회 시도 후에도 확보하지 못했습니다."; exit 1; }
 
-      # 의존성 저장소 HTTP 429 일시 제한을 CodeQL 추적 전에만 제한 재시도해 캐시를 예열한다.
-      # 실제 컴파일 오류는 첫 시도에서 즉시 실패하며, 아래 추적 단계는 --rerun-tasks --no-build-cache 로 javac 를 다시 기록한다.
+      # 추적 전 예열은 429만 재시도한다. 추적 컴파일은 캐시 없이 한 번 실행해 실패 신호를 보존한다.
       - name: Warm Gradle compile dependencies with bounded 429 retry
         if: matrix.language == 'java'
         run: |
