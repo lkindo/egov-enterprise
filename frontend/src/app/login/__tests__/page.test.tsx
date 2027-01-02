@@ -404,8 +404,15 @@ describe('LoginPage Component', () => {
     ['/API/v1/files/1', SAFE_LANDING],
     ['/%61pi/v1/files/1', SAFE_LANDING],
     ['/a/%2e%2e/api/v1/files/1', SAFE_LANDING],
+    ['/api%2Fv1/files/1', SAFE_LANDING],
+    ['/ws', SAFE_LANDING],
     ['/ws/info', SAFE_LANDING],
+    ['/actuator', SAFE_LANDING],
     ['/actuator/health', SAFE_LANDING],
+    // Next 는 /_next/data 요청을 원래 경로로 풀어 서버로 넘길 수 있다. `_` 로 시작하는 화면은 없다.
+    ['/_next/data/build/api/v1/files/1.json', SAFE_LANDING],
+    ['/__edge/health', SAFE_LANDING],
+    ['/%zz', SAFE_LANDING],
     // 앞 글자만 같은 화면 경로는 그대로 되살린다.
     ['/approvals', '/approvals'],
     ['/apis-guide', '/apis-guide'],
