@@ -680,9 +680,12 @@ dump·키·쿠키·사용자 값은 공개 결과에 넣지 않는다. 측정 �
 ```bash
 node scripts/restore-drill.mjs --backup-dir /secure/restore-drill/backup-YYYYMMDDThhmmssZ \
   --migrations <release_revision 체크아웃>/api-server/src/main/resources/db/migration
+# 또는 백업 상위 디렉터리에서 가장 최신 backup-YYYYMMDDThhmmssZ(sha256.txt 포함, 심볼릭 링크 제외)를 자동 선택한다.
+node scripts/restore-drill.mjs --latest-in /secure/restore-drill \
+  --migrations <release_revision 체크아웃>/api-server/src/main/resources/db/migration
 ```
 
-주 1회 정기 실행 템플릿은 [복원 훈련 systemd 서비스](../../config/backup/templates/egov-restore-drill.service)와 [복원 훈련 타이머](../../config/backup/templates/egov-restore-drill.timer)(매주 일요일 04:00 Asia/Seoul, 백업 완료 이후)에 두며, 백업 템플릿과 마찬가지로 호스트에 자동 등록하지 않는다.
+주 1회 정기 실행 템플릿은 [복원 훈련 systemd 서비스](../../config/backup/templates/egov-restore-drill.service)·[복원 훈련 타이머](../../config/backup/templates/egov-restore-drill.timer)와 [cron 템플릿](../../config/backup/templates/egov-backup.cron)의 격리 훈련 호스트용 주석 예시(매주 일요일 04:00 Asia/Seoul, 백업 완료 이후, `restore-drill.env` 권한 `0600`)에 두며, `--latest-in "${DRILL_BACKUPS_ROOT}"`로 최신 백업 세트를 고른다(마이그레이션이 든 릴리스가 나가면 실행 전에 해당 백업 `manifest.txt` 의 `release_revision` 으로 `DRILL_MIGRATIONS_DIR` 체크아웃을 맞춰야 `flyway-validate` 가 통과한다). 백업 템플릿과 마찬가지로 호스트에 자동 등록하지 않는다.
 
 [훈련 도구](../../scripts/restore-drill.mjs)는 운영 DB·볼륨·`.env` 를 읽지 않는다. compose 의 `db` 와 같은 PostgreSQL
 digest 로 일회용 컨테이너를 내부 전용 네트워크·전용 볼륨에 만들고, 호스트 포트를 열지 않으며, 끝나면 실행 라벨로
@@ -691,7 +694,7 @@ digest 로 일회용 컨테이너를 내부 전용 네트워크·전용 볼륨�
 원문 출력은 담지 않는다(`--verbose` 는 콘솔에만 쓴다). 결과 파일은 덮어쓰지 않으므로 정기 실행 템플릿은
 `--output-dir "${DRILL_RESULT_DIR}"` 로 실행마다 새 폴더를 만든다 — 고정 파일(`--output`)을 주면 두 번째 실행부터 실패한다.
 예전 템플릿을 설치한 호스트는 템플릿을 바꾸기 전에 `/etc/egov-enterprise/restore-drill.env` 의 `DRILL_RESULT_PATH`(결과
-파일)를 `DRILL_RESULT_DIR`(결과를 쌓을 폴더)로 바꾼다 — 그대로 두면 빈 값으로 인자 검사에서 멈춘다.
+파일)를 `DRILL_RESULT_DIR`(결과를 쌓을 폴더)로, `DRILL_BACKUP_DIR`(고정 백업 폴더)를 `DRILL_BACKUPS_ROOT`(백업 상위 폴더)로 바꾼다 — 그대로 두면 빈 값으로 인자 검사에서 멈춘다.
 하나라도 실패하면 종료 코드 1 이다. 앱 이미지를 띄우지 않으므로 PII 복호화·로그인·화면의 첨부
 점검은 §5.2 몫이다. 첨부 저장소 접두가 기본(`uploads` — 볼륨 `/app/storage` 아래 `file.upload.path`)과 다르면
 `--storage-prefix` 로 준다.

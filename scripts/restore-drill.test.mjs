@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -10,7 +10,7 @@ import {
   BACKUP_SET_FILES, CHECKSUM_FILE, CORE_TABLES, DEFAULT_MIGRATIONS, DRILL_CHECKS, LEDGER_FUNCTION, RESTORE_FLAGS, RUNBOOK,
   SCHEMA_VERSION_SQL, TABLE_COUNT_SQL, compareAttachments, compareTableCounts, flywayOrder, judgeAuditLedger,
   migrateSyntheticSchema, upgradeSyntheticRestore, recordUpgrade, parseChecksums, parseFileListing, parseLedgerTriggers, parseManifest, parseTableCounts, postgresImage,
-  readMigrations, resultPath, runbookDrillChecks,
+  readMigrations, resolveLatestBackupDir, resultPath, runbookDrillChecks,
 } from './restore-drill.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -229,7 +229,53 @@ test('복원 훈련 결과는 --output-dir 아래 실행마다 새 경로이고,
   // 결과 파일은 덮어쓰지 않으므로(wx) 정기 실행 템플릿이 고정 파일을 주면 두 번째 실행부터 실패한다.
   const service = readFileSync(path.join(ROOT, 'config/backup/templates/egov-restore-drill.service'), 'utf8');
   assert.match(service, /--output-dir "\$\{DRILL_RESULT_DIR\}"/u);
+  assert.match(service, /--latest-in "\$\{DRILL_BACKUPS_ROOT\}"/u);
   assert.doesNotMatch(service, /--output "/u);
+  assert.doesNotMatch(service, /--backup-dir "/u);
+  const cron = readFileSync(path.join(ROOT, 'config/backup/templates/egov-backup.cron'), 'utf8');
+  assert.match(cron, /^# 0 4 \* \* 0 .*restore-drill\.mjs --latest-in "\$\{DRILL_BACKUPS_ROOT\}" --migrations "\$\{DRILL_MIGRATIONS_DIR\}" --output-dir "\$\{DRILL_RESULT_DIR\}"/mu);
+});
+
+test('--latest-in 은 sha256.txt 가 일반 파일인 최신 backup-YYYYMMDDThhmmssZ 만 고르고 심볼릭 링크·잘못된 날짜·중복 인자를 거부한다', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'restore-drill-latest-'));
+  try {
+    const oldDir = path.join(root, 'backup-20261201T020000Z');
+    const newDir = path.join(root, 'backup-20261215T020000Z');
+    const incomplete = path.join(root, 'backup-20261230T020000Z');
+    const badName = path.join(root, 'backup-20261231-manual');
+    const invalidDate = path.join(root, 'backup-20261399T999999Z');
+    const symlinkChecksumDir = path.join(root, 'backup-20261229T020000Z');
+    for (const dir of [oldDir, newDir, incomplete, badName, invalidDate, symlinkChecksumDir]) mkdirSync(dir);
+    writeFileSync(path.join(oldDir, CHECKSUM_FILE), 'old\n');
+    writeFileSync(path.join(newDir, CHECKSUM_FILE), 'new\n');
+    writeFileSync(path.join(badName, CHECKSUM_FILE), 'bad\n');
+    writeFileSync(path.join(invalidDate, CHECKSUM_FILE), 'invalid-date\n');
+    try {
+      symlinkSync(path.join(newDir, CHECKSUM_FILE), path.join(symlinkChecksumDir, CHECKSUM_FILE), 'file');
+    } catch (error) {
+      if (error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
+    }
+    try {
+      symlinkSync(newDir, path.join(root, 'backup-20261231T020000Z'), process.platform === 'win32' ? 'junction' : 'dir');
+    } catch (error) {
+      if (error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
+    }
+    assert.equal(resolveLatestBackupDir(root), newDir);
+
+    const empty = mkdtempSync(path.join(tmpdir(), 'restore-drill-empty-'));
+    try {
+      assert.throws(() => resolveLatestBackupDir(empty), /백업 디렉터리가 없다/u);
+      assert.throws(() => resolveLatestBackupDir(path.join(empty, 'missing')), /디렉터리가 아니다/u);
+      const conflict = spawnSync(process.execPath, [path.join(ROOT, 'scripts/restore-drill.mjs'),
+        '--backup-dir', newDir, '--latest-in', root], { encoding: 'utf8', cwd: empty });
+      assert.equal(conflict.status, 2, conflict.stderr);
+      assert.match(conflict.stderr, /--backup-dir, --latest-in, --synthetic-backup 중 하나만/u);
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 

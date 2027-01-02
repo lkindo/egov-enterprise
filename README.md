@@ -54,7 +54,7 @@ Nuri SDLC는 전자정부 표준프레임워크의 공통 컴포넌트를 최신
 egov-enterprise/
 ├── foundation/        # 최하위 코어: 공통 응답(ApiResponse·PageResponse)·ErrorCode·BaseEntity·보안 백본(JWT/IAM)·auto-config
 ├── business-core/     # 재사용 필수 코어: user·auth·menu·code·organization·policy + 공용 테스트 하네스
-├── business-app/      # 선택/참조 도메인: board·survey·community·banner·popup·operation 등 (business-core 확장)
+├── business-app/      # 선택/참조 도메인: board·survey·community·docbox·meeting·reservation·event·reward·schedule·note·mail·sms 등 (business-core 확장)
 ├── api-server/        # 진입점(Presentation Layer): Controller·API DTO. business-app/core 서비스 호출 (bootJar 실행 모듈)
 └── frontend/          # Next.js 16 (App Router) 프런트엔드
 ```

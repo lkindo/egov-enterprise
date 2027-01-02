@@ -36,6 +36,7 @@ async function readBody(request, maximum = 4 * 1024 ** 2) {
 const messages = {
   SESSION_REQUIRED: '연결이 만료되었습니다. 실행기 주소를 다시 열어 주세요.', LAUNCH_REQUIRED: '실행기 터미널의 전체 주소로 연결해 주세요.',
   LOCAL_ORIGIN_REQUIRED: '이 실행기의 로컬 화면에서 요청해 주세요.', WORKSPACE_REVISION_CONFLICT: '다른 창이나 도구에서 내용이 변경되었습니다. 입력을 보존하고 새로 불러와 비교해 주세요.',
+  WORKSPACE_BUSY: '다른 작업이 진행 중입니다. 완료 후 다시 시도해 주세요.', CONTEXT_CHANGED: '저장소 기준 정보가 변경되었습니다. 최신 기준 정보를 확인한 뒤 갱신해 주세요.',
   SENSITIVE_INPUT: '개인정보·인증정보·내부 호스트 주소가 감지되었습니다. 입력을 가린 뒤 다시 저장해 주세요.',
   BACKLOG_INVALID: '자료의 필수 항목과 연결 관계를 확인해 주세요.', ANALYSIS_NOT_READY: '분석 기준선을 만들기 전에 남은 보완 항목을 해결해 주세요.',
   BASELINE_REQUIRED: '현재 요구사항과 일치하는 분석 기준선이 필요합니다.', DEVELOPMENT_NOT_READY: '에픽·스토리·인수조건과 근거 연결을 보완해 주세요.',
@@ -153,6 +154,7 @@ export async function startRequirementsServer({ workspace, root = ROOT, port = 8
   const workspaceId = createHash('sha256').update(process.platform === 'win32' ? workspacePath.toLowerCase() : workspacePath).digest('hex');
   // The browser stores only an opaque lookup handle. Credentials stay in the
   // process; the index holds a hash so it cannot itself be replayed as a cookie.
+  const MAX_RESUME_SESSIONS = 32;
   const resumeSessions = new Map();
   const handleHash = value => createHash('sha256').update(value).digest('hex');
   // Cookie name is unique per server, so two workspaces on loopback do not displace each other's reload session.
@@ -181,6 +183,7 @@ export async function startRequirementsServer({ workspace, root = ROOT, port = 8
         if (!equal(request.headers['x-requirements-launch'], launchSecret) && !equal(resumedToken, token)) fail('LAUNCH_REQUIRED', 403);
         if (!resumedToken) {
           const handle = randomBytes(32).toString('base64url');
+          while (resumeSessions.size >= MAX_RESUME_SESSIONS) resumeSessions.delete(resumeSessions.keys().next().value);
           resumeSessions.set(handleHash(handle), token);
           response.setHeader('Set-Cookie', `${cookieName}=${handle}; Secure; HttpOnly; SameSite=Strict; Path=/`);
         }

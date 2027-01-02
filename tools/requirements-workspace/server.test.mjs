@@ -153,3 +153,40 @@ test('UI to CLI to UI preserves context and explicitly reconciles a newer CLI sn
     assert.equal(JSON.parse(readFileSync(join(workspace, 'context.snapshot.json'), 'utf8')).snapshotDigest, newer.snapshotDigest);
   } finally { await reopened.close(); }
 });
+
+test('resume sessions evict oldest entries beyond 32 and CONTEXT_CHANGED/WORKSPACE_BUSY return Korean messages', async t => {
+  const app = await fixture(t);
+  const openSession = async () => {
+    const response = await fetch(`${app.url}/api/session`, { headers: { 'x-requirements-launch': app.launchSecret } });
+    assert.equal(response.status, 200);
+    return { token: (await response.json()).token, cookie: response.headers.get('set-cookie').split(';')[0] };
+  };
+  const sessions = [];
+  for (let i = 0; i < 33; i++) sessions.push(await openSession());
+  assert.equal((await fetch(`${app.url}/api/session`, { headers: { Cookie: sessions[0].cookie } })).status, 403);
+  assert.equal((await fetch(`${app.url}/api/session`, { headers: { Cookie: sessions[1].cookie } })).status, 200);
+  assert.equal((await fetch(`${app.url}/api/session`, { headers: { Cookie: sessions[32].cookie } })).status, 200);
+
+  const originalAction = app.engine.action;
+  app.engine.action = async () => { throw Object.assign(new Error('CONTEXT_CHANGED'), { code: 'CONTEXT_CHANGED' }); };
+  try {
+    const headers = { 'x-workspace-token': sessions[32].token, 'Content-Type': 'application/json' };
+    const ctxResp = await fetch(`${app.url}/api/action`, { method: 'POST', headers, body: JSON.stringify({ revision: 'r1', action: 'project.save', payload: {} }) });
+    assert.equal(ctxResp.status, 400);
+    assert.match((await ctxResp.json()).message, /저장소 기준 정보가 변경되었습니다/u);
+
+    let release;
+    let markEntered;
+    const entered = new Promise(resolve => { markEntered = resolve; });
+    app.engine.action = () => new Promise(resolve => { release = resolve; markEntered(); });
+    const first = fetch(`${app.url}/api/action`, { method: 'POST', headers, body: JSON.stringify({ revision: 'r1', action: 'project.save', payload: {} }) });
+    await entered;
+    const busyResp = await fetch(`${app.url}/api/action`, { method: 'POST', headers, body: JSON.stringify({ revision: 'r1', action: 'project.save', payload: {} }) });
+    assert.equal(busyResp.status, 409);
+    assert.match((await busyResp.json()).message, /다른 작업이 진행 중입니다/u);
+    release({ ok: true });
+    assert.equal((await first).status, 200);
+  } finally {
+    app.engine.action = originalAction;
+  }
+});
