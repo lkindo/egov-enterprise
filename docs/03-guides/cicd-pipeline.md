@@ -28,7 +28,7 @@
 push/PR / workflow_dispatch
     │
     └─ change-scope (PR·main/master push: 같은 영향 분류 / 비교 불가·수동: 전수)
-        ├─ sast-scope (Java·JavaScript/TypeScript CodeQL security-extended, 한 runner 슬롯에서 순차 실행)
+        ├─ sast-scope (Java·JavaScript/TypeScript CodeQL security-extended, 언어별 독립 실행)
         │   └─ secure-coding (High/Critical 차단, 언어별 결과 집계)
         ├─ secret-scan (분류 직후 운영 계약·snapshot readiness·PR runtime 의존성 review·비밀 스캔)
         ├─ backend-scope (backend=true: 온라인 4모듈 빌드·테스트·커버리지·OpenAPI 신선도)
@@ -127,20 +127,13 @@ PIT 분류는 production/test Java뿐 아니라 `src/testFixtures/**`, `src/main
 
 제품 PIT는 종전 대상의 정확한 합집합을 겹치지 않는 범위로 나눠 실행하고(범위 목록은 ci.yml 의 행렬이 정본) `mutation-scope`의 `max-parallel: 6`을 사용한다. 슬롯 수와 선언 순서는 벽시계 튜닝값이라 ADR 규범이 아니다([ADR-0044](../02-architecture/decisions/ADR-0044-ci-tuning-values-and-pit-scope-floors.md)). 값의 정본은 ci.yml 과 [PIT 실측 profile](../../config/pit-duration-profile.json)(범위별 job 시간 중앙값과 그 run ID)이고, 선언 순서는 profile 의 긴 순서다. 바꾸면 PR 설명에 실측 run ID 를 남기고 ADR·DEC 는 만들지 않는다. 필수 체크 계약은 `max-parallel` 이 양의 정수로 한 번 선언됐는지, 순서와 범위 집합이 profile 과 맞는지만 본다. 이 순서와 동시 수는 모집단·테스트·하한 게이트를 바꾸지 않는다. `business-app` 세 분할과 이관 네 분할은 기존 성공 보고서에서 각 집합이 75%를 넘는 것을 확인했으며, 새 required 실행의 성공과 시간은 별도로 확인한다. 관측값을 관리 설정의 runner 상한으로 해석하지 않는다.
 
-동시 20개 runner를 사용하는 전체 변경에서는 [실행 36575378891](https://github.com/lkindo/egov-enterprise/actions/runs/36575378891)처럼
-E2E와 재사용 검증이 5분 이상 배정을 기다릴 수 있다. `sast-scope`의 두 언어는 `max-parallel: 1`,
-`mutation-scope-migration`의 여덟 scope는 `max-parallel: 2`로 입장을 제한해 초기 슬롯을 임계 작업에
-남긴다. 이는 검증 삭제나 nightly 이관이 아니며 CodeQL 양언어, 이관 PIT 여덟 모집단과 각 범위 하한 판정을 모두
-같은 required 실행에서 끝낸다. CodeQL의 1슬롯은 그 실행의 실제 작업 합계 약 7분 20초를 근거로 한다. 이관 PIT도
-처음에는 합계 약 4분 12초를 근거로 1슬롯이었으나, ADR-0029 L4 뒤 [main 실행 38985970318](https://github.com/lkindo/egov-enterprise/actions/runs/38985970318)에서
-여덟 job 합이 1005초로 늘어 하나씩 이어 돈 마지막 범위가 1486초에 끝났고(나머지 job은 1025초 안), 이 잡이 전수 CI의
-임계 경로가 됐다. 그래서 2슬롯으로 늘리고 job 시간이 긴 순서로 선언한다([ADR-0032](../02-architecture/decisions/ADR-0032-migration-pit-two-slots.md)). 순서의 정본은 지금 [PIT 실측 profile](../../config/pit-duration-profile.json)이고, [필수 체크 계약](../../scripts/required-checks-contract.test.mjs)은
+공유 러너가 바쁠 때는 실행 시간과 배정 대기를 구분한다. `sast-scope`는 Java와 JavaScript/TypeScript를 각각 전수 분석하며, 한 언어가 다른 언어의 완료를 기다리지 않도록 두 슬롯을 허용한다. 두 분석과 탐지 시험의 성공을 모두 요구한다. 이관 PIT는 여덟 범위와 각 하한을 유지하고 두 슬롯에서 긴 작업부터 시작한다([ADR-0032](../02-architecture/decisions/ADR-0032-migration-pit-two-slots.md)). 순서의 정본은 지금 [PIT 실측 profile](../../config/pit-duration-profile.json)이고, [필수 체크 계약](../../scripts/required-checks-contract.test.mjs)은
 양의 슬롯 수와 profile 순서만 본다([ADR-0044](../02-architecture/decisions/ADR-0044-ci-tuning-values-and-pit-scope-floors.md)). 범위의 시간이 크게 바뀌면 다시 재고
 profile 과 순서를 같은 PR 에서 고친다. 각 job의 30/40분 안전 상한과 fail-fast 비활성화도 유지한다. 후속 [실행 36579753346](https://github.com/lkindo/egov-enterprise/actions/runs/36579753346)에서
 재사용 여덟 job은 즉시 시작했지만 migration 3번 shard가 5분 20초 기다렸다. 다음
 [실행 36583969340](https://github.com/lkindo/egov-enterprise/actions/runs/36583969340)에서 `reusable-base`를
 다섯 개로 제한하자 migration 대기는 줄었지만 뒤로 밀린 `demo/single-module`이 7분 52초 걸려 전체가
-14분 42초가 됐다. 따라서 profile별 상한은 두지 않는다. `secret-scan`은 분류 직후(`needs: [change-scope]`, `ci.yml:231`) 시작하고, 선택된 profile job은 `frontend-scope` 완료 뒤 시작해 초기 슬롯은 세 migration shard에 주고 frontend가 반납한 슬롯에서 profile을 함께 실행한다. reusable source는 `!cancelled()`와 분류 성공 검사를 써 취소에는 반응하면서
+14분 42초가 됐다. 따라서 profile별 상한은 두지 않는다. `secret-scan`은 분류 직후(`needs: [change-scope]`) 시작하고, 선택된 profile job은 `frontend-scope` 완료 뒤 시작해 초기 슬롯은 세 migration shard에 주고 frontend가 반납한 슬롯에서 profile을 함께 실행한다. reusable source는 `!cancelled()`와 분류 성공 검사를 써 취소에는 반응하면서
 frontend 실패·skip에서도 선택된 검증을 실행한다. `secret-scan`은 `always()`를 유지한다. 검사 모집단·
 required context·실패 판정은 바뀌지 않는다.
 
@@ -353,7 +346,7 @@ strategy:
 
 - **스펙 구성**: planner의 재귀 spec discovery와 duration profile exact census가 현재 실행 모집단의 정본이다. 계층 정의는 [testing-guide.md](./testing-guide.md) §E2E를 따른다.
 - **Playwright projects는 3개다**: `setup`(`*.setup.ts`), `api-contract`(`contracts/**/*.spec.ts`), `full-suite`(`journeys/`와 `quality/`의 spec). 두 본 테스트 프로젝트는 서로 겹치지 않으며 `setup`에 의존한다. 브라우저 프로젝트 이름은 기존 snapshot 소비를 위해 유지한다.
-- **Sharding (병렬 실행)**: 내부 2개 job은 비용 병렬화를 위한 구현 세부사항이고 required context는 `e2e-test` 하나다. 성공한 Linux E2E 한 표본의 파일별 실측 합과 provenance를 profile에 반영했다. 후속 실행에서 실제 shard 시간 균형과 표본 변동을 확인한다. 단순 파일 수 균등이나 수동 목록은 사용하지 않는다.
+- **Sharding (병렬 실행)**: 내부 2개 job은 비용 병렬화를 위한 구현 세부사항이고 required context는 `e2e-test` 하나다. 두 샤드에 전수를 배정할 때 [계획기](../../scripts/e2e-shard-plan.mjs)는 Composer와 이관 작업공간의 브라우저 시험을 맡는 첫 샤드에 가중치를 먼저 부여한 뒤 긴 스펙부터 나눈다. 부분 실행과 15% 편차 검사는 원래 스펙 시간 합만 쓴다. 이 합은 병렬 워커의 작업량이며 실제 경과 시간과 다르다.
 
 #### 병합 리포트 생성 (`ci.yml`)
 
@@ -572,7 +565,7 @@ git config core.hooksPath .githooks
 
 이 검증은 빈 DB에서 별도 cutover 없이 `prod`가 자동 설치된다는 주장, 과거 v0.1.0 데이터의 forward upgrade, 구 이미지 rollback, 운영 RTO/RPO, TLS 브라우저 E2E 또는 SMTP 실발송을 증명하지 않는다. HTTP loopback의 쿠키는 테스트 컨텍스트만 재전송하며 Secure/HttpOnly 정책을 완화하지 않는다. 실제 Next→Spring 경로의 이중 인코딩·잘못된 percent 입력은 유효한 폐기용 로그인·refresh 대조군을 사용해 상태와 토큰 노출 여부만 기록한다. DB·첨부 복구의 범위는 [복구 runbook](../04-operations/backup-and-restore-runbook.md)을 따른다.
 
-이미지는 **GHCR**(`ghcr.io/<owner>/egov-api`·`ghcr.io/<owner>/egov-frontend`)로 발행한다. 태그 대상은 계속 main 이력과 required-checks.json의 성공한 필수 체크를 모두 요구한다. 2026-10-26부터는 직전 발행 릴리스(main first-parent 위에서 GitHub Release 가 발행된 `v*` 태그, 없으면 규칙이 들어온 커밋) 이후 main 커밋마다 실패·취소·판정 없음·진행 중인 main 실행이 남지 않아야 한다. 일시 실패는 실패 잡을 다시 돌려 초록을 만들고, 같은 코드로는 다시 돌려도 실패하는 결함은 고친 뒤 main 에서 CI 를 수동 실행(전수)해 초록을 만든 다음 태그한다 — 그 수동 전수가 앞 커밋들을 덮는다([릴리스 이력 검증](../../scripts/release-main-history.mjs)). 두 API URL의 공용 검증기를 Gradle·Docker 빌드보다 먼저 실행하고, 두 이미지를 로컬에 적재한 뒤 이미지 ID와 revision을 검증한다. 이어 `node scripts/release-images.mjs scan`으로 두 이미지의 취약점과 SBOM을 검사한 뒤(높음 이상이 하나라도 있으면 멈춘다. 사용자가 승인한 예외만 [예외 원장](../../config/security/release-scan-exceptions.json)에 패키지의 정확한 판과 기한을 적어 지나가게 하고, 기한이 지나면 다시 막는다), 그 동일 이미지만 `GITHUB_TOKEN`으로 push한다. 두 registry digest를 확보한 경우에만 `release-manifest.json`을 생성해 GitHub Release 자산으로 게시한다. 두 번째 push 실패 시 첫 이미지가 레지스트리에 남을 수 있지만 완성 manifest와 GitHub Release는 생성되지 않는다. 이 절차는 registry의 두 push를 원자적으로 만들지 않는다.
+이미지는 **GHCR**(`ghcr.io/<owner>/egov-api`·`ghcr.io/<owner>/egov-frontend`)로 발행한다. 태그 대상은 계속 main 이력과 required-checks.json의 성공한 필수 체크를 모두 요구한다. 2026-10-26부터는 직전 발행 릴리스(main first-parent 위에서 GitHub Release 가 발행된 `v*` 태그, 없으면 규칙이 들어온 커밋) 이후 main 커밋마다 실패·취소·판정 없음·진행 중인 main 실행이 남지 않아야 한다. 일시 실패는 실패 잡을 다시 돌려 초록을 만들고, 같은 코드로는 다시 돌려도 실패하는 결함은 고친 뒤 main 에서 CI 를 수동 실행(전수)해 초록을 만든 다음 태그한다 — 그 수동 전수가 앞 커밋들을 덮는다([릴리스 이력 검증](../../scripts/release-main-history.mjs)). 두 API URL을 Gradle·Docker 빌드 전에 검증한다. 이력 검증은 `verify`에서 마치고, `build-and-push`는 대상 커밋만 받아 두 Dockerfile의 `builder` 단계를 같은 BuildKit에서 병렬로 준비한다. 중간 결과는 로컬 캐시에만 둔다. 이후 최종 이미지 두 개를 로컬에 적재하고 이미지 ID·revision·입력 해시를 확인해 운영 형상 기동과 복구를 시험한다. 이어 `node scripts/release-images.mjs scan`으로 두 이미지의 취약점과 SBOM을 검사한 뒤(높음 이상이 하나라도 있으면 멈춘다. 사용자가 승인한 예외만 [예외 원장](../../config/security/release-scan-exceptions.json)에 패키지의 정확한 판과 기한을 적어 지나가게 하고, 기한이 지나면 다시 막는다), 그 동일 이미지만 `GITHUB_TOKEN`으로 push한다. 두 registry digest를 확보한 경우에만 `release-manifest.json`을 생성해 GitHub Release 자산으로 게시한다. 두 번째 push 실패 시 첫 이미지가 레지스트리에 남을 수 있지만 완성 manifest와 GitHub Release는 생성되지 않는다. 이 절차는 registry의 두 push를 원자적으로 만들지 않는다.
 
 스캐너는 [공식 Trivy 0.74.0 이미지](https://github.com/aquasecurity/trivy/pkgs/container/trivy/1132805973?tag=0.74.0)의 digest로 고정한다. `docker save`의 대상은 검증한 이미지 ID이고 scanner에는 archive를 읽기 전용으로 전달한다. Docker socket·작업 트리·자격 파일을 마운트하지 않으며 전용 cache/output만 쓸 수 있다. 런타임 이미지의 HIGH/CRITICAL은 미수정 취약점도 포함해 `--exit-code 1`로 차단한다. CycloneDX에도 [공식 문서](https://github.com/aquasecurity/trivy/blob/v0.74.0/docs/guide/supply-chain/sbom.md)에 따라 `--scanners vuln`를 명시한다. 두 이미지 검사·SBOM 생성이 모두 성공해야 `release-scan-evidence.json`이 생기며, 발행기는 이미지 ID·소스 revision·실행 회차·스캐너와 DB metadata·report/SBOM 해시를 재검증한다. 승인된 태그 발행의 기존 Release 단계에만 완료 receipt, 두 SBOM과 그 해시가 참조하는 vulnerability JSON 두 개를 함께 보존한다. 이 계약 테스트의 성공은 실제 이미지의 취약점 검사 결과가 아니다.
 
