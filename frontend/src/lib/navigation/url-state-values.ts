@@ -30,3 +30,27 @@ const ROUTE_KEY = /^[A-Za-z0-9_-]{1,40}$/;
 export function normalizeRouteKey(value: string | null | undefined): string | null {
   return typeof value === 'string' && ROUTE_KEY.test(value) ? value : null;
 }
+
+/**
+ * 서버가 읽는 형식(yyyy-MM-dd)으로 **로컬 날짜**를 만든다.
+ * `Date.toISOString()` 은 시각이 붙어 `LocalDate.parse` 가 실패하고 UTC 변환으로 KST 자정이 하루 밀린다.
+ */
+export const toQueryDate = (date: Date) => {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+/**
+ * `toQueryDate` 의 역함수. URL 에서 읽은 날짜를 검증해 형식이 어긋나면 없는 것으로 취급한다.
+ * `new Date('bogus')` 는 truthy 인 Invalid Date 라 SSR 중 date-fns RangeError 를 일으키고,
+ * `new Date('2026-02-30')` 은 3월 2일로 굴러가므로 왕복 검증이 필요하다.
+ */
+export const fromQueryDate = (raw: string | null | undefined): Date | undefined => {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return undefined;
+  // 위 정규식으로 세 조각이 늘 있다. 없는 조각은 NaN 으로 두어 아래 유효성 검사가 거른다(예전 undefined 산술과 같은 결과).
+  const [year = NaN, month = NaN, day = NaN] = raw.split('-').map(Number);
+  // 로컬 자정으로 만든다 — toQueryDate 가 로컬 연·월·일을 쓰므로 대칭을 맞춘다.
+  const parsed = new Date(year, month - 1, day);
+  return Number.isFinite(parsed.getTime()) && toQueryDate(parsed) === raw ? parsed : undefined;
+};

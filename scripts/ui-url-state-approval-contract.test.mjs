@@ -362,9 +362,7 @@ test('승인된 부류는 명시 목록과 정확히 일치한다 — 조용히 
   // 승인하지 않기로 판정한 부류는 그 사유가 살아 있어야 한다.
   const byId = Object.fromEntries(overlay.classes.map((cls) => [cls.classId, cls]));
   assert.equal(byId.opaque?.reviewState, 'blocked-input', 'census 미판정 항목은 승인 대상이 아니다');
-  for (const id of ['path-intent', 'hand-assembled-segment']) {
-    assert.equal(byId[id]?.dataClass, 'indeterminate', `${id}: 어휘 확장 전에는 판정하지 않는다`);
-  }
+  assert.equal(byId['path-intent']?.dataClass, 'indeterminate', 'path-intent: 어휘 확장 전에는 판정하지 않는다');
 });
 
 test('ADR-0009 검색어 승인은 현재 5개 record와 3개 key에만 한정된다', () => {

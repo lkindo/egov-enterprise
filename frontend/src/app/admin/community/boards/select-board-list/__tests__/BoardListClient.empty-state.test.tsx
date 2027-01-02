@@ -186,6 +186,12 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
     expect(target.hash).toBe('');
   });
 
+  it.each(['2.5', 'Infinity', '-3'])('주소의 쪽 번호가 %s 처럼 1 이상의 정수가 아니면 1쪽을 조회한다', async raw => {
+    mocks.params.set('page', raw);
+    await renderList();
+    expect(new Set(useBoardListMock.mock.calls.map(([params]) => params.page))).toEqual(new Set([1]));
+  });
+
   it('검색 결과의 마지막 쪽이 사라지면 검색 조건을 보존해 마지막 유효 쪽으로 이동한다', async () => {
     mocks.params.set('page', '3');
     mocks.params.set('searchWrd', 'test');
@@ -228,6 +234,15 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
     expect(write).toBeVisible();
     expect(write).toHaveAttribute('href', '/admin/community/boards/insert-board-article?bbsId=BBS-1');
     expect(write.querySelector('button')).toBeNull();
+  });
+
+  it('글쓰기 주소는 게시판 ID를 한 값으로 싣는다 — 구분 문자가 다른 키로 갈라지지 않는다', async () => {
+    const id = 'BBS-1&pstSn=5';
+    mocks.params.set('bbsId', id);
+    mocks.permissions = ['BOARD_CREATE'];
+    await renderList([]);
+    const target = new URL(screen.getByRole('link', { name: '글쓰기' }).getAttribute('href')!, 'https://example.test');
+    expect([...target.searchParams]).toEqual([['bbsId', id]]);
   });
 
   // [2026-10-26 ADR-0043 NAV-03] 서버가 사용 안 함 게시판의 새 글을 거부한다(ADR-0040 결정 1) — 열어 두면 막다른 길이다.

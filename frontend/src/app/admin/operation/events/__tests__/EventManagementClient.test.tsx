@@ -551,6 +551,19 @@ describe('EventManagementClient 쓰기 권한 표시', () => {
     await waitFor(() => expect(screen.queryByText('전사 행사 신청자')).not.toBeInTheDocument());
   });
 
+  it.each(['2.5', 'Infinity', '-3'])('주소의 쪽 번호가 %s 처럼 1 이상의 정수가 아니면 1쪽을 조회한다', async (raw) => {
+    nav.params = new URLSearchParams({ page: raw });
+    mocks.getEvents.mockResolvedValue({ list: [], total: 0 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <EventManagementClient />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.getEvents).toHaveBeenCalled());
+    expect(mocks.getEvents.mock.calls.map(([params]) => params.page)).toEqual([1]);
+  });
+
   it('?page=3 에서 신청 상태 칩을 누르면 낡은 3쪽을 조회하지 않고, 1쪽 도달 후 2쪽 조회가 정상 동작한다', async () => {
     const user = userEvent.setup();
     auth.permissions = FULL_PERMISSIONS;

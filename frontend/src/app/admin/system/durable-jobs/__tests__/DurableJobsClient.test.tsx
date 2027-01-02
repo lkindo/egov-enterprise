@@ -202,6 +202,15 @@ describe('DurableJobsClient', () => {
     await waitFor(() => expect(mocks.getDurableJobs).toHaveBeenCalledWith(1, 20, undefined));
   });
 
+  it.each([['DONE', 'page=2'], ['FAILED', 'status=FAILED&page=2']])('쪽을 옮기면 주소의 status=%s 를 화면이 읽은 값으로 다시 싣는다', async (raw, expected) => {
+    nav.params = new URLSearchParams({ status: raw });
+    mocks.getDurableJobs.mockResolvedValue({ ...JOBS, total: 45, totalPages: 3 });
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '다음 페이지' }));
+    expect(nav.replace).toHaveBeenLastCalledWith(`/admin/system/durable-jobs?${expected}`, { scroll: false });
+  });
+
   // 새 쪽의 응답이 올 때까지 직전 쪽 응답이 자리표시로 남는다 — 그 규칙은 앱 조회 기본값에서 나오므로 앱 클라이언트로 그린다.
   it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
     const user = userEvent.setup();

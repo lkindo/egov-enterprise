@@ -136,6 +136,7 @@ import { omitNulls } from '@/lib/api/omit-nulls';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { useSingleFlight } from '@/hooks/use-single-flight';
@@ -191,7 +192,7 @@ export default function EventManagementClient() {
 
   // 페이지 번호는 URL 파생값이다(공유·새로고침·뒤로가기 복원).
   // ADR-0009는 URL 사용을 의무화하지 않는다. 이 화면은 검색어를 로컬 상태로 유지한다.
-  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const page = parsePositivePage(searchParams.get('page'));
   const setPage = useCallback((next: number) => {
     const params = pickAllowedParams(searchParams, LIST_PARAM_KEYS);
     if (next <= 1) params.delete('page');
