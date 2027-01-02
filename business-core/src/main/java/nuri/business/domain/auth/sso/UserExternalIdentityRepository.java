@@ -16,7 +16,7 @@ public interface UserExternalIdentityRepository extends JpaRepository<UserExtern
     Optional<UserExternalIdentity> findByUserInsdIdntfrAndIsprNm(String esntlId, String issuer);
 
     /** 끊는다. 인증 서버를 바꾸기 전의 짝까지 함께 지운다. */
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Query("DELETE FROM UserExternalIdentity e WHERE e.userInsdIdntfr IN :esntlIds")
     int deleteByAccounts(@Param("esntlIds") Collection<String> esntlIds);
 }

@@ -268,6 +268,20 @@ class AccessReviewServiceTest {
     }
 
     @Test
+    @DisplayName("음수 페이지 번호는 reviews와 targets 모두 0으로 보정한다")
+    void clampsNegativePageNumbersToZero() {
+        existing(AccessReviewType.AUTHRT);
+        when(reviews.search(any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+        when(targets.search(anyLong(), any(Boolean.class), any(), any(), any())).thenReturn(new PageImpl<>(List.of()));
+
+        service.reviews(null, null, -2, 20);
+        verify(reviews).search(any(), any(), eq(PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "acsChckSn"))));
+
+        service.targets(REVIEW, false, null, null, -2, 20);
+        verify(targets).search(REVIEW, false, null, null, PageRequest.of(0, 20, Sort.by("acsChckTrgtSn")));
+    }
+
+    @Test
     @DisplayName("권한 점검은 고른 그룹과 부서의 배정을 담고 무엇을 점검하는지 글로 남긴다")
     void startsAnAuthorizationReview() {
         db.assignments = AccessReviewService.MAX_TARGETS;

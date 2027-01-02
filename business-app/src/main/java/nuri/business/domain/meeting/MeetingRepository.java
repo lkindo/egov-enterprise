@@ -37,13 +37,12 @@ public interface MeetingRepository extends JpaRepository<Meeting, Long>, Meeting
                String authorNm) {
     }
 
-    String LISTED = " FROM Meeting m LEFT JOIN User u ON u.esntlId = m.userInsdIdntfr "
-            + "WHERE (:everyone = TRUE OR " + PARTY + ") AND (:status IS NULL OR m.mtgSttsCd = :status) "
+    String WHERE_LISTED = " WHERE (:everyone = TRUE OR " + PARTY + ") AND (:status IS NULL OR m.mtgSttsCd = :status) "
             + "AND (:pattern IS NULL OR m.mtgNm ILIKE :pattern ESCAPE '!')";
 
     @Query(value = "SELECT new nuri.business.domain.meeting.MeetingRepository$Row(m.mtgSn, m.mtgNm, m.mtgYmd, m.mtgBgngHm, m.mtgEndHm, m.mtgPlcNm, "
-            + "m.mtgSttsCd, m.userInsdIdntfr, u.userNm)" + LISTED,
-            countQuery = "SELECT count(m)" + LISTED)
+            + "m.mtgSttsCd, m.userInsdIdntfr, u.userNm) FROM Meeting m LEFT JOIN User u ON u.esntlId = m.userInsdIdntfr" + WHERE_LISTED,
+            countQuery = "SELECT count(m) FROM Meeting m" + WHERE_LISTED)
     Page<Row> search(@Param("everyone") boolean everyone, @Param("me") String me, @Param("status") String status, @Param("pattern") String pattern,
                      Pageable pageable);
 

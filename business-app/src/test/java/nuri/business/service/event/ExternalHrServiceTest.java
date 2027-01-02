@@ -163,6 +163,25 @@ class ExternalHrServiceTest {
     }
 
     @Test
+    @DisplayName("외부 인력 이름 검색어의 앞뒤 공백을 제거하고 공백만 있으면 전체 조건으로 조회한다")
+    void getExternalHrList_TrimsSearchName() {
+        ExternalHr entity = ExternalHr.builder().evntSn(5L).otsdHrId("HR5").otsdHrNm("Tester").build();
+        given(externalHrRepository.findByOtsdHrNmContainingIgnoreCase("Test", ORDERED))
+                .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
+        given(externalHrRepository.findByEvntSnAndOtsdHrNmContainingIgnoreCase(5L, "Test", ORDERED))
+                .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
+        given(externalHrRepository.findAll(ORDERED))
+                .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
+
+        assertThat(externalHrService.getExternalHrList(null, "  Test  ", PAGEABLE).getContent()).hasSize(1);
+        assertThat(externalHrService.getExternalHrList(5L, "  Test  ", PAGEABLE).getContent()).hasSize(1);
+        assertThat(externalHrService.getExternalHrList(null, "   ", PAGEABLE).getContent()).hasSize(1);
+        verify(externalHrRepository).findByOtsdHrNmContainingIgnoreCase("Test", ORDERED);
+        verify(externalHrRepository).findByEvntSnAndOtsdHrNmContainingIgnoreCase(5L, "Test", ORDERED);
+        verify(externalHrRepository).findAll(ORDERED);
+    }
+
+    @Test
     @DisplayName("외부 인력 단건 상세 조회 - 관리자 원문 반환")
     void getExternalHr_SuccessForAdmin() {
         authenticateAs("admin_actor", "ADMIN");
