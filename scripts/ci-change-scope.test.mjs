@@ -875,8 +875,7 @@ test('GitHub outputs are explicit strings for job conditions', () => {
     // 인증 중단 동안 원장에 ci 벤더가 없어 비어 있다. 다시 열면 원장 순서의 벤더 × 두 레이아웃이 돌아온다.
     reusable_vendor_matrix: JSON.stringify({ include: [] }),
     reusable_matrix: JSON.stringify({
-      include: ['core', 'collaboration', 'demo', 'survey', 'approval']
-        .flatMap(profile => ['multi-module', 'single-module'].map(layout => ({ profile, layout }))),
+      include: PRESET_IDS.flatMap(profile => ['multi-module', 'single-module'].map(layout => ({ profile, layout }))),
     }),
     unknown_count: '0',
   });
