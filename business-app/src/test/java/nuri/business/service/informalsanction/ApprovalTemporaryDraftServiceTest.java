@@ -609,20 +609,24 @@ class ApprovalTemporaryDraftServiceTest {
     }
 
     @Test
-    @DisplayName("임시저장을 이어 써서 올리면 번호·기안자·버전이 맞는 임시저장을 먼저 지우고 상신한다")
+    @DisplayName("임시저장을 이어 써서 올리면 번호·기안자·버전이 맞는 임시저장을 먼저 지우고, 두 첨부 묶음을 함께 잠근 뒤 상신하고 옛 묶음을 수거한다")
     void submitConsumesDraftBeforeRegistering() {
-        InformalSanctionDto dto = InformalSanctionDto.builder().aplcntId(OWNER).taskSeCd("T1").build();
+        InformalSanctionDto dto = InformalSanctionDto.builder().aplcntId(OWNER).taskSeCd("T1").atchFileSn(902L).build();
         List<ApprovalStageRequest> stages = List.of(stage(ApprovalStageKind.APPROVAL, "boss"));
         List<String> references = List.of("cc");
+        given(draftRepository.findAttachmentOfOwnedDraft(7L, OWNER)).willReturn(Optional.of(901L));
         given(draftRepository.deleteOwnedVersion(7L, OWNER, 3)).willReturn(1);
         given(informalSanctionService.registerInformalSanction(dto, stages, references)).willReturn(42L);
 
         assertThat(service.submitWithTemporaryDraft(dto, stages, references, 7L, 3)).isEqualTo(42L);
 
-        InOrder order = inOrder(draftRepository, informalSanctionService);
+        InOrder order = inOrder(draftRepository, attachmentAssignmentPolicy, informalSanctionService);
         order.verify(draftRepository).deleteOwnedVersion(7L, OWNER, 3);
+        // 상신은 결재자·참조자 행을 잠근다. 첨부를 그보다 먼저 잠그지 않으면 같은 묶음으로 올리는 다른 상신과 교착한다.
+        order.verify(attachmentAssignmentPolicy).lockMastersInOrder(901L, 902L);
         // [D4] 참조자는 상신 요청의 것을 상신 검사로 넘긴다 — 임시저장 참조자는 임시저장과 함께 지워진다.
         order.verify(informalSanctionService).registerInformalSanction(dto, stages, references);
+        order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(901L);
     }
 
     @Test

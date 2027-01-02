@@ -4,8 +4,10 @@
  *
  * 사용법:
  *   node scripts/restore-drill.mjs (--backup-dir <backup-YYYYMMDDThhmmssZ> | --latest-in <백업 상위 디렉터리>)
- *                                  [--migrations <폴더>] [--output <result.json> | --output-dir <폴더>]
+ *                                  [--migrations <폴더> | --release-migrations]
+ *                                  [--output <result.json> | --output-dir <폴더>]
  *                                  [--storage-prefix uploads] [--verbose]
+ *     --release-migrations 는 백업 manifest 의 release_revision 커밋에 든 마이그레이션을 이 저장소의 Git 기록에서 꺼내 쓴다.
  *   node scripts/restore-drill.mjs --synthetic-backup <새 디렉터리> [--migrations <폴더>] [--verbose]
  *     현재 스키마로 합성 백업 세트를 만든다(manifest 에 fixture=synthetic). 도구 자체 점검용이며 운영 증거가 아니다.
  *
@@ -20,6 +22,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, constants as fsConstants, createReadStream, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { closedEnvironment, rehearsesAuthorizationMigrations } from './run-isolated-e2e.mjs';
@@ -217,6 +220,27 @@ export function readMigrations(directory) {
   const names = flywayOrder(readdirSync(directory));
   if (names.length === 0) throw fail(`마이그레이션 폴더에 SQL 이 없다: ${directory}`);
   return names.map(name => ({ name, text: readFileSync(path.join(directory, name), 'utf8') }));
+}
+
+/**
+ * 백업을 만든 커밋의 마이그레이션을 `scratch` 아래로 꺼내고 그 폴더를 돌려준다. 임시 색인을 써서 저장소의 색인과 작업 트리를
+ * 건드리지 않고, 줄 끝은 체크아웃 설정과 무관하게 커밋에 든 그대로 둔다.
+ */
+export function extractReleaseMigrations(revision, scratch, { repository = ROOT, verbose = false } = {}) {
+  const target = path.join(scratch, 'migration');
+  const git = args => command('git', ['-C', repository, '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', ...args],
+    { env: { GIT_INDEX_FILE: path.join(scratch, 'index') }, verbose, allowFailure: true }).ok;
+  if (!git(['read-tree', `${revision}:${DEFAULT_MIGRATIONS}`]) || !git(['checkout-index', '--all', `--prefix=${target}/`])) {
+    throw fail(`백업의 release_revision(${revision}) 마이그레이션을 이 저장소에서 꺼내지 못했다 — git fetch 로 그 커밋을 받았는지, `
+      + '실행 계정이 이 저장소를 읽을 수 있는지 보고, --verbose 로 Git 출력을 본다');
+  }
+  return target;
+}
+
+/** 복원본과 대조할 마이그레이션 폴더. `--release-migrations` 면 백업 세트를 확인한 뒤에야 커밋을 알므로 처음 쓸 때 꺼낸다. */
+function migrationsOf(context) {
+  return context.migrations ??= extractReleaseMigrations(context.backup.manifest.release_revision, context.scratch,
+    { verbose: context.verbose });
 }
 
 /** 감사 원장 판정: 기대 트리거마다 활성(O)·BEFORE UPDATE OR DELETE ROW 이고, 행이 있으면 수정·삭제가 거부돼야 한다. */
@@ -460,13 +484,14 @@ async function restoreDatabase(context) {
 }
 
 async function validateFlyway(context) {
-  const migrations = readMigrations(context.migrations);
+  const folder = migrationsOf(context);
+  const migrations = readMigrations(folder);
   try {
-    context.runtime.flyway(context.migrations, ['validate']);
+    context.runtime.flyway(folder, ['validate']);
   } catch (error) {
     if (!(error instanceof DrillError)) throw error;
-    throw fail('Flyway validate 가 실패했다 — 체크섬 불일치·적용 안 된 마이그레이션·실패 이력 중 하나다. 백업의 release_revision '
-      + '체크아웃의 마이그레이션 폴더를 --migrations 로 주었는지 보고, --verbose 로 Flyway 출력을 본다');
+    throw fail('Flyway validate 가 실패했다 — 체크섬 불일치·적용 안 된 마이그레이션·실패 이력 중 하나다. --release-migrations 를 '
+      + '쓰거나 백업의 release_revision 체크아웃의 마이그레이션 폴더를 --migrations 로 주었는지 보고, --verbose 로 Flyway 출력을 본다');
   }
   return { flywayImage: FLYWAY_IMAGE, migrationFiles: migrations.length };
 }
@@ -522,7 +547,7 @@ ROLLBACK;
 }
 
 async function checkAuditLedger(context) {
-  const expected = parseLedgerTriggers(readMigrations(context.migrations));
+  const expected = parseLedgerTriggers(readMigrations(migrationsOf(context)));
   for (const { table } of expected) if (!IDENTIFIER.test(table)) throw fail('감사 원장 표 이름을 읽지 못했다');
   const catalog = context.runtime.psql(LEDGER_CATALOG_SQL).split(/\r?\n/u).filter(Boolean).map(line => {
     const [table, trigger, enabled, type] = line.split('\t');
@@ -553,15 +578,16 @@ async function checkAttachments(context) {
   return comparison;
 }
 
-export async function runDrill({ backupDir, migrations = path.join(ROOT, DEFAULT_MIGRATIONS), storagePrefix = 'uploads',
-  verbose = false, runId = randomBytes(12).toString('hex') }) {
+export async function runDrill({ backupDir, migrations = path.join(ROOT, DEFAULT_MIGRATIONS), releaseMigrations = false,
+  storagePrefix = 'uploads', verbose = false, runId = randomBytes(12).toString('hex') }) {
   const postgres = postgresImage(readFileSync(path.join(ROOT, COMPOSE_BASE), 'utf8'));
   const started = Date.now();
   const summary = { schemaVersion: 1, kind: 'egov-restore-drill', runId, startedAt: new Date(started).toISOString(),
     scope: '백업 세트를 일회용 PostgreSQL 에 복원한 DB·첨부 구성 요소 확인. 앱 기동·PII 복호화·로그인은 포함하지 않는다',
     institutionApproval: false, appSmokeVerified: false, status: null, backup: null, durations: {}, checks: [] };
-  const context = { backupDir: path.resolve(backupDir), migrations: path.resolve(migrations), storagePrefix, postgres, summary,
-    runtime: createRuntime({ runId, postgres, verbose }) };
+  const scratch = releaseMigrations ? mkdtempSync(path.join(tmpdir(), 'restore-drill-')) : null;
+  const context = { backupDir: path.resolve(backupDir), migrations: releaseMigrations ? null : path.resolve(migrations), scratch,
+    storagePrefix, postgres, summary, verbose, runtime: createRuntime({ runId, postgres, verbose }) };
   const status = new Map();
   try {
     for (const step of STEPS) {
@@ -586,6 +612,7 @@ export async function runDrill({ backupDir, migrations = path.join(ROOT, DEFAULT
     const cleanup = context.runtime.cleanup();
     summary.checks.push({ id: 'cleanup', status: cleanup.residualResources === 0 && !cleanup.listingFailed ? 'PASS' : 'FAIL',
       detail: cleanup });
+    if (scratch) rmSync(scratch, { recursive: true, force: true });
   }
   summary.durations.totalMillis = Date.now() - started;
   summary.status = summary.checks.every(check => check.status === 'PASS') ? 'PASS' : 'FAIL';
@@ -784,7 +811,7 @@ function parseArguments(argv) {
   const values = new Set(['--backup-dir', '--latest-in', '--migrations', '--output', '--output-dir', '--storage-prefix', '--synthetic-backup', '--rehearse-upgrade']);
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
-    if (argument === '--verbose') options.verbose = true;
+    if (argument === '--verbose' || argument === '--release-migrations') options[argument.slice(2)] = true;
     else if (values.has(argument) && argv[index + 1] && !argv[index + 1].startsWith('--')) options[argument.slice(2)] = argv[++index];
     else throw fail(`알 수 없는 인자: ${argument}`);
   }
@@ -792,6 +819,9 @@ function parseArguments(argv) {
   if (sources !== 1) throw fail('--backup-dir, --latest-in, --synthetic-backup 중 하나만 준다');
   if (options['rehearse-upgrade'] && !options['backup-dir'] && !options['latest-in']) {
     throw fail('--rehearse-upgrade 는 --backup-dir 또는 --latest-in 이 필요하다');
+  }
+  if (options['release-migrations'] && ['migrations', 'synthetic-backup', 'rehearse-upgrade'].some(name => options[name])) {
+    throw fail('--release-migrations 는 --migrations, --synthetic-backup, --rehearse-upgrade 와 함께 줄 수 없다');
   }
   if (options.output && options['output-dir']) throw fail('--output 과 --output-dir 중 하나만 준다');
   if (options['storage-prefix'] && !/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/u.test(options['storage-prefix'])) throw fail('--storage-prefix 형식이 잘못됐다');
@@ -818,7 +848,7 @@ async function main(argv) {
     const ageHours = stamp ? Math.floor((Date.now() - parseUtcStamp(stamp)) / 3_600_000) : null;
     process.stdout.write(`선택한 최신 백업: ${path.basename(backupDir)}${ageHours !== null ? ` (경과 ${ageHours}시간)` : ''}\n`);
   }
-  const config = { backupDir, migrations, storagePrefix: options['storage-prefix'] ?? 'uploads',
+  const config = { backupDir, migrations, releaseMigrations: options['release-migrations'], storagePrefix: options['storage-prefix'] ?? 'uploads',
     verbose: options.verbose };
   const upgrade = options['rehearse-upgrade'] && await rehearseUpgrade(config, path.resolve(options['rehearse-upgrade']));
   const summary = await runDrill(config);

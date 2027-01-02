@@ -261,6 +261,9 @@ public class ApprovalTemporaryDraftService {
         java.util.function.Supplier<Long> action = () -> {
             Long draftAttachment = consumeForSubmit(Objects.requireNonNull(dto).getAplcntId(), temporaryDraftSn,
                     temporaryDraftVersion, dto.getFormSeCd());
+            // 수거가 옛 묶음을 상신 뒤에 잠그면, 그 묶음으로 올리며 같은 결재자·참조자를 기다리는 다른 상신과 교착한다 — 상신이 사람을 잠그기
+            // 전에 두 묶음을 함께 잠근다.
+            attachmentAssignmentPolicy.lockMastersInOrder(draftAttachment, dto.getAtchFileSn());
             Long id = informalSanctionService.registerInformalSanction(dto, stages, references);
             draftRepository.flush();
             attachmentAssignmentPolicy.releaseIfUnreferenced(draftAttachment);

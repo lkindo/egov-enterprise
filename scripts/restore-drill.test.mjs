@@ -8,7 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   BACKUP_SET_FILES, CHECKSUM_FILE, CORE_TABLES, DEFAULT_MIGRATIONS, DRILL_CHECKS, LEDGER_FUNCTION, RESTORE_FLAGS, RUNBOOK,
-  SCHEMA_VERSION_SQL, TABLE_COUNT_SQL, compareAttachments, compareTableCounts, flywayOrder, judgeAuditLedger,
+  SCHEMA_VERSION_SQL, TABLE_COUNT_SQL, compareAttachments, compareTableCounts, extractReleaseMigrations, flywayOrder, judgeAuditLedger,
   migrateSyntheticSchema, upgradeSyntheticRestore, recordUpgrade, parseChecksums, parseFileListing, parseLedgerTriggers, parseManifest, parseTableCounts, postgresImage,
   readMigrations, resolveLatestBackupDir, resultPath, runbookDrillChecks,
 } from './restore-drill.mjs';
@@ -233,7 +233,54 @@ test('복원 훈련 결과는 --output-dir 아래 실행마다 새 경로이고,
   assert.doesNotMatch(service, /--output "/u);
   assert.doesNotMatch(service, /--backup-dir "/u);
   const cron = readFileSync(path.join(ROOT, 'config/backup/templates/egov-backup.cron'), 'utf8');
-  assert.match(cron, /^# 0 4 \* \* 0 .*restore-drill\.mjs --latest-in "\$\{DRILL_BACKUPS_ROOT\}" --migrations "\$\{DRILL_MIGRATIONS_DIR\}" --output-dir "\$\{DRILL_RESULT_DIR\}"/mu);
+  assert.match(cron, /^# 0 4 \* \* 0 .*timeout 5m git fetch --quiet; .*restore-drill\.mjs --latest-in "\$\{DRILL_BACKUPS_ROOT\}" --release-migrations --output-dir "\$\{DRILL_RESULT_DIR\}"/mu);
+  // 최신 백업을 자동으로 고르면서 마이그레이션 폴더를 사람이 맞추게 두면 릴리스 뒤 첫 훈련이 flyway-validate 에서 실패한다.
+  assert.match(service, /^ExecStartPre=-\S+ timeout 5m git fetch --quiet$/mu);
+  assert.match(service, /^ExecStart=.* --release-migrations /mu);
+});
+
+test('--release-migrations 는 작업 트리가 아니라 백업이 기록한 커밋의 마이그레이션을 꺼내고 저장소의 색인을 바꾸지 않는다', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'restore-drill-release-'));
+  const repository = path.join(root, 'repository');
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  const git = (...args) => {
+    const result = spawnSync('git', ['-C', repository, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid',
+      '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { encoding: 'utf8', env });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const folder = path.join(repository, DEFAULT_MIGRATIONS);
+  const scratch = name => { mkdirSync(path.join(root, name)); return path.join(root, name); };
+  try {
+    mkdirSync(folder, { recursive: true });
+    git('init', '--quiet');
+    writeFileSync(path.join(repository, '.gitattributes'), '* text=auto\n');
+    writeFileSync(path.join(folder, 'V1_0__base.sql'), 'SELECT 1;\nSELECT 2;\n');
+    git('add', '--all');
+    git('commit', '--quiet', '-m', 'release');
+    const release = git('rev-parse', 'HEAD');
+    writeFileSync(path.join(folder, 'V1_0__base.sql'), 'SELECT 9;\n');
+    writeFileSync(path.join(folder, 'V1_1__next.sql'), 'SELECT 3;\n');
+    git('add', '--all');
+    git('commit', '--quiet', '-m', 'next');
+    // 체크아웃이 줄 끝을 바꾸는 설정이어도 커밋에 든 내용 그대로 꺼낸다.
+    git('config', 'core.autocrlf', 'true');
+
+    const extracted = extractReleaseMigrations(release, scratch('first'), { repository });
+    assert.deepEqual(readMigrations(extracted), [{ name: 'V1_0__base.sql', text: 'SELECT 1;\nSELECT 2;\n' }]);
+    assert.equal(git('ls-files', '--', DEFAULT_MIGRATIONS).split('\n').length, 2);
+    assert.equal(git('status', '--porcelain'), '');
+    assert.throws(() => extractReleaseMigrations('0'.repeat(40), scratch('missing'), { repository }), /git fetch/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  for (const [name, value] of [['--migrations', 'sql'], ['--rehearse-upgrade', 'next']]) {
+    const both = spawnSync(process.execPath, [path.join(ROOT, 'scripts/restore-drill.mjs'),
+      '--backup-dir', 'missing', '--release-migrations', name, value], { encoding: 'utf8', cwd: tmpdir() });
+    assert.equal(both.status, 2, both.stderr);
+    assert.match(both.stderr, /--release-migrations 는 .* 함께 줄 수 없다/u);
+  }
 });
 
 test('--latest-in 은 sha256.txt 가 일반 파일인 최신 backup-YYYYMMDDThhmmssZ 만 고르고 심볼릭 링크·잘못된 날짜·중복 인자를 거부한다', () => {

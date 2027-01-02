@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
@@ -596,6 +597,31 @@ class ApprovalReferenceServiceTest {
         assertThat(savedReferences()).extracting(r -> r.getId().getUserId(), InformalSanctionReference::getAtrzCycl,
                         InformalSanctionReference::getChgUserIdntfr)
                 .containsExactly(tuple("cc1", BigDecimal.valueOf(2), "owner"), tuple("cc2", BigDecimal.valueOf(2), "owner"));
+        assertThat(notifications("참조로 지정되었습니다")).extracting(NotificationRequestedEvent::receiverEsntlId)
+                .containsExactly("cc2");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"상신", "재상신"})
+    @DisplayName("결재자와 처음 참조되는 사람을 한 번에 잠근 뒤 알리고, 그사이 계정이 지워진 참조자에게는 알리지 않는다")
+    void submissionLocksApproversAndNewReferencesTogether(String path) {
+        users("boss", "cc1", "cc2");
+        lenient().doAnswer(call -> call.<java.util.Collection<String>>getArgument(0).stream()
+                .filter(id -> !"cc1".equals(id)).sorted().toList()).when(approvalRecipients).existing(any());
+        if ("상신".equals(path)) {
+            knownTask();
+            registerSaves();
+            service.registerInformalSanction(draft(), approver("boss"), List.of("cc2", "cc1"));
+        } else {
+            resubmittable("R");
+            references();
+            service.resubmitInformalSanction(7L, draft(), 3, approver("boss"), List.of("cc2", "cc1"));
+        }
+
+        ArgumentCaptor<java.util.Collection<String>> locked = ArgumentCaptor.captor();
+        verify(approvalRecipients, org.mockito.Mockito.atLeastOnce()).existing(locked.capture());
+        assertThat(locked.getAllValues().getFirst()).containsExactlyInAnyOrder("boss", "cc1", "cc2");
+        assertThat(savedReferences()).extracting(r -> r.getId().getUserId()).containsExactlyInAnyOrder("cc1", "cc2");
         assertThat(notifications("참조로 지정되었습니다")).extracting(NotificationRequestedEvent::receiverEsntlId)
                 .containsExactly("cc2");
     }
