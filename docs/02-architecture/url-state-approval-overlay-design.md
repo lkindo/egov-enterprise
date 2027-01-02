@@ -2,7 +2,7 @@
 
 > **지위**: 2026-09-05 구현 완료. [`config/ui-url-state-approval.json`](../../config/ui-url-state-approval.json)은
 > `state: class-governed`, `authority: non-normative-url-state-class-registry`인 **비규범 부류 컨테이너**다.
-> top-level 전체 승인이나 단일 ADR 지배를 뜻하지 않는다. 네 부류가 각자 `approved` 검토 기록을 가지며,
+> top-level 전체 승인이나 단일 ADR 지배를 뜻하지 않는다. 승인된 부류가 각자 `approved` 검토 기록을 가지며,
 > 그중 `search-input`만 class-level `decisionRef`로 [ADR-0009](decisions/ADR-0009-controlled-url-search-state.md)에 결속한다.
 > 이 문서는 오버레이의 설계 의도와 운영 계약을 설명하며, 설정 파일이나 ADR을 대신하는 규범은 아니다.
 > 2026-09-14 [ADR-0018](decisions/ADR-0018-governance-review-lifecycle-and-adoption.md)에 따라 일반 검토 일정과 기술 승인 판정을 분리했다. 기존 승인 기록·검토 일정은 보존한다.
@@ -47,7 +47,7 @@ record를 일일이 복제하지 않고 같은 의미와 경계를 가진 state 
 | `resource-identifier` | `approved` | 서버 발급 식별자, 서버 인가 별도 집행 |
 | `search-input` | `approved` | 일반 개인정보가 포함될 수 있는 업무 검색어, `accepted-risk` |
 | `control-flag` | `approved` | 닫힌 값 집합의 제어 플래그 |
-| `path-intent` | `proposed` | 로그인 복귀 경로의 거부 조건과 데이터 분류 어휘 결정 필요 |
+| `path-intent` | `approved` | 로그인한 뒤 보던 자료로 돌아가는 내부 경로 |
 | `opaque` | `blocked-input` | detector가 의미를 식별하기 전 승인 금지 |
 | `sso-answer` | `proposed` | 통합로그인을 켜는 기관의 인증 서버·앞단 기록 확인 필요 |
 
@@ -107,7 +107,7 @@ URL은 인가 증거가 아니다. 검색 결과와 상세 객체의 인증·역
 운영 보고에 `overdue`로 나타나며 같은 소스·정책·승인이 기술 CI에서 갑자기 무효가 되지는 않는다.
 
 미승인 부류는 위 표에 따라 개별 검토한다.
-기관의 실제 데이터·권한·로그·접근성 승인은 별도 `pending` 원장에서 검토하며, 원본 네 부류의
+기관의 실제 데이터·권한·로그·접근성 승인은 별도 `pending` 원장에서 검토하며, 원본 부류의
 승인을 복사해 기관 운영 준비 완료로 표시하지 않는다. 실행 방법은 [검토 수명 가이드](../03-guides/governance-review-lifecycle.md)를 따른다.
 
 ## 6. fail-closed 계약

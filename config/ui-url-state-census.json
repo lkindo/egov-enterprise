@@ -5,7 +5,6 @@
   "decision": {
     "searchPolicyAcceptedRef": "docs/02-architecture/decisions/ADR-0009-controlled-url-search-state.md",
     "unresolvedClasses": [
-      "path-intent",
       "opaque",
       "sso-answer"
     ],
@@ -27,7 +26,7 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "8f43e4b528e2b686e475099ae5460275b669f8b57734662432c072b785eeae2c"
+    "inventoryHash": "b19eda77e1eb0d5925feb26b21fdb7a8e3121d166b0fe50d5786c5cb81cbf696"
   },
   "summary": {
     "records": 613,
@@ -142,7 +141,7 @@
         "URL-DC9A2D4FE78E61",
         "URL-B4A463254D5E80"
       ],
-      "requiredDecision": "Replace or constrain raw URL intent only after a registered global URL/privacy decision."
+      "requiredDecision": "Changing what the return path keeps or rejects needs a new review of the path-intent class."
     }
   ],
   "records": [

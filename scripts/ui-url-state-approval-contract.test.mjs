@@ -314,7 +314,8 @@ test('합성 승인으로 전체 승인과 미승인 항목 혼재를 구별한�
 // resource-identifier 는 같은 날 늦게 추가됐다 — 승인 조건("열거 억제 부재 + 객체 가드 목록 확인")이
 // 미판정 3건(만족도·커뮤니티 상세 = 결함 수정 PR #548, 부서업무 = 문서화된 제품 결정)의 판정으로
 // 충족된 뒤다. 이 배열을 늘리는 diff 가 "무엇을 새로 승인했는가" 를 드러낸다.
-const APPROVED_AS_OF_2026_09_05 = ['presentation-state', 'control-flag', 'resource-identifier', 'search-input'];
+// path-intent 는 보던 자료로 돌아가는 지금 동작을 기준으로 소유자가 정했다(근거 문서 §2.5).
+const APPROVED_CLASSES = ['presentation-state', 'control-flag', 'resource-identifier', 'search-input', 'path-intent'];
 
 /*
   [2026-11-08 1차 승인 B1] 이름으로만 고르던 승인 부류(표현 상태·리소스 식별자·제어 플래그)는 같은 이름을 쓰는 새 화면을 사람 검토
@@ -356,13 +357,12 @@ test('승인된 부류는 명시 목록과 정확히 일치한다 — 조용히 
     .map((cls) => cls.classId)
     .sort();
 
-  assert.deepEqual(approved, [...APPROVED_AS_OF_2026_09_05].sort(),
+  assert.deepEqual(approved, [...APPROVED_CLASSES].sort(),
     '승인 부류가 바뀌었다면 근거와 함께 이 목록을 같은 변경에서 고쳐라');
 
   // 승인하지 않기로 판정한 부류는 그 사유가 살아 있어야 한다.
   const byId = Object.fromEntries(overlay.classes.map((cls) => [cls.classId, cls]));
   assert.equal(byId.opaque?.reviewState, 'blocked-input', 'census 미판정 항목은 승인 대상이 아니다');
-  assert.equal(byId['path-intent']?.dataClass, 'indeterminate', 'path-intent: 어휘 확장 전에는 판정하지 않는다');
 });
 
 test('ADR-0009 검색어 승인은 현재 5개 record와 3개 key에만 한정된다', () => {

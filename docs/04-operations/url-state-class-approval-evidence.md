@@ -2,7 +2,7 @@
 
 > **지위**: 2026-09-05 owner 판정의 근거 기록. [`config/ui-url-state-approval.json`](../../config/ui-url-state-approval.json)은
 > `class-governed` 상태의 **비규범 부류 컨테이너**이며 top-level 승인이나 단일 결정의 권위를 주장하지
-> 않는다. 네 부류가 각각 `approved` 검토 기록을 가지고, `search-input`만 class-level `decisionRef`로
+> 않는다. 승인된 부류가 각각 `approved` 검토 기록을 가지고, `search-input`만 class-level `decisionRef`로
 > [ADR-0009](../02-architecture/decisions/ADR-0009-controlled-url-search-state.md)에 결속한다.
 >
 > 2026-09-05 승인 당시 census 368 record / 부류 7개 · 승인 4개 / 미해결 3개. 현재 판정은 §3과 승인 원장을 따른다.
@@ -182,21 +182,24 @@ route-key binding도 다음 **2건**으로 제한한다(2026-09-25 현행화).
 ⚠ `redirect` 는 이 부류에서 **분리했다**(`path-intent`). 그 값 도메인은 라우트 전체라
 `enumerated` 가 거짓이기 때문이다.
 
-### 2.5 `path-intent` — 판정 보류
+### 2.5 `path-intent` — **승인됨 (2027-01-02)**
 
-`redirect` 는 로그인한 뒤 돌아갈 내부 경로다. 스키마의 `dataClass` 에 이것을 가리키는 값이 없어 `indeterminate` 로 둔다.
-어휘를 늘리는 일은 별도 판단이다.
+`redirect` 는 로그인한 뒤 돌아갈 내부 경로다. `dataClass` 는 이 값을 가리키는 `internal-return-path` 를 새로 두었다.
 
-현재 경계는 다음과 같다(2027-01-02 확인). **[직접 확인]**
+저장소 소유자가 보던 자료로 돌아가는 지금 동작을 기준으로 정했다. 이전에는 [정보구조 문서](../01-product/information-architecture.md)의 조건이 질의, 조각, 자료 번호가 든 경로를 모두 거부하라고 해서 보류했다. 그 조건을 지금 동작에 맞췄고 코드는 바꾸지 않았다.
+
+경계는 다음과 같다. **[직접 확인]**
 
 - 싣는 쪽: [`loginReturnPath`](../../frontend/src/lib/auth/login-return-path.ts)가 경로와 구조 키 5개(`bbsId`·`pstSn`·`nttId`·`tab`·`page`)만, 값의 형식이 맞을 때 넘긴다. 검색어 같은 자유 입력은 넘기지 않는다. 서버 화면 3곳은 고정 경로를 싣는다.
-- 읽는 쪽: [`resolveInternalRedirect`](../../frontend/src/app/login/LoginClient.tsx)가 다른 출처, `//`, 역슬래시, 제어 문자, 계정이 든 주소를 거부하고 조각(`#`)과 그 밖의 질의를 버린다. 들어갈 수 없는 화면이면 `/?auth_error=unauthorized` 에서 멈춘다.
+- 읽는 쪽: [`resolveInternalRedirect`](../../frontend/src/app/login/LoginClient.tsx)가 다른 출처, `//`, 역슬래시, 제어 문자, 계정이 든 주소를 거부하고 조각(`#`)과 그 밖의 질의를 버린다.
+- 권한: 돌아간 화면의 진입은 [`proxy.ts`](../../frontend/src/proxy.ts)가, 자료는 서버가 다시 판정한다. 들어갈 수 없는 화면이면 `/?auth_error=unauthorized` 에서 멈춘다.
 
-승인하려면 다음을 정해야 한다.
+알고 받아들인 것은 다음과 같다.
 
-- [정보구조 문서](../01-product/information-architecture.md)의 조건은 로그인 복귀 경로에서 `/api`·`/ws`·`/login`, 관리자 전용 화면, 질의, 조각, 자료 번호가 든 경로, 이중 인코딩한 값을 거부하라고 한다. 지금은 조각과 모르는 질의만 버리고, `/api`·`/ws`·`/login` 과 `/documents/123` 같은 경로는 그대로 받는다. 관리자 화면은 로그인한 뒤의 페이지 접근 판정이 막는다. 이중 인코딩한 값은 따로 거부하지 않는다.
-- 보던 자리로 돌아가게 하려고 게시글 번호를 포함한 구조 키를 일부러 살렸다([`loginReturnPath`](../../frontend/src/lib/auth/login-return-path.ts) 머리 주석). 문서의 조건과 이 동작 가운데 어느 쪽을 기준으로 할지 먼저 고른다.
-- `redirect` 를 가리키는 `dataClass` 를 정한다.
+- 자료 번호가 로그인 주소와 브라우저 방문 기록에 남는다. 원래 화면의 주소에도 있는 번호다.
+- `/api`·`/ws` 를 가리키는 값도 받는다. 같은 출처의 조회 요청이 될 뿐이고 권한은 서버가 판정한다.
+- `/login` 을 겹쳐 가리키면 안쪽 질의를 버려 업무 홈에서 끝난다.
+- 이중 인코딩한 값은 풀지 않고 같은 출처의 경로로 남긴다.
 
 ### 2.6 `opaque` — 승인 불가
 
@@ -232,7 +235,7 @@ route-key binding도 다음 **2건**으로 제한한다(2026-09-25 현행화).
 
 공통 사실(§1)은 그대로다. `Referrer-Policy`, 서드파티 수집기 0건, 감사 로그의 쿼리 제외를 다시 확인했다. 기본 배포의 접속 기록도 쿼리와 `Referer` 의 쿼리를 뺀다([edge 설정](../../config/edge/default.conf.template)의 `edge_safe`). 따라서 저장소 밖 미확인 범위는 기관이 앞단에 두는 프록시·WAF·CDN 과 브라우저 방문 기록으로 좁혀진다.
 
-**결과.** 아래에서 고친 화면의 기록 2건이 없어져 지금은 613건이다.
+**결과.** 아래에서 고친 화면의 기록 2건이 없어져 지금은 613건이다. `path-intent` 5건은 같은 날 따로 승인했다.
 
 | 구분 | 기록 | 확인한 것 |
 |---|---:|---|
@@ -240,7 +243,7 @@ route-key binding도 다음 **2건**으로 제한한다(2026-09-25 현행화).
 | 주소에 상태를 싣지 않음 | 203 | 고정 경로 화면 이동 122건은 목적지가 모두 현재 화면 목록에 있다. 2건은 2단계 인증 상태를 읽는 고정 API 주소다. 폼 79건은 제출을 가로채 주소로 보내지 않는다. |
 | 도구가 목적지나 키를 읽지 못함(이름 없음) | 170 | 코드를 읽어 아래처럼 나눴다. 승인하지 않는다. |
 | 도구가 이름만 표시한 미해소 항목 | 37 | `opaque`. 아래 참고. 승인하지 않는다. |
-| `path-intent` | 5 | §2.5 의 결정이 남아 보류한다. |
+| `path-intent` | 5 | 검토 때는 보류했고, 기준을 정한 뒤 승인했다(§2.5). |
 | `sso-answer` | 2 | 기관 로그인(기본 꺼짐)의 1회용 `code`·`state` 다. 화면이 읽자마자 주소에서 지우고, 서버는 시작할 때 준 쿠키와 짝이 맞을 때만 받는다. 코드의 재사용은 기관 인증 서버가 막는다([ADR-0086](../02-architecture/decisions/ADR-0086-organization-single-sign-on.md)). 기관 인증 서버와 앞단 장비의 기록까지 봐야 하므로 보류한다. |
 
 이름 없는 170건의 실제 값은 다음과 같다.
@@ -295,7 +298,6 @@ route-key binding도 다음 **2건**으로 제한한다(2026-09-25 현행화).
 
 [현재 원장](../../config/ui-url-state-approval.json)의 미승인 부류는 다음과 같다. 승인된 부류에서도 기록 ID가 승인 범위 밖이면 별도 검토한다.
 
-- `path-intent`: 로그인 복귀 경로에서 무엇을 거부할지와 데이터 분류 어휘를 정한다(§2.5).
 - `opaque`: 합성 마커를 실제 키·경로로 해소하도록 detector나 코드 형태를 개선한다. 의미를 모르는
   상태에서 승인하지 않는다.
 - `sso-answer`: 기관이 통합로그인을 켤 때 인증 서버와 앞단 장비의 기록까지 함께 확인한다.
