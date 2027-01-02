@@ -1,6 +1,8 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { codeWithoutComments } from '../../../../../scripts/code-without-comments.mjs';
 
 /**
  * 🕳️ 도달 불가 서버 액션 차단 게이트.
@@ -41,7 +43,7 @@ describe('서버 액션 도달 가능성', () => {
     for (const file of files) {
       const raw = fs.readFileSync(path.join(ACTIONS_DIR, file), 'utf8');
       // 주석 안의 이름을 참조로 세면 "주석만 남기면 통과" 가 되어 게이트가 무력해진다.
-      const src = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, ' ');
+      const src = codeWithoutComments(raw, file);
 
       const declaration = /^(export\s+)?(?:async\s+)?function\s+(\w+)\s*\(/gm;
       let m: RegExpExecArray | null;

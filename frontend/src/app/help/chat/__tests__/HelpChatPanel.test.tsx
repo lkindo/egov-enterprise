@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   askHelpChat: vi.fn(),
   canOpenPage: vi.fn(),
-  user: { id: 'USR_1', name: '사용자' } as { id: string; name: string },
+  user: { id: 'USR_1', name: '사용자', authorizationVersion: 'v1' } as { id: string; name: string; authorizationVersion?: string },
   pathname: '/help',
 }));
 
@@ -39,7 +39,7 @@ const HelpChatPanel = (props: Partial<Parameters<typeof Panel>[0]>) => (
 describe('HelpChatPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.user = { id: 'USR_1', name: '사용자' };
+    mocks.user = { id: 'USR_1', name: '사용자', authorizationVersion: 'v1' };
     mocks.pathname = '/help';
     mocks.canOpenPage.mockImplementation((_user: unknown, route: string) => route === '/my-info');
   });
@@ -252,6 +252,31 @@ describe('HelpChatPanel', () => {
     resolveStale({ mode: 'LLM', answer: '이전 계정의 민감 응답', citations: [] });
     await waitFor(() => expect(screen.queryByText('답변을 찾고 있습니다…')).toBeNull());
     expect(screen.queryByText('이전 계정의 민감 응답')).toBeNull();
+  });
+
+  it('같은 사용자의 권한 버전이 바뀌면 진행 중 요청을 중단하고 대화 이력을 비운다', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let resolveStale!: (value: unknown) => void;
+    mocks.askHelpChat.mockImplementation((_body: unknown, config?: { signal?: AbortSignal }) => {
+      capturedSignal = config?.signal;
+      return new Promise((resolve) => {
+        resolveStale = resolve;
+      });
+    });
+    const user = userEvent.setup();
+    const { rerender } = render(<HelpChatPanel onClose={vi.fn()} />);
+
+    await user.type(screen.getByLabelText('매뉴얼 질문'), '권한 변경 전 질문');
+    await user.click(screen.getByRole('button', { name: '질문 전송' }));
+    expect(await screen.findByText('답변을 찾고 있습니다…')).toBeInTheDocument();
+
+    mocks.user = { id: 'USR_1', name: '사용자', authorizationVersion: 'v2' };
+    rerender(<HelpChatPanel onClose={vi.fn()} />);
+    expect(capturedSignal?.aborted).toBe(true);
+
+    resolveStale({ mode: 'LLM', answer: '이전 권한의 응답', citations: [] });
+    await waitFor(() => expect(screen.queryByText('권한 변경 전 질문')).toBeNull());
+    expect(screen.queryByText('이전 권한의 응답')).toBeNull();
   });
 
   it('숨어 있는 동안 받은 답변을 다시 열었을 때 보이고 입력창에 초점을 준다', async () => {

@@ -195,7 +195,13 @@ export function useUserOrgWriteActions({
       if (ok) {
         const res = await bulkDeleteUsersAction(userItems.map(u => u.userId));
         toast(res.message, res.success ? 'success' : 'error');
-        if (res.success) { refetchUsers(); void queryClient.invalidateQueries({ queryKey: userOrgKeys.deptMembers.all }); }
+        if (res.success) {
+          if (selectedItemId != null && userItems.some(u => u.userId === String(selectedItemId))) {
+            setSelectedItemId(null);
+          }
+          refetchUsers();
+          void queryClient.invalidateQueries({ queryKey: userOrgKeys.deptMembers.all });
+        }
       }
     } catch (error) { toast(failureMessage(error, '일괄 삭제 중 오류가 발생했습니다.'), 'error'); }
     finally { finishNonFormAction(operation); }

@@ -193,8 +193,8 @@ export function installAuthInterceptors(
       try {
         const { headers } = await import('next/headers');
         const incomingHeaders = await headers();
-        for (const [name, value] of Object.entries(forwardedClientIpHeaders(await headers()))) {
-          if (!config.headers[name]) config.headers[name] = value;
+        for (const [name, value] of Object.entries(forwardedClientIpHeaders(incomingHeaders))) {
+          if (!hasHeader(config.headers, name)) config.headers[name] = value;
         }
         for (const [name, value] of Object.entries(forwardedTraceHeaders(incomingHeaders))) {
           if (!hasHeader(config.headers, name)) config.headers[name] = value;
@@ -208,7 +208,7 @@ export function installAuthInterceptors(
     // 브라우저의 withCredentials: true 속성에 의해 accessToken HttpOnly 쿠키가 자동으로 Next.js Middleware로 전달되며,
     // Next.js Middleware 가 이 쿠키를 낚아채 백엔드로 Authorization: Bearer <token> 헤더를 주입해 전송하므로 클라이언트 단에서는 헤더 주입이 면제됩니다.
 
-    if (token && !config.headers['Authorization']) {
+    if (token && !hasHeader(config.headers, 'Authorization')) {
       config.headers['Authorization'] = `Bearer ${token}`;
     }
     // [ADR-0063] 백엔드 오류 문구도 지금 화면의 로케일을 따른다(ko/en MessageSource, ADR-0002 가 유지한 계약) — 번역을 마치지
