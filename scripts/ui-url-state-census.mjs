@@ -52,7 +52,7 @@ const DEFAULT_REPO_ROOT = resolve(dirname(SCRIPT_PATH), '..');
 const DEFAULT_MANIFEST_PATH = join(DEFAULT_REPO_ROOT, 'config', 'ui-url-state-census.json');
 const CENSUS_AUTHORITY = 'generated-url-state-census-not-policy';
 const URL_STATE_DECISION_REF = 'docs/02-architecture/decisions/ADR-0009-controlled-url-search-state.md';
-const UNRESOLVED_CLASSES = ['path-intent', 'opaque', 'sso-answer'];
+const UNRESOLVED_CLASSES = ['opaque', 'sso-answer'];
 const URL_STATE_OVERLAY_AUTHORITY = 'non-normative-url-state-class-registry';
 const URL_SEARCH_STATE_ITEM_NAMES = ['q', 'searchCnd', 'searchWrd'];
 // ADR-0018: 날짜 경과는 별도 운영 검토에서 보고하며 코드·승인 계약을 무효화하지 않는다. 생성물은 검토 날짜나 승인을 자동
@@ -1091,7 +1091,7 @@ function negativeCases() {
     'array-syntax': 'Bracket/array syntax must not create an unreviewed multi-value channel.',
     'mixed-case-name': 'Case variants must not bypass an exact approved name set.',
     'unicode-confusable-name': 'Unicode confusables must not impersonate an approved ASCII parameter.',
-    'query-fragment-in-login-intent': 'Login return intent must not preserve raw query, fragment, or record locator state.',
+    'query-fragment-in-login-intent': 'Login return intent must keep only the allowed structural query keys and drop every other query and the fragment.',
     'dynamic-segment-slash-injection': 'Decoded slash, traversal, and control input must not cross a route-segment boundary.',
     'protocol-relative-or-backslash-target': 'Protocol-relative, absolute, and backslash targets must not become login/navigation destinations.',
   };
@@ -1126,7 +1126,7 @@ function criticalLoginFlow(records) {
     producerRecordIds: producer.map(({ id }) => id),
     consumerRecordIds: consumer.map(({ id }) => id),
     sinkRecordIds: sinks.map(({ id }) => id),
-    requiredDecision: 'Replace or constrain raw URL intent only after a registered global URL/privacy decision.',
+    requiredDecision: 'Changing what the return path keeps or rejects needs a new review of the path-intent class.',
   };
 }
 
@@ -1339,6 +1339,7 @@ export function approvedStateItemSelectors(overlay, census) {
       'server-issued-identifier',
       'user-typed-free-text',
       'enumerated-control-flag',
+      'internal-return-path',
       'indeterminate',
     ].includes(cls?.dataClass)
       || !['verified', 'accepted-risk', 'not-applicable'].includes(cls?.privacyReview)

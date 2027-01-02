@@ -3,7 +3,7 @@
 - **Status:** IA는 [ADR-0007](../02-architecture/decisions/ADR-0007-reference-default-ia-approval.md)에 따라 하이브리드 구조를 참조-기본(reference-default)으로 승인했다. 기관 채택 시 실메뉴·권한·사용자·AT 증거로 다시 검증해야 하며, URL 검색 정책은 [ADR-0009](../02-architecture/decisions/ADR-0009-controlled-url-search-state.md)로 부분 개정됐다.
 - **Document owner:** product/UX — lkindo
 - **Decision owners:** `PD-UX-001` product/IA owner, `PD-UX-002` security/privacy owner — lkindo
-- **Current URL-state:** 비규범 registry는 `class-governed`; `presentation-state`·`resource-identifier`·`search-input`·`control-flag` 4개 부류가 각각 승인됐고, `search-input`만 ADR-0009에 결속된다. 미승인 부류와 검토 범위는 §10.4에서 다룬다.
+- **Current URL-state:** 비규범 registry는 `class-governed`; `presentation-state`·`resource-identifier`·`search-input`·`control-flag`·`path-intent` 부류가 각각 승인됐고, `search-input`만 ADR-0009에 결속된다. 미승인 부류와 검토 범위는 §10.4에서 다룬다.
 - **Global URL remainder:** 범위가 축소된 `PD-UX-002`가 미승인 부류를 추적한다. 외부 telemetry·보존 경계는 배포자별 재검토 대상이며, ADR-0009는 이 잔여 범위를 일괄 승인하지 않는다.
 - **Required reviewers:** domain owners, frontend architecture, accessibility, DB/menu operator — 담당자 미지정
 - **Route evidence reviewBy:** [현재 route manifest](../../config/ui-route-capabilities.json)의 기록된 정기 검토 일정 — 경과는 ADR-0018의 운영 검토 신호이며 기술 CI 자동 만료가 아님
@@ -29,7 +29,7 @@
 2. 사람·권한·콘텐츠 운영·시스템 설정·감사처럼 권한과 실패 비용이 높은 기능은 `관리 센터` 아래에 명시적으로 격리한다.
 3. 첫 이행에서는 기존 URL을 유지한다. URL과 메뉴의 `label`, `group`, `order`, `visibility`를 분리해 IA 검증 결과를 적용한다.
 4. alias는 북마크·외부 딥링크 호환용으로만 유지하고 메뉴·검색·breadcrumb는 canonical terminal route를 가리킨다.
-5. URL 상태는 화면별 exact route/query-key allowlist로 관리한다. 현재 승인 부류는 `presentation-state`·`resource-identifier`·`search-input`·`control-flag`이며, 새 route/key나 미해결 부류를 이름 유사성만으로 확장하지 않는다.
+5. URL 상태는 화면별 exact route/query-key allowlist로 관리한다. 현재 승인 부류는 `presentation-state`·`resource-identifier`·`search-input`·`control-flag`·`path-intent`이며, 새 route/key나 미해결 부류를 이름 유사성만으로 확장하지 않는다.
 6. 성명·사번·계정명 등 일반 개인정보가 포함될 수 있는 **사용자 입력 업무 검색어**는 ADR-0009의 정확한 화면·키 계약과 잔여 위험 수용 아래 URL에 둘 수 있다. 앱은 자격증명·세션 비밀·인증/복구 token·주민등록번호 등 고유식별정보·금융/건강/생체정보·응답/업무 본문용 URL field를 만들거나 일반 검색창에서 해당 입력을 요구·유도하지 않는다. 자유 입력에 예상 밖 값이 들어올 가능성은 accepted residual risk로 남긴다. 허용 검색어도 client log·analytics·오류 로그 payload에 복제하지 않고, 서버가 결과·객체 인가를 다시 집행한다.
 7. open card sort로 사용자 용어를 찾고, closed sort와 role-filtered tree test로 제안 구조를 검증한 뒤에만 목표 트리를 확정한다.
 
@@ -255,11 +255,16 @@ survey와 monitoring은 여러 legacy source가 하나의 hub+tab으로 수렴�
 
 **경계:** ADR-0009는 로그 검색어를 주소창에 넣도록 강제하지 않는다. 주소창 검색어의 로컬 상태와 same-origin binary GET 다운로드의 `searchKeyword` 전달은 의도된 비대칭이며, 새 query나 다운로드 operation을 추가하려면 exact allowlist와 red 계약을 함께 갱신한다.
 
-### 5.6 로그인 복귀 query가 dynamic record path를 복제할 수 있다
+### 5.6 로그인 후 복귀 경로
 
-현재 [proxy.ts](../../frontend/src/proxy.ts)는 인증이 없으면 요청 `pathname`을 `/login?redirect=...`에 넣고, login client는 동일 출처 상대 경로인지 검사한 뒤 복귀한다. open redirect 방어는 있지만 pathname이 dynamic record를 포함하면 record locator가 login URL, browser history와 지원 screenshot에 복제될 수 있다.
+로그인 주소에 복귀 경로(`/login?redirect=...`)가 있으면 로그인한 뒤 그 내부 경로로 돌아간다. 복귀 경로가 없거나 쓸 수 없는 값이면 업무 홈으로 간다. 저장소 소유자가 2027-01-02 이 동작을 기준으로 정했다.
 
-**보완:** 별도 전역 URL follow-up 기본안은 raw URL 대신 server/session-bound safe intent를 권고한다. 최소한 정적 canonical route allowlist, query·fragment 제거, dynamic segment 분류, 길이·encoding 검증을 적용하고 로그인 성공 시 login entry를 replace한다. 이는 현재 결함 수정이 완료됐다는 뜻이 아니라 승인 후 구현 gap이다.
+- 경로는 자료 번호까지 그대로 싣는다. 그 번호는 로그인 주소와 브라우저 방문 기록, 지원용 화면 사진에 남을 수 있다. 원래 화면의 주소에도 있는 값이라 받아들인다.
+- 질의는 게시판·글·탭·쪽을 가리키는 구조 키만 형식을 검사해 남기고, 검색어 같은 나머지와 조각은 버린다.
+- 다른 출처로 나가는 값과 제어 문자가 든 값은 거부하고 업무 홈으로 보낸다.
+- 복귀 경로는 권한을 주지 않는다. 화면 진입 권한과 자료 열람 권한을 각각 다시 확인한다.
+
+남기거나 거부하는 값을 바꾸면 `path-intent` 부류를 다시 검토한다([근거](../04-operations/url-state-class-approval-evidence.md)).
 
 ### 5.7 URL 위험은 동적 `[id]` route에만 있지 않다
 
@@ -274,7 +279,7 @@ survey와 monitoring은 여러 legacy source가 하나의 hub+tab으로 수렴�
 | survey stats | `srvySn` | survey record locator를 client가 query에 쓰고 push함 |
 | common-code | `groupId` | 내부 group record locator consumer |
 | programs | `searchWrd` | 관리자 검색어 consumer |
-| login | `redirect` | 직접 입력된 query·fragment·dynamic path도 단순 상대경로 regex를 통과할 수 있음 |
+| login | `redirect` | 해소 — 구조 키 밖의 질의와 조각은 버리고, 자료 번호가 든 경로는 보던 자리로 돌아가려고 남긴다(§5.6) |
 
 **보완:** G1 전에 navigation URL과 API request URL을 나눠 **전체 producer/consumer census**를 만든다. 최소 탐지 범위는 server `searchParams`, `useSearchParams`, `URLSearchParams`, `Link/href`, router/history/location, GET form, page/proxy/config redirect, login intent, API client query serialization, analytics/client log다. 각 값에 route pattern, producer, consumer, data class, allow/deny/exception, canonicalization, owner, evidence를 부여하고 empty population을 fail-closed로 막는다.
 
@@ -628,7 +633,7 @@ evidence: []
 | canonical list/hub | 역할이 허용되면 allowlisted view state로 복원; 금지 param 제거 |
 | canonical detail/create | 권한과 record 접근을 서버가 재검증; 실패를 빈 목록/404로 위장하지 않음 |
 | legacy alias | terminal canonical로 replace 의미의 redirect; Back이 alias↔target loop를 만들지 않음 |
-| 인증 없음 | login으로 이동하되 안전한 복귀 intent만 보존; query·fragment·record ID를 raw 복사하지 않음 |
+| 인증 없음 | login으로 이동하며 복귀 경로는 §5.6을 따름 |
 | 인증됐으나 권한 없음 | login이 아니라 명시적 403/권한 안내; 더 낮은 권한 화면의 empty로 위장하지 않음 |
 | target unavailable | 실제 상태와 재개 조건 표시; 가짜 데이터 또는 silent fallback 금지 |
 | 잘못된 tab/page | 화면별 기본값으로 축퇴하고 URL에서 잘못된 값 제거 |
@@ -654,7 +659,7 @@ evidence: []
 - refresh 후 canonical URL·선택 상태 유지
 - 현재 census의 config redirect 전수에서 forbidden·unknown·repeated·encoded query가 전후 제거됨; Next 기본 merge 동작을 그대로 통과시키는 fixture는 red
 - 5개 page redirect도 source query·dynamic encoding의 allowlist 교집합만 전달
-- login intent가 `/api`, `/ws`, `/login` loop, admin-only target, query, fragment, dynamic record locator, protocol-relative/backslash/double-encoded 입력을 거부
+- 로그인 복귀 경로가 다른 출처·protocol-relative·backslash·제어 문자를 거부하고, 조각과 구조 키 밖의 질의를 버리며, 자료 번호가 든 경로는 그대로 되살림. `/login` 을 겹쳐 가리키면 안쪽 `redirect` 를 버림
 - role별 401/403/allowed가 empty와 구분됨
 
 ## 10. ADR-0009 검색 정책과 URL-state remainder
@@ -668,7 +673,7 @@ evidence: []
 | Decision | 현재 registry 범위 | 이 문서의 제안 | 상태 |
 |---|---|---|---|
 | `ADR-0009` | 일반 개인정보가 포함될 수 있는 사용자 입력 업무 검색어 | 3개 exact route binding의 `q`·`searchCnd`·`searchWrd`, 별도 binary GET `searchKeyword` | `accepted` |
-| URL-state class registry | 생성 census의 부류별 승인 | `presentation-state`·`resource-identifier`·`search-input`·`control-flag` | `class-governed` — 4개 부류가 각각 승인, `search-input`만 ADR-0009 결속 |
+| URL-state class registry | 생성 census의 부류별 승인 | `presentation-state`·`resource-identifier`·`search-input`·`control-flag`·`path-intent` | `class-governed` — 부류마다 승인, `search-input`만 ADR-0009 결속 |
 | 전역 URL/privacy remainder | 범위가 축소된 `PD-UX-002` | §10.4의 미승인 부류, 외부 telemetry/보존 경계 | `partially-accepted` |
 
 ADR-0009의 검색 허용을 미해결 부류의 포괄 승인으로 재사용하지 않는다. 새 route/key 또는 remainder를 승인하려면 owner·영향·accepted risk와 회귀 계약을 같은 변경 세트에 기록한다.
@@ -703,8 +708,8 @@ URL에 둘 상태 `s`는 다음 세 질문이 모두 `yes`일 때만 허용한�
 | `resource-identifier` | 승인 | `[id]`·`bbsId`·`groupId`·`nttId`·`pstSn`·`srvySn`, 바로 열 자료의 번호 `doc`·`report`·`revision`, 콘텐츠 주소 `[slug]`, 매뉴얼 이름 `[documentId]`, 정책 유형 `[type]`; URL은 인가 증거가 아니며 서버 객체 가드를 유지한다. |
 | `search-input` | 승인 | `/search?q`, 게시판 목록 route의 `searchCnd`·`searchWrd`; 2개 route binding·5개 census record에 한정하고(`/admin/community/[id]`는 2026-09-25 page-redirect가 되어 binding에서 빠졌다) client log·analytics에 복제하지 않는다. |
 | `control-flag` | 승인 | `auth_error`·`expired`; 정확한 의미와 소비자는 registry 근거를 따른다. |
+| `path-intent` | 승인 | `redirect`; 로그인한 뒤 보던 자료로 돌아가는 내부 경로(§5.6). 권한을 주지 않는다. |
 | `opaque` | 미해결 | 계산/폼/raw URL/source-query 등 정적으로 닫히지 않은 값. 검색 허용으로 승격하지 않는다. |
-| `path-intent` | 미해결 | `redirect`; 로그인 복귀 경로에서 자료 번호·`/api`·`/ws`·`/login` 을 거부할지와 데이터 분류 어휘가 남았다([근거](../04-operations/url-state-class-approval-evidence.md)). |
 | `sso-answer` | 미해결 | 통합로그인의 1회용 `code`·`state`; 기관의 인증 서버와 앞단 기록을 함께 확인한다. |
 
 정확한 record와 source 결속은 승인 registry가 정본이다. 이름이 같거나 비슷하다는 이유만으로 새 route/key를 위 승인에 포함하지 않는다.
@@ -743,7 +748,7 @@ hash, base64, UUID 또는 “opaque”라는 이름만으로 비민감해지지 
 
 각 record는 route/request pattern, producer file, consumer file, param/segment, data class, current behavior, proposed allow/deny/exception, canonicalization, authorization boundary, owner, reviewBy와 evidence를 가진다. parser failure, computed URL, unresolved producer는 `ambiguous`로 fail-closed하며 zero population을 허용하지 않는다. current divergence 표는 seed fixture일 뿐 census 전체 모집단이 아니다.
 
-현재 정적 구문 모집단은 [generated URL-state census](../../config/ui-url-state-census.json)가 보존하고, [generator/check](../../scripts/ui-url-state-census.mjs)와 [semantic/red contract](../../scripts/ui-url-state-census.test.mjs)가 현재 소스와 exact-match한다. 생성 census 자체는 정책 원본이 아니며 개별 record의 구문상 `unverified`와 `decisionSafe=false`를 유지한다. 사람의 판정은 기록 ID를 고정한 [class registry](../../config/ui-url-state-approval.json)가 별도로 소유한다. registry 자체는 `class-governed`인 비규범 컨테이너이고 네 부류가 각 근거로 승인됐다. 그중 `search-input`만 ADR-0009에 결속되며, 미승인 부류와 각 기록은 별도로 검토한다. CDN/proxy/WAF/app access log와 외부 analytics retention은 저장소 정적 검사의 관측 밖이며, ADR-0009는 승인된 검색어의 URL 잔존 위험을 수용하되 파생 제품이 허용 범위를 좁힐 수 있게 한다.
+현재 정적 구문 모집단은 [generated URL-state census](../../config/ui-url-state-census.json)가 보존하고, [generator/check](../../scripts/ui-url-state-census.mjs)와 [semantic/red contract](../../scripts/ui-url-state-census.test.mjs)가 현재 소스와 exact-match한다. 생성 census 자체는 정책 원본이 아니며 개별 record의 구문상 `unverified`와 `decisionSafe=false`를 유지한다. 사람의 판정은 기록 ID를 고정한 [class registry](../../config/ui-url-state-approval.json)가 별도로 소유한다. registry 자체는 `class-governed`인 비규범 컨테이너이고 부류마다 자기 근거로 승인된다. 그중 `search-input`만 ADR-0009에 결속되며, 미승인 부류와 각 기록은 별도로 검토한다. CDN/proxy/WAF/app access log와 외부 analytics retention은 저장소 정적 검사의 관측 밖이며, ADR-0009는 승인된 검색어의 URL 잔존 위험을 수용하되 파생 제품이 허용 범위를 좁힐 수 있게 한다.
 
 ### 10.7 strict parser/serializer 계약
 
@@ -941,13 +946,13 @@ UX, domain, security/privacy, accessibility reviewer가 독립적으로 cognitiv
 | IA-OI-01 | 대상 기관/파생 제품/profile과 critical role | `received 2026-08-23 (참조 범위)` — 대상 제품 = 참조 구현 자체(ADR-0007). 기관별 입력은 채택 시점 재입력 | Product owner | T0 → adoption-triggered | 카드 set·목표 tree |
 | IA-OI-02 | IA/product owner 실명과 승인 채널 | `received 2026-08-23` — lkindo, 채널=저장소 PR 리뷰(위 지명 기록). T0 는 워크숍 개최로 성립 | Product owner | T0 | `PD-UX-001` 전체 |
 | IA-OI-03 | security/privacy owner와 로그 URL 분류 승인 | `resolved 2026-09-05 for search-input` — ADR-0009가 로그 주소창 검색어의 로컬 상태 유지와 binary GET `searchKeyword` 허용을 함께 승인 | Product owner | 완료 | 검색어 경계 |
-| IA-OI-03B | 전역 URL/privacy remainder의 scope·owner | `partially-accepted` — class registry에서 4개 부류가 각각 승인됐고 ADR-0009는 `search-input`만 소유; 잔여 범위는 §10.4 참조 | Product owner + security/privacy | 후속 승인 전 | redirect·login·계산/조립 상태·외부 telemetry |
+| IA-OI-03B | 전역 URL/privacy remainder의 scope·owner | `partially-accepted` — class registry가 부류마다 승인하고 ADR-0009는 `search-input`만 소유; 잔여 범위는 §10.4 참조 | Product owner + security/privacy | 후속 승인 전 | 통합로그인 응답·계산된 상태·외부 telemetry |
 | IA-OI-04 | live DB 접속과 `tb_menu_info` 구조 census artifact | `blocked-external` | DB/menu operator | T0+5 영업일 | duplicate/orphan 구조 후보 |
 | IA-OI-04B | `tb_authrt_grnt_map` 의 NAVIGATION 배정(구 `tb_menu_crt_dtl` 대체) + effective synthetic-user menu와 manifest join | `blocked-input` | DB/menu operator + FE architecture | T0+10 영업일 | 역할별 menu exposure·G1 |
 | IA-OI-05 | manifest route의 capability role·owner·상태 | `open` | FE architecture + domain owners | manifest의 현행 reviewBy 이내, G1 전 | disposition·visibility |
 | IA-OI-06 | adopter/end-user 모집·동의·보상 | `blocked-input` | Product owner + UX | T0+10 영업일 | card sort/tree test |
 | IA-OI-07 | current IA baseline task/tree | `blocked-input` | UX researcher | 첫 tree test 전 | regression 판정 |
-| IA-OI-08 | [generated URL-state census](../../config/ui-url-state-census.json)의 privacy·canonical·role/object authorization 분류와 외부 telemetry 검증 | `class-governed` — 4개 부류가 각각 승인되고 `search-input`만 ADR-0009 결속, 미승인 부류는 §10.4 참조; 승인 검색어의 외부 URL 잔존은 accepted risk이나 배포자별 재검토 필요 | Security/privacy + FE/domain | remainder 승인 전 | 미승인 URL 부류와 외부 telemetry |
+| IA-OI-08 | [generated URL-state census](../../config/ui-url-state-census.json)의 privacy·canonical·role/object authorization 분류와 외부 telemetry 검증 | `class-governed` — 부류마다 승인하고 `search-input`만 ADR-0009 결속, 미승인 부류는 §10.4 참조; 승인 검색어의 외부 URL 잔존은 accepted risk이나 배포자별 재검토 필요 | Security/privacy + FE/domain | remainder 승인 전 | 미승인 URL 부류와 외부 telemetry |
 | IA-OI-09 | external alias 소비자·지원 기간 | `blocked-input` | Product/domain owner | disposition 승인 전 | permanent/sunset 결정 |
 | IA-OI-10 | 지원 browser/device/AT와 accommodation | `blocked-input` | Accessibility owner | 모집 전 | accessible findability gate |
 | IA-OI-11 | 비규범 route+external alias 2 disposition overlay schema와 exact/red/binding test | hybrid 잠정 방향은 hash-bound, overlay는 `proposed` — final 승인은 `blocked-input`. 웨이브 1(2026-08-23): 저위험 8건(demo-isolated 4·unavailable-hidden 2·retain-alias-permanent 2)을 owner PR 리뷰로 개별 `approved` 전이, 잔여 113건 `proposed`(ADR-0007 §Decision 4 채널). 2026-09-25 재측정: route 118건 중 approved 29·proposed 89, external alias 2건 approved. 2026-10-13 `/approvals/draft` 승인 회수: route 120건 중 approved 28·proposed 92 | FE architecture + product/IA | decision workshop 전 | 승인 completeness evidence |
@@ -1089,7 +1094,7 @@ reviewBy: 분류 초안 완성 시
 - navigation URL과 request/telemetry URL producer/consumer census가 non-empty exact population과 unresolved parser failure를 fail-closed로 검증한다.
 - 생성 census의 현재 exact population에 든 dynamic route, config/page redirect, 정적 query producer/consumer와 proxy/login intent가 모두 disposition된다. 수치는 재생성 artifact에서 확인하고 문서 숫자로 동결하지 않는다.
 - 현재 census의 config redirect 전수에서 Next query merge를 재현하는 negative fixture가 red이고 sanitizer/canonicalizer 뒤 forbidden·unknown·repeated·encoded query가 0이다.
-- login intent는 canonical role-allowed target만 복원하고 API/WS/login loop, admin escalation, query/fragment/dynamic locator와 encoding 우회를 거부한다.
+- 로그인 복귀 경로는 이 사이트 안의 경로만 되살리고 권한을 주지 않는다. 조각과 구조 키 밖의 질의는 버리고 자료 번호가 든 경로는 남긴다(§5.6).
 - locator 유형별 authorization, TTL/referrer/cache/log, Back/refresh/share 계약이 승인된다. hash/base64/opaque만으로 민감도 승격은 없다.
 - unauthorized capability ID·label·count와 forbidden 값이 HTML/RSC/API/referrer/CDN·proxy·app log/analytics에서 0이다.
 - security/privacy owner의 전역 scope 명시 승인과 accepted ADR이 있다.
@@ -1102,7 +1107,7 @@ reviewBy: 분류 초안 완성 시
 | decision package 완결성 | 내부 초안 완료 | 선택지·잠정 방향·절차·privacy·research·RACI·rollback이 정의됨 |
 | `PD-UX-001` remainder | `open (범위 축소)` | 참조-기본 IA는 승인됐지만 exact label/group/order/visibility와 route·external alias 2의 disposition은 개별 승인 대상이다. |
 | URL search policy | `accepted` | ADR-0009가 2개 exact route binding·5개 census record의 `q`·`searchCnd`·`searchWrd`와 별도 binary GET `searchKeyword` 경계를 승인 |
-| URL-state class registry | `class-governed` (4/7 classes individually approved) | 비규범 컨테이너이며 `search-input`만 ADR-0009에 결속된다. |
+| URL-state class registry | `class-governed` (부류마다 승인, 미승인은 §10.4) | 비규범 컨테이너이며 `search-input`만 ADR-0009에 결속된다. |
 | 전역 URL/privacy remainder | `blocked-input` | §10.4의 미승인 부류와 배포 환경의 외부 telemetry/보존 경계 미해결 |
 | reference-default G1 | `accepted` | ADR-0007이 참조 구현 범위에서 승인했다. |
 | institution-adoption G1 | 미수행 | manifest 전건 decision-safe false(2026-09-25 118/118)와 그룹별 menu exposure 미측정을 해당 기관의 실증으로 재검증해야 한다. |

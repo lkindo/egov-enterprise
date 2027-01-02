@@ -402,6 +402,10 @@ describe('LoginPage Component', () => {
     ['/admin/work-hub?tab=my#pending', '/admin/work-hub?tab=my'],
     ['/admin/community/boards/select-board-list?bbsId=B1&searchWrd=%ED%99%8D', '/admin/community/boards/select-board-list?bbsId=B1'],
     ['/admin/work-hub?tab=%ED%99%8D', '/admin/work-hub'],
+    // 자료 번호가 든 경로는 그대로 되살린다 — 세션이 끊긴 사람이 보던 문서로 돌아간다.
+    ['/documents/123', '/documents/123'],
+    // 로그인 화면을 겹쳐 가리켜도 안쪽 redirect 를 버려 되풀이되지 않는다.
+    ['/login?redirect=%2Flogin', '/login'],
   ])('only accepts a canonical same-origin redirect path: %j', (rawRedirect, expected) => {
     expect(resolveInternalRedirect(rawRedirect)).toBe(expected);
   });

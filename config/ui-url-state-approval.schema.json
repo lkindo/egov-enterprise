@@ -108,6 +108,7 @@
             "server-issued-identifier",
             "user-typed-free-text",
             "enumerated-control-flag",
+            "internal-return-path",
             "indeterminate"
           ]
         },
