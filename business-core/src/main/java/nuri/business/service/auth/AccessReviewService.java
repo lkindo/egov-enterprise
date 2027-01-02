@@ -98,9 +98,10 @@ public class AccessReviewService {
     public Page<AccessReviewSummary> reviews(AccessReviewType type, AccessReviewStatus status, int page, int size) {
         Set<AccessReviewType> types = visibleTypes();
         if (type != null) types.retainAll(Set.of(type));
-        if (types.isEmpty()) return Page.empty(pagination(page, size));
+        PageRequest paging = pagination(page, size);
+        if (types.isEmpty()) return Page.empty(paging);
         Collection<AccessReviewStatus> statuses = status == null ? List.of(AccessReviewStatus.values()) : List.of(status);
-        var found = reviews.search(types, statuses, PageRequest.of(page, pagination(page, size).getPageSize(), NEWEST_FIRST));
+        var found = reviews.search(types, statuses, PageRequest.of(paging.getPageNumber(), paging.getPageSize(), NEWEST_FIRST));
         Map<Long, List<DecisionCount>> counts = countDecisions(found.map(AccessReview::getAcsChckSn).toList());
         return found.map(review -> summary(review, counts.getOrDefault(review.getAcsChckSn(), List.of())));
     }
@@ -126,7 +127,8 @@ public class AccessReviewService {
         visible(reviews.findById(id).orElse(null));
         String text = keyword == null ? "" : keyword.strip().toLowerCase(Locale.ROOT);
         String pattern = text.isEmpty() ? null : "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-        return targets.search(id, pending, decision, pattern, PageRequest.of(page, pagination(page, size).getPageSize(), COPIED_ORDER))
+        PageRequest paging = pagination(page, size);
+        return targets.search(id, pending, decision, pattern, PageRequest.of(paging.getPageNumber(), paging.getPageSize(), COPIED_ORDER))
                 .map(AccessReviewService::row);
     }
 

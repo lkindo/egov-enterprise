@@ -24,6 +24,7 @@ import org.springframework.web.HttpMediaTypeNotSupportedException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -1226,5 +1227,159 @@ class GlobalExceptionHandlerTest {
         } finally {
             logger.detachAppender(appender);
         }
+    }
+
+    @Test
+    @DisplayName("MethodArgumentNotValidException 의 전역 오류는 가짜 필드 없이 message 에 정렬 합산하고 errors 는 null 로 둔다")
+    void methodArgumentNotValidGlobalErrorsAreIncludedWithoutFakeFields() {
+        MethodArgumentNotValidException ex = mock(MethodArgumentNotValidException.class);
+        BindingResult bindingResult = mock(BindingResult.class);
+        when(ex.getBindingResult()).thenReturn(bindingResult);
+        when(bindingResult.getObjectName()).thenReturn("dateRange");
+        when(bindingResult.getFieldErrors()).thenReturn(List.of());
+        when(bindingResult.getGlobalErrors()).thenReturn(List.of(
+                new org.springframework.validation.ObjectError("dateRange", new String[]{"RangeB"}, null, "종료일은 시작일 이후여야 합니다"),
+                new org.springframework.validation.ObjectError("dateRange", new String[]{"RangeA"}, null, "기간이 올바르지 않습니다"),
+                new org.springframework.validation.ObjectError("dateRange", new String[]{"RangeC"}, null, "   ")));
+
+        ResponseEntity<ApiResponse<Object>> response = handler.handleMethodArgumentNotValidException(ex);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals("C001", response.getBody().code());
+        assertEquals("기간이 올바르지 않습니다, 종료일은 시작일 이후여야 합니다", response.getBody().message());
+        assertNull(response.getBody().errors());
+
+        FieldError fieldError = constraint("title", "NotBlank", "제목을 입력하세요");
+        when(bindingResult.getFieldErrors()).thenReturn(List.of(fieldError));
+        ResponseEntity<ApiResponse<Object>> mixed = handler.handleMethodArgumentNotValidException(ex);
+        assertEquals("제목을 입력하세요, 기간이 올바르지 않습니다, 종료일은 시작일 이후여야 합니다", mixed.getBody().message());
+        assertEquals(List.of(new nuri.foundation.core.response.FieldErrorItem("title", "제목을 입력하세요")),
+                mixed.getBody().errors());
+
+        when(bindingResult.getFieldErrors()).thenReturn(List.of());
+        when(bindingResult.getGlobalErrors()).thenReturn(List.of(
+                new org.springframework.validation.ObjectError("dateRange", new String[]{"RangeBlank"}, null, " ")));
+        ResponseEntity<ApiResponse<Object>> blankOnly = handler.handleMethodArgumentNotValidException(ex);
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE.getMessage(), blankOnly.getBody().message());
+        assertNull(blankOnly.getBody().errors());
+    }
+
+    @Test
+    @DisplayName("ConstraintViolationException 은 단일 PROPERTY 만 errors 에 싣고 매개변수·중첩·null 집합·반환값 위반을 안전하게 처리한다")
+    void handleConstraintViolationExceptionMapsFieldsAndFallbacks() {
+        jakarta.validation.Path paramPath = mockPath(
+                mockNode(jakarta.validation.ElementKind.METHOD, "send"),
+                mockNode(jakarta.validation.ElementKind.PARAMETER, "phone"));
+        jakarta.validation.Path propPath = mockPath(
+                mockNode(jakarta.validation.ElementKind.BEAN, null),
+                mockNode(jakarta.validation.ElementKind.PROPERTY, "message"));
+        jakarta.validation.Path nestedPropPath = mockPath(
+                mockNode(jakarta.validation.ElementKind.PROPERTY, "items"),
+                mockNode(jakarta.validation.ElementKind.PROPERTY, "name"));
+        jakarta.validation.Path beanOnlyPath = mockPath(
+                mockNode(jakarta.validation.ElementKind.BEAN, "request"));
+        jakarta.validation.Path returnPath = mockPath(
+                mockNode(jakarta.validation.ElementKind.METHOD, "find"),
+                mockNode(jakarta.validation.ElementKind.RETURN_VALUE, "<return value>"));
+
+        jakarta.validation.ConstraintViolation<?> v1 = mockViolation(paramPath, jakarta.validation.constraints.NotBlank.class, "번호를 입력하세요");
+        jakarta.validation.ConstraintViolation<?> v2 = mockViolation(propPath, jakarta.validation.constraints.Size.class, "내용은 100자 이하입니다");
+        org.mockito.Mockito.doReturn(String.class).when(v2).getRootBeanClass();
+        jakarta.validation.ConstraintViolation<?> v3 = mockViolation(nestedPropPath, jakarta.validation.constraints.NotBlank.class, "항목 이름을 입력하세요");
+        jakarta.validation.ConstraintViolation<?> v4 = mockViolation(beanOnlyPath, null, "요청 규칙 위반");
+        jakarta.validation.ConstraintViolation<?> v5 = mockViolation(null, null, " ");
+
+        ResponseEntity<ApiResponse<Object>> response = handler.handleConstraintViolationException(
+                new jakarta.validation.ConstraintViolationException(Set.of(v1, v2, v3, v4, v5)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertFalse(response.getBody().success());
+        assertEquals("C001", response.getBody().code());
+        assertEquals("내용은 100자 이하입니다, 번호를 입력하세요, 항목 이름을 입력하세요, 요청 규칙 위반", response.getBody().message());
+        assertEquals(List.of(new nuri.foundation.core.response.FieldErrorItem("message", "내용은 100자 이하입니다")),
+                response.getBody().errors());
+
+        ResponseEntity<ApiResponse<Object>> paramOnly = handler.handleConstraintViolationException(
+                new jakarta.validation.ConstraintViolationException(Set.of(v1)));
+        assertEquals(HttpStatus.BAD_REQUEST, paramOnly.getStatusCode());
+        assertEquals("번호를 입력하세요", paramOnly.getBody().message());
+        assertNull(paramOnly.getBody().errors());
+
+        ResponseEntity<ApiResponse<Object>> nestedOnly = handler.handleConstraintViolationException(
+                new jakarta.validation.ConstraintViolationException(Set.of(v3)));
+        assertEquals(HttpStatus.BAD_REQUEST, nestedOnly.getStatusCode());
+        assertEquals("항목 이름을 입력하세요", nestedOnly.getBody().message());
+        assertNull(nestedOnly.getBody().errors());
+
+        ResponseEntity<ApiResponse<Object>> returnViolation = handler.handleConstraintViolationException(
+                new jakarta.validation.ConstraintViolationException(Set.of(
+                        mockViolation(returnPath, jakarta.validation.constraints.NotNull.class, "internal-return-detail"))));
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, returnViolation.getStatusCode());
+        assertEquals("C004", returnViolation.getBody().code());
+        assertEquals(CommonErrorCode.INTERNAL_SERVER_ERROR.getMessage(), returnViolation.getBody().message());
+        assertFalse(returnViolation.getBody().message().contains("internal-return-detail"));
+
+        jakarta.validation.ConstraintViolation<?> entityViolation = mockViolation(
+                propPath, jakarta.validation.constraints.Pattern.class, "internal-entity-detail");
+        org.mockito.Mockito.doReturn(SampleEntity.class).when(entityViolation).getRootBeanClass();
+        ResponseEntity<ApiResponse<Object>> entityFailure = handler.handleConstraintViolationException(
+                new jakarta.validation.ConstraintViolationException(Set.of(entityViolation)));
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, entityFailure.getStatusCode());
+        assertEquals("C004", entityFailure.getBody().code());
+        assertEquals(CommonErrorCode.INTERNAL_SERVER_ERROR.getMessage(), entityFailure.getBody().message());
+        assertFalse(entityFailure.getBody().message().contains("internal-entity-detail"));
+
+        ResponseEntity<ApiResponse<Object>> nullSet = handler.handleConstraintViolationException(
+                new jakarta.validation.ConstraintViolationException("msg", null));
+        assertEquals(HttpStatus.BAD_REQUEST, nullSet.getStatusCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE.getMessage(), nullSet.getBody().message());
+        assertNull(nullSet.getBody().errors());
+
+        ResponseEntity<ApiResponse<Object>> empty = handler.handleConstraintViolationException(
+                new jakarta.validation.ConstraintViolationException(Set.of()));
+        assertEquals(HttpStatus.BAD_REQUEST, empty.getStatusCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE.getMessage(), empty.getBody().message());
+        assertNull(empty.getBody().errors());
+
+        ResponseEntity<ApiResponse<Object>> noFieldBlank = handler.handleConstraintViolationException(
+                new jakarta.validation.ConstraintViolationException(Set.of(mockViolation(beanOnlyPath, null, "   "))));
+        assertEquals(HttpStatus.BAD_REQUEST, noFieldBlank.getStatusCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE.getMessage(), noFieldBlank.getBody().message());
+        assertNull(noFieldBlank.getBody().errors());
+    }
+
+    @jakarta.persistence.Entity
+    private static class SampleEntity {
+    }
+
+    private static jakarta.validation.Path.Node mockNode(jakarta.validation.ElementKind kind, String name) {
+        jakarta.validation.Path.Node node = mock(jakarta.validation.Path.Node.class);
+        when(node.getKind()).thenReturn(kind);
+        when(node.getName()).thenReturn(name);
+        return node;
+    }
+
+    private static jakarta.validation.Path mockPath(jakarta.validation.Path.Node... nodes) {
+        jakarta.validation.Path path = mock(jakarta.validation.Path.class);
+        when(path.iterator()).thenAnswer(ignored -> List.of(nodes).iterator());
+        return path;
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static jakarta.validation.ConstraintViolation<?> mockViolation(
+            jakarta.validation.Path path,
+            Class<? extends java.lang.annotation.Annotation> annotationType,
+            String message) {
+        jakarta.validation.ConstraintViolation violation = mock(jakarta.validation.ConstraintViolation.class);
+        when(violation.getPropertyPath()).thenReturn(path);
+        when(violation.getMessage()).thenReturn(message);
+        if (annotationType != null) {
+            jakarta.validation.metadata.ConstraintDescriptor descriptor = mock(jakarta.validation.metadata.ConstraintDescriptor.class);
+            java.lang.annotation.Annotation annotation = mock(annotationType);
+            when(annotation.annotationType()).thenReturn((Class) annotationType);
+            when(descriptor.getAnnotation()).thenReturn(annotation);
+            when(violation.getConstraintDescriptor()).thenReturn(descriptor);
+        }
+        return violation;
     }
 }

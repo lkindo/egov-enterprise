@@ -260,6 +260,45 @@ class SurveyServiceTest {
     }
 
     @Test
+    @DisplayName("설문 목록 검색어는 앞뒤 공백을 제거하고 공백만 있으면 전체 목록 경로로 조회한다")
+    void getSurveyList_TrimsKeyword() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        Pageable pageable = PageRequest.of(0, 10);
+        SurveyInfo info = SurveyInfo.builder().srvySn(201L).srvyTtl("만족도 조사").build();
+        given(infoRepository.findByRlsYn("Y", NEWEST_SURVEY)).willReturn(new PageImpl<>(List.of(info)));
+        given(infoRepository.findAll(org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<SurveyInfo>>any(), eq(NEWEST_SURVEY)))
+                .willReturn(new PageImpl<>(List.of(info)));
+
+        surveyService.getSurveyList("   ", null, null, pageable);
+        verify(infoRepository).findByRlsYn("Y", NEWEST_SURVEY);
+        verify(infoRepository, never()).findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<SurveyInfo>>any(), eq(NEWEST_SURVEY));
+
+        surveyService.getSurveyList("  만족도  ", null, null, pageable);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<org.springframework.data.jpa.domain.Specification<SurveyInfo>> specCaptor =
+                ArgumentCaptor.forClass(org.springframework.data.jpa.domain.Specification.class);
+        verify(infoRepository).findAll(specCaptor.capture(), eq(NEWEST_SURVEY));
+
+        @SuppressWarnings("unchecked")
+        jakarta.persistence.criteria.Root<SurveyInfo> root = mock(jakarta.persistence.criteria.Root.class);
+        jakarta.persistence.criteria.CriteriaQuery<?> query = mock(jakarta.persistence.criteria.CriteriaQuery.class);
+        jakarta.persistence.criteria.CriteriaBuilder cb = mock(jakarta.persistence.criteria.CriteriaBuilder.class);
+        @SuppressWarnings("unchecked")
+        jakarta.persistence.criteria.Path<String> titlePath = mock(jakarta.persistence.criteria.Path.class);
+        @SuppressWarnings("unchecked")
+        jakarta.persistence.criteria.Expression<String> lowerExpr = mock(jakarta.persistence.criteria.Expression.class);
+        given(root.<String>get("srvyTtl")).willReturn(titlePath);
+        given(cb.lower(titlePath)).willReturn(lowerExpr);
+        given(cb.equal(any(), any())).willReturn(mock(jakarta.persistence.criteria.Predicate.class));
+        given(cb.like(eq(lowerExpr), eq("%만족도%"), anyChar())).willReturn(mock(jakarta.persistence.criteria.Predicate.class));
+        given(cb.and(any(jakarta.persistence.criteria.Predicate[].class))).willReturn(mock(jakarta.persistence.criteria.Predicate.class));
+
+        specCaptor.getValue().toPredicate(root, query, cb);
+        verify(cb).like(eq(lowerExpr), eq("%만족도%"), eq(nuri.foundation.core.util.LikePatterns.ESCAPE));
+    }
+
+    @Test
     @DisplayName("🚨 설문 목록은 현재 사용자의 응답 여부를 한 번의 조회로 싣는다 (2026-10-01)")
     void getSurveyList_marksResponded() {
         Pageable pageable = PageRequest.of(0, 10);

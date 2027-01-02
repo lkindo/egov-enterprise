@@ -22,17 +22,18 @@ public interface StoredDocumentRepository extends JpaRepository<StoredDocument, 
                Long fileSz, Long atchFileSn, String uploaderNm, LocalDateTime uploadedDt, LocalDateTime delDt) {
     }
 
-    String LISTED = " FROM StoredDocument d JOIN DocumentBox b ON b.docBoxSn = d.docBoxSn JOIN DocumentFolder f ON f.docFldrSn = d.docFldrSn "
-            + "JOIN DocumentVersion v ON v.kpngDocSn = d.kpngDocSn AND v.verSeq = d.verSeq LEFT JOIN User w ON w.esntlId = v.userInsdIdntfr "
-            + "WHERE (:docBoxSn IS NULL OR d.docBoxSn = :docBoxSn) AND (:docFldrSn IS NULL OR d.docFldrSn = :docFldrSn) "
+    String WHERE_LISTED = " WHERE (:docBoxSn IS NULL OR d.docBoxSn = :docBoxSn) AND (:docFldrSn IS NULL OR d.docFldrSn = :docFldrSn) "
             + "AND ((:trash = TRUE AND d.delDt IS NOT NULL) OR (:trash = FALSE AND d.delDt IS NULL)) "
             + "AND EXISTS (SELECT 1 FROM DocumentBoxTarget t WHERE t.docBoxSn = d.docBoxSn AND (:trash = FALSE OR t.authrtSeCd = 'WRITE') AND "
             + DocumentBoxTargetRepository.MINE + ") AND (:pattern IS NULL OR d.docTtl ILIKE :pattern ESCAPE '!')";
 
     /** 볼 수 있는 문서함의 문서. 휴지통은 쓰기 대상에게만 보인다. */
     @Query(value = "SELECT new nuri.business.domain.docbox.StoredDocumentRepository$Row(d.kpngDocSn, d.version, d.docTtl, d.docBoxSn, b.docBoxNm, d.docFldrSn, "
-            + "f.fldrNm, f.upDocFldrSn, d.verSeq, v.orgnlFileNm, v.fileSz, v.atchFileSn, w.userNm, v.crtDt, d.delDt)" + LISTED,
-            countQuery = "SELECT count(d)" + LISTED)
+            + "f.fldrNm, f.upDocFldrSn, d.verSeq, v.orgnlFileNm, v.fileSz, v.atchFileSn, w.userNm, v.crtDt, d.delDt) "
+            + "FROM StoredDocument d JOIN DocumentBox b ON b.docBoxSn = d.docBoxSn JOIN DocumentFolder f ON f.docFldrSn = d.docFldrSn "
+            + "JOIN DocumentVersion v ON v.kpngDocSn = d.kpngDocSn AND v.verSeq = d.verSeq LEFT JOIN User w ON w.esntlId = v.userInsdIdntfr"
+            + WHERE_LISTED,
+            countQuery = "SELECT count(d) FROM StoredDocument d" + WHERE_LISTED)
     Page<Row> search(@Param("me") String me, @Param("docBoxSn") Long docBoxSn, @Param("docFldrSn") Long docFldrSn, @Param("trash") boolean trash,
                      @Param("pattern") String pattern, Pageable pageable);
 

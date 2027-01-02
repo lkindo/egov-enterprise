@@ -6,6 +6,7 @@ import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.user.PasswordPolicy;
 import nuri.foundation.constants.Constants;
+import nuri.foundation.core.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
@@ -91,6 +92,13 @@ public class AdminPasswordProvisioner {
             throw new IllegalStateException(
                     "ADMIN_INITIAL_PASSWORD does not satisfy password policy ("
                             + PasswordPolicy.LENGTH_MESSAGE + "; " + PasswordPolicy.PATTERN_MESSAGE + ")");
+        }
+        try {
+            PasswordPolicy.assertNotGuessable(initialPassword, admin.getUserId());
+        } catch (BusinessException guessable) {
+            throw new IllegalStateException(
+                    "ADMIN_INITIAL_PASSWORD does not satisfy password policy ("
+                            + PasswordPolicy.GUESSABLE_MESSAGE + ")");
         }
 
         admin.issueTemporaryPassword(passwordEncoder.encode(initialPassword));

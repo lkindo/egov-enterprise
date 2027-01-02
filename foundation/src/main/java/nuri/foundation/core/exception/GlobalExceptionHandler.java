@@ -1,8 +1,13 @@
 package nuri.foundation.core.exception;
 
 
+import jakarta.persistence.Entity;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ElementKind;
+import jakarta.validation.Path;
 import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.persistence.VendorErrorCodes;
 import nuri.foundation.core.persistence.VendorSqlDialect;
@@ -30,6 +35,7 @@ import org.springframework.security.authentication.AuthenticationServiceExceptio
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -63,6 +69,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** 모든 모듈의 예외를 ApiResponse 규격으로 통합해 돌려준다. */
 @Slf4j
@@ -75,6 +82,13 @@ public class GlobalExceptionHandler {
                     .thenComparing(FieldError::getCode,
                             Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(FieldError::getDefaultMessage,
+                            Comparator.nullsLast(Comparator.naturalOrder()));
+
+    /** 전역(교차 필드) 검증 오류 응답의 순서 — 제약 코드, 문구 순. */
+    private static final Comparator<ObjectError> GLOBAL_ERROR_ORDER =
+            Comparator.comparing(ObjectError::getCode,
+                            Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(ObjectError::getDefaultMessage,
                             Comparator.nullsLast(Comparator.naturalOrder()));
 
     private final MessageSource messageSource;
@@ -157,9 +171,19 @@ public class GlobalExceptionHandler {
                         .sorted(FIELD_ERROR_ORDER)
                         .toList();
 
-        String message = sorted.stream()
-                .map(FieldError::getDefaultMessage)
+        List<ObjectError> sortedGlobal =
+                e.getBindingResult().getGlobalErrors().stream()
+                        .sorted(GLOBAL_ERROR_ORDER)
+                        .toList();
+
+        String message = Stream.concat(
+                        sorted.stream().map(FieldError::getDefaultMessage),
+                        sortedGlobal.stream().map(ObjectError::getDefaultMessage))
+                .filter(m -> m != null && !m.isBlank())
                 .collect(Collectors.joining(", "));
+        if (message.isBlank()) {
+            message = resolve(CommonErrorCode.INVALID_INPUT_VALUE);
+        }
 
         List<FieldErrorItem> fieldErrors = sorted.stream()
                 .map(error -> new FieldErrorItem(
@@ -167,7 +191,97 @@ public class GlobalExceptionHandler {
                 .toList();
 
         return ResponseEntity.badRequest()
-                .body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, message, fieldErrors));
+                .body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, message,
+                        fieldErrors.isEmpty() ? null : fieldErrors));
+    }
+
+    /**
+     * {@code @Validated} 서비스·컴포넌트 메서드 제약 실패. HTTP 계층 밖의 {@link ConstraintViolationException}도
+     * 일반 검증 실패와 같은 400 계약으로 변환하되, 반환값 제약 위반과 {@code @Entity} 영속 검증 위반은 서버 결함이므로 500으로 남긴다.
+     * 매개변수 이름이나 중첩 경로가 폼 필드와 다르거나 잘려 토스트를 가리지 않도록 단일 {@code PROPERTY} 노드만 {@code errors}에 싣는다.
+     */
+    @ExceptionHandler(ConstraintViolationException.class)
+    protected ResponseEntity<ApiResponse<Object>> handleConstraintViolationException(
+            ConstraintViolationException e) {
+        Set<ConstraintViolation<?>> violations =
+                e.getConstraintViolations() == null ? Set.of() : e.getConstraintViolations();
+        boolean serverSideViolation = violations.stream()
+                .anyMatch(v -> hasNodeKind(v.getPropertyPath(), ElementKind.RETURN_VALUE) || isEntityViolation(v));
+        String violationSummary = violations.stream()
+                .map(v -> (v.getRootBeanClass() == null ? "unknown" : v.getRootBeanClass().getSimpleName())
+                        + "." + v.getPropertyPath() + "(" + constraintCode(v) + ")")
+                .sorted()
+                .collect(Collectors.joining(", "));
+        if (serverSideViolation) {
+            log.error(">>> Server-side Constraint Violation: {}", violationSummary);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error(CommonErrorCode.INTERNAL_SERVER_ERROR,
+                            resolve(CommonErrorCode.INTERNAL_SERVER_ERROR)));
+        }
+        log.warn(">>> Constraint Violation Failed: {}", violationSummary);
+        List<ValidationEntry> entries = violations.stream()
+                .map(violation -> new ValidationEntry(
+                        singlePropertyFieldName(violation.getPropertyPath()),
+                        constraintCode(violation),
+                        violation.getMessage()))
+                .sorted(VALIDATION_ENTRY_ORDER)
+                .toList();
+        String message = entries.stream()
+                .map(ValidationEntry::message)
+                .filter(m -> m != null && !m.isBlank())
+                .collect(Collectors.joining(", "));
+        if (message.isBlank()) {
+            message = resolve(CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+        List<FieldErrorItem> fieldErrors = entries.stream()
+                .filter(entry -> entry.field() != null && !entry.field().isBlank())
+                .map(entry -> new FieldErrorItem(entry.field(), entry.message()))
+                .toList();
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, message,
+                        fieldErrors.isEmpty() ? null : fieldErrors));
+    }
+
+    private static boolean isEntityViolation(ConstraintViolation<?> violation) {
+        Class<?> rootType = violation.getRootBeanClass();
+        return rootType != null && rootType.isAnnotationPresent(Entity.class);
+    }
+
+    private static boolean hasNodeKind(Path path, ElementKind kind) {
+        if (path == null) {
+            return false;
+        }
+        for (Path.Node node : path) {
+            if (node.getKind() == kind) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String singlePropertyFieldName(Path path) {
+        if (path == null) {
+            return null;
+        }
+        String found = null;
+        for (Path.Node node : path) {
+            if (node.getKind() == ElementKind.PROPERTY
+                    && node.getName() != null && !node.getName().isBlank()) {
+                if (found != null) {
+                    return null;
+                }
+                found = node.getName();
+            }
+        }
+        return found;
+    }
+
+    private static String constraintCode(ConstraintViolation<?> violation) {
+        if (violation.getConstraintDescriptor() == null
+                || violation.getConstraintDescriptor().getAnnotation() == null) {
+            return null;
+        }
+        return violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName();
     }
 
     /** 검증 오류 항목의 정렬 — 필드/파라미터명, 제약 코드, 문구 순. */

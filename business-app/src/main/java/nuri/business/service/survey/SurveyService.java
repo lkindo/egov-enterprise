@@ -152,7 +152,8 @@ public class SurveyService {
     public Page<SurveyInfoDto> getSurveyList(String keyword, String status, Boolean responded, Pageable pageable) {
         // 작성 중인 설문은 설문을 고치는 사람(SURVEY_UPDATE_ALL)에게만 보인다.
         boolean editor = canEditSurveys();
-        boolean noKeyword = keyword == null || keyword.isEmpty();
+        String trimmedKeyword = keyword == null ? null : keyword.strip();
+        boolean noKeyword = trimmedKeyword == null || trimmedKeyword.isEmpty();
         Pageable page0 = SurveyPageSort.newestFirst(Objects.requireNonNull(pageable), "srvySn");
         String normalizedStatus = normalizeSurveyStatus(status);
         if (normalizedStatus == null && responded == null && noKeyword) {
@@ -170,7 +171,7 @@ public class SurveyService {
             return Page.empty(page0);
         }
         String today = todaySeoulYmd();
-        Specification<SurveyInfo> spec = buildSurveySpec(editor, noKeyword ? null : keyword,
+        Specification<SurveyInfo> spec = buildSurveySpec(editor, noKeyword ? null : trimmedKeyword,
                 normalizedStatus, responded, loginId.orElse(null), today);
         Page<SurveyInfoDto> page = infoRepository.findAll(spec, page0).map(surveyInfoMapper::toDto);
         markResponded(page.getContent());

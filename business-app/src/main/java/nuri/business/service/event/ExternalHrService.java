@@ -56,15 +56,16 @@ public class ExternalHrService {
     }
 
     private Page<ExternalHr> findExternalHrs(Long evntSn, String name, Pageable page) {
-        boolean hasName = name != null && !name.trim().isEmpty();
+        String trimmed = name == null ? null : name.strip();
+        boolean hasName = trimmed != null && !trimmed.isEmpty();
         if (evntSn != null && hasName) {
-            return externalHrRepository.findByEvntSnAndOtsdHrNmContainingIgnoreCase(evntSn, name, page);
+            return externalHrRepository.findByEvntSnAndOtsdHrNmContainingIgnoreCase(evntSn, trimmed, page);
         }
         if (evntSn != null) {
             return externalHrRepository.findByEvntSn(evntSn, page);
         }
         if (hasName) {
-            return externalHrRepository.findByOtsdHrNmContainingIgnoreCase(name, page);
+            return externalHrRepository.findByOtsdHrNmContainingIgnoreCase(trimmed, page);
         }
         return externalHrRepository.findAll(page);
     }
