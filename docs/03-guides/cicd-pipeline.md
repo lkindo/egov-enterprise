@@ -315,6 +315,8 @@ pnpm run test:coverage
 
 `frontend-scope`는 `next-build-cache` artifact를 업로드하지 않는다. 해당 업로드는 소비자가 없고 유효한 빌드 재사용 효과도 없어 2026-09-01 제거됐다. Next production build·bundle budget은 `frontend-scope`, 전체 Vitest coverage는 `frontend-coverage-scope`에서 병렬 실행하고 안정 context `frontend-build`가 둘 다 성공해야 통과한다.
 
+[Vitest 설정](../../frontend/vitest.config.mts)은 로컬과 CI의 jsdom 시험에서 `@testing-library/jest-dom`과 `radix-ui`를 미리 묶어 반복 로딩을 줄인다. React와 React DOM은 이 묶음에서 제외하고 시험 파일별 격리는 유지한다.
+
 ---
 
 ## E2E 테스트
