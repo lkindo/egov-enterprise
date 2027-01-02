@@ -30,7 +30,10 @@ const SCRIPT_KINDS = Object.freeze({
 let typescript;
 /** TypeScript 는 frontend 의존성이다(루트에는 없다). Java 만 읽는 쪽은 불러오지 않는다. */
 function ts() {
-  typescript ??= createRequire(new URL('../frontend/package.json', import.meta.url))('typescript');
+  if (typescript) return typescript;
+  // Vite 는 `new URL('리터럴', import.meta.url)` 꼴만 http://localhost:3000 으로 바꾼다.
+  const here = import.meta.url;
+  typescript = createRequire(new URL('../frontend/package.json', here).href)('typescript');
   return typescript;
 }
 

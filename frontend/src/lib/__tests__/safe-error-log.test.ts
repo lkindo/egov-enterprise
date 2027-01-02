@@ -1,6 +1,8 @@
+// @vitest-environment node
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { codeWithoutComments } from '../../../../scripts/code-without-comments.mjs';
 import { AxiosHeaders } from 'axios';
 
 import { logErrorSafely, summarizeError } from '../safe-error-log';
@@ -108,9 +110,7 @@ describe('검색어를 나르는 호출부는 안전 로깅을 쓴다', () => {
   ], relative => resolve(ROOT, relative));
 
   it.each(SITES)('%s 가 오류 객체를 통째로 console 에 넘기지 않는다', (relative) => {
-    const source = readFileSync(resolve(ROOT, relative), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//gu, ' ')
-      .replace(/\/\/.*$/gmu, ' ');
+    const source = codeWithoutComments(readFileSync(resolve(ROOT, relative), 'utf8'), relative);
 
     expect(source).toMatch(/logErrorSafely\(/u);
     // 변수명·인자 형태로 우회하지 못하게 이 민감 호출부에서는 raw console 자체를 금지한다.

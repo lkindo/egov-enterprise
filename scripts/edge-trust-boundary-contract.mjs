@@ -313,7 +313,7 @@ export function evaluateEdgeTrustBoundary(files) {
   evaluateEdgeLoginRateLimit(template, edge, read, files, errors);
 
   const interceptor = stripTsComments(read(PATHS.clientInterceptor));
-  if (!interceptor.includes(`${FORWARD_HELPER}(await headers())`)) {
+  if (!interceptor.includes('const incomingHeaders = await headers();') || !interceptor.includes(`${FORWARD_HELPER}(incomingHeaders)`)) {
     errors.push('서버 측 API 인터셉터가 사용자 IP 헬퍼를 거치지 않습니다 — 서버 컴포넌트 호출이 한 버킷을 같이 씁니다');
   }
   for (const path of AUTH_BFF_ROUTES) {

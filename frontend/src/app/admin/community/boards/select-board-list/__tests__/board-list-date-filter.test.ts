@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 게시글 목록 기간 필터 — 서버가 읽는 형식으로 보낸다.
  *
@@ -19,6 +20,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { codeWithoutComments } from '../../../../../../../../scripts/code-without-comments.mjs';
 
 import { formatYmdDash } from '@/lib/date-format';
 import { fromQueryDate, toQueryDate } from '@/lib/navigation/url-state-values';
@@ -57,10 +59,7 @@ describe('기간 필터 날짜 형식', () => {
 });
 
 describe('기간 필터를 ISO 문자열로 되돌리지 않는다', () => {
-  const source = fs
-    .readFileSync(path.resolve(__dirname, '..', 'BoardListClient.tsx'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\/\/.*$/gm, ' ');
+  const source = codeWithoutComments(fs.readFileSync(path.resolve(__dirname, '..', 'BoardListClient.tsx'), 'utf8'), 'BoardListClient.tsx');
 
   it('startDate·endDate 쿼리 파라미터를 toQueryDate 로 만든다', () => {
     /*

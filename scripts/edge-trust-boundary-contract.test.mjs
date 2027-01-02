@@ -26,7 +26,7 @@ test('every way back to spoofable or collapsed client IPs is red', () => {
     ['Next published again in production', mutate(PATHS.composeProd, 'ports: !reset []', 'ports: ["3000:3000"]'), /호스트 공개 포트/],
     ['switch left off in production', mutate(PATHS.composeProd, 'TRUSTED_EDGE_PROXY: "true"', 'TRUSTED_EDGE_PROXY: "false"'), /TRUSTED_EDGE_PROXY: "true" 가 없습니다/],
     ['switch turned on in the dev stack', { ...repository, [PATHS.composeBase]: `${repository[PATHS.composeBase]}\n# \nx-dev:\n  TRUSTED_EDGE_PROXY: "true"\n` }, /docker-compose\.yml 가 TRUSTED_EDGE_PROXY 를 켭니다/],
-    ['server interceptor stops forwarding', mutate(PATHS.clientInterceptor, 'forwardedClientIpHeaders(await headers())', '({} as Record<string, string>)'), /서버 측 API 인터셉터/],
+    ['server interceptor stops forwarding', mutate(PATHS.clientInterceptor, 'forwardedClientIpHeaders(incomingHeaders)', '({} as Record<string, string>)'), /서버 측 API 인터셉터/],
     ['login BFF stops forwarding', mutate(AUTH_BFF_ROUTES[0], '...forwardedClientIpHeaders(request.headers),', ''), /login\/route\.ts 가 백엔드 호출에/],
     ['a new raw backend call skips the helper', { ...repository, 'frontend/src/app/api/new/route.ts': "const url = process.env.BACKEND_API_URL;\nexport const x = () => axios.post(`${url}/x`, {});\n" }, /new\/route\.ts 가 백엔드를 직접/],
     ['the page entry check stops forwarding', mutate('frontend/src/lib/auth/page-authorization.ts', '...forwardedClientIpHeaders(requestHeaders)', ''), /page-authorization\.ts 가 백엔드를 직접/],

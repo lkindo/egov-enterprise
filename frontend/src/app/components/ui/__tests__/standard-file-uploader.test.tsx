@@ -180,12 +180,14 @@ describe('StandardFileUploader', () => {
     fireEvent.change(input(), { target: { files: [file('actual.pdf', 'application/pdf')] } });
 
     await waitFor(() => expect(onUpload).toHaveBeenCalledTimes(1));
+    expect(toastMocks.success).not.toHaveBeenCalled();
     const progress = screen.getByRole('progressbar', { name: 'actual.pdf 업로드 진행률' });
     expect(progress).toHaveAttribute('aria-valuenow', '100');
     expect(progress.firstElementChild).toHaveStyle({ width: '100%' });
 
     upload.resolve();
     await waitFor(() => expect(screen.getByTestId('icon-checkcircle2')).toBeInTheDocument());
+    expect(toastMocks.success).toHaveBeenCalledWith('actual.pdf 업로드가 완료되었습니다.');
   });
 
   it('실제 자동 업로드 실패를 오류 상태와 toast로 알린다', async () => {
@@ -195,7 +197,16 @@ describe('StandardFileUploader', () => {
     fireEvent.change(input(), { target: { files: [file('failed.pdf', 'application/pdf')] } });
 
     await waitFor(() => expect(screen.getByTestId('icon-alertcircle')).toBeInTheDocument());
+    expect(toastMocks.success).not.toHaveBeenCalled();
     expect(toastMocks.error).toHaveBeenCalledWith('failed.pdf 업로드에 실패했습니다.');
+  });
+
+  it('maxFiles 가 1이면 multiple 속성을 끄고 2 이상이면 켠다', () => {
+    const { rerender } = render(<StandardFileUploader maxFiles={1} />);
+    expect(input()).not.toHaveAttribute('multiple');
+
+    rerender(<StandardFileUploader maxFiles={2} />);
+    expect(input()).toHaveAttribute('multiple');
   });
 
   /*

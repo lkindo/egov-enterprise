@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 설문 허브 어휘 계약 — 한 화면에서 '설문'이 두 엔티티를 가리키지 않는다.
  *
@@ -24,17 +25,17 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { codeWithoutComments } from '../../../../../../scripts/code-without-comments.mjs';
 
 const APP = path.resolve(__dirname, '..', '..', '..');
 
 const read = (relative: string) => fs.readFileSync(path.join(APP, relative), 'utf8');
 
 /** 주석 안의 문자열을 세면 "주석만 남기면 통과"가 되어 계약이 무력해진다. */
-const stripComments = (source: string) =>
-  source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, ' ').replace(/\{\/\*[\s\S]*?\*\/\}/g, ' ');
+const readCode = (relative: string) => codeWithoutComments(read(relative), relative);
 
-const hub = stripComments(read('admin/survey/hub/SurveyHubClient.tsx'));
-const manage = stripComments(read('admin/survey/manage/SurveyManageClient.tsx'));
+const hub = readCode('admin/survey/hub/SurveyHubClient.tsx');
+const manage = readCode('admin/survey/manage/SurveyManageClient.tsx');
 /*
   [2026-08-28] 허브가 embed 하는 **자식들까지** 계약에 넣는다.
 
@@ -44,9 +45,9 @@ const manage = stripComments(read('admin/survey/manage/SurveyManageClient.tsx'))
   '등록된 설문 M건'(poll)이 동시에 뜨고 값이 달랐다. 원 지적의 핵심 사용자 영향이
   계약 사각에서 그대로 재현되고 있었다.
 */
-const stats = stripComments(read('admin/survey/stats/SurveyStatsClient.tsx'));
-const detail = stripComments(read('admin/survey/manage/[id]/SurveyManageDetailClient.tsx'));
-const pollTypes = stripComments(read('../types/business/poll.ts'));
+const stats = readCode('admin/survey/stats/SurveyStatsClient.tsx');
+const detail = readCode('admin/survey/manage/[id]/SurveyManageDetailClient.tsx');
+const pollTypes = readCode('../types/business/poll.ts');
 
 describe('설문 허브: 수치와 목록이 서로 다른 표라는 사실이 이름에 드러난다', () => {
   it('헤더 수치와 카드는 그 값의 출처(tb_srvy)를 이름으로 말한다', () => {
@@ -135,7 +136,7 @@ describe('여론조사 선택지', () => {
   });
 
   it('상세에서 응답 전 편집 범위를 안내하고 수정 창에 집계가 포함된 원본을 전달한다', () => {
-    expect(stripComments(read('admin/survey/manage/SurveyFormDialog.tsx')))
+    expect(readCode('admin/survey/manage/SurveyFormDialog.tsx'))
       .toContain('기본 응답 선택지는 매우 만족·만족·보통·불만족입니다. 등록 후 첫 응답 전까지 상세 화면에서 변경할 수 있습니다.');
     expect(detail).toContain('첫 응답 전까지');
     expect(detail).toContain('pollArticles: editing.pollArticles');

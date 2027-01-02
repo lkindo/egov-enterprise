@@ -1,8 +1,10 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { keepInProjection } from '@/test-utils/projection';
+import { codeWithoutComments } from '../../../scripts/code-without-comments.mjs';
 
 const FRONTEND_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const THEMES_DIR = join(FRONTEND_DIR, 'src', 'styles', 'themes');
@@ -241,9 +243,7 @@ describe('브랜드 프로필 토큰 계약', () => {
       ], file => file);
       for (const file of WIDTH_DELEGATED_FILES) {
         expect(existsSync(file), `전폭 위임 등록 파일이 없습니다: ${file}`).toBe(true);
-        const source = readFileSync(file, 'utf8')
-          .replace(/\/\*[\s\S]*?\*\//g, '')
-          .replace(/\/\/[^\n]*/g, '');
+        const source = codeWithoutComments(readFileSync(file, 'utf8'), file);
         expect(
           source,
           `${file} 에 페이지 자체 max-w 픽셀 캡(max-w-[NNNNpx] mx-auto)이 있습니다 — ` +

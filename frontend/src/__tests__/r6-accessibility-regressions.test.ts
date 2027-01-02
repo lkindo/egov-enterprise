@@ -1,8 +1,10 @@
+// @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { inProjection, keepInProjection } from '@/test-utils/projection';
+import { codeWithoutComments } from '../../../scripts/code-without-comments.mjs';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -162,7 +164,7 @@ describe('r6 accessibility regressions', () => {
     const expected: Record<string, number> = { input: 1, textarea: 1, select: 2, 'native-select': 1, checkbox: 1, switch: 1 };
     for (const [name, count] of Object.entries(expected)) {
       // 주석은 뺀다 — native-select.tsx 의 설명 주석이 이 낱말들을 말한다.
-      const code = source(`components/ui/${name}.tsx`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      const code = codeWithoutComments(source(`components/ui/${name}.tsx`), `components/ui/${name}.tsx`);
       // 중요 표기(!)는 떼고 본다 — focus-visible:outline-none! 도 같은 outline-none 이다.
       const tokens = code.split(/[\s"'`]+/).map((token) => token.replace(/^!|!$/g, ''));
       expect(tokens.filter((token) => token.split(':').pop() === 'outline-none'), `${name}: 초점을 지우는 outline-none`).toEqual([]);

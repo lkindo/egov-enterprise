@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 게시판 선택지 출처 계약.
  *
@@ -24,6 +25,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { inProjection, keepInProjection } from '@/test-utils/projection';
+import { codeWithoutComments } from '../../../scripts/code-without-comments.mjs';
 
 const SRC = path.resolve(__dirname, '..');
 const read = (relative: string) => fs.readFileSync(path.join(SRC, relative), 'utf8');
@@ -51,16 +53,14 @@ const BOARD_CHOICE_SCREENS = [
 ] as const;
 
 /** 주석 안의 이름을 참조로 세면 "주석만 남기면 통과"가 되어 계약이 무력해진다. */
-function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, ' ');
-}
+const readCode = (relative: string): string => codeWithoutComments(read(relative), relative);
 
 describe('게시판 선택지는 서버 목록에서 온다', () => {
   it('선택지를 제공하는 화면은 시드에 없는 게시판 상수를 코드에서 쓰지 않는다', () => {
     const violations: string[] = [];
 
     for (const screen of present(BOARD_CHOICE_SCREENS)) {
-      const code = stripComments(read(screen));
+      const code = readCode(screen);
       for (const constant of UNSEEDED_CONSTANTS) {
         if (new RegExp(`\\b${constant}\\b`).test(code)) {
           violations.push(`${screen} — ${constant}`);
@@ -80,13 +80,13 @@ describe('게시판 선택지는 서버 목록에서 온다', () => {
       'app/admin/community/boards/insert-board-article/BoardWritePicker.tsx',
     ] as const;
     for (const screen of present(selectScreens)) {
-      const code = stripComments(read(screen));
+      const code = readCode(screen);
       expect(code, `${screen} 가 게시판 목록을 서버에서 받지 않는다`).toContain('useBoardOptions');
     }
   });
 
   if (inProjection(path.join(SRC, 'app/admin/community/boards/select-board-list/page.tsx'))) it('bbsId 없이 들어오는 목록 화면은 상수가 아니라 실재 목록에서 기본값을 고른다', () => {
-    const code = stripComments(read('app/admin/community/boards/select-board-list/page.tsx'));
+    const code = readCode('app/admin/community/boards/select-board-list/page.tsx');
     expect(code).toContain('resolveDefaultBoardId');
   });
 
@@ -98,7 +98,7 @@ describe('게시판 선택지는 서버 목록에서 온다', () => {
    * 권한)와 BoardMasterRepositoryTest#activeBoardOptionsExcludeClosedBoards(사용 중만).
    */
   if (hookInProjection) it('훅은 사용자 선택지 API 를 쓰고 관리 목록 API·관리 권한 분기를 쓰지 않는다', () => {
-    const code = stripComments(read(BOARD_OPTIONS_HOOK));
+    const code = readCode(BOARD_OPTIONS_HOOK);
     expect(code, '사용자 선택지 query option 을 쓰지 않는다').toContain('boardMasterQueryOptions.options()');
     for (const adminBoundary of ['boardAdminService', 'completeList', 'getBoardMasterList', 'BBS_MST_READ', 'canPermission']) {
       expect(code, `훅이 관리 경계(${adminBoundary})를 다시 쓴다`).not.toContain(adminBoundary);
@@ -106,13 +106,13 @@ describe('게시판 선택지는 서버 목록에서 온다', () => {
   });
 
   if (hookInProjection) it('훅은 시드 게시판 폴백을 두지 않는다 — 빈 결과·실패는 화면이 사실대로 알린다', () => {
-    const code = stripComments(read(BOARD_OPTIONS_HOOK));
+    const code = readCode(BOARD_OPTIONS_HOOK);
     for (const seed of ['SEEDED_FALLBACK', 'board-ids', 'NOTICE_BOARD_ID', 'TASK_BOARD_ID', 'QNA_BOARD_ID', 'WIKI_BOARD_ID',
       ...UNSEEDED_CONSTANTS]) {
       expect(code, `훅에 시드 폴백 흔적(${seed})이 있다`).not.toContain(seed);
     }
     for (const screen of present(['app/admin/community/board/CommunityBoardClient.tsx'] as const)) {
-      expect(stripComments(read(screen)), `${screen} 가 빈 선택지를 알리지 않는다`).toContain('지금 이용할 수 있는 게시판이 없습니다.');
+      expect(readCode(screen), `${screen} 가 빈 선택지를 알리지 않는다`).toContain('지금 이용할 수 있는 게시판이 없습니다.');
     }
   });
 

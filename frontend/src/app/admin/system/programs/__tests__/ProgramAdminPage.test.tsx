@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { codeWithoutComments } from '../../../../../../../scripts/code-without-comments.mjs';
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -49,8 +50,7 @@ describe('ProgramAdminPage', () => {
    * 두면 페이지가 다시 스크롤한다(카탈로그 §4). 종전의 pb-32(128px)는 본문 아래 패딩과 겹쳐 빈 공간만 늘렸다.
    */
   it('화면을 감싸는 하단 여백(pb-*)을 두지 않는다 — fill 셸 아래에 공간을 더하지 않는다', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/admin/system/programs/page.tsx'), 'utf8')
-      .replace(/\/\/[^\n]*/g, '');
+    const source = codeWithoutComments(readFileSync(join(process.cwd(), 'src/app/admin/system/programs/page.tsx'), 'utf8'), 'page.tsx');
     expect(source).not.toMatch(/\bpb-\d/);
     expect(source).not.toMatch(/\bpb-\[/);
   });

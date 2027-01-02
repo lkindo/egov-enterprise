@@ -1,7 +1,9 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeWithoutComments } from '../../../scripts/code-without-comments.mjs';
 
 const FRONTEND_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -22,29 +24,12 @@ describe('CSP nonce 계약', () => {
   const proxySource = readFileSync(join(FRONTEND_DIR, 'src', 'proxy.ts'), 'utf8');
   const nextConfig = readFileSync(join(FRONTEND_DIR, 'next.config.ts'), 'utf8');
 
-  /**
-   * buildAppCsp 함수 본문을 **주석 제거 후** 추출한다.
-   * 파일 전체 검색은 주석 문구에 속고(Phase 2 계약이 실제로 그렇게 뚫렸다), 본문 추출도
-   * 주석을 안 지우면 '왜 strict-dynamic 을 안 쓰는가' 를 설명하는 주석이 부재 단언을 깨뜨린다
-   * (이 파일을 만들며 실제로 발생 — 게이트가 자기 문서를 위반으로 신고).
-   *
-   * [2026-08-29] `//` 를 무조건 주석으로 보던 종전 스트리퍼는 **URL 의 `//` 까지 먹었다**.
-   * `img-src 'self' https://evil.example blob: data:;` 를 넣어도 `https:` 뒤가 통째로
-   * 사라져 외부 호스트 부재 단언이 통과했다(이 계약을 추가하며 red 실측 중 발견). 앞 문자가
-   * `:` 가 아닐 때만 주석으로 본다 — 그래서 주석에 URL 을 쓰면 본문에 남으니, 주석에는
-   * 호스트를 스킴 없이 적는다.
-   */
-  function stripComments(source: string): string {
-    return source
-      .replace(/(^|[^:])\/\/[^\n]*/gm, '$1')
-      .replace(/\/\*[\s\S]*?\*\//g, '');
-  }
-
+  /** buildAppCsp 등 함수 본문을 주석 제거 후 추출한다(문자열·URL 안의 // 는 codeWithoutComments 가 보존한다). */
   function extractFunctionBody(name: string): string {
     const start = proxySource.indexOf(`function ${name}(`);
     expect(start, `proxy.ts 에서 ${name} 을 찾지 못했습니다 — 추출이 깨지면 이 계약은 vacuous 합니다`).toBeGreaterThan(-1);
     const end = proxySource.indexOf('\n}', start);
-    return stripComments(proxySource.slice(start, end));
+    return codeWithoutComments(proxySource.slice(start, end), 'proxy.ts');
   }
 
   it("앱 정책은 'self'+nonce 이고 script-src 에 'unsafe-inline'·'strict-dynamic' 이 없다", () => {
@@ -143,7 +128,7 @@ describe('CSP nonce 계약', () => {
     expect(proxySource, '퇴역한 ATLAS_CSP 상수가 proxy.ts 에 남아 있습니다').not.toMatch(/\bATLAS_CSP\b/);
     expect(proxySource, '퇴역한 governance_harness_atlas.html 예외 분기가 남아 있습니다').not.toContain('governance_harness_atlas.html');
 
-    const proxyCode = stripComments(proxySource);
+    const proxyCode = codeWithoutComments(proxySource, 'proxy.ts');
     const scriptUnsafeInlinePattern = /script-src\s+[^;]*'unsafe-inline'/;
     // H5 부정 검증: 상수·경로 이름을 바꿔도 script-src 의 unsafe-inline 우회를 탐지한다.
     expect(scriptUnsafeInlinePattern.test("const RENAMED_CSP = \"default-src 'self'; script-src 'self' 'unsafe-inline';\";")).toBe(true);

@@ -111,6 +111,7 @@ export function StandardFileUploader({
       setFileStates(prev => prev.map(f => 
         f.id === fileState.id ? { ...f, progress: 100, status: 'completed' } : f
       ));
+      toast.success(`${fileState.file.name} 업로드가 완료되었습니다.`);
     } catch {
       setFileStates(prev => prev.map(f => 
         f.id === fileState.id ? { ...f, status: 'error' } : f
@@ -177,8 +178,11 @@ export function StandardFileUploader({
       setFileStates(updatedStates);
       onFilesChange?.(updatedStates.map(fs => fs.file));
       
-      if (autoUpload) newFileStates.forEach(fs => { void performActualUpload(fs); });
-      toast.success(`${newFileStates.length}개의 파일이 추가되었습니다.`);
+      if (autoUpload) {
+        newFileStates.forEach(fs => { void performActualUpload(fs); });
+      } else {
+        toast.success(`${newFileStates.length}개의 파일이 추가되었습니다.`);
+      }
     }
   }, [disabled, fileStates, maxFiles, getMaxFiles, maxSizeMB, accept, onFilesChange, autoUpload, performActualUpload, toast]);
 
@@ -236,7 +240,7 @@ export function StandardFileUploader({
             최대 {maxFiles}개 파일 / {formatMegabytes(maxSizeMB)} 제한
           </p>
         </div>
-        <input type="file" aria-label="파일 첨부 선택" className="sr-only" multiple accept={accept} disabled={disabled} onChange={handleFileChange} />
+        <input type="file" aria-label="파일 첨부 선택" className="sr-only" multiple={maxFiles > 1} accept={accept} disabled={disabled} onChange={handleFileChange} />
       </label>
 
       {/* File List */}

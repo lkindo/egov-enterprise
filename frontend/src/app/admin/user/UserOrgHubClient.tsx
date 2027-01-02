@@ -316,8 +316,12 @@ export default function UserOrgHubClient({
       void queryClient.invalidateQueries({ queryKey: userOrgKeys.deptMembers.all });
     } catch (error) {
       if (extractFieldErrors(error)) throw error;
-      if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all });
       toast(failureMessage(error, '사용자 저장 중 오류가 발생했습니다.'), 'error');
+      if (formMode !== 'create' && isConflictError(error)) {
+        refetchUsers();
+        void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all });
+        setIsUserModalOpen(false);
+      }
     } finally { finishNonFormAction(operation); }
   };
 
