@@ -14,14 +14,14 @@ export default defineConfig({
     include: ['**/*.test.{ts,tsx}'],
     exclude: [...configDefaults.exclude],
     testTimeout: 15000,
-    // CI 에서만 시험 결과 XML 을 남긴다(ci.yml 이 보관한다). reporters 를 적으면 Vitest 가 GitHub Actions 에서
-    //   스스로 붙이던 github-actions(실패 주석) 보고가 빠지므로 함께 적는다. CI 밖에서는 적지 않아 Vitest 의 기본 선택을 그대로 둔다.
-    ...(process.env.CI
-      ? {
-          reporters: ['default', 'junit', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : [])],
-          outputFile: { junit: './build/test-results/vitest-junit.xml' },
-        }
-      : {}),
+    // jsdom 시험마다 읽는 의존성을 미리 묶되 React와 렌더러는 시험 도구와 같은 인스턴스를 쓴다.
+    deps: { optimizer: { client: {
+      enabled: true, include: ['@testing-library/jest-dom', 'radix-ui'], exclude: ['react', 'react-dom'],
+    } } },
+    ...(process.env.CI ? { // JUnit을 추가할 때 GitHub의 기본 실패 주석도 명시해야 유지된다.
+      reporters: ['default', 'junit', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : [])],
+      outputFile: { junit: './build/test-results/vitest-junit.xml' },
+    } : {}),
     alias: {
       '@': path.resolve(configDirectory, './src'),
     },
