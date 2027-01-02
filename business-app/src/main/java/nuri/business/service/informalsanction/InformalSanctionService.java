@@ -262,6 +262,7 @@ public class InformalSanctionService {
                 references, List.of());
         String formContent = approvalForms.complete(dto.getFormSeCd(), dto.getFormValues());
         InformalSanction saved = saveNewDocument(dto, stages.getFirst().approverIds().getFirst());
+        lockNotifiedPeople(stages, designated);
         createRevision(saved, stages, dto.getFormSeCd(), formContent);
         lineValidator.designateReferences(saved, designated, dto.getAplcntId());
         return saved.getIfmlAtrzSn();
@@ -345,6 +346,7 @@ public class InformalSanctionService {
         replaceAttachmentForResubmission(sanction, dto);
         sanction.resubmit(dto.getTaskSeCd(), requestDate(dto.getReqYmd()), dto.getDocTtl(), dto.getDocCn(),
                 stages.getFirst().approverIds().getFirst());
+        lockNotifiedPeople(stages, designated);
         createRevision(sanction, stages, dto.getFormSeCd(), formContent);
         lineValidator.designateReferences(sanction, designated, sanction.getAplcntId());
     }
@@ -546,6 +548,16 @@ public class InformalSanctionService {
         return followUp().addReferences(id, references, expectedVersion);
     }
 
+    /**
+     * 상신 알림을 받을 첫 단계 결재자와 처음 참조되는 사람을 계정 삭제와 같은 순서로 한 번에 잠근다. 두 알림이 따로 잠그면 결재자를
+     * 쥔 채 그보다 앞선 참조자를 기다려 여러 계정을 지우는 트랜잭션과 교착한다. 첨부 잠금 뒤, 알림을 발행하기 전에 부른다.
+     */
+    private void lockNotifiedPeople(List<ApprovalStageRequest> stages, ReferencePlan designated) {
+        Set<String> people = new HashSet<>(stages.getFirst().approverIds());
+        people.addAll(designated.firstTime());
+        notifier().existingUsers(people);
+    }
+
     private void createRevision(InformalSanction sanction, List<ApprovalStageRequest> stages, String formSeCd,
                                 String formContent) {
         historyRepository.saveAndFlush(InformalSanctionHistory.create(sanction).withForm(formSeCd, formContent));
@@ -563,7 +575,7 @@ public class InformalSanctionService {
     }
 
     private InformalSanctionLineValidator validator() {
-        return new InformalSanctionLineValidator(commonCodeService, userRepository, referenceRepository, eventPublisher);
+        return new InformalSanctionLineValidator(commonCodeService, userRepository, referenceRepository, notifier());
     }
 
     private InformalSanctionFollowUpCoordinator followUp() {

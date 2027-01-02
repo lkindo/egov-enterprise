@@ -12,5 +12,5 @@ CRON_TZ=Asia/Seoul
 # 매일 02:00 Asia/Seoul 정합 백업 실행 (첨부 점검 03:15·로그 파기 04:00 이전 창)
 0 2 * * * root set -a; . /etc/egov-enterprise/backup.env; set +a; cd /opt/egov-enterprise && /bin/bash /opt/egov-enterprise/scripts/backup-consistent.sh >> /var/log/egov-backup.log 2>&1
 
-# 매주 일요일 04:00 Asia/Seoul 격리 복원 훈련 호스트용 예시(운영 호스트에서는 주석 유지; restore-drill.env 는 0600, 실행 전 해당 백업 manifest release_revision 으로 DRILL_MIGRATIONS_DIR 체크아웃 필요)
-# 0 4 * * 0 root set -a; . /etc/egov-enterprise/restore-drill.env; set +a; cd /opt/egov-enterprise-drill && /usr/bin/env node scripts/restore-drill.mjs --latest-in "${DRILL_BACKUPS_ROOT}" --migrations "${DRILL_MIGRATIONS_DIR}" --output-dir "${DRILL_RESULT_DIR}" >> /var/log/egov-restore-drill.log 2>&1
+# 매주 일요일 04:00 Asia/Seoul 격리 복원 훈련 호스트용 예시(운영 호스트에서는 주석 유지; restore-drill.env 는 0600, 훈련 폴더는 실행 계정이 클론한 이 저장소)
+# 0 4 * * 0 root set -a; . /etc/egov-enterprise/restore-drill.env; set +a; cd /opt/egov-enterprise-drill && { git fetch --quiet; /usr/bin/env node scripts/restore-drill.mjs --latest-in "${DRILL_BACKUPS_ROOT}" --release-migrations --output-dir "${DRILL_RESULT_DIR}"; } >> /var/log/egov-restore-drill.log 2>&1

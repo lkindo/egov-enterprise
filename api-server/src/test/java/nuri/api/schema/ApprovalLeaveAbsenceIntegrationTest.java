@@ -94,14 +94,19 @@ class ApprovalLeaveAbsenceIntegrationTest {
         approver = fixture + "B";
         today = ServiceTime.now().toLocalDate();
         given(codes.getCodesByGroup("COM075")).willReturn(List.of(new CommonCodeDto("COM075", "LV", "검토", null, "Y")));
-        List.of(applicant, approver).forEach(id -> {
-            jdbc.update(VendorTestSql.sql(jdbc, """
-                    INSERT INTO tb_user_info(esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn, sbscrb_ymd)
-                    VALUES (?, ?, 'test-only-unusable', '시험 계정', 'P', 'N', to_char(CURRENT_DATE, 'YYYYMMDD'))
-                    """), id, id.toLowerCase());
-            jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id, authrt_cd, mbr_type_cd, crt_dt, mdfcn_dt)"
-                    + " VALUES (?, 'ROLE_USER', 'USR03', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", id);
-        });
+        List.of("A", "B").forEach(this::insertUser);
+    }
+
+    /** ROLE_USER 를 가진 계정을 만든다. 내부 번호는 이 시험의 접두사에 {@code suffix} 를 붙인 값이다. */
+    private String insertUser(String suffix) {
+        String id = fixture + suffix;
+        jdbc.update(VendorTestSql.sql(jdbc, """
+                INSERT INTO tb_user_info(esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn, sbscrb_ymd)
+                VALUES (?, ?, 'test-only-unusable', '시험 계정', 'P', 'N', to_char(CURRENT_DATE, 'YYYYMMDD'))
+                """), id, id.toLowerCase());
+        jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id, authrt_cd, mbr_type_cd, crt_dt, mdfcn_dt)"
+                + " VALUES (?, 'ROLE_USER', 'USR03', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", id);
+        return id;
     }
 
     @AfterEach
@@ -285,13 +290,7 @@ class ApprovalLeaveAbsenceIntegrationTest {
     @Test
     @DisplayName("비양식 최종 승인은 참조자 행 삭제를 esntlId 순으로 기다린 뒤 FK 위반 없이 커밋한다")
     void nonFormFinalApprovalWaitsForReferenceDeletionWithoutFkError() throws Exception {
-        String reference = fixture + "0"; // '0' < 'A'(applicant) 이므로 참조자 ID가 신청자보다 앞선다.
-        jdbc.update(VendorTestSql.sql(jdbc, """
-                INSERT INTO tb_user_info(esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn, sbscrb_ymd)
-                VALUES (?, ?, 'test-only-unusable', '참조 계정', 'P', 'N', to_char(CURRENT_DATE, 'YYYYMMDD'))
-                """), reference, reference.toLowerCase());
-        jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id, authrt_cd, mbr_type_cd, crt_dt, mdfcn_dt)"
-                + " VALUES (?, 'ROLE_USER', 'USR03', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", reference);
+        String reference = insertUser("0"); // '0' < 'A'(applicant) 이므로 참조자 ID가 신청자보다 앞선다.
         signIn(applicant, USER);
         Long sn = approvals.registerInformalSanction(
                 InformalSanctionDto.builder().aplcntId(applicant).taskSeCd("LV").reqYmd(ymd(today))
@@ -320,15 +319,38 @@ class ApprovalLeaveAbsenceIntegrationTest {
     }
 
     @Test
+    @DisplayName("참조자를 지정한 상신은 결재자와 참조자를 esntlId 오름차순으로 함께 잠가 다중 계정 삭제와 교착하지 않는다")
+    void submissionLocksApproverAndReferenceTogetherInAscendingOrder() throws Exception {
+        String reference = insertUser("0"); // '0' < 'B'(approver) 이므로 삭제는 참조자부터 잠근다.
+
+        RuntimeException outcome = whileOtherTransactionHolds(() -> users.lockForDeletion(reference),
+                () -> {
+                    users.lockForDeletion(approver);
+                    jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id = ?", reference);
+                    publisher.publishEvent(new UserDeletionEvent(List.of(reference)));
+                    jdbc.update("DELETE FROM tb_user_info WHERE esntl_id = ?", reference);
+                }, () -> {
+                    signIn(applicant, USER);
+                    approvals.registerInformalSanction(
+                            InformalSanctionDto.builder().aplcntId(applicant).taskSeCd("LV").reqYmd(ymd(today))
+                                    .docTtl("참조 지정 결재").docCn("본문").build(),
+                            line(), List.of(reference));
+                });
+
+        assertThat(outcome).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_ifml_atrz_rfpr r JOIN tb_ifml_atrz_info i"
+                + " ON i.ifml_atrz_sn = r.ifml_atrz_sn WHERE i.aplcnt_id = ? AND r.user_id = ?", Integer.class, applicant, reference))
+                .as("상신은 커밋되고 참조 기록은 남는다").isOne();
+        if (VendorTestSql.tableExists(jdbc, "tb_user_noti")) {
+            assertThat(jdbc.queryForList("SELECT rcvr_id FROM tb_user_noti WHERE rcvr_id LIKE ?", String.class, fixture + "%"))
+                    .as("남은 결재자만 알림을 받는다").containsExactly(approver);
+        }
+    }
+
+    @Test
     @DisplayName("반려 처리는 다른 현직 결재자와 신청자를 esntlId 오름차순으로 잠가 다중 계정 삭제와 교착하지 않는다")
     void rejectionLocksActivePeersAndApplicantInAscendingOrder() throws Exception {
-        String otherApprover = fixture + "0"; // '0' < 'A'(applicant) 이므로 다른 결재자 ID가 신청자보다 앞선다.
-        jdbc.update(VendorTestSql.sql(jdbc, """
-                INSERT INTO tb_user_info(esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn, sbscrb_ymd)
-                VALUES (?, ?, 'test-only-unusable', '병렬 결재자', 'P', 'N', to_char(CURRENT_DATE, 'YYYYMMDD'))
-                """), otherApprover, otherApprover.toLowerCase());
-        jdbc.update("INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id, authrt_cd, mbr_type_cd, crt_dt, mdfcn_dt)"
-                + " VALUES (?, 'ROLE_USER', 'USR03', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", otherApprover);
+        String otherApprover = insertUser("0"); // '0' < 'A'(applicant) 이므로 다른 결재자 ID가 신청자보다 앞선다.
         signIn(applicant, USER);
         // 'otherApprover' 는 ROLE_USER 배정으로 APPROVAL_APPROVE 권한을 갖고 결재선 검증을 통과한다.
         Long sn = approvals.registerInformalSanction(

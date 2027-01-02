@@ -10,10 +10,8 @@ import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.code.CommonCodeService;
 import nuri.business.service.informalsanction.dto.ApprovalStageRequest;
 import nuri.business.service.informalsanction.dto.InformalSanctionDto;
-import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
-import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -37,7 +35,7 @@ final class InformalSanctionLineValidator {
     private final CommonCodeService commonCodeService;
     private final UserRepository userRepository;
     private final InformalSanctionReferenceRepository referenceRepository;
-    private final ApplicationEventPublisher eventPublisher;
+    private final InformalSanctionNotifier notifier;
 
     void validateDocument(InformalSanctionDto dto) {
         Objects.requireNonNull(dto);
@@ -128,10 +126,8 @@ final class InformalSanctionLineValidator {
         referenceRepository.saveAll(plan.users().stream()
                 .map(userId -> InformalSanctionReference.designate(sanction, userId, designatorId, loginId, now))
                 .toList());
-        UUID eventId = UUID.randomUUID();
-        plan.firstTime().forEach(receiver -> eventPublisher.publishEvent(new NotificationRequestedEvent(eventId,
-                ApprovalNotificationTopics.REFERENCE, receiver, "참조로 지정되었습니다", documentLabel(sanction)
-                        + "를 참조로 받았습니다. 결재함의 '참조된 결재' 에서 읽을 수 있습니다.",
-                referencedLink(sanction.getIfmlAtrzSn()))));
+        notifier.notifyExisting(UUID.randomUUID(), ApprovalNotificationTopics.REFERENCE, plan.firstTime(), "참조로 지정되었습니다",
+                documentLabel(sanction) + "를 참조로 받았습니다. 결재함의 '참조된 결재' 에서 읽을 수 있습니다.",
+                referencedLink(sanction.getIfmlAtrzSn()));
     }
 }
