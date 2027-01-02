@@ -1091,7 +1091,7 @@ function negativeCases() {
     'array-syntax': 'Bracket/array syntax must not create an unreviewed multi-value channel.',
     'mixed-case-name': 'Case variants must not bypass an exact approved name set.',
     'unicode-confusable-name': 'Unicode confusables must not impersonate an approved ASCII parameter.',
-    'query-fragment-in-login-intent': 'Login return intent must not preserve raw query, fragment, or record locator state.',
+    'query-fragment-in-login-intent': 'Login return intent must keep only the allowed structural query keys and drop every other query and the fragment.',
     'dynamic-segment-slash-injection': 'Decoded slash, traversal, and control input must not cross a route-segment boundary.',
     'protocol-relative-or-backslash-target': 'Protocol-relative, absolute, and backslash targets must not become login/navigation destinations.',
   };

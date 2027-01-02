@@ -363,6 +363,7 @@ test('승인된 부류는 명시 목록과 정확히 일치한다 — 조용히 
   // 승인하지 않기로 판정한 부류는 그 사유가 살아 있어야 한다.
   const byId = Object.fromEntries(overlay.classes.map((cls) => [cls.classId, cls]));
   assert.equal(byId.opaque?.reviewState, 'blocked-input', 'census 미판정 항목은 승인 대상이 아니다');
+  assert.equal(byId['path-intent']?.dataClass, 'internal-return-path', 'path-intent: 판정한 값의 성격을 미정으로 되돌리면 승인 근거가 사라진다');
 });
 
 test('ADR-0009 검색어 승인은 현재 5개 record와 3개 key에만 한정된다', () => {

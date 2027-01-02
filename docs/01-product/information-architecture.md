@@ -255,14 +255,14 @@ survey와 monitoring은 여러 legacy source가 하나의 hub+tab으로 수렴�
 
 **경계:** ADR-0009는 로그 검색어를 주소창에 넣도록 강제하지 않는다. 주소창 검색어의 로컬 상태와 same-origin binary GET 다운로드의 `searchKeyword` 전달은 의도된 비대칭이며, 새 query나 다운로드 operation을 추가하려면 exact allowlist와 red 계약을 함께 갱신한다.
 
-### 5.6 로그인 복귀 경로는 보던 자료로 돌아간다
+### 5.6 로그인 후 복귀 경로
 
-세션이 끊기면 [proxy.ts](../../frontend/src/proxy.ts)와 화면이 보던 경로를 `/login?redirect=...`에 싣고, 로그인하면 그 자료로 돌아간다. 저장소 소유자가 2027-01-02 이 동작을 기준으로 정했다.
+로그인 주소에 복귀 경로(`/login?redirect=...`)가 있으면 로그인한 뒤 그 내부 경로로 돌아간다. 복귀 경로가 없거나 쓸 수 없는 값이면 업무 홈으로 간다. 저장소 소유자가 2027-01-02 이 동작을 기준으로 정했다.
 
 - 경로는 자료 번호까지 그대로 싣는다. 그 번호는 로그인 주소와 브라우저 방문 기록, 지원용 화면 사진에 남을 수 있다. 원래 화면의 주소에도 있는 값이라 받아들인다.
 - 질의는 게시판·글·탭·쪽을 가리키는 구조 키만 형식을 검사해 남기고, 검색어 같은 나머지와 조각은 버린다.
 - 다른 출처로 나가는 값과 제어 문자가 든 값은 거부하고 업무 홈으로 보낸다.
-- 복귀 경로는 권한을 주지 않는다. 화면 진입과 자료 조회를 다시 판정하며, 들어갈 수 없는 화면이면 권한 안내에서 끝난다.
+- 복귀 경로는 권한을 주지 않는다. 화면 진입 권한과 자료 열람 권한을 각각 다시 확인한다.
 
 남기거나 거부하는 값을 바꾸면 `path-intent` 부류를 다시 검토한다([근거](../04-operations/url-state-class-approval-evidence.md)).
 
@@ -633,7 +633,7 @@ evidence: []
 | canonical list/hub | 역할이 허용되면 allowlisted view state로 복원; 금지 param 제거 |
 | canonical detail/create | 권한과 record 접근을 서버가 재검증; 실패를 빈 목록/404로 위장하지 않음 |
 | legacy alias | terminal canonical로 replace 의미의 redirect; Back이 alias↔target loop를 만들지 않음 |
-| 인증 없음 | login으로 이동하되 안전한 복귀 intent만 보존; query·fragment·record ID를 raw 복사하지 않음 |
+| 인증 없음 | login으로 이동하며 복귀 경로는 §5.6을 따름 |
 | 인증됐으나 권한 없음 | login이 아니라 명시적 403/권한 안내; 더 낮은 권한 화면의 empty로 위장하지 않음 |
 | target unavailable | 실제 상태와 재개 조건 표시; 가짜 데이터 또는 silent fallback 금지 |
 | 잘못된 tab/page | 화면별 기본값으로 축퇴하고 URL에서 잘못된 값 제거 |
@@ -659,7 +659,7 @@ evidence: []
 - refresh 후 canonical URL·선택 상태 유지
 - 현재 census의 config redirect 전수에서 forbidden·unknown·repeated·encoded query가 전후 제거됨; Next 기본 merge 동작을 그대로 통과시키는 fixture는 red
 - 5개 page redirect도 source query·dynamic encoding의 allowlist 교집합만 전달
-- 로그인 복귀 경로가 다른 출처·protocol-relative·backslash·제어 문자를 거부하고, 조각과 구조 키 밖의 질의를 버리며, 자료 번호가 든 경로는 그대로 되살림. `/login` 을 겹쳐 가리키거나 들어갈 수 없는 화면을 가리켜도 되풀이되지 않음
+- 로그인 복귀 경로가 다른 출처·protocol-relative·backslash·제어 문자를 거부하고, 조각과 구조 키 밖의 질의를 버리며, 자료 번호가 든 경로는 그대로 되살림. `/login` 을 겹쳐 가리키면 안쪽 `redirect` 를 버림
 - role별 401/403/allowed가 empty와 구분됨
 
 ## 10. ADR-0009 검색 정책과 URL-state remainder
@@ -1094,7 +1094,7 @@ reviewBy: 분류 초안 완성 시
 - navigation URL과 request/telemetry URL producer/consumer census가 non-empty exact population과 unresolved parser failure를 fail-closed로 검증한다.
 - 생성 census의 현재 exact population에 든 dynamic route, config/page redirect, 정적 query producer/consumer와 proxy/login intent가 모두 disposition된다. 수치는 재생성 artifact에서 확인하고 문서 숫자로 동결하지 않는다.
 - 현재 census의 config redirect 전수에서 Next query merge를 재현하는 negative fixture가 red이고 sanitizer/canonicalizer 뒤 forbidden·unknown·repeated·encoded query가 0이다.
-- 로그인 복귀 경로는 이 사이트 안의 경로만 되살리고, 돌아간 화면의 권한을 다시 판정하며, 되풀이되지 않는다. 조각과 구조 키 밖의 질의는 버리고 자료 번호가 든 경로는 남긴다(§5.6).
+- 로그인 복귀 경로는 이 사이트 안의 경로만 되살리고 권한을 주지 않는다. 조각과 구조 키 밖의 질의는 버리고 자료 번호가 든 경로는 남긴다(§5.6).
 - locator 유형별 authorization, TTL/referrer/cache/log, Back/refresh/share 계약이 승인된다. hash/base64/opaque만으로 민감도 승격은 없다.
 - unauthorized capability ID·label·count와 forbidden 값이 HTML/RSC/API/referrer/CDN·proxy·app log/analytics에서 0이다.
 - security/privacy owner의 전역 scope 명시 승인과 accepted ADR이 있다.

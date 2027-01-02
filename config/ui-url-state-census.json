@@ -26,7 +26,7 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "b19eda77e1eb0d5925feb26b21fdb7a8e3121d166b0fe50d5786c5cb81cbf696"
+    "inventoryHash": "795edfba83ba96e265fd18e55240a9176152c4cf8894dbd8638b597b0be092f9"
   },
   "summary": {
     "records": 613,
@@ -103,7 +103,7 @@
       "id": "query-fragment-in-login-intent",
       "status": "implemented-local-policy-unapproved",
       "decisionSafe": false,
-      "description": "Login return intent must not preserve raw query, fragment, or record locator state.",
+      "description": "Login return intent must keep only the allowed structural query keys and drop every other query and the fragment.",
       "evidence": [
         "frontend/src/app/login/LoginClient.tsx",
         "frontend/src/app/login/__tests__/page.test.tsx"
