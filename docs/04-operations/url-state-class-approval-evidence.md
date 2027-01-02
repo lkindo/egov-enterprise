@@ -194,7 +194,7 @@ route-key binding도 다음 **2건**으로 제한한다(2026-09-25 현행화).
 
 승인하려면 다음을 정해야 한다.
 
-- [정보구조 문서](../01-product/information-architecture.md)의 조건은 로그인 복귀 경로에서 `/api`·`/ws`·`/login`, 질의, 조각, 자료 번호가 든 경로를 거부하라고 한다. 지금은 조각과 모르는 질의만 버리고, `/api`·`/ws`·`/login` 과 `/documents/123` 같은 경로는 그대로 받는다.
+- [정보구조 문서](../01-product/information-architecture.md)의 조건은 로그인 복귀 경로에서 `/api`·`/ws`·`/login`, 관리자 전용 화면, 질의, 조각, 자료 번호가 든 경로, 이중 인코딩한 값을 거부하라고 한다. 지금은 조각과 모르는 질의만 버리고, `/api`·`/ws`·`/login` 과 `/documents/123` 같은 경로는 그대로 받는다. 관리자 화면은 로그인한 뒤의 페이지 접근 판정이 막는다. 이중 인코딩한 값은 따로 거부하지 않는다.
 - 보던 자리로 돌아가게 하려고 게시글 번호를 포함한 구조 키를 일부러 살렸다([`loginReturnPath`](../../frontend/src/lib/auth/login-return-path.ts) 머리 주석). 문서의 조건과 이 동작 가운데 어느 쪽을 기준으로 할지 먼저 고른다.
 - `redirect` 를 가리키는 `dataClass` 를 정한다.
 
@@ -262,7 +262,7 @@ route-key binding도 다음 **2건**으로 제한한다(2026-09-25 현행화).
 
 | 걷은 부류 | 옮긴 곳 | 근거 |
 |---|---|---|
-| `status-filter`(`status`) | `presentation-state` | 화면은 처리 상태 다섯 값만 받는다. 서버도 같은 다섯 값만 받고(대소문자 무시) 나머지는 400 이다. |
+| `status-filter`(`status`) | `presentation-state` | 화면은 처리 상태 다섯 값만 받는다. 서버도 같은 다섯 값만 받고(대소문자 무시), 빈 값은 전체 조회, 나머지는 400 이다. |
 | `opened-record`(`doc`·`report`·`revision`) | `resource-identifier` | 형식이 맞는 번호만 읽고, 열람은 결재·보고함·수정 이력의 서버 조회가 판정한다. 보고함은 작성자와 받는 사람만 연다. |
 | `manual-document`(`[documentId]`) | `resource-identifier` | 서버가 읽을 수 있는 매뉴얼 목록에서만 찾고, 권한 없는 관리자 매뉴얼은 없는 이름과 같은 404 다. |
 | `content-page-path`(`[slug]`) | `resource-identifier` | 서버가 형식을 다시 검사하고 게시본만 돌려준다. 미게시·게시 중지·보관은 404 다. |
