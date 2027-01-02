@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -424,15 +425,20 @@ class AttachmentSourceRegistryLinterTest {
     void readSnapshotConsumersRejectWritesAndUnguardedDeletion() throws IOException {
         Map<String, String> sources = loadAttachmentServiceSources();
         Map<String, AttachmentMethodRule> rules = activeAttachmentRules();
+        // 각 변형은 원본에서 파일 하나만 바꾼다. 변경 파일은 다시 분석하고 전체 목록과 규칙은 매번 대조한다.
+        Map<String, ServiceScan> baseline = scanServices(sources);
+        BiFunction<String, String, List<String>> check = (path, replacement) -> {
+            var variant = new LinkedHashMap<>(baseline);
+            variant.put(path, scanService(path, replacement));
+            return validateAttachmentMethods(variant, rules);
+        };
         String filePath = "business-core/src/main/java/nuri/business/service/file/FileService.java";
         if (sources.containsKey(filePath)) {
             String original = sources.get(filePath);
             for (String token : List.of("accessPolicy.assertDeletable(master);", "accessPolicy.assertReclaimable(master);",
                     "!reclaimId.equals(detail.getId())")) {
                 assertTrue(original.contains(token));
-                Map<String, String> mutated = new LinkedHashMap<>(sources);
-                mutated.put(filePath, original.replace(token, ""));
-                assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
+                assertTrue(check.apply(filePath, original.replace(token, "")).stream().anyMatch(value ->
                         value.contains(filePath + "#checkDeletion") && value.contains("가드 토큰 소실")), token);
             }
             String guard = "checkDeletion(master, detail, reclaimId);";
@@ -442,9 +448,7 @@ class AttachmentSourceRegistryLinterTest {
             for (Map.Entry<String, String> mutation : Map.of(
                     "가드 토큰 소실", original.replace(guard, ""),
                     "저장보다 뒤", original.replace(guard, "").replace(schedule, schedule + " " + guard)).entrySet()) {
-                Map<String, String> mutated = new LinkedHashMap<>(sources);
-                mutated.put(filePath, mutation.getValue());
-                assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
+                assertTrue(check.apply(filePath, mutation.getValue()).stream().anyMatch(value ->
                         value.contains(filePath + "#deleteFileChecked") && value.contains(mutation.getKey())));
             }
             String outsideGuard = "checkDeletion(managedMaster, managedDetail, reclaimId);";
@@ -454,9 +458,7 @@ class AttachmentSourceRegistryLinterTest {
             for (Map.Entry<String, String> mutation : Map.of(
                     "가드 토큰 소실", original.replace(outsideGuard, ""),
                     "저장보다 뒤", original.replace(outsideGuard, "").replace(outsideDelete, outsideDelete + " " + outsideGuard)).entrySet()) {
-                Map<String, String> mutated = new LinkedHashMap<>(sources);
-                mutated.put(filePath, mutation.getValue());
-                assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
+                assertTrue(check.apply(filePath, mutation.getValue()).stream().anyMatch(value ->
                         value.contains(filePath + "#deleteFileOutsideTransaction") && value.contains(mutation.getKey())));
             }
         }
@@ -466,9 +468,8 @@ class AttachmentSourceRegistryLinterTest {
             if (!sources.containsKey(dtoPath)) continue; // 선택 기능이 없는 생성물에는 DTO도 없다.
             String original = sources.get(dtoPath);
             assertTrue(original.contains("toDto() {"));
-            Map<String, String> mutated = new LinkedHashMap<>(sources);
-            mutated.put(dtoPath, original.replace("toDto() {", "toDto() { repository.save(entity);"));
-            assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
+            String saved = original.replace("toDto() {", "toDto() { repository.save(entity);");
+            assertTrue(check.apply(dtoPath, saved).stream().anyMatch(value ->
                     value.contains(dtoPath + "#toDto") && value.contains("금지된 쓰기/재사용 토큰")));
         }
         String cmsPath = "business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java";
@@ -481,26 +482,20 @@ class AttachmentSourceRegistryLinterTest {
             for (Map.Entry<String, String> mutation : Map.of(
                     "가드 토큰 소실", original.replace(guard, ""),
                     "저장보다 뒤", original.replace(guard, "").replace(save, save + " " + guard)).entrySet()) {
-                Map<String, String> mutated = new LinkedHashMap<>(sources);
-                mutated.put(cmsPath, mutation.getValue());
-                assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
+                assertTrue(check.apply(cmsPath, mutation.getValue()).stream().anyMatch(value ->
                         value.contains(cmsPath + "#claimAttachments") && value.contains(mutation.getKey())));
             }
-            Map<String, String> readOnlyMutated = new LinkedHashMap<>(sources);
-            readOnlyMutated.put(cmsPath, original.replace(
+            String readOnlyMutated = original.replace(
                     "return contentFileRepository.findByContsSn(contsSn).stream()",
-                    "contentFileRepository.save(null); return contentFileRepository.findByContsSn(contsSn).stream()"));
-            assertTrue(attachmentMethodViolations(readOnlyMutated, rules).stream().anyMatch(value ->
+                    "contentFileRepository.save(null); return contentFileRepository.findByContsSn(contsSn).stream()");
+            assertTrue(check.apply(cmsPath, readOnlyMutated).stream().anyMatch(value ->
                     value.contains(cmsPath + "#findUnused") && value.contains("금지된 쓰기/재사용 토큰")));
 
             String releaseUnusedDirectDelete = original.replaceAll(
                     "findUnused\\(contsSn, keep\\);\\s*release\\(unused\\);",
                     "findUnused(contsSn, keep); contentFileRepository.deleteAll(unused);");
             assertTrue(!releaseUnusedDirectDelete.equals(original));
-            Map<String, String> releaseUnusedDirectDeleteMap = new LinkedHashMap<>(sources);
-            releaseUnusedDirectDeleteMap.put(cmsPath, releaseUnusedDirectDelete);
-            List<String> releaseUnusedDirectDeleteViolations =
-                    attachmentMethodViolations(releaseUnusedDirectDeleteMap, rules);
+            List<String> releaseUnusedDirectDeleteViolations = check.apply(cmsPath, releaseUnusedDirectDelete);
             assertTrue(releaseUnusedDirectDeleteViolations.stream().anyMatch(value ->
                     value.contains(cmsPath + "#releaseUnused") && value.contains("가드 토큰 소실")));
             assertTrue(releaseUnusedDirectDeleteViolations.stream().anyMatch(value ->
@@ -510,19 +505,14 @@ class AttachmentSourceRegistryLinterTest {
                     "findUnused\\(contsSn, keep\\);\\s*release\\(unused\\);",
                     "findUnused(contsSn, keep);");
             assertTrue(!releaseUnusedMissingDelegate.equals(original));
-            Map<String, String> releaseUnusedMissingDelegateMap = new LinkedHashMap<>(sources);
-            releaseUnusedMissingDelegateMap.put(cmsPath, releaseUnusedMissingDelegate);
-            assertTrue(attachmentMethodViolations(releaseUnusedMissingDelegateMap, rules).stream().anyMatch(value ->
+            assertTrue(check.apply(cmsPath, releaseUnusedMissingDelegate).stream().anyMatch(value ->
                     value.contains(cmsPath + "#releaseUnused") && value.contains("가드 토큰 소실")));
 
             String syncDraftDirectDelete = original.replaceAll(
                     "claimAttachments\\(contsSn, document, keptAttachments, unused\\);\\s*release\\(unused\\);",
                     "claimAttachments(contsSn, document, keptAttachments, unused); contentFileRepository.deleteAll(unused);");
             assertTrue(!syncDraftDirectDelete.equals(original));
-            Map<String, String> syncDraftDirectDeleteMap = new LinkedHashMap<>(sources);
-            syncDraftDirectDeleteMap.put(cmsPath, syncDraftDirectDelete);
-            List<String> syncDraftDirectDeleteViolations =
-                    attachmentMethodViolations(syncDraftDirectDeleteMap, rules);
+            List<String> syncDraftDirectDeleteViolations = check.apply(cmsPath, syncDraftDirectDelete);
             assertTrue(syncDraftDirectDeleteViolations.stream().anyMatch(value ->
                     value.contains(cmsPath + "#syncDraftAttachments") && value.contains("가드 토큰 소실")));
             assertTrue(syncDraftDirectDeleteViolations.stream().anyMatch(value ->
@@ -946,26 +936,47 @@ class AttachmentSourceRegistryLinterTest {
         return result;
     }
 
+    private record ServiceScan(Map<String, String> bodies, Set<String> discovered, List<String> violations) {}
+
+    private static ServiceScan scanService(String path, String rawSource) {
+        List<String> violations = new ArrayList<>();
+        Map<String, String> bodies = new LinkedHashMap<>();
+        Set<String> discovered = new TreeSet<>();
+        extractMethods(stripCommentsAndLiterals(rawSource), path, violations).forEach((methodName, body) -> {
+            String key = path + "#" + methodName;
+            bodies.put(key, body);
+            if (containsAttachmentCarrier(body)
+                    || UPLOAD_ENTRY_POINTS.contains(methodName)
+                    || EXPLICIT_ATTACHMENT_ENTRY_POINTS.contains(key)) {
+                discovered.add(key);
+            }
+        });
+        return new ServiceScan(bodies, discovered, violations);
+    }
+
+    private static Map<String, ServiceScan> scanServices(Map<String, String> sources) {
+        Map<String, ServiceScan> scans = new LinkedHashMap<>();
+        sources.forEach((path, source) -> scans.put(path, scanService(path, source)));
+        return scans;
+    }
+
     private static List<String> attachmentMethodViolations(
             Map<String, String> sourceByPath,
+            Map<String, AttachmentMethodRule> rules) {
+        return validateAttachmentMethods(scanServices(sourceByPath), rules);
+    }
+
+    private static List<String> validateAttachmentMethods(
+            Map<String, ServiceScan> scans,
             Map<String, AttachmentMethodRule> rules) {
         Map<String, String> methodBodies = new LinkedHashMap<>();
         Set<String> discovered = new TreeSet<>();
         List<String> violations = new ArrayList<>();
-
-        sourceByPath.forEach((path, rawSource) -> {
-            String source = stripCommentsAndLiterals(rawSource);
-            Map<String, String> methods = extractMethods(source, path, violations);
-            methods.forEach((methodName, body) -> {
-                String key = path + "#" + methodName;
-                methodBodies.put(key, body);
-                if (containsAttachmentCarrier(body)
-                        || UPLOAD_ENTRY_POINTS.contains(methodName)
-                        || EXPLICIT_ATTACHMENT_ENTRY_POINTS.contains(key)) {
-                    discovered.add(key);
-                }
-            });
-        });
+        for (ServiceScan scan : scans.values()) {
+            methodBodies.putAll(scan.bodies());
+            discovered.addAll(scan.discovered());
+            violations.addAll(scan.violations());
+        }
 
         Set<String> expected = new TreeSet<>(rules.keySet());
         discovered.stream().filter(key -> !expected.contains(key))

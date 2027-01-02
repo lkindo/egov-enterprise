@@ -5,8 +5,8 @@ status: active
 authority: adr-index
 scope: repository
 sensitivity: public-repo-safe
-verified_at: 2027-01-01
-verified_against: 3cfa0a4af202ee9d0333495976a8465bb25f0a41
+verified_at: 2027-01-02
+verified_against: 57d26e76c448fb05f15a88aac8759367dc742f70
 canonical_sources:
   - ../../AGENTS.md
   - ../../docs/02-architecture/decisions/README.md
@@ -60,7 +60,7 @@ refresh_triggers:
 22. `GAP-COMPOSE-002` / `ADR-0018` / `ADR-0057` / `ADR-0062`: 기능 저하 생성물은 채널/포틀릿 저하를 숨기지 않고, 생성 프로젝트는 원본 인증/승인 기록을 승계하지 않은 새 `pending`으로 시작하며(`ADR-0018`·`0057`), 오프라인 `migration-tool`을 생성 앱에서 제외한다(`ADR-0062`). [ADR-0066](../../docs/02-architecture/decisions/ADR-0066-adopter-detach-and-upstream-upgrade.md)의 원본 결속 해제 뒤에도 생성 잠금과 해제 시점 등록 파일은 그대로 둔다.
 23. `GAP-MIG-001·002`: PostgreSQL 원천은 `EXPERIMENTAL·MANUAL_ONLY`로 승인·원천 동결 조건을 충족할 때 실행하며, 나머지 전용 원천 6종은 `UNVERIFIED`여서 공개 COMMIT 차단. 운영 cutover는 기관 실측과 승인 필요; 암호화 보호 컬럼은 평문 체크포인트 키로 사용 금지; 전체 롤백은 온라인 저장소 백업 복원 런북 기준.
 24. `GAP-SEC-004` / `GAP-FE-001` / `ADR-0019` / `ADR-0038` / `AGENTS.md`: SAST/비밀 스캔·CSRF 이중 제출·CSP(`script-src` nonce, `style-src` 수용 위험 외 약화 금지)·COOP·프록시 IP 신뢰 경계(`TRUSTED_EDGE_PROXY` `/32`, 부가 컨테이너 `egov-net`/Next 직접 도달 차단) 유지; 공개 저장소 안전성(비밀·토큰·개인정보·내부 절대경로·원시 세션 로그 금지).
-25. `GAP-AGENT-001` / `GAP-WIN-001`: 무거운 검증은 `heavy-run-queue` 단일 실행(겹친 결과 증거 사용 금지; 에이전트의 `confirm-idle` 은 SOP §6.3 의 조건 — 앞 실행 `pid` 종료·Gradle 데몬·`GradleWrapperMain`·vitest·playwright·시험 컨테이너 없음·근거 보고 — 을 모두 직접 확인한 때만, 아니면 사용자에게 묻는다); `DEC-OPS-434`로 작업 브랜치 `pre-push`에서 운영 계약을 생략하므로 `heavy-run-queue`·`agent-guard`·`pre-push`·`project-composer`·`reusable-*` 등 Windows 분기 변경 시 Windows에서 대상/전체 운영 계약을 수동 실행.
+25. `GAP-AGENT-001` / `GAP-WIN-001`: 무거운 검증은 [SOP §6.3](../../docs/03-guides/orchestration-protocol.md#63-무거운-검증은-하나씩)의 `heavy-run-queue`로 한 번에 하나씩 실행한다. 겹친 결과는 쓰지 않는다. `confirm-idle`은 §6.3의 모든 조건을 직접 확인하고 근거를 보고할 때만 대신 실행하며, 불확실하면 사용자에게 묻는다. Windows 분기(대기열·가드·훅·생성기 등) 변경 시 [SOP §6.2](../../docs/03-guides/orchestration-protocol.md#62-검증은-한-커밋에-한-번)에 따라 Windows에서 대상 또는 전체 운영 계약을 직접 실행한다.
 
 ## 저장소 공통 활성 운영 결정
 
@@ -68,19 +68,19 @@ refresh_triggers:
 
 | ID | 상태 | 결정 | 시행일 | supersedes |
 |---|---|---|---|---|
-| DEC-OPS-001 | accepted | 프로젝트 공통 규칙은 `AGENTS.md` 한 곳에 두고 저장소 `GEMINI.md`·`CLAUDE.md`는 자동 탐색용 얇은 어댑터로 유지한다. | 2026-08-18 | - |
-| DEC-OPS-002 | accepted | 공용 메모리 3종은 규범이 아닌, 근거 링크와 검증일을 가진 파생 인덱스로 운영한다. | 2026-08-18 | - |
-| DEC-OPS-004 | accepted | 로컬 훅은 범위별 빠른 피드백, required CI는 병합 권위로 구분한다. | 2026-08-18 | - |
-| DEC-OPS-062 | accepted | 축 2(화면 도달성) 래칫의 운영 방침을 확정한다 — 0 을 목표로 하지 않는다. | 2026-09-08 | DEC-OPS-051 의 래칫 목적을 재확인하고 잔여 소진 목표를 명시적으로 배제 |
-| DEC-OPS-177 | accepted | 연속 배치 작업의 반복 비용을 규칙으로 줄인다. | 2026-09-27 | - |
+| DEC-OPS-001 | accepted | [공통 규칙과 도구별 진입점](../../AGENTS.md#도구별-진입점) | 2026-08-18 | - |
+| DEC-OPS-002 | accepted | [공용 메모리 3종의 근거와 검증일](../../AGENTS.md#documentation-and-memory) | 2026-08-18 | - |
+| DEC-OPS-004 | accepted | [로컬 훅과 병합 권위인 required CI](../../AGENTS.md#verification-by-change-scope) | 2026-08-18 | - |
+| DEC-OPS-062 | accepted | 화면 도달성 래칫은 위 체크리스트 14항을 따른다. | 2026-09-08 | DEC-OPS-051 의 래칫 목적을 재확인하고 잔여 소진 목표를 명시적으로 배제 |
+| DEC-OPS-177 | accepted | [연속 배치의 반복 비용 관리](../../AGENTS.md#연속-작업의-시간-예산) | 2026-09-27 | - |
 | DEC-OPS-358 | accepted | 기록이 로그인 ID 로 소유를 판정하는 표에 남은 ID 는 새 계정에 다시 주지 않는다. | 2026-10-19 | - |
-| DEC-OPS-374 | accepted | 직접 맡은 작업 브랜치는 추가 승인 없이 PR·required CI·main 병합·원격/로컬 브랜치 삭제까지 마무리한다. 현재 사용자의 범위 제한과 다른 작업 보호를 우선한다. | 2026-10-20 | - |
+| DEC-OPS-374 | accepted | [직접 맡은 작업의 상시 승인 범위와 다른 작업 보호](../../AGENTS.md#공유-워킹트리와-git) | 2026-10-20 | - |
 | DEC-OPS-375 | accepted | 부서 미배정 사용자의 '부서 공유' 일정을 기본조직으로 묶어 미배정자끼리 공유하는 현재 동작과, 일반 사용자 관리자(USER_UPDATE·USER_DEPT)가 보호 관리자 계정의 이름·연락처·부서를 바꿀 수 있는 현재 권한 의미를 유지한다(2026-10-21 사용자 결정). | 2026-10-21 | - |
 | DEC-OPS-379 | accepted | ADR-0040 의 스키마 변경을 저장소 Flyway 로 일괄 승인하고, 공유 OCI 적용은 PR 병합마다 하며, 예약 집행 전 진단에서 나온 미래 시작일·형식 오류 행은 보정하지 않는다(2026-10-23 사용자 결정). | 2026-10-23 | - |
 | DEC-OPS-382 | accepted | 방법론 보완 배치를 한 결정으로 묶는다(설계 검토 예산 §7, 시안≠승인 분리, 산출물 `build/deliverables` 비규범 파생물 및 금지 입력, 스캐폴더 최소 정합화, OpenAPI PUBLIC `security: []`). | 2026-10-24 | - |
 | DEC-OPS-386 | accepted | 세 에이전트 하네스 공용화(스킬 정본 `.agent/skills` + `npm run regen`, `scripts/agent-guard.mjs` 규칙 표 정본, `npm run dev` 원격 DB Flyway 차단, 다른 회사 모델 독립 검토). | 2026-10-27 | - |
 | DEC-OPS-387 | accepted | 다른 회사 모델 독립 검토로 diff·사용자 원문 전송 예외(비밀·개인정보·`.env` 제외), 포괄 승인≠Workflow 동의, 훅 우회 명시 지시 한정, 병합 브랜치 삭제와 작업 트리 삭제 분리. | 2026-10-27 | DEC-OPS-386 ②·SOP §2.1 문구 (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-387)) |
-| DEC-OPS-395 | accepted | 변경 작업은 도구별 고정 작업 트리와 작업별 브랜치를 사용한다(SOP §6.6 정본, 완료 시 자기 브랜치만 정리하고 고정 디렉터리·의존성·캐시 유지). | 2026-10-31 | DEC-OPS-385 ⑥ 의 동시 작업 시 매번 새 작업 트리를 만들던 운영을 고정 트리 우선 재사용으로 구체화 |
+| DEC-OPS-395 | accepted | [도구별 고정 트리와 작업별 브랜치](../../docs/03-guides/orchestration-protocol.md#66-작업-트리) | 2026-10-31 | DEC-OPS-385 ⑥ 의 동시 작업 시 매번 새 작업 트리를 만들던 운영을 고정 트리 우선 재사용으로 구체화 |
 | DEC-OPS-413 | accepted | Windows 무거운 검증 대기열(`scripts/heavy-run-queue.mjs`, SOP §6.3)을 둔다 — 관측 가능한 남은 실행 대기, 미확인 시 `confirm-idle` 대기, 대기열은 증거를 만들거나 면제하지 않는다. | 2026-11-10 | DEC-OPS-385 ⑥·412 ② (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-413)) |
 | DEC-OPS-414 | accepted | 임시 작업 트리를 예외로 좁히고 수명을 닫는다(`git worktree add` 전 실행 전 가드 승인, 병합 후 사용 여부 확인 뒤 완료 보고에서 삭제 질의, SOP §6.6). | 2026-11-11 | DEC-OPS-395 ② (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-414)) |
 | DEC-OPS-432 | accepted | 품질 평가 개선 과제 일괄 진행 확정(운영 API 8080 루프백, ES256 비대칭 JWT 전환 완료 및 HMAC/`JWT_SECRET` 제거, 주민번호 키링 필수, 사용자 버전·검색 trigram Flyway, 단독 운영 리뷰 유지). | 2026-11-25 | ADR-0060 결정 5·compose 공개 바인딩 (상세: [보관 원문](../../docs/archived/operational-decisions-history.md#dec-ops-432)) |
