@@ -314,6 +314,48 @@ class OidcProviderTest {
     }
 
     @Test
+    @DisplayName("만료 후 한 요청이 갱신하는 동안 동시 요청은 이전 값을 기다리지 않고 바로 돌려받는다")
+    void servesStaleValueWithoutBlockingConcurrentCallersDuringRefresh() throws Exception {
+        OidcProvider longTimeoutProvider = provider(Duration.ofSeconds(30));
+        AtomicInteger reads = new AtomicInteger();
+        var refreshEntered = new java.util.concurrent.CountDownLatch(1);
+        var allowRefreshFinish = new java.util.concurrent.CountDownLatch(1);
+        server.removeContext("/.well-known/openid-configuration");
+        answer("/.well-known/openid-configuration", () -> {
+            if (reads.incrementAndGet() >= 2) {
+                refreshEntered.countDown();
+                try {
+                    allowRefreshFinish.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return JSONObjectUtils.toJSONString(metadata);
+        });
+
+        assertThat(longTimeoutProvider.authorizationUri(longTimeoutProvider.tickets().issue(Purpose.LOGIN, null, null))).hasPath("/authorize");
+        assertThat(reads).hasValue(1);
+
+        clock.advance(Duration.ofHours(1));
+        try (var callers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var refresher = callers.submit(() -> longTimeoutProvider.authorizationUri(longTimeoutProvider.tickets().issue(Purpose.LOGIN, null, null)));
+            assertThat(refreshEntered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+            var concurrent = java.util.stream.IntStream.range(0, 4)
+                    .mapToObj(ignored -> callers.submit(() -> longTimeoutProvider.authorizationUri(longTimeoutProvider.tickets().issue(Purpose.LOGIN, null, null))))
+                    .toList();
+            for (var one : concurrent) {
+                assertThat(one.get(2, java.util.concurrent.TimeUnit.SECONDS)).hasPath("/authorize");
+            }
+            allowRefreshFinish.countDown();
+            assertThat(refresher.get(5, java.util.concurrent.TimeUnit.SECONDS)).hasPath("/authorize");
+        } finally {
+            allowRefreshFinish.countDown();
+        }
+        assertThat(reads).hasValue(2);
+    }
+
+    @Test
     @DisplayName("인증 서버가 느리거나 멈추면 정한 시간 안에 포기한다")
     void givesUpOnASlowIssuer() {
         provider = provider(Duration.ofMillis(300));

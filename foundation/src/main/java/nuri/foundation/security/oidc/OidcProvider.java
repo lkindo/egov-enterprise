@@ -11,6 +11,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -101,10 +102,11 @@ public class OidcProvider {
         Map<String, Object> answer = http.post(endpoints.token(), form, authorization);
         if (!(answer.get("id_token") instanceof String idToken)) throw OidcException.unavailable("token: no id_token", null);
         String nonce = tickets.nonce(ticket);
+        JWKSet usedKeys = keys.current();
         try {
-            return verifier.verify(idToken, nonce, keys.current());
+            return verifier.verify(idToken, nonce, usedKeys);
         } catch (OidcIdTokenVerifier.UnknownKeyException rotated) {
-            return verifier.verify(idToken, nonce, keys.reread());
+            return verifier.verify(idToken, nonce, keys.reread(usedKeys));
         }
     }
 
@@ -143,6 +145,7 @@ public class OidcProvider {
     private final class Cached<T> {
         private final String name;
         private final Supplier<T> reader;
+        private final ReentrantLock lock = new ReentrantLock();
         private volatile T value;
         private volatile Instant nextRead = Instant.MIN;
         private volatile Instant nextForced = Instant.MIN;
@@ -157,19 +160,38 @@ public class OidcProvider {
         private T current() {
             T known = value;
             if (known != null && clock.instant().isBefore(nextRead)) return known;
-            return read(known != null);
+            if (known != null) {
+                if (!lock.tryLock()) return known;
+                try {
+                    return refreshLocked();
+                } finally {
+                    lock.unlock();
+                }
+            }
+            lock.lock();
+            try {
+                return refreshLocked();
+            } finally {
+                lock.unlock();
+            }
         }
 
-        /** 처음 보는 키 번호가 왔다. 1분에 한 번까지만 바로 다시 읽는다. */
-        private synchronized T reread() {
-            Instant now = clock.instant();
-            if (now.isBefore(nextForced)) return value;
-            nextForced = now.plus(RETRY);
-            nextRead = Instant.MIN;
-            return read(true);
+        /** 처음 보는 키 번호가 왔다. 이미 다른 요청이 갱신했으면 그 값을 쓰고, 아니면 1분에 한 번까지만 바로 다시 읽는다. */
+        private T reread(T seen) {
+            lock.lock();
+            try {
+                if (value != seen) return value;
+                Instant now = clock.instant();
+                if (now.isBefore(nextForced)) return value;
+                nextForced = now.plus(RETRY);
+                nextRead = Instant.MIN;
+                return refreshLocked();
+            } finally {
+                lock.unlock();
+            }
         }
 
-        private synchronized T read(boolean fallback) {
+        private T refreshLocked() {
             Instant now = clock.instant();
             if (value != null && now.isBefore(nextRead)) return value;
             if (value == null && now.isBefore(failureShared)) throw lastFailure;
@@ -177,7 +199,7 @@ public class OidcProvider {
                 value = reader.get();
                 nextRead = now.plus(FRESH);
             } catch (OidcException failed) {
-                if (!fallback || value == null) {
+                if (value == null) {
                     lastFailure = failed;
                     failureShared = clock.instant().plus(SHARED_FAILURE);
                     throw failed;

@@ -89,6 +89,7 @@ public class SsoApiController {
     public ApiResponse<Void> ssoUnlink(@Valid @RequestBody SsoConfirm body, HttpServletResponse response) {
         noStore(response);
         sso.unlink(body);
+        jwt.removeRefreshTokenCookie(response);
         return ApiResponse.success(null);
     }
 

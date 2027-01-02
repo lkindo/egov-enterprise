@@ -81,6 +81,24 @@ class AdminPasswordProvisionerTest {
         assertThat(admin.getPswd()).isEqualTo("{disabled}sentinel");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "Admin123!", "Webmaster1!", "Password1!", "Qwer1234!" })
+    @DisplayName("추측하기 쉬운 초기 비밀번호는 거부하고 평문 값을 예외 메시지에 노출하지 않는다")
+    void provision_guessablePassword_throwsWithoutEncodingOrExposingSecret(String guessablePassword) {
+        User admin = seedAdminWithPassword("{disabled}sentinel");
+        given(userRepository.findById(Constants.User.SYSTEM_ADMIN_ESNTL_ID)).willReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> createProvisioner(guessablePassword).provision())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ADMIN_INITIAL_PASSWORD does not satisfy password policy")
+                .hasMessageContaining(nuri.business.service.user.PasswordPolicy.GUESSABLE_MESSAGE)
+                .hasMessageNotContaining(guessablePassword);
+
+        verifyNoInteractions(passwordEncoder);
+        verify(userRepository, never()).save(admin);
+        assertThat(admin.getPswd()).isEqualTo("{disabled}sentinel");
+    }
+
     @Test
     @DisplayName("이미 비밀번호가 설정된 관리자는 남아 있는 초기 환경변수를 무시한다")
     void provision_existingNonSentinelPassword_isIgnored() {
