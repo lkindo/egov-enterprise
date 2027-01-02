@@ -1,5 +1,6 @@
 'use client';
 
+import './globals.css';
 import { useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, RotateCcw } from 'lucide-react';

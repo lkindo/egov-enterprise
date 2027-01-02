@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 조회 조건 라벨은 **서버가 실제로 검색하는 필드만** 약속한다.
  *
@@ -23,11 +24,9 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { missingOutsideLedger, readInProjection } from '@/test-utils/projection';
+import { codeWithoutComments } from '../../../../scripts/code-without-comments.mjs';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const stripComments = (source: string) => source
-  .replace(/\/\*[\s\S]*?\*\//g, ' ')
-  .replace(/\/\/.*$/gm, ' ');
 
 /**
  * 화면 소스에서 **조회 조건 문구**만 뽑는다 — label / placeholder 로 쓰인 문자열.
@@ -39,8 +38,8 @@ const stripComments = (source: string) => source
 // 백슬래시를 쓰지 않는다 — 공백은 문자 클래스로, 중괄호는 클래스로 표현한다.
 const RE_SEARCH_COPY = /(?:label|placeholder)[ ]*=[ ]*(?:"([^"]*)"|[{]`([^`]*)`[}])/g;
 
-function searchLabels(source: string): string[] {
-  const stripped = stripComments(source);
+function searchLabels(source: string, fileName: string): string[] {
+  const stripped = codeWithoutComments(source, fileName);
   const found: string[] = [];
   for (const match of stripped.matchAll(RE_SEARCH_COPY)) {
     const value = match[1] ?? match[2];
@@ -110,7 +109,7 @@ describe('조회 조건 라벨 ↔ 서버 검색 술어 결속', () => {
 
     // 서버 술어가 실제로 그 필드만 보는지 먼저 확인한다 — 이 단언이 계약의 입력이다.
     if (backendSource !== undefined) {
-      const backend = stripComments(backendSource);
+      const backend = codeWithoutComments(backendSource, axis.backend);
       for (const field of axis.serverFields) {
         expect(backend, `${axis.backend} 에서 ${field} 검색 술어를 찾지 못했다 — 계약이 vacuous 하다`)
           .toContain(field);
@@ -123,7 +122,7 @@ describe('조회 조건 라벨 ↔ 서버 검색 술어 결속', () => {
       검사 범위는 **조회 조건 문구만**이다. 표 컬럼이 발신자를 보여 주는 것은 정직하며
       금지 대상이 아니다 — 거짓은 "그 축으로 검색된다" 는 약속에서만 생긴다.
     */
-    const searchCopy = searchLabels(screenSource);
+    const searchCopy = searchLabels(screenSource, axis.screen);
     expect(searchCopy.length, `${axis.screen} 에서 조회 조건 문구를 찾지 못했다 — 계약이 vacuous 하다`)
       .toBeGreaterThan(0);
     const screen = searchCopy.join(' | ');
@@ -142,14 +141,14 @@ describe('조회 조건 라벨 ↔ 서버 검색 술어 결속', () => {
   it('서버가 두 필드를 보는 화면은 두 필드를 약속해도 된다 — 금지만 하는 계약이 되지 않게', () => {
     const backendSource = readInProjectionAt(HONEST_TWO_FIELD_AXIS.backend);
     if (backendSource !== undefined) {
-      const backend = stripComments(backendSource);
+      const backend = codeWithoutComments(backendSource, HONEST_TWO_FIELD_AXIS.backend);
       for (const field of HONEST_TWO_FIELD_AXIS.serverFields) {
         expect(backend).toContain(field);
       }
     }
     const screenSource = readInProjectionAt(HONEST_TWO_FIELD_AXIS.screen);
     if (screenSource !== undefined) {
-      expect(stripComments(screenSource)).toContain(HONEST_TWO_FIELD_AXIS.expectedLabel);
+      expect(codeWithoutComments(screenSource, HONEST_TWO_FIELD_AXIS.screen)).toContain(HONEST_TWO_FIELD_AXIS.expectedLabel);
     }
   });
 });

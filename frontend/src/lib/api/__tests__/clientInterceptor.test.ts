@@ -672,14 +672,16 @@ describe('API 클라이언트 인터셉터', () => {
     const originalFlag = process.env.TRUSTED_EDGE_PROXY;
 
     function serverRequestScope(options: { forwardedFor?: string; headersThrow?: boolean }) {
+      const headersMock = vi.fn(async () => {
+        if (options.headersThrow) throw new Error('outside request scope');
+        return new Headers(options.forwardedFor ? { 'x-forwarded-for': options.forwardedFor } : {});
+      });
       Object.defineProperty(globalThis, 'window', { value: undefined, configurable: true, writable: true });
       vi.doMock('next/headers', () => ({
         cookies: async () => ({ get: (name: string) => (name === 'accessToken' ? { value: 'server-token' } : undefined) }),
-        headers: async () => {
-          if (options.headersThrow) throw new Error('outside request scope');
-          return new Headers(options.forwardedFor ? { 'x-forwarded-for': options.forwardedFor } : {});
-        },
+        headers: headersMock,
       }));
+      return { headersMock };
     }
 
     afterEach(() => {
@@ -688,15 +690,36 @@ describe('API 클라이언트 인터셉터', () => {
       else process.env.TRUSTED_EDGE_PROXY = originalFlag;
     });
 
-    it('신뢰 앞단 프록시 형상이면 받은 사용자 IP 를 백엔드 호출에 싣는다', async () => {
+    it('신뢰 앞단 프록시 형상이면 받은 사용자 IP 를 백엔드 호출에 싣고 headers() 를 한 번만 호출한다', async () => {
       process.env.TRUSTED_EDGE_PROXY = 'true';
-      serverRequestScope({ forwardedFor: '203.0.113.9' });
+      const { headersMock } = serverRequestScope({ forwardedFor: '203.0.113.9' });
       const { captured } = await loadClient();
 
       const config = await captured.requestOk!({ url: '/boards', headers: {} }) as { headers: Record<string, string> };
 
+      expect(headersMock).toHaveBeenCalledTimes(1);
       expect(config.headers['X-Forwarded-For']).toBe('203.0.113.9');
       expect(config.headers['Authorization']).toBe('Bearer server-token');
+    });
+
+    it('이미 소문자 x-forwarded-for·authorization 헤더가 있으면 덮어쓰거나 중복 주입하지 않는다', async () => {
+      process.env.TRUSTED_EDGE_PROXY = 'true';
+      const { headersMock } = serverRequestScope({ forwardedFor: '203.0.113.9' });
+      const { captured } = await loadClient();
+
+      const config = await captured.requestOk!({
+        url: '/boards',
+        headers: {
+          'x-forwarded-for': '198.51.100.7',
+          authorization: 'Bearer custom-token',
+        },
+      }) as { headers: Record<string, string> };
+
+      expect(headersMock).toHaveBeenCalledTimes(1);
+      expect(config.headers['x-forwarded-for']).toBe('198.51.100.7');
+      expect(config.headers['X-Forwarded-For']).toBeUndefined();
+      expect(config.headers['authorization']).toBe('Bearer custom-token');
+      expect(config.headers['Authorization']).toBeUndefined();
     });
 
     it('신뢰 앞단 프록시가 없으면 싣지 않는다 — 직접 공개된 Next 에서는 위조 값일 수 있다', async () => {

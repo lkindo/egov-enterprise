@@ -1,7 +1,9 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeWithoutComments } from '../../../../scripts/code-without-comments.mjs';
 import {
   BOARD_UPLOAD_EXTENSIONS,
   DEFAULT_SERVER_MAX_FILE_SIZE_MB,
@@ -28,10 +30,10 @@ describe('server upload limits contract', () => {
   const source = readFileSync(FILE_SERVICE, 'utf8');
 
   it('확장자 목록이 FileService.ALLOWED_EXTENSIONS 와 같다', () => {
-    const block = source.match(/ALLOWED_EXTENSIONS\s*=\s*Arrays\.asList\(([\s\S]*?)\);/);
+    const strippedFileService = codeWithoutComments(source, 'FileService.java');
+    const block = strippedFileService.match(/ALLOWED_EXTENSIONS\s*=\s*Arrays\.asList\(([\s\S]*?)\);/);
     expect(block, 'FileService.ALLOWED_EXTENSIONS 를 찾지 못했다').not.toBeNull();
-    const withoutComments = block![1]!.replace(/\/\/[^\n]*/g, '');
-    const serverExtensions = [...withoutComments.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    const serverExtensions = [...block![1]!.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
     expect(serverExtensions.length).toBeGreaterThan(0);
     expect([...SERVER_UPLOAD_EXTENSIONS].sort()).toEqual([...serverExtensions].sort());
   });
@@ -68,8 +70,7 @@ describe('server upload limits contract', () => {
 
     expect(STREAMING_UPLOAD_MAX_BODY_MIB).toBe(backendRequestMiB + 2);
 
-    const nextConfig = readFileSync(join(REPO_DIR, 'frontend/next.config.ts'), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const nextConfig = codeWithoutComments(readFileSync(join(REPO_DIR, 'frontend/next.config.ts'), 'utf8'), 'next.config.ts');
     const limit = (key: string) => Number(nextConfig.match(new RegExp(`\\b${key}\\s*:\\s*['"](\\d+)mb['"]`, 'i'))?.[1]);
     expect({ serverActions: limit('bodySizeLimit'), proxy: limit('proxyClientMaxBodySize') })
       .toEqual({ serverActions: GENERAL_PROXY_MAX_BODY_MIB, proxy: GENERAL_PROXY_MAX_BODY_MIB });

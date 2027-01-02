@@ -76,7 +76,9 @@ export function HelpChatPanel({ isOpen, side, onSideChange, onClose }: HelpChatP
   const { user } = useAuth();
   const pathname = usePathname();
   const userId = user?.id ?? '';
-  const prevUserIdRef = useRef(userId);
+  const authorizationVersion = user?.authorizationVersion ?? '';
+  const authKey = `${userId}:${authorizationVersion}`;
+  const prevAuthKeyRef = useRef(authKey);
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -115,8 +117,8 @@ export function HelpChatPanel({ isOpen, side, onSideChange, onClose }: HelpChatP
   }, []);
 
   useEffect(() => {
-    if (prevUserIdRef.current !== userId) {
-      prevUserIdRef.current = userId;
+    if (prevAuthKeyRef.current !== authKey) {
+      prevAuthKeyRef.current = authKey;
       sessionEpochRef.current += 1;
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
@@ -127,7 +129,7 @@ export function HelpChatPanel({ isOpen, side, onSideChange, onClose }: HelpChatP
       setSubmitError(null);
       setFormErrors({}, false);
     }
-  }, [userId, setFormErrors]);
+  }, [authKey, setFormErrors]);
 
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();

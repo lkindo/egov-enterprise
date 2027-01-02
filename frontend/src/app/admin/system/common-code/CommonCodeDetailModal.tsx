@@ -173,6 +173,7 @@ export function CommonCodeDetailModal({
     <StandardModal
       isOpen={isOpen}
       onClose={closeDetailModal}
+      closeDisabled={isWritePending}
       title={editingDetail ? '상세 코드 수정' : '상세 코드 등록'}
       maxWidth="3xl"
       footer={

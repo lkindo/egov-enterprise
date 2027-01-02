@@ -3,6 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { codeWithoutComments } from '../../../../../../../../scripts/code-without-comments.mjs';
 import path from 'node:path';
 
 const mocks = vi.hoisted(() => ({
@@ -506,9 +507,7 @@ describe('SmsAdminClient send validation', () => {
  */
 describe('SMS 발송 결과 고지', () => {
   // 주석 안의 문자열을 세면 "주석만 남기면 통과"가 되어 계약이 무력해진다.
-  const source = readFileSync(path.resolve(__dirname, '..', 'SmsAdminClient.tsx'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\/\/.*$/gm, ' ');
+  const source = codeWithoutComments(readFileSync(path.resolve(__dirname, '..', 'SmsAdminClient.tsx'), 'utf8'), 'SmsAdminClient.tsx');
 
   it('성공 경로가 전달 완료를 단정하지 않는다', () => {
     expect(source).not.toContain('발송했습니다');

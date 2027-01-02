@@ -40,12 +40,13 @@ vi.mock('@/app/components/patterns/master-detail-page', () => ({
   }) => <main><h1>{title}</h1>{actions}{masterTools}{master}{detailActions}{detail}</main>,
 }));
 vi.mock('@/app/components/ui/standard-modal', () => ({
-  StandardModal: ({ isOpen, title, children, footer }: {
+  StandardModal: ({ isOpen, title, closeDisabled, children, footer }: {
     isOpen: boolean;
     title: string;
+    closeDisabled?: boolean;
     children: ReactNode;
     footer?: ReactNode;
-  }) => isOpen ? <section aria-label={title}>{children}{footer}</section> : null,
+  }) => isOpen ? <section aria-label={title} data-close-disabled={String(Boolean(closeDisabled))}>{children}{footer}</section> : null,
 }));
 vi.mock('@/app/components/ui/code-picker', () => ({ CodePicker: () => null }));
 vi.mock('@/app/components/ui/standard-data-table', () => ({ StandardDataTable: () => <div /> }));
@@ -240,5 +241,21 @@ describe('CommonCodeClient structure form validation', () => {
 
     expect(await screen.findByText('코드 식별자를 입력해 주세요.')).toBeVisible();
     expect(mocks.saveDetail).not.toHaveBeenCalled();
+  });
+
+  it('상세 코드 저장 중에는 StandardModal 닫기를 잠근다', async () => {
+    let resolveSave!: (value: { success: boolean; message: string }) => void;
+    mocks.saveDetail.mockReturnValueOnce(new Promise((resolve) => { resolveSave = resolve; }));
+    openCreateModal();
+    const modal = screen.getByRole('region', { name: '상세 코드 등록' });
+    expect(modal).toHaveAttribute('data-close-disabled', 'false');
+
+    fireEvent.change(screen.getByRole('textbox', { name: /^코드 식별자/ }), { target: { value: 'NEW' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^표기 레이블/ }), { target: { value: '신규 코드' } });
+    fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
+
+    await waitFor(() => expect(modal).toHaveAttribute('data-close-disabled', 'true'));
+    resolveSave({ success: true, message: '저장 완료' });
+    await waitFor(() => expect(screen.queryByRole('region', { name: '상세 코드 등록' })).not.toBeInTheDocument());
   });
 });
