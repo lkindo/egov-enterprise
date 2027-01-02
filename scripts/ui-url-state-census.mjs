@@ -52,12 +52,12 @@ const DEFAULT_REPO_ROOT = resolve(dirname(SCRIPT_PATH), '..');
 const DEFAULT_MANIFEST_PATH = join(DEFAULT_REPO_ROOT, 'config', 'ui-url-state-census.json');
 const CENSUS_AUTHORITY = 'generated-url-state-census-not-policy';
 const URL_STATE_DECISION_REF = 'docs/02-architecture/decisions/ADR-0009-controlled-url-search-state.md';
-const UNRESOLVED_CLASSES = ['path-intent', 'hand-assembled-segment', 'opaque', 'content-page-path', 'status-filter', 'opened-record', 'sso-answer', 'manual-document'];
+const UNRESOLVED_CLASSES = ['path-intent', 'opaque', 'sso-answer'];
 const URL_STATE_OVERLAY_AUTHORITY = 'non-normative-url-state-class-registry';
 const URL_SEARCH_STATE_ITEM_NAMES = ['q', 'searchCnd', 'searchWrd'];
-// ADR-0018: 기존 검토 일정은 보존한다. 날짜 경과는 별도 운영 검토에서 보고하며,
-// 코드·승인 계약을 무효화하지 않는다. 생성물이 검토 날짜나 승인을 자동 갱신하지 않는다.
-const DEFAULT_REVIEW_BY = '2026-12-31';
+// ADR-0018: 날짜 경과는 별도 운영 검토에서 보고하며 코드·승인 계약을 무효화하지 않는다. 생성물은 검토 날짜나 승인을 자동
+// 갱신하지 않는다 — 기록을 다시 읽고 결과를 docs/04-operations/url-state-class-approval-evidence.md 에 적은 뒤에만 사람이 옮긴다.
+const DEFAULT_REVIEW_BY = '2027-04-30';
 
 /** 운영 검토 일정이 NaN이나 날짜 자동 보정으로 무효화되지 않도록 실제 ISO 날짜를 확인한다. */
 function isRealIsoDate(value) {

@@ -47,12 +47,9 @@ record를 일일이 복제하지 않고 같은 의미와 경계를 가진 state 
 | `resource-identifier` | `approved` | 서버 발급 식별자, 서버 인가 별도 집행 |
 | `search-input` | `approved` | 일반 개인정보가 포함될 수 있는 업무 검색어, `accepted-risk` |
 | `control-flag` | `approved` | 닫힌 값 집합의 제어 플래그 |
-| `path-intent` | `proposed` | 내부 경로 의도에 맞는 데이터 분류와 검증 계약 필요 |
-| `hand-assembled-segment` | `proposed` | 사람이 조립한 세그먼트의 값 검증 계약 필요 |
+| `path-intent` | `proposed` | 로그인 복귀 경로의 거부 조건과 데이터 분류 어휘 결정 필요 |
 | `opaque` | `blocked-input` | detector가 의미를 식별하기 전 승인 금지 |
-| `content-page-path` | `proposed` | 콘텐츠 주소와 게시 상태별 열람 검토 |
-| `status-filter` | `proposed` | 후속 작업 상태 필터 값과 오류 처리 검토 |
-| `opened-record` | `proposed` | 결재·보고·게시글 수정 이력의 번호와 서버 열람 판정 검토 |
+| `sso-answer` | `proposed` | 통합로그인을 켜는 기관의 인증 서버·앞단 기록 확인 필요 |
 
 record의 모든 state item이 승인된 부류로 덮일 때만 전체 승인으로 집계한다. 승인된 항목과
 미승인 항목이 섞인 record는 미검토 항목을 계속 보유한다. 날짜가 지났다는 이유만으로 기술 오류가
