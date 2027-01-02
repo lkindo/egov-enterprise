@@ -34,6 +34,8 @@ import {
  */
 const DEFAULT_POST_LOGIN_PATH = '/';
 const REDIRECT_VALIDATION_ORIGIN = 'https://internal.invalid';
+/** next.config 가 서버로 넘기는 경로. 화면이 아니라서 돌아가면 로그인한 사용자의 권한으로 조회나 내려받기가 시작된다. */
+const SERVER_PATH = /^\/(?:api|ws|actuator)(?:\/|$)/i;
 
 export function resolveInternalRedirect(rawRedirect: string | null): string {
     if (
@@ -63,6 +65,7 @@ export function resolveInternalRedirect(rawRedirect: string | null): string {
         // string (for example "/a/..//host"). Validate the exact value handed to navigation again.
         const navigationTarget = new URL(canonicalPath, REDIRECT_VALIDATION_ORIGIN);
         if (navigationTarget.origin !== REDIRECT_VALIDATION_ORIGIN) return DEFAULT_POST_LOGIN_PATH;
+        if (SERVER_PATH.test(decodeURIComponent(canonicalPath))) return DEFAULT_POST_LOGIN_PATH;
 
         // 자리를 가리키는 구조 키(게시판·글·탭·쪽)만 되살린다. 자유 입력은 넘기지 않는다.
         return `${canonicalPath}${restorableQuery(parsed.searchParams)}`;

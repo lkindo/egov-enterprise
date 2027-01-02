@@ -398,6 +398,17 @@ describe('LoginPage Component', () => {
     ['/%2e%2e//evil.example', SAFE_LANDING],
     ['/.%2e//evil.example', SAFE_LANDING],
     ['/a/..//evil.example', SAFE_LANDING],
+    // 화면이 아닌 서버 경로로는 보내지 않는다 — 대소문자·인코딩·점 경로로 바꿔 써도 같다.
+    ['/api', SAFE_LANDING],
+    ['/api/v1/files/1', SAFE_LANDING],
+    ['/API/v1/files/1', SAFE_LANDING],
+    ['/%61pi/v1/files/1', SAFE_LANDING],
+    ['/a/%2e%2e/api/v1/files/1', SAFE_LANDING],
+    ['/ws/info', SAFE_LANDING],
+    ['/actuator/health', SAFE_LANDING],
+    // 앞 글자만 같은 화면 경로는 그대로 되살린다.
+    ['/approvals', '/approvals'],
+    ['/apis-guide', '/apis-guide'],
     // [2026-10-01 결정 17] 자리를 가리키는 구조 키만 형식을 맞춰 되살린다. fragment 와 자유 입력은 버린다.
     ['/admin/work-hub?tab=my#pending', '/admin/work-hub?tab=my'],
     ['/admin/community/boards/select-board-list?bbsId=B1&searchWrd=%ED%99%8D', '/admin/community/boards/select-board-list?bbsId=B1'],

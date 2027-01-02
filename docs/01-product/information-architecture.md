@@ -261,7 +261,7 @@ survey와 monitoring은 여러 legacy source가 하나의 hub+tab으로 수렴�
 
 - 경로는 자료 번호까지 그대로 싣는다. 그 번호는 로그인 주소와 브라우저 방문 기록, 지원용 화면 사진에 남을 수 있다. 원래 화면의 주소에도 있는 값이라 받아들인다.
 - 질의는 게시판·글·탭·쪽을 가리키는 구조 키만 형식을 검사해 남기고, 검색어 같은 나머지와 조각은 버린다.
-- 다른 출처로 나가는 값과 제어 문자가 든 값은 거부하고 업무 홈으로 보낸다.
+- 다른 출처로 나가는 값, 제어 문자가 든 값, 화면이 아닌 서버 경로(`/api`·`/ws`·`/actuator`)는 거부하고 업무 홈으로 보낸다.
 - 복귀 경로는 권한을 주지 않는다. 화면 진입 권한과 자료 열람 권한을 각각 다시 확인한다.
 
 남기거나 거부하는 값을 바꾸면 `path-intent` 부류를 다시 검토한다([근거](../04-operations/url-state-class-approval-evidence.md)).
@@ -659,7 +659,7 @@ evidence: []
 - refresh 후 canonical URL·선택 상태 유지
 - 현재 census의 config redirect 전수에서 forbidden·unknown·repeated·encoded query가 전후 제거됨; Next 기본 merge 동작을 그대로 통과시키는 fixture는 red
 - 5개 page redirect도 source query·dynamic encoding의 allowlist 교집합만 전달
-- 로그인 복귀 경로가 다른 출처·protocol-relative·backslash·제어 문자를 거부하고, 조각과 구조 키 밖의 질의를 버리며, 자료 번호가 든 경로는 그대로 되살림. `/login` 을 겹쳐 가리키면 안쪽 `redirect` 를 버림
+- 로그인 복귀 경로가 다른 출처·protocol-relative·backslash·제어 문자·서버 경로(`/api`·`/ws`·`/actuator`)를 거부하고, 조각과 구조 키 밖의 질의를 버리며, 자료 번호가 든 경로는 그대로 되살림. `/login` 을 겹쳐 가리키면 안쪽 `redirect` 를 버림
 - role별 401/403/allowed가 empty와 구분됨
 
 ## 10. ADR-0009 검색 정책과 URL-state remainder
@@ -1094,7 +1094,7 @@ reviewBy: 분류 초안 완성 시
 - navigation URL과 request/telemetry URL producer/consumer census가 non-empty exact population과 unresolved parser failure를 fail-closed로 검증한다.
 - 생성 census의 현재 exact population에 든 dynamic route, config/page redirect, 정적 query producer/consumer와 proxy/login intent가 모두 disposition된다. 수치는 재생성 artifact에서 확인하고 문서 숫자로 동결하지 않는다.
 - 현재 census의 config redirect 전수에서 Next query merge를 재현하는 negative fixture가 red이고 sanitizer/canonicalizer 뒤 forbidden·unknown·repeated·encoded query가 0이다.
-- 로그인 복귀 경로는 이 사이트 안의 경로만 되살리고 권한을 주지 않는다. 조각과 구조 키 밖의 질의는 버리고 자료 번호가 든 경로는 남긴다(§5.6).
+- 로그인 복귀 경로는 이 사이트 안의 화면 경로만 되살리고 권한을 주지 않는다. 조각과 구조 키 밖의 질의는 버리고 자료 번호가 든 경로는 남긴다(§5.6).
 - locator 유형별 authorization, TTL/referrer/cache/log, Back/refresh/share 계약이 승인된다. hash/base64/opaque만으로 민감도 승격은 없다.
 - unauthorized capability ID·label·count와 forbidden 값이 HTML/RSC/API/referrer/CDN·proxy·app log/analytics에서 0이다.
 - security/privacy owner의 전역 scope 명시 승인과 accepted ADR이 있다.
