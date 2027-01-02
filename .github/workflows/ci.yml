@@ -1097,13 +1097,13 @@ jobs:
           retention-days: 7
 
   reusable-custom:
-    # 각 조합은 독립된 프로젝트를 생성한다. 기본 두 layout과 결재·설문 런타임은 분류 직후 서로 기다리지 않고 실행할 수 있다.
     needs: [change-scope]
     if: "!cancelled() && needs.change-scope.result == 'success' && needs.change-scope.outputs['reusable-custom'] == 'true'"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'pull_request' && 2 || 3 }}
       matrix:
         scenario: [approval-survey, single-module, multi-module]
     steps:

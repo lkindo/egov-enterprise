@@ -173,7 +173,7 @@ main push·수동 실행·이벤트 미상과 `ci.pr` 이 없는 profile은 두 
 PR 의 운영 계약이 매번 대조한다. `ci.main` 은 두 layout 전부여야 하며, PR 에서 빼면서 적지 않거나 하나로 줄이면 스키마와
 분류기가 멈춘다. PR 에서 고른 시작 구성이 모두 PR 제외면 재사용 검증을 고르지 않는다(빈 matrix 를 넘기지 않는다). PR이 놓친 layout 고유 회귀는 병합 뒤 main이 붉은 동안만 보이므로,
 생성기를 크게 바꾸는 PR은 병합 전에 `gh workflow run ci.yml --ref <브랜치>`로 전수를 한 번 받는다.
-core가 선택되면 `reusable-custom`은 분류 직후 단일 모듈과 멀티 모듈 기본 구성, 단일 모듈 결재·설문 런타임 구성을 독립적으로 검증한다. 세 조합 모두 성공해야 하며 결과물은 조합별로 보관한다. profile은 frontend production 완료 뒤 함께 입장한다. 문서 전용 변경은 둘 다 명시적으로 skip하며 실패·취소·예상 밖 skip은 `backend-build`의 독립
+core가 선택되면 `reusable-custom`은 분류 직후 단일 모듈과 멀티 모듈 기본 구성, 단일 모듈 결재·설문 런타임 구성을 독립적으로 검증한다. main과 러너를 나눠 쓰므로 PR에서만 동시 실행을 두 조합으로 제한한다. 세 조합 모두 성공해야 하며 결과물은 조합별로 보관한다. profile은 frontend production 완료 뒤 함께 입장한다. 문서 전용 변경은 둘 다 명시적으로 skip하며 실패·취소·예상 밖 skip은 `backend-build`의 독립
 집계에서 통과하지 않는다. 원본 제품 회귀 테스트는 기존 실행 경로에 남는다.
 
 PostgreSQL 외 DB 는 `reusable-vendor` 가 본다. [원장](../../config/db-vendors.json)의 `ci: true` 벤더(2026-11-21 인증 중단 뒤로는 없다 — [중단과 재개](../04-operations/vendor-rerecord-batch.md#인증-중단과-재개))로 대표 구성을 생성해 전체 검증을 돌리고 `backend-build` 에 집계한다.
